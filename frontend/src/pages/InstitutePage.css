@@ -1,0 +1,582 @@
+/* Institute Details / Super Admin Page Stylesheet */
+
+.inst-page-container {
+  padding: 10px 18px 20px;
+  background-color: #f4f6f9;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: #333333;
+}
+
+/* Breadcrumb Bar at Top Right */
+.inst-breadcrumb-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.inst-breadcrumb-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.inst-bc-brand {
+  color: #dd4b39;
+  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.inst-bc-icon {
+  color: #dd4b39;
+}
+
+.inst-bc-sep {
+  color: #999999;
+  font-size: 12px;
+}
+
+.inst-bc-login-url {
+  color: #555555;
+  font-size: 13px;
+}
+
+.inst-bc-login-url a {
+  color: #0000ff;
+  text-decoration: underline;
+}
+
+.inst-bc-title {
+  color: #0000ff;
+  font-weight: bold;
+  font-size: 13px;
+}
+
+/* Toast Notification Banner */
+.inst-toast {
+  margin-bottom: 12px;
+  padding: 9px 14px;
+  border-radius: 4px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.inst-toast.success {
+  background-color: #d1fae5;
+  border: 1px solid #6ee7b7;
+  color: #065f46;
+}
+
+.inst-toast.info {
+  background-color: #e0f2fe;
+  border: 1px solid #7dd3fc;
+  color: #0369a1;
+}
+
+.inst-toast.error {
+  background-color: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+/* Main Box Card */
+.inst-main-card {
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 2px;
+  padding: 14px 16px 20px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+/* Top Toolbar: + CREATE NEW INSTITUTE on Left, Search on Right */
+.inst-top-toolbar {
+  background-color: #f2f4f7;
+  border: 1px solid #e6e6e6;
+  padding: 8px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.inst-btn-create {
+  background-color: #00a65a;
+  border: 1px solid #008d4c;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: bold;
+  padding: 6px 14px;
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+  transition: background-color 0.15s ease;
+}
+
+.inst-btn-create:hover {
+  background-color: #008d4c;
+}
+
+.inst-search-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.inst-search-input {
+  width: 220px;
+  height: 30px;
+  padding: 4px 28px 4px 8px;
+  border: 1px solid #cccccc;
+  border-radius: 0px;
+  font-size: 12.5px;
+  background-color: #ffffff;
+  outline: none;
+}
+
+.inst-search-input:focus {
+  border-color: #66afe9;
+  box-shadow: inset 0 1px 1px rgba(0,0,0,.075), 0 0 5px rgba(102,175,233,.6);
+}
+
+.inst-search-icon {
+  position: absolute;
+  right: 8px;
+  color: #999999;
+  pointer-events: none;
+}
+
+/* 3 Status Summary Banner Cards */
+.inst-status-cards-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.inst-card-btn {
+  flex: 1;
+  min-width: 170px;
+  max-width: 260px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 3px;
+  font-size: 13.5px;
+  font-weight: bold;
+  color: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.inst-card-btn:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.inst-card-btn.active-inst {
+  background-color: #00a65a;
+}
+
+.inst-card-btn.inactive-inst {
+  background-color: #f39c12;
+}
+
+.inst-card-btn.archive-inst {
+  background-color: #dd4b39;
+}
+
+.inst-card-btn.selected {
+  box-shadow: 0 0 0 2px #333333;
+}
+
+/* Bulk actions & Record counter row */
+.inst-record-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  min-height: 26px;
+}
+
+.inst-bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inst-btn-bulk-active {
+  background: #ffffff;
+  border: 1px solid #00a65a;
+  color: #00a65a;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.inst-btn-bulk-inactive {
+  background: #ffffff;
+  border: 1px solid #f39c12;
+  color: #f39c12;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.inst-btn-bulk-archive {
+  background: #ffffff;
+  border: 1px solid #dd4b39;
+  color: #dd4b39;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.inst-record-count {
+  font-size: 12.5px;
+  font-weight: bold;
+  color: #333333;
+  margin-left: auto;
+}
+
+/* Data Table */
+.inst-table-responsive {
+  overflow-x: auto;
+  border: 1px solid #cccccc;
+  background: #ffffff;
+}
+
+.inst-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: #333333;
+}
+
+.inst-thead tr {
+  background-color: #cccccc;
+  height: 33px;
+}
+
+.inst-thead th {
+  border: 1px solid #bbbbbb;
+  padding: 5px 8px;
+  font-weight: bold;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.inst-tbody tr {
+  height: 36px;
+  background-color: #ffffff;
+  transition: background-color 0.1s ease;
+}
+
+.inst-tbody tr:nth-child(even) {
+  background-color: #fcfcfc;
+}
+
+.inst-tbody tr:hover {
+  background-color: #edf2f7;
+}
+
+.inst-tbody td {
+  border: 1px solid #dddddd;
+  padding: 5px 8px;
+  vertical-align: middle;
+}
+
+/* Status indicator tag */
+.inst-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+
+.inst-status-dot-active {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #00a65a;
+  display: inline-block;
+}
+
+.inst-status-dot-inactive {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #f39c12;
+  display: inline-block;
+}
+
+.inst-status-dot-archive {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #dd4b39;
+  display: inline-block;
+}
+
+.inst-status-text-active {
+  color: #00a65a;
+}
+
+.inst-status-text-inactive {
+  color: #f39c12;
+}
+
+.inst-status-text-archive {
+  color: #dd4b39;
+}
+
+/* Avatar placeholder */
+.inst-avatar-placeholder {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #888888;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.inst-user-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  margin: 0 auto;
+}
+
+/* Expiry Date */
+.inst-expiry-date {
+  color: #dd4b39;
+  font-weight: bold;
+}
+
+/* Institute Details Cell */
+.inst-details-cell {
+  text-align: left;
+}
+
+.inst-person-name {
+  font-weight: bold;
+  color: #333333;
+}
+
+.inst-brand-sup {
+  color: #dd4b39;
+  font-size: 11px;
+  font-weight: bold;
+  margin-left: 6px;
+}
+
+.inst-edit-pencil-btn {
+  color: #00bcd4;
+  cursor: pointer;
+  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  transition: transform 0.1s ease;
+}
+
+.inst-edit-pencil-btn:hover {
+  transform: scale(1.2);
+}
+
+/* Action Play / Delete */
+.inst-actions-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.inst-login-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #111111;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  transition: transform 0.15s ease;
+}
+
+.inst-login-play-btn:hover {
+  transform: scale(1.25);
+  color: #007bff;
+}
+
+.inst-delete-btn {
+  background: none;
+  border: none;
+  color: #dd4b39;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.inst-delete-btn:hover {
+  transform: scale(1.2);
+}
+
+/* Modal Form styling */
+.inst-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+}
+
+.inst-modal-container {
+  background: #ffffff;
+  border-radius: 4px;
+  width: 100%;
+  max-width: 540px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  overflow: hidden;
+  animation: instModalFadeIn 0.2s ease-out;
+}
+
+@keyframes instModalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-15px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.inst-modal-header {
+  padding: 12px 16px;
+  background-color: #00a65a;
+  color: #ffffff;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.inst-modal-close-btn {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+}
+
+.inst-modal-body {
+  padding: 16px;
+  overflow-y: auto;
+  font-size: 12.5px;
+}
+
+.inst-form-group {
+  margin-bottom: 12px;
+}
+
+.inst-form-group label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: #444444;
+  font-size: 12px;
+}
+
+.inst-form-control {
+  width: 100%;
+  height: 32px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+  border: 1px solid #cccccc;
+  border-radius: 2px;
+  background-color: #ffffff;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.inst-form-control:focus {
+  border-color: #00a65a;
+  box-shadow: 0 0 4px rgba(0, 166, 90, 0.4);
+}
+
+.inst-modal-footer {
+  padding: 10px 16px;
+  background: #f4f6f9;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.inst-btn-cancel {
+  padding: 6px 14px;
+  background: #ffffff;
+  border: 1px solid #cccccc;
+  color: #444444;
+  border-radius: 3px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.inst-btn-cancel:hover {
+  background: #eeeeee;
+}
+
+.inst-btn-submit {
+  padding: 6px 16px;
+  background: #00a65a;
+  border: 1px solid #008d4c;
+  color: #ffffff;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.inst-btn-submit:hover {
+  background: #008d4c;
+}

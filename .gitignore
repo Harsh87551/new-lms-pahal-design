@@ -1,0 +1,10 @@
+
+# Frontend environment files
+/frontend/.env
+
+# Backend environment files
+/backend/.env
+
+# Dependencies
+/frontend/node_modules/
+/backend/node_modules/

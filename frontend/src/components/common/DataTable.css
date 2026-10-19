@@ -1,0 +1,244 @@
+/* ================= ADMINLTE DATATABLES STYLING ================= */
+.datatable-container {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 3px;
+  font-family: var(--crm-font-family);
+}
+
+.datatable-header-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid #f4f4f4;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.datatable-length {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: #333333;
+}
+
+.datatable-length select {
+  padding: 4px 8px;
+  border: 1px solid #d2d6de;
+  border-radius: 2px;
+  font-size: 15px;
+  background-color: #ffffff;
+  outline: none;
+  cursor: pointer;
+}
+
+.datatable-length select:focus {
+  border-color: #3c8dbc;
+}
+
+.datatable-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.datatable-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  background-color: #f4f4f4;
+  color: #444444;
+  border: 1px solid #ddd;
+  border-radius: 2px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.datatable-btn:hover {
+  background-color: #e7e7e7;
+  border-color: #ccc;
+  color: #333;
+}
+
+.datatable-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: #333333;
+}
+
+.datatable-filter-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.datatable-filter input {
+  padding: 4px 26px 4px 8px;
+  border: 1px solid #d2d6de;
+  border-radius: 2px;
+  font-size: 15px;
+  outline: none;
+  width: 180px;
+  background: #ffffff;
+  transition: border-color 0.15s;
+}
+
+.datatable-filter input:focus {
+  border-color: #3c8dbc;
+}
+
+.datatable-search-icon {
+  position: absolute;
+  right: 7px;
+  color: #888;
+  pointer-events: none;
+}
+
+/* ================= TABLE STRUCTURE ================= */
+.datatable-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  min-height: 200px;
+}
+
+.datatable-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+  border: 1px solid #CCCCCC;
+  background-color: #CCCCCC;
+}
+
+.datatable-table thead th {
+  background-color: #CCCCCC;
+  color: #333333;
+  font-weight: 700;
+  padding: 6px 10px;
+  height: 33px;
+  border: 1px solid #b8bfc6;
+  white-space: nowrap;
+  user-select: none;
+  font-size: 14px;
+}
+
+.datatable-table thead th.sortable {
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.datatable-table thead th.sortable:hover {
+  background-color: #c0c0c0;
+}
+
+.th-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sort-icon {
+  color: #666666;
+  display: flex;
+  align-items: center;
+}
+
+.sort-icon.active {
+  color: #3c8dbc;
+}
+
+.datatable-table tbody td {
+  padding: 6px 10px;
+  border: 1px solid #e1e4e8;
+  color: #333333;
+  vertical-align: middle;
+  font-size: 14px;
+}
+
+.datatable-table tbody tr:nth-of-type(odd) {
+  background-color: #FFFFFF;
+}
+
+.datatable-table tbody tr:nth-of-type(even) {
+  background-color: #F8F8FF;
+}
+
+.datatable-table tbody tr:hover td {
+  background-color: #f1f4f7;
+}
+
+
+/* ================= FOOTER / PAGINATION ================= */
+.datatable-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  border-top: 1px solid #f4f4f4;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.datatable-info {
+  font-size: 15px;
+  color: #666666;
+}
+
+.datatable-pagination {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.dt-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #d2d6de;
+  background-color: #ffffff;
+  color: #333333;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.15s;
+  user-select: none;
+}
+
+.dt-page-btn:hover:not(:disabled) {
+  background-color: #eee;
+  border-color: #ccc;
+}
+
+.dt-page-btn.active {
+  background-color: #3c8dbc;
+  border-color: #367fa9;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.dt-page-btn:disabled {
+  color: #ccc;
+  cursor: not-allowed;
+  background-color: #fafafa;
+  border-color: #eee;
+}
+
+.datatable-empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: #888888;
+  font-size: 13.5px;
+}

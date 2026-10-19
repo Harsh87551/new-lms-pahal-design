@@ -1,0 +1,397 @@
+@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Source+Sans+Pro:ital,wght@0,300;0,400;0,600;0,700;1,400&display=swap');
+@import "./pages/PageStructure.css";
+
+:root {
+  --crm-font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --crm-primary: #5e50a1;
+  --crm-primary-dark: #4a3e80;
+  --crm-header-bg: #5e50a1;
+  --crm-sidebar-bg: #222d32;
+  --crm-sidebar-dark: #1a2226;
+  --crm-blue: #3c8dbc;
+  --crm-blue-btn: #3c8dbc;
+  --crm-body-bg: #ecf0f5;
+  --crm-text-dark: #333333;
+  --crm-text-muted: #777777;
+  --crm-border: #d2d6de;
+  --crm-table-header-bg: #c8ced3;
+}
+
+*, *::before, *::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Ensure Font Awesome icons retain their icon font family */
+.fa, .fas, .far, .fab, [class^="fa-"], [class*=" fa-"] {
+  font-family: "FontAwesome", "Font Awesome 6 Free", "Font Awesome 5 Free" !important;
+  font-style: normal;
+  font-weight: normal;
+}
+
+
+html, body, #root {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100%;
+  overflow-x: hidden !important;
+  font-family: var(--crm-font-family);
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--crm-body-bg);
+  color: var(--crm-text-dark);
+  font-family: var(--crm-font-family);
+  font-size: 15px;
+  line-height: 1.42857143;
+}
+
+button, input, select, textarea, optgroup {
+  font-family: var(--crm-font-family);
+}
+
+svg text {
+  font-family: var(--crm-font-family);
+}
+.fa-windows.straight {
+  transform: rotate(25deg); 
+}
+/* ================= BULK ACTION OPTIONS BAR ================= */
+.records-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  min-height: 34px;
+}
+
+.all-records-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #333333;
+}
+
+.bulk-options-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-bulk-delete {
+  background-color: #ff0000;
+  color: #ffffff;
+  border: none;
+  padding: 5px 14px;
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: opacity 0.2s;
+}
+
+.btn-bulk-delete:hover {
+  opacity: 0.9;
+}
+
+.btn-bulk-active {
+  background-color: #ffffff;
+  color: #00a65a;
+  border: 1px solid #00a65a;
+  padding: 4px 14px;
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.2s;
+}
+
+.btn-bulk-active:hover {
+  background-color: #f0fdf4;
+}
+
+.btn-bulk-inactive {
+  background-color: #ffffff;
+  color: #ff0000;
+  border: 1px solid #ff0000;
+  padding: 4px 14px;
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.2s;
+}
+
+.btn-bulk-inactive:hover {
+  background-color: #fef2f2;
+}
+
+.dot-green {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #00a65a;
+  display: inline-block;
+}
+
+.dot-red {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #ff0000;
+  display: inline-block;
+}
+
+/* ================= TAILWIND UTILITY CLASSES FOR TOP HEADER ================= */
+:root {
+  --primary: #0f172a;
+  --color-primary: #0f172a;
+  --muted-foreground: #64748b;
+}
+
+.flex {
+  display: flex !important;
+}
+
+.flex-col {
+  flex-direction: column !important;
+}
+
+/* .gap-2 {
+  gap: 0.5rem !important;
+} */
+
+.text-3xl {
+  font-size: 1.875rem !important;
+  line-height: 2.25rem !important;
+}
+
+.font-bold {
+  font-weight: 700 !important;
+}
+
+.tracking-tight {
+  letter-spacing: -0.025em !important;
+}
+
+/* Tailwind v4 bg-linear-to-r from-primary to-primary/60 */
+.bg-linear-to-r,
+.bg-gradient-to-r {
+  background-image: linear-gradient(to right, var(--color-primary, #0f172a) 0%, rgba(15, 23, 42, 0.6) 100%) !important;
+}
+
+.from-primary {
+  --tw-gradient-from: var(--color-primary, #0f172a) !important;
+}
+
+.to-primary\/60 {
+  --tw-gradient-to: rgba(15, 23, 42, 0.6) !important;
+}
+
+.bg-clip-text {
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+}
+
+.text-transparent {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+.text-muted-foreground {
+  color: var(--muted-foreground, #64748b) !important;
+}
+
+.text-xs {
+  font-size: 0.85rem !important;
+  line-height: 1rem !important;
+}
+
+.italic {
+  font-style: italic !important;
+}
+
+/* ================= COMMON TOP BREADCRUMB HEADER ================= */
+.lead-top-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 4px 20px 14px 20px;
+  background: transparent !important;
+  background-color: transparent !important;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.lead-top-header h1 {
+  font-size: 1.5rem !important;
+  font-weight: 800 !important;
+}
+
+.lead-top-header-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@media (max-width: 1023px) {
+  .lead-top-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    padding: 6px 4px 10px 4px !important;
+    gap: 8px !important;
+  }
+
+  .lead-top-header h1 {
+    font-size: 1.35rem !important;
+    line-height: 1.25 !important;
+  }
+
+  .lead-top-header-right {
+    margin-left: 0 !important;
+    align-items: flex-start !important;
+    width: 100% !important;
+  }
+}
+
+.lead-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+ol.breadcrumb,
+ul.breadcrumb,
+.lead-breadcrumb-list {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  list-style: none !important;
+  list-style-type: none !important;
+  margin: 0 !important;
+  margin-left: auto !important;
+  padding: 0 !important;
+  background: transparent !important;
+  font-size: 13px !important;
+  user-select: none;
+}
+
+ol.breadcrumb > li,
+ul.breadcrumb > li,
+.lead-breadcrumb-list > li {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  list-style: none !important;
+  list-style-type: none !important;
+  margin: 0 !important;
+}
+
+ol.breadcrumb > li + li::before,
+ul.breadcrumb > li + li::before {
+  content: ">" !important;
+  color: #888888 !important;
+  padding: 0 4px !important;
+}
+
+.lead-bc-brand {
+  color: #ec0000;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.lead-bc-brand:hover {
+  text-decoration: underline;
+}
+
+.lead-bc-link {
+  color: #0000ff;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.lead-bc-link:hover {
+  text-decoration: underline;
+}
+
+.lead-bc-export-btn {
+  background-color: #00a65a;
+  color: #ffffff;
+  border-radius: 3px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  text-decoration: none;
+}
+
+.lead-bc-export-btn:hover {
+  background-color: #008d4c;
+}
+
+.lead-bc-active {
+  color: #0000ff;
+  font-weight: 500;
+}
+
+/* ================= SWEETALERT2 CRM THEME ENHANCEMENTS ================= */
+.crm-swal-popup {
+  border-radius: 8px !important;
+  font-family: inherit !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+  padding: 1.5rem !important;
+}
+
+.crm-swal-title {
+  font-size: 1.25rem !important;
+  font-weight: 600 !important;
+  color: #1e293b !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.swal2-container {
+  z-index: 999999 !important;
+}
+
+.swal2-html-container {
+  font-size: 0.95rem !important;
+  color: #475569 !important;
+  line-height: 1.5 !important;
+}
+
+.swal2-styled.crm-swal-confirm-btn {
+  border-radius: 4px !important;
+  font-weight: 500 !important;
+  padding: 8px 20px !important;
+  font-size: 13px !important;
+}
+
+.swal2-styled.crm-swal-cancel-btn {
+  border-radius: 4px !important;
+  font-weight: 500 !important;
+  padding: 8px 20px !important;
+  font-size: 13px !important;
+}
+

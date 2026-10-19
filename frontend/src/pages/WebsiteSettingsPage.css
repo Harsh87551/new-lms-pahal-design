@@ -1,0 +1,329 @@
+/* Website Settings Page Stylesheet */
+
+.ws-content-wrap {
+  font-family: 'Source Sans 3', 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  color: #333333;
+}
+
+/* Box Header Title */
+.ws-box-header {
+  background-color: #e6e6e6;
+  text-transform: uppercase;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #333333;
+  margin-bottom: 14px;
+  border-radius: 2px;
+}
+
+/* Two Column Layout */
+.ws-two-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+@media (max-width: 992px) {
+  .ws-two-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ws-left-column {
+  border-right: 1px dashed #cccccc;
+  padding-right: 20px;
+}
+
+@media (max-width: 992px) {
+  .ws-left-column {
+    border-right: none;
+    border-bottom: 1px dashed #cccccc;
+    padding-right: 0;
+    padding-bottom: 20px;
+  }
+}
+
+.ws-right-column {
+  padding-left: 6px;
+}
+
+/* Section Headings */
+.ws-section-title {
+  font-size: 15px;
+  color: #bb0000;
+  font-weight: 600;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Info Callout Box (Blue left border) */
+.ws-info-box {
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 12px;
+  border-left: 3px solid #006cd9;
+  background-color: #f9fbfd;
+  color: #444444;
+  margin-bottom: 12px;
+  text-align: justify;
+}
+
+/* Pill Badge */
+.ws-badge-blue {
+  background-color: #337ab7;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 2px 8px;
+  border-radius: 3px;
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-block;
+  text-transform: uppercase;
+}
+
+.ws-badge-blue:hover {
+  background-color: #286090;
+}
+
+/* Form Tables */
+.ws-table-form {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+  border: 1px solid #e0e0e0;
+  font-size: 12.5px;
+}
+
+.ws-table-form tr {
+  border-bottom: 1px solid #e7e7e7;
+}
+
+.ws-table-form tr:nth-child(even) {
+  background-color: #f9f9f9;
+}
+
+.ws-table-form td {
+  padding: 6px 10px;
+  vertical-align: middle;
+}
+
+.ws-table-form td.ws-label-col {
+  width: 140px;
+  font-weight: 500;
+  color: #333333;
+}
+
+/* Form Inputs */
+.ws-input {
+  width: 96%;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid #cccccc;
+  border-radius: 2px;
+  font-size: 12.5px;
+  background-color: #ffffff;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.ws-input:focus {
+  border-color: #66afe9;
+  box-shadow: 0 0 4px rgba(102, 175, 233, 0.5);
+}
+
+.ws-textarea {
+  width: 98%;
+  height: 180px;
+  padding: 6px 8px;
+  border: 1px solid #cccccc;
+  border-radius: 2px;
+  font-size: 12.5px;
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.ws-textarea:focus {
+  border-color: #66afe9;
+  box-shadow: 0 0 4px rgba(102, 175, 233, 0.5);
+}
+
+.ws-select {
+  width: 96%;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid #cccccc;
+  border-radius: 2px;
+  font-size: 12.5px;
+  background-color: #ffffff;
+  outline: none;
+}
+
+/* Green Action Button */
+.ws-btn-update {
+  background-color: #00a65a;
+  border: 1px solid #008d4c;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: bold;
+  padding: 6px 16px;
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 0.15s ease;
+}
+
+.ws-btn-update:hover {
+  background-color: #008d4c;
+}
+
+.ws-btn-center-wrapper {
+  text-align: center;
+  margin-top: 8px;
+  margin-bottom: 20px;
+}
+
+/* Checkbox Row Styling */
+.ws-checkbox-row {
+  font-size: 12px;
+  padding: 6px 10px;
+  background-color: #ffffff;
+  line-height: 1.6;
+}
+
+.ws-checkbox-label {
+  font-weight: bold;
+  text-transform: uppercase;
+  color: #222222;
+  cursor: pointer;
+}
+
+.ws-action-link-right {
+  font-size: 11px;
+  color: #0000ff;
+  float: right;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ws-sub-checkboxes {
+  line-height: 24px;
+  font-style: italic;
+  font-size: 12px;
+  padding: 6px 10px;
+  color: #444444;
+}
+
+/* Image Upload Cards */
+.ws-image-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid #e0e0e0;
+  padding: 8px 12px;
+  background-color: #fafafa;
+  margin-bottom: 12px;
+}
+
+.ws-image-label {
+  text-align: right;
+  padding-right: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #333333;
+}
+
+.ws-image-label a {
+  font-size: 11.5px;
+  color: #0000ff;
+  font-style: italic;
+  text-decoration: underline;
+  cursor: pointer;
+  display: block;
+  margin-top: 3px;
+}
+
+.ws-image-box {
+  border: 1px dashed #cccccc;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  font-size: 11px;
+  color: #777777;
+  text-align: center;
+}
+
+.ws-image-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ws-image-box input[type="file"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* QR Code Modal */
+.ws-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+}
+
+.ws-modal-box {
+  background: #ffffff;
+  border-radius: 4px;
+  width: 100%;
+  max-width: 440px;
+  padding: 20px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  text-align: center;
+}
+
+.ws-toast {
+  margin-bottom: 12px;
+  padding: 8px 14px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ws-toast.success {
+  background-color: #d1fae5;
+  border: 1px solid #6ee7b7;
+  color: #065f46;
+}
+
+.ws-toast.error {
+  background-color: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
