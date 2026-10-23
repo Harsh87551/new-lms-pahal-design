@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Video, PlusCircle, ArrowRight, Search, Pencil, X, ExternalLink, Copy, Check, } from "lucide-react";
+import { Video, PlusCircle, ArrowRight, Search, Pencil, X, ExternalLink, Copy, Check, Layers, Clock, CheckCircle2, TrendingUp, } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
 import { useDebounce } from "../hooks/useDebounce";
@@ -7,6 +7,7 @@ import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweet
 import Select from "react-select";
 import { standard38SelectStyles, } from "../components/common/ReactSelectStyles";
 import "./OnlineClasses.css";
+import "./CoursesView.css";
 const OnlineClassesPage = () => {
     const [classes, setClasses] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -321,60 +322,103 @@ const OnlineClassesPage = () => {
         }
         return raw;
     };
-    return (<AdminLayout>
-      <div className="online-classes-page-container">
 
-        {/* Main White Card Container */}
-        <div className="classes-main-card">
-          {/* Header Section inside Card */}
-          <div className="classes-header-wrap">
-            <div className="classes-header-left">
-              <div className="classes-video-icon-box">
-                <Video size={24}/>
+    const classActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={openAddModal}
+        >
+          <PlusCircle size={16} strokeWidth={2.5} />
+          <span>Create Class</span>
+        </button>
+      </div>
+    );
+
+    return (
+      <AdminLayout
+        title="Online Classes Directory"
+        pageName="Online Classes Directory"
+        icon={<Video size={24} className="lead-page-title-icon" />}
+        subtitle="Manage online live classes, Zoom meeting credentials, YouTube links, and schedules."
+        actions={classActions}
+      >
+        <div className="online-classes-page-container">
+          {/* Main White Card Container */}
+          <div className="classes-main-card">
+
+          {/* 4 KPI Grid Cards matching CoursesView */}
+          <div className="cv-kpi-grid" style={{ marginBottom: "20px" }}>
+            <div
+              className={`cv-kpi-card cv-card-blue ${statusFilter === "" && classStatusFilter === "" ? "cv-card-selected" : ""}`}
+              onClick={() => { setStatusFilter(""); setClassStatusFilter(""); }}
+              role="button"
+              tabIndex={0}
+              title="Show all classes"
+            >
+              <div className="cv-kpi-title-row">
+                <span className="cv-kpi-label">TOTAL CLASSES</span>
+                <span className="cv-kpi-chip cv-chip-blue"><Layers size={11} /> All Records</span>
               </div>
-              <div>
-                <h2 className="classes-title">Online Classes Directory</h2>
-                <p className="classes-subtitle">
-                  Manage online live classes, Zoom meeting credentials, YouTube links, and schedules.
-                </p>
-              </div>
-            </div>
-
-            <button type="button" className="btn-create-class" onClick={openAddModal}>
-              <PlusCircle size={16}/>
-              CREATE NEW CLASS
-            </button>
-          </div>
-
-          {/* 3 Metric Status Cards Row */}
-          <div className="metric-cards-row">
-            {/* Active Class Pill */}
-            <div className={`metric-pill metric-green ${statusFilter === "Active" ? "metric-active" : ""}`} onClick={() => setStatusFilter(statusFilter === "Active" ? "" : "Active")} title="Filter by Active Classes">
-              <span className="metric-pill-text">
-                Active Class : {stats.active}
-              </span>
-              <div className="metric-pill-arrow">
-                <ArrowRight size={13} strokeWidth={2.5}/>
-              </div>
-            </div>
-
-            {/* Inactive Class Pill */}
-            <div className={`metric-pill metric-orange ${statusFilter === "Inactive" ? "metric-active" : ""}`} onClick={() => setStatusFilter(statusFilter === "Inactive" ? "" : "Inactive")} title="Filter by Inactive Classes">
-              <span className="metric-pill-text">
-                Inactive Class : {stats.inactive}
-              </span>
-              <div className="metric-pill-arrow">
-                <ArrowRight size={13} strokeWidth={2.5}/>
+              <div className="cv-kpi-bottom-row">
+                <div className="cv-kpi-value">{stats.total}</div>
+                <div className="cv-kpi-icon-box cv-box-blue"><Video size={20} /></div>
               </div>
             </div>
 
-            {/* All Classes Pill */}
-            <div className={`metric-pill metric-blue ${statusFilter === "" ? "metric-active" : ""}`} onClick={() => setStatusFilter("")} title="Show All Classes">
-              <span className="metric-pill-text">
-                All Classes : {stats.total}
-              </span>
-              <div className="metric-pill-arrow">
-                <ArrowRight size={13} strokeWidth={2.5}/>
+            <div
+              className={`cv-kpi-card cv-card-green ${statusFilter === "Active" ? "cv-card-selected-green" : ""}`}
+              onClick={() => setStatusFilter(statusFilter === "Active" ? "" : "Active")}
+              role="button"
+              tabIndex={0}
+              title="Filter active classes"
+            >
+              <div className="cv-kpi-title-row">
+                <span className="cv-kpi-label">ACTIVE CLASSES</span>
+                <span className="cv-kpi-chip cv-chip-green"><TrendingUp size={11} /> Published</span>
+              </div>
+              <div className="cv-kpi-bottom-row">
+                <div className="cv-kpi-value cv-val-green">{stats.active}</div>
+                <div className="cv-kpi-icon-box cv-box-green"><CheckCircle2 size={20} /></div>
+              </div>
+            </div>
+
+            <div
+              className={`cv-kpi-card cv-card-purple ${classStatusFilter === "Live" ? "cv-card-selected-purple" : ""}`}
+              onClick={() => setClassStatusFilter(classStatusFilter === "Live" ? "" : "Live")}
+              role="button"
+              tabIndex={0}
+              title="Filter live classes"
+            >
+              <div className="cv-kpi-title-row">
+                <span className="cv-kpi-label">LIVE STREAMING</span>
+                <span className="cv-kpi-chip cv-chip-purple"><Video size={11} /> Live Now</span>
+              </div>
+              <div className="cv-kpi-bottom-row">
+                <div className="cv-kpi-value cv-val-purple">
+                  {classes.filter((c) => c.classstatus === "Live").length}
+                </div>
+                <div className="cv-kpi-icon-box cv-box-purple"><Video size={20} /></div>
+              </div>
+            </div>
+
+            <div
+              className={`cv-kpi-card cv-card-red ${classStatusFilter === "Upcoming" ? "cv-card-selected-red" : ""}`}
+              onClick={() => setClassStatusFilter(classStatusFilter === "Upcoming" ? "" : "Upcoming")}
+              role="button"
+              tabIndex={0}
+              title="Filter upcoming classes"
+            >
+              <div className="cv-kpi-title-row">
+                <span className="cv-kpi-label">UPCOMING CLASSES</span>
+                <span className="cv-kpi-chip cv-chip-red"><Clock size={11} /> Scheduled</span>
+              </div>
+              <div className="cv-kpi-bottom-row">
+                <div className="cv-kpi-value cv-val-red">
+                  {classes.filter((c) => c.classstatus === "Upcoming").length}
+                </div>
+                <div className="cv-kpi-icon-box cv-box-red"><Clock size={20} /></div>
               </div>
             </div>
           </div>

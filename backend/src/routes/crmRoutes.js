@@ -63,6 +63,7 @@ import {
   updatePageStructure,
   addPageStructure,
   deletePageStructure,
+  reorderPageStructure,
   getMenuIcons,
   getPerformanceReport,
   recordAttendance,
@@ -185,6 +186,7 @@ router.post("/change-password", changePassword);
 router.get("/sidebar-menu", getSidebarMenu);
 router.get("/page-structure", getPageStructure);
 router.post("/page-structure", addPageStructure);
+router.post("/page-structure/reorder", reorderPageStructure);
 router.put("/page-structure/:id", updatePageStructure);
 router.delete("/page-structure/:id", deletePageStructure);
 router.get("/menu-icons", getMenuIcons);

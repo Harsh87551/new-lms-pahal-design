@@ -121,25 +121,22 @@ const AddStudentPage = () => {
             setSubmitting(false);
         }
     };
-    return (<AdminLayout>
-      <div className="students-page-container">
-        {/* HERO BANNER - Exact match to legacy addstudents.php */}
-        <div className="app-hero-header">
-          <div>
-            <h2 className="app-hero-title">
-              <UserPlus size={24}/> Add Student Record
-            </h2>
-            <p className="app-hero-subtitle">
-              Fast, dynamic student enrollment and fee calculation management
-            </p>
-          </div>
-          <div>
-            <button type="button" className="btn-hero-action" onClick={() => navigate("/students")}>
-              <ArrowLeft size={15}/> Student Directory
-            </button>
-          </div>
-        </div>
 
+    const addStudentActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-refresh"
+          onClick={() => navigate("/students")}
+        >
+          <ArrowLeft size={13} />
+          <span>Student Directory</span>
+        </button>
+      </div>
+    );
+
+    return (<AdminLayout actions={addStudentActions}>
+      <div className="students-page-container">
         {/* MAIN FORM CARD - Exact single full width panel with NO extra side boxes */}
         <div className="form-panel-card">
           <form onSubmit={handleSubmit}>

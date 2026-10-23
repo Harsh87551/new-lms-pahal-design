@@ -2,42 +2,92 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
 import authRoutes from "./routes/authRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import crmRoutes from "./routes/crmRoutes.js";
 import lmsRoutes from "./routes/lmsRoutes.js";
 import { initializeLmsTables } from "./scripts/init_lms_tables.js";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Ensure .env is loaded regardless of current working directory
 dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../.env") });
+dotenv.config({ path: path.resolve(__dirname, ".env") });
 
 // Ensure LMS tables are initialized
-initializeLmsTables().catch(err => console.error("LMS init error:", err));
+initializeLmsTables().catch((err) => console.error("LMS init error:", err));
 
 const app = express();
-const PORT = process.env.PORT || 5001;
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
+const PORT = process.env.PORT || 3009;
+const configuredClientUrl = (process.env.CLIENT_URL || "https://lms.pahaldesign.com/lms").replace(/\/+$/, "");
 
-app.use(cors({
-  origin: function (origin, callback) {
-    // Allow any origin for local development, or fallback to true if no origin
-    callback(null, true);
-  },
-  credentials: true,
-}));
+// Enable reverse proxy trust (critical for LiteSpeed / Nginx / Apache / cPanel)
+app.set("trust proxy", 1);
 
-app.use(express.json());
+// Allowed origins for CORS with credentials
+const allowedOrigins = [
+  configuredClientUrl,
+  "http://lms.pahaldesign.com/lms",
+  "https://apibc.pahaldesign.com",
+  "http://localhost:3009",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:3000",
+];
+
+app.use(
+  cors({
+    origin: function (origin, callback) {
+      // Allow non-browser requests (mobile apps, curl, server-to-server)
+      if (!origin) return callback(null, true);
+
+      const normalized = origin.replace(/\/+$/, "");
+      if (
+        allowedOrigins.includes(normalized) ||
+        normalized.endsWith("pahaldesign.com") ||
+        normalized.includes("localhost") ||
+        normalized.includes("127.0.0.1")
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "x-active-user-id",
+      "x-active-user-role",
+      "x-active-user-admin",
+      "x-active-user-branch",
+      "x-active-user-center",
+      "X-Requested-With",
+      "Accept",
+      "Origin",
+    ],
+  })
+);
+
+app.use(express.json({ limit: "50mb" }));
+app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(cookieParser());
 
-// API Routes
-app.use("/api", authRoutes);
-app.use("/api", dashboardRoutes);
-app.use("/api", crmRoutes);
-app.use("/api", lmsRoutes);
-
-// Health check
-app.get("/api/health", (req, res) => {
-  res.json({ status: "OK", timestamp: new Date().toISOString() });
-});
+// API Routes mounted on both /api and /lms/api for reverse proxy support
+const apiPrefixes = ["/api", "/lms/api"];
+for (const prefix of apiPrefixes) {
+  app.use(prefix, authRoutes);
+  app.use(prefix, dashboardRoutes);
+  app.use(prefix, crmRoutes);
+  app.use(prefix, lmsRoutes);
+  app.get(`${prefix}/health`, (req, res) => {
+    res.json({ status: "OK", timestamp: new Date().toISOString() });
+  });
+}
 
 // Global Error Handler
 app.use((err, req, res, next) => {

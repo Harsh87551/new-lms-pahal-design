@@ -264,30 +264,28 @@ const CollegeDetailsPage = () => {
             }
         }
     };
-    return (<AdminLayout pageName="College Details">
+
+    const collegeActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={openAddModal}
+        >
+          <Plus size={14} />
+          <span>Add College Partner</span>
+        </button>
+      </div>
+    );
+
+    return (<AdminLayout actions={collegeActions}>
       <div className="hrm-wrapper cd-page-container">
         <div className="hrm-tabs-card">
           <UserNavTabs activeTab="college-details"/>
 
           <div className="hrm-tab-body">
-            {/* Top Header Banner */}
-            <div className="cd-header-banner">
-          <div className="cd-banner-title-area">
-            <div className="cd-banner-icon">
-              <Building2 size={30} color="#ffffff"/>
-            </div>
-            <div className="cd-banner-text">
-              <h2>College Details &amp; Partner Management</h2>
-              <p>Manage registered partner colleges, institutional contacts, login credentials, and status</p>
-            </div>
-          </div>
-          <button type="button" className="btn-cd-add-partner" onClick={openAddModal}>
-            <Plus size={16}/> Add New College Partner
-          </button>
-        </div>
-
-        {/* KPI Summary Cards Grid */}
-        <div className="cd-kpi-grid">
+            {/* KPI Summary Cards Grid */}
+            <div className="cd-kpi-grid">
           <div className="cd-kpi-card">
             <div>
               <div className="cd-kpi-num">{totalCount}</div>

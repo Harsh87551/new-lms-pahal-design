@@ -1,8 +1,8 @@
 /* Institute Details / Super Admin Page Stylesheet */
 
 .inst-page-container {
-  padding: 10px 18px 20px;
-  background-color: #f4f6f9;
+  padding: 0 0 20px;
+  background-color: transparent;
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   color: #333333;
 }

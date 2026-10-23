@@ -52,7 +52,7 @@ const ChangePasswordPage = () => {
             setLoading(false);
         }
     };
-    return (<AdminLayout pageName="CHANGE/UPDATE SETTINGS">
+    return (<AdminLayout>
       <div className="cp-page-container">
         <div className="cp-card">
           <h4 className="cp-title">CHANGE PASSWORD</h4>

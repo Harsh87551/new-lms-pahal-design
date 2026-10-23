@@ -406,31 +406,22 @@ const StudentsPage = () => {
         alert(`Success! Student ${courseStudent.name} (ID: ${canonicalId}) enrolled in ${newCourseName}. Existing Student ID preserved!`);
         setCourseModalOpen(false);
     };
-    return (<AdminLayout>
+
+    const studentActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={() => navigate("/add-student")}
+        >
+          <UserPlus size={14} />
+          <span>Add Student</span>
+        </button>
+      </div>
+    );
+
+    return (<AdminLayout actions={studentActions}>
       <div className="students-page-container">
-     
-        {/* Page Header Banner */}
-        <div className="students-header-card">
-          <div className="students-header-left">
-            <div className="students-header-icon-box">
-              <Users size={22} color="#ffffff"/>
-            </div>
-            <div>
-              <h2 className="students-header-title">Student Directory</h2>
-              <p className="students-header-subtitle">
-                Search, filter, manage admissions and view complete student records
-              </p>
-            </div>
-          </div>
-          <div className="students-hdr-actions">
-            <button type="button" className="btn-students-hdr-action" onClick={() => navigate("/add-student")}>
-              <PlusCircle size={15}/> New Admission
-            </button>
-            <button type="button" className="btn-students-hdr-action" onClick={() => navigate("/add-student")}>
-              <UserPlus size={15}/> Add Student
-            </button>
-          </div>
-        </div>
 
         {/* Multi-Criteria Filter Card */}
         <div className="students-filter-card">

@@ -31,12 +31,16 @@ export const login = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid contact number or password." });
     }
 
-    const maxAge = stayLogin ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
-    res.cookie("pahal_admin_id", String(user.ID), {
+    const isProd = process.env.NODE_ENV === "production" || !!process.env.COOKIE_DOMAIN;
+    const cookieOptions = {
       httpOnly: true,
       maxAge,
-      sameSite: "lax",
-    });
+      sameSite: isProd ? "none" : "lax",
+      secure: isProd,
+      domain: process.env.COOKIE_DOMAIN || undefined,
+      path: "/",
+    };
+    res.cookie("pahal_admin_id", String(user.ID), cookieOptions);
 
     return res.json({
       success: true,
@@ -63,13 +67,20 @@ export const login = async (req, res) => {
 };
 
 export const logout = (req, res) => {
-  res.clearCookie("pahal_admin_id");
+  const isProd = process.env.NODE_ENV === "production" || !!process.env.COOKIE_DOMAIN;
+  res.clearCookie("pahal_admin_id", {
+    httpOnly: true,
+    sameSite: isProd ? "none" : "lax",
+    secure: isProd,
+    domain: process.env.COOKIE_DOMAIN || undefined,
+    path: "/",
+  });
   return res.json({ success: true, message: "Logged out successfully" });
 };
 
 export const checkAuth = async (req, res) => {
   try {
-    const adminId = req.cookies.pahal_admin_id;
+    const adminId = req.cookies?.pahal_admin_id || req.headers["x-active-user-id"];
     if (!adminId) {
       return res.json({ success: true, authenticated: false });
     }

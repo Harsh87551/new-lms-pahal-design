@@ -1,8 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Source+Sans+Pro:ital,wght@0,300;0,400;0,600;0,700;1,400&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Source+Sans+Pro:ital,wght@0,300;0,400;0,600;0,700;1,400&display=swap");
+@import "./pages/Dashboard.css";
 @import "./pages/PageStructure.css";
 
 :root {
-  --crm-font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --crm-font-family:
+    "Source Sans Pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --crm-primary: #5e50a1;
   --crm-primary-dark: #4a3e80;
   --crm-header-bg: #5e50a1;
@@ -17,21 +19,30 @@
   --crm-table-header-bg: #c8ced3;
 }
 
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
 /* Ensure Font Awesome icons retain their icon font family */
-.fa, .fas, .far, .fab, [class^="fa-"], [class*=" fa-"] {
-  font-family: "FontAwesome", "Font Awesome 6 Free", "Font Awesome 5 Free" !important;
+.fa,
+.fas,
+.far,
+.fab,
+[class^="fa-"],
+[class*=" fa-"] {
+  font-family:
+    "FontAwesome", "Font Awesome 6 Free", "Font Awesome 5 Free" !important;
   font-style: normal;
   font-weight: normal;
 }
 
-
-html, body, #root {
+html,
+body,
+#root {
   width: 100%;
   max-width: 100%;
   min-height: 100%;
@@ -50,7 +61,11 @@ body {
   line-height: 1.42857143;
 }
 
-button, input, select, textarea, optgroup {
+button,
+input,
+select,
+textarea,
+optgroup {
   font-family: var(--crm-font-family);
 }
 
@@ -58,7 +73,7 @@ svg text {
   font-family: var(--crm-font-family);
 }
 .fa-windows.straight {
-  transform: rotate(25deg); 
+  transform: rotate(25deg);
 }
 /* ================= BULK ACTION OPTIONS BAR ================= */
 .records-bulk-bar {
@@ -189,7 +204,11 @@ svg text {
 /* Tailwind v4 bg-linear-to-r from-primary to-primary/60 */
 .bg-linear-to-r,
 .bg-gradient-to-r {
-  background-image: linear-gradient(to right, var(--color-primary, #0f172a) 0%, rgba(15, 23, 42, 0.6) 100%) !important;
+  background-image: linear-gradient(
+    to right,
+    var(--color-primary, #0f172a) 0%,
+    rgba(15, 23, 42, 0.6) 100%
+  ) !important;
 }
 
 .from-primary {
@@ -228,22 +247,66 @@ svg text {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 4px 20px 14px 20px;
+  padding: 0 0 12px 0;
+  margin: 0;
   background: transparent !important;
   background-color: transparent !important;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
 }
 
-.lead-top-header h1 {
+.lead-header-text-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.lead-page-title {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 9px !important;
   font-size: 1.5rem !important;
   font-weight: 800 !important;
+  color: #0f172a !important;
+  margin: 0 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.lead-page-title-icon {
+  color: #1681ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .lead-page-title {
+  color: #f8fafc !important;
+}
+
+[data-theme="dark"] .lead-page-title-icon {
+  color: #3b82f6;
+}
+
+.lead-page-subtitle {
+  font-size: 13px !important;
+  font-style: italic !important;
+  color: #64748b !important;
+  margin: 0 !important;
+  line-height: 1.4 !important;
+}
+
+[data-theme="dark"] .lead-page-subtitle {
+  color: #94a3b8 !important;
 }
 
 .lead-top-header-right {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  justify-content: center;
   gap: 8px;
   margin-left: auto;
 }
@@ -252,11 +315,11 @@ svg text {
   .lead-top-header {
     flex-direction: column !important;
     align-items: flex-start !important;
-    padding: 6px 4px 10px 4px !important;
-    gap: 8px !important;
+    padding: 0 0 10px 0 !important;
+    gap: 10px !important;
   }
 
-  .lead-top-header h1 {
+  .lead-page-title {
     font-size: 1.35rem !important;
     line-height: 1.25 !important;
   }
@@ -272,6 +335,62 @@ svg text {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Quick Action Buttons matching Screenshot 1 */
+.btn-dash-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: all 0.15s ease;
+}
+
+.btn-dash-refresh:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+[data-theme="dark"] .btn-dash-refresh {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.btn-dash-create {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border-radius: 8px;
+  background: #1681ff;
+  border: 1px solid #1681ff;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(22, 129, 255, 0.28);
+  transition: all 0.15s ease;
+}
+
+.btn-dash-create:hover {
+  background: #0f70df;
+  border-color: #0f70df;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(22, 129, 255, 0.35);
+}
+
+.btn-dash-create:active {
+  transform: translateY(0);
 }
 
 ol.breadcrumb,
@@ -300,21 +419,23 @@ ul.breadcrumb > li,
   list-style: none !important;
   list-style-type: none !important;
   margin: 0 !important;
+  padding: 0 !important;
 }
 
 ol.breadcrumb > li + li::before,
 ul.breadcrumb > li + li::before {
   content: ">" !important;
-  color: #888888 !important;
+  color: #94a3b8 !important;
   padding: 0 4px !important;
+  font-size: 12px !important;
 }
 
 .lead-bc-brand {
-  color: #ec0000;
-  font-weight: 700;
+  color: #d9534f !important;
+  font-weight: 600 !important;
+  font-size: 13px !important;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   cursor: pointer;
   text-decoration: none;
 }
@@ -324,7 +445,7 @@ ul.breadcrumb > li + li::before {
 }
 
 .lead-bc-link {
-  color: #0000ff;
+  color: #2563eb;
   text-decoration: none;
   cursor: pointer;
 }
@@ -352,15 +473,18 @@ ul.breadcrumb > li + li::before {
 }
 
 .lead-bc-active {
-  color: #0000ff;
-  font-weight: 500;
+  color: #2563eb !important;
+  font-weight: 500 !important;
+  font-size: 13px !important;
 }
 
-/* ================= SWEETALERT2 CRM THEME ENHANCEMENTS ================= */
+/* ================= SWEETALERT2 LMS THEME ENHANCEMENTS ================= */
 .crm-swal-popup {
   border-radius: 8px !important;
   font-family: inherit !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+  box-shadow:
+    0 10px 25px -5px rgba(0, 0, 0, 0.15),
+    0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
   padding: 1.5rem !important;
 }
 
@@ -394,4 +518,3 @@ ul.breadcrumb > li + li::before {
   padding: 8px 20px !important;
   font-size: 13px !important;
 }
-

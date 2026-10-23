@@ -224,7 +224,7 @@ export const CentreDetailsView = ({ onRefresh }) => {
         const name = item.counselor_name || counselors.find((c) => c.ID === aid)?.name || "Counselor";
         return `[${aid}] ${name}`;
     };
-    return (<div className="cd-container">
+    return (<div>
       {/* Toast Notification */}
       {toast && (<div style={{
                 position: "fixed",

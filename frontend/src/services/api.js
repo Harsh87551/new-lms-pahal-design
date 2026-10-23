@@ -1,6 +1,21 @@
 import axios from "axios";
-// const API_BASE = "http://localhost:5000/api";
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5001/api";
+const resolveApiBase = () => {
+    // 1. Explicit environment variable (from .env or .env.production)
+    if (import.meta.env.VITE_API_BASE) {
+        return import.meta.env.VITE_API_BASE.replace(/\/+$/, "");
+    }
+    // 2. Production or hosted on pahaldesign.com domain (e.g. https://lms.pahaldesign.com/lms)
+    if (typeof window !== "undefined") {
+        const hostname = window.location.hostname || "";
+        const origin = window.location.origin || "";
+        if (hostname.endsWith("pahaldesign.com") || hostname.includes("pahaldesign") || origin.includes("pahaldesign.com")) {
+            return "https://apibc.pahaldesign.com/api";
+        }
+    }
+    // 3. Local fallback (matching backend port 3009)
+    return "http://localhost:3009/api";
+};
+export const API_BASE = resolveApiBase();
 const api = axios.create({
     baseURL: API_BASE,
     withCredentials: true,
@@ -124,8 +139,10 @@ export const crmAPI = {
     getPageStructure: (params) => api.get("/page-structure", { params }),
     updatePageStructure: (id, data) => api.put(`/page-structure/${id}`, data),
     addPageStructure: (data) => api.post("/page-structure", data),
-    deletePageStructure: (id) => api.delete(`/page-structure/${id}`),
-    getMenuIcons: () => api.get("/menu-icons"),
+    reorderPageStructure: (items) => {
+      const payload = Array.isArray(items) ? { items } : (items && Array.isArray(items.items) ? items : { items: items || [] });
+      return api.post("/page-structure/reorder", payload);
+    },
     // Performance Report
     getPerformanceReport: (params) => api.get("/performance-report", { params }),
     recordAttendance: (data) => api.post("/performance-report/attendance", data),
@@ -187,5 +204,22 @@ export const lmsAPI = {
     // Announcements
     getAnnouncements: () => api.get("/lms/announcements"),
     createAnnouncement: (data) => api.post("/lms/announcements", data),
+    // Test Series 3-tier hierarchy (Exams -> Subjects -> Classifications -> Papers)
+    getTestSeriesStructure: () => api.get("/test-series/structure"),
+    getTestSeriesPapers: (params) => api.get("/test-series/tests", { params }),
+    getTestPaperById: (id) => api.get(`/test-series/tests/${id}`),
+    // Dedicated LMS Page Structure & Dynamic Sidebar (exclusively on lms_page_structure)
+    getLmsPageStructure: (params) => api.get("/lms/page-structure", { params }),
+    addLmsPageStructure: (data) => api.post("/lms/page-structure", data),
+    updateLmsPageStructure: (id, data) => api.put(`/lms/page-structure/${id}`, data),
+    deleteLmsPageStructure: (id) => api.delete(`/lms/page-structure/${id}`),
+    batchLmsPageStructure: (action, ids) => api.post("/lms/page-structure/batch", { action, ids }),
+    reorderLmsPageStructure: (items) => {
+        const payload = Array.isArray(items) ? { items } : (items && Array.isArray(items.items) ? items : { items: items || [] });
+        return api.post("/lms/page-structure/reorder", payload);
+    },
+    getLmsSidebarMenu: (userId) => api.get("/lms/sidebar-menu", { params: { userId } }),
+    getConsoleNavigationOrder: () => api.get("/console-settings/navigation-order"),
+    saveConsoleNavigationOrder: (data) => api.post("/console-settings/navigation-order", data),
 };
 export default api;

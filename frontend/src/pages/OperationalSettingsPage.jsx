@@ -6,9 +6,6 @@ import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import { WebsiteSettingsView } from "./WebsiteSettingsPage";
-import LeadSourceView from "./LeadSourceView";
-import LeadStatusView from "./LeadStatusView";
-import LeadSubStageView from "./LeadSubStageView";
 import CentreDetailsView from "./CentreDetailsView";
 import CoursesView from "./CoursesView";
 import BatchDetailsView from "./BatchDetailsView";
@@ -52,20 +49,16 @@ const OperationalSettingsPage = ({ defaultTab }) => {
         { id: "courses", label: "Courses" },
         { id: "batches", label: "Batch Details" },
         { id: "branches", label: "Centre Details" },
-        { id: "lead-source", label: "Lead Source" },
-        { id: "lead-status", label: "Lead Status" },
-        { id: "lead-sub-stage", label: "Lead Sub Stage" },
-        { id: "settings", label: "Website Settings" },
+        { id: "settings", label: "Website & LMS Settings" },
+        { id: "logfiles", label: "Activity Logs" },
     ], []);
 
     const isTabActive = (tabId) => {
         if (tabId === "courses") return activeTab === "courses";
         if (tabId === "batches") return activeTab === "batches" || activeTab === "batch-details";
         if (tabId === "branches") return activeTab === "branches" || activeTab === "centre-details";
-        if (tabId === "lead-source") return activeTab === "lead-source" || activeTab === "sources";
-        if (tabId === "lead-status") return activeTab === "lead-status" || activeTab === "statuses";
-        if (tabId === "lead-sub-stage") return activeTab === "lead-sub-stage";
         if (tabId === "settings") return activeTab === "settings" || activeTab === "website-settings";
+        if (tabId === "logfiles") return activeTab === "logfiles" || activeTab === "user-log-file";
         return false;
     };
 
@@ -727,168 +720,19 @@ const OperationalSettingsPage = ({ defaultTab }) => {
           </div>
 
           <div className="tab-content">
-            {activeTab === "courses" ? (<CoursesView onRefresh={fetchSettings}/>) : activeTab === "batches" || activeTab === "batch-details" ? (<BatchDetailsView onRefresh={fetchSettings}/>) : activeTab === "settings" || activeTab === "website-settings" ? (<WebsiteSettingsView />) : activeTab === "branches" || activeTab === "centre-details" ? (<CentreDetailsView onRefresh={fetchSettings}/>) : activeTab === "lead-source" || activeTab === "sources" ? (<LeadSourceView onRefresh={fetchSettings}/>) : activeTab === "lead-status" || activeTab === "statuses" ? (<LeadStatusView onRefresh={fetchSettings}/>) : activeTab === "lead-sub-stage" ? (<LeadSubStageView onRefresh={fetchSettings}/>) : activeTab === "logfiles" || activeTab === "user-log-file" || activeTab === "log-files" || activeTab === "user_log_file" ? (<UserLogFilePage />) : (<>
-                {/* Toolbar Form */}
-                <div className="box-header-toolbar">
-              <table width="100%" border={0} cellPadding={0} cellSpacing={0}>
-                <tbody>
-                  <tr>
-                    <td>
-                      <button type="button" className="btn-add-page" onClick={openAddModal}>
-                        <PlusSquare size={13}/>
-                        <span>ADD NEW {getTabTitle().toUpperCase()}</span>
-                      </button>
-                    </td>
-                    <td align="right" style={{ fontSize: "12px" }}>
-                      <div style={{ position: "relative", display: "inline-block" }}>
-                        <input type="text" className="toolbar-search-input" placeholder="Search..." value={search} onChange={(e) => setSearch(e.target.value)}/>
-                        <Search size={13} style={{
-                position: "absolute",
-                right: "8px",
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: "#888",
-                pointerEvents: "none",
-            }}/>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Small Boxes Row */}
-            <div className="small-boxes-row">
-              <div className="small-box-col" onClick={() => setStatusFilter(statusFilter === 1 ? "all" : 1)}>
-                <div className={`small-box bg-green-gradient ${statusFilter === 1 ? "selected-filter" : ""}`}>
-                  <div className="inner">
-                    Active : <b>{activeCount}</b>
-                  </div>
-                </div>
-              </div>
-
-              <div className="small-box-col" onClick={() => setStatusFilter(statusFilter === 0 ? "all" : 0)}>
-                <div className={`small-box bg-yellow-gradient ${statusFilter === 0 ? "selected-filter" : ""}`}>
-                  <div className="inner">
-                    Inactive : <b>{inactiveCount}</b>
-                  </div>
-                </div>
-              </div>
-
-              <div className="small-box-col">
-                <div className="small-box bg-red-gradient">
-                  <div className="inner">
-                    Total In MySQL : <b>{currentList.length}</b>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Bulk Action Options Bar / All Records Header */}
-            <div className="records-bulk-bar" style={{ padding: "0 10px", marginTop: "15px" }}>
-              <div className="all-records-title">All Records : {filteredList.length}</div>
-              {selectedIds.length > 0 && (<div className="bulk-options-group">
-                  <button type="button" className="btn-bulk-delete" onClick={handleBulkDelete}>
-                    Delete
-                  </button>
-                  <button type="button" className="btn-bulk-active" onClick={() => handleBulkStatus(1)}>
-                    <span className="dot-green"></span> Active
-                  </button>
-                  <button type="button" className="btn-bulk-inactive" onClick={() => handleBulkStatus(0)}>
-                    <span className="dot-red"></span> Inactive
-                  </button>
-                </div>)}
-            </div>
-
-            {/* The Exact Table */}
-            <div style={{ width: "100%", overflowX: "auto" }}>
-              <table className="exact-php-table" id="tblData" cellPadding={1} cellSpacing={1}>
-                <thead>
-                  <tr className="header-row">
-                    <td style={{ width: "50px" }}>ID</td>
-                    <td style={{ width: "50px" }}>
-                      <input type="checkbox" checked={filteredList.length > 0 &&
-                selectedIds.length === filteredList.length} onChange={toggleSelectAll} style={{ cursor: "pointer" }}/>
-                    </td>
-                    <td style={{ width: "80px" }}>Sort</td>
-                    <td style={{ width: "100px", textAlign: "left", paddingLeft: "10px" }}>
-                      Status
-                    </td>
-                    <td style={{ textAlign: "left", paddingLeft: "10px" }}>Name / Title</td>
-                    <td style={{ textAlign: "left", paddingLeft: "10px" }}>Info / Code</td>
-                    <td style={{ textAlign: "left", paddingLeft: "10px" }}>Details</td>
-                    <td style={{ width: "65px" }}>Action</td>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loading ? (<tr>
-                      <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#666" }}>
-                        Loading data from MySQL...
-                      </td>
-                    </tr>) : filteredList.length === 0 ? (<tr>
-                      <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#0000FF", fontSize: "14px", fontWeight: "bold" }}>
-                        No records found in MySQL database.
-                      </td>
-                    </tr>) : (filteredList.map((item, index) => {
-                const rowClass = index % 2 === 0 ? "row-white" : "row-ghost";
-                return (<tr key={item.id} className={rowClass} style={{ height: "30px", textAlign: "center" }}>
-                          <td>
-                            <b>{item.id}</b>
-                          </td>
-                          <td>
-                            <input type="checkbox" checked={selectedIds.includes(item.id)} onChange={() => toggleSelectOne(item.id)} style={{ cursor: "pointer" }}/>
-                          </td>
-                          <td>
-                            <input type="text" className="exact-sort-input" defaultValue={item.sort} readOnly/>
-                          </td>
-                          <td style={{ textAlign: "left", paddingLeft: "10px" }}>
-                            <span className="status-pill">
-                              {item.status === 1 ? (<>
-                                  <span className="dot-green"/>
-                                  <span className="txt-green">Active</span>
-                                </>) : (<>
-                                  <span className="dot-red"/>
-                                  <span className="txt-red">Inactive</span>
-                                </>)}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: "left", paddingLeft: "10px", fontWeight: "bold" }}>
-                            {item.name}
-                          </td>
-                          <td style={{ textAlign: "left", paddingLeft: "10px" }}>
-                            {item.code || "-"}
-                          </td>
-                          <td style={{ textAlign: "left", paddingLeft: "10px" }}>
-                            {item.details || "-"}
-                          </td>
-                          <td>
-                            <div style={{ display: "flex", justifyContent: "center", gap: "6px" }}>
-                              <span style={{ color: "#3c8dbc", cursor: "pointer" }} title="Edit" onClick={() => openEditModal(item)}>
-                                <Edit size={13}/>
-                              </span>
-                              <span style={{ color: "#dd4b39", cursor: "pointer" }} title="Delete" onClick={() => handleDeleteItem(item.id)}>
-                                <Trash2 size={13}/>
-                              </span>
-                            </div>
-                          </td>
-                        </tr>);
-            }))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Footer */}
-            <table className="exact-footer-table">
-              <tbody>
-                <tr style={{ height: "30px" }}>
-                  <td className="nextpage"></td>
-                  <td className="record-count-text">
-                    Total Records = {filteredList.length}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-              </>)}
+            {activeTab === "courses" ? (
+              <CoursesView onRefresh={fetchSettings} embedded={true} />
+            ) : activeTab === "batches" || activeTab === "batch-details" ? (
+              <BatchDetailsView onRefresh={fetchSettings} />
+            ) : activeTab === "settings" || activeTab === "website-settings" ? (
+              <WebsiteSettingsView />
+            ) : activeTab === "branches" || activeTab === "centre-details" ? (
+              <CentreDetailsView onRefresh={fetchSettings} />
+            ) : activeTab === "logfiles" || activeTab === "user-log-file" || activeTab === "log-files" || activeTab === "user_log_file" ? (
+              <UserLogFilePage />
+            ) : (
+              <CoursesView onRefresh={fetchSettings} embedded={true} />
+            )}
           </div>
         </div>
 

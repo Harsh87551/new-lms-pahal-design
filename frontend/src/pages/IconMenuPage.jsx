@@ -285,7 +285,21 @@ const IconMenuPage = () => {
             setIsSaving(false);
         }
     };
-    return (<AdminLayout>
+
+    const iconActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={openAddModal}
+        >
+          <Plus size={14} />
+          <span>Add New Icon</span>
+        </button>
+      </div>
+    );
+
+    return (<AdminLayout actions={iconActions}>
       <div className="icon-menu-wrapper">
         {/* Toast Alert */}
         {toast && (<div className={`inst-toast ${toast.type}`} style={{ marginBottom: "12px" }}>

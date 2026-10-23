@@ -1,7 +1,7 @@
 {
   "name": "pahal-crm-backend",
   "version": "1.0.0",
-  "description": "Node.js Express backend API for Pahal Design CRM",
+  "description": "Node.js Express backend API for Pahal Design LMS",
   "main": "src/server.js",
   "type": "module",
   "scripts": {

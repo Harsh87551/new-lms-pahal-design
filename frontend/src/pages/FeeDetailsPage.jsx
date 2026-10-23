@@ -155,26 +155,22 @@ const FeeDetailsPage = () => {
         }
     };
     const totalPages = Math.ceil(total / pageSize) || 1;
-    return (<AdminLayout>
-      <div className="content-wrapper">
-        {/* Content Header (Breadcrumb) */}
-        <section className="content-header">
-          <ol className="breadcrumb-original">
-            <li>
-              <span className="breadcrumb-brand">
-                <List size={14} style={{ display: "inline", marginRight: "3px" }}/> Pahal Design
-              </span>
-            </li>
-            <li className="breadcrumb-sep">&gt;</li>
-            <li className="active">
-              <a href="/fees" className="breadcrumb-active">
-                Student Fee Details
-              </a>
-            </li>
-          </ol>
-        </section>
-        <br />
 
+    const feeActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={openAddModal}
+        >
+          <PlusSquare size={13} />
+          <span>Record New Fee Receipt</span>
+        </button>
+      </div>
+    );
+
+    return (<AdminLayout actions={feeActions}>
+      <div className="content-wrapper">
         {/* Main Content */}
         <section className="content-original">
           <div className="row">

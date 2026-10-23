@@ -314,7 +314,21 @@ export const UserAccessPage = () => {
         const targetPath = getUserMainLandingRoute(targetUser, true);
         window.location.href = `${targetPath}?message=Login%20successfully..`;
     };
-    return (<AdminLayout pageName="User Members">
+
+    const userActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={openCreateDrawer}
+        >
+          <PlusSquare size={13} />
+          <span>Add New User</span>
+        </button>
+      </div>
+    );
+
+    return (<AdminLayout actions={userActions}>
       <div className="hrm-wrapper">
         {/* Toast Notification */}
         {toast && (<div style={{

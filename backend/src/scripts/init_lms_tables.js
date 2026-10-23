@@ -167,6 +167,32 @@ const lmsTablesSQL = [
     target_role ENUM('All', 'Students', 'Faculty') DEFAULT 'All',
     created_by VARCHAR(100) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  // 12. Dedicated LMS Page Structure & Dynamic Navigation
+  `CREATE TABLE IF NOT EXISTS lms_page_structure (
+    id INT(11) NOT NULL AUTO_INCREMENT,
+    category INT(11) NOT NULL DEFAULT 1 COMMENT '2 = Section Header, 1 = Main Menu, 0 = Submenu',
+    pagename VARCHAR(255) NOT NULL,
+    page_url VARCHAR(255) DEFAULT '#',
+    sort VARCHAR(50) DEFAULT '1.00',
+    submenudetails VARCHAR(255) DEFAULT '',
+    tab_icon VARCHAR(100) DEFAULT 'fa fa-circle-o',
+    icon_color VARCHAR(50) DEFAULT '#2563eb',
+    status TINYINT(1) NOT NULL DEFAULT 1,
+    allotstatus TINYINT(1) NOT NULL DEFAULT 1,
+    hide TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  // 13. Console Settings (Navigation Order & Configurations)
+  `CREATE TABLE IF NOT EXISTS tb_console_settings (
+    setting_key VARCHAR(100) NOT NULL,
+    setting_value JSON,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (setting_key)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`
 ];
 
@@ -207,6 +233,70 @@ export async function initializeLmsTables() {
         ('Welcome to Pahal LMS Portal 🎉', 'Welcome to the dedicated Learning Management System. Access all video lectures, study materials, mock tests, and track your attendance here.', 'High', 'All');
       `);
       console.log("✅ Initial LMS starter seed completed.");
+    }
+
+    // Check if lms_page_structure has records, if not seed dedicated LMS pages
+    try {
+      const [existingPages] = await pool.query("SELECT COUNT(*) as count FROM lms_page_structure");
+      if (existingPages[0].count === 0) {
+        console.log("🌱 Seeding dedicated LMS Page Structure into lms_page_structure...");
+        await pool.query(`
+          INSERT INTO lms_page_structure (id, category, pagename, page_url, sort, submenudetails, tab_icon, icon_color, status) VALUES
+          (1, 1, 'Dashboard', '#', '1.00', '101,102', 'glyphicon glyphicon-th-large', '#4f46e5', 1),
+          (101, 0, 'Admin Dashboard', 'admin-dashboard', '1.01', '', 'fa fa-circle-o', '#AAAAAA', 1),
+          (102, 0, 'Faculty / User Dashboard', 'user-dashboard', '1.02', '', 'fa fa-circle-o', '#AAAAAA', 1),
+
+          (200, 2, 'ACADEMIC & COURSE MANAGEMENT', '#', '2.00', '', 'fa fa-book', '#4f46e5', 1),
+          (210, 1, 'Course Management', '#', '2.10', '211,212,213', 'fa fa-graduation-cap', '#4f46e5', 1),
+          (211, 0, 'Course Directory', 'courses', '2.11', '', 'fa fa-book', '#AAAAAA', 1),
+          (212, 0, 'Subjects & Modules', 'subjects', '2.12', '', 'fa fa-cubes', '#AAAAAA', 1),
+          (213, 0, 'Batches & Cohorts', 'batches', '2.13', '', 'fa fa-users', '#AAAAAA', 1),
+          (220, 1, 'Digital Classroom', '#', '2.20', '221,222,223', 'fa fa-video-camera', '#4f46e5', 1),
+          (221, 0, 'Live Online Classes', 'online-classes', '2.21', '', 'fa fa-desktop', '#AAAAAA', 1),
+          (222, 0, 'Video Lectures', 'lessons', '2.22', '', 'fa fa-play-circle', '#AAAAAA', 1),
+          (223, 0, 'Study Materials & Notes', 'materials', '2.23', '', 'fa fa-file-text-o', '#AAAAAA', 1),
+
+          (300, 2, 'EXAMS & ASSESSMENTS', '#', '3.00', '', 'fa fa-check-square-o', '#4f46e5', 1),
+          (310, 1, 'Assignments & Homework', '#', '3.10', '311,312', 'fa fa-tasks', '#4f46e5', 1),
+          (311, 0, 'All Assignments', 'assignments', '3.11', '', 'fa fa-list-alt', '#AAAAAA', 1),
+          (312, 0, 'Student Submissions', 'submissions', '3.12', '', 'fa fa-check-square-o', '#AAAAAA', 1),
+          (320, 1, 'Quizzes & Online Tests', '#', '3.20', '321,322,323,324', 'fa fa-trophy', '#4f46e5', 1),
+          (321, 0, 'Online Test Series', 'test-series', '3.21', '', 'fa fa-trophy', '#AAAAAA', 1),
+          (322, 0, 'Quizzes & Mock Tests', 'quizzes', '3.22', '', 'fa fa-clock-o', '#AAAAAA', 1),
+          (323, 0, 'Test Results & Rankings', 'results', '3.23', '', 'fa fa-bar-chart', '#AAAAAA', 1),
+          (324, 0, 'Scholarship Entrance Exam', 'scholarship-test', '3.24', '', 'fa fa-star', '#AAAAAA', 1),
+
+          (400, 2, 'STUDENTS & ADMISSIONS', '#', '4.00', '', 'fa fa-users', '#4f46e5', 1),
+          (410, 1, 'Student Administration', '#', '4.10', '411,412,413,414', 'fa fa-user-plus', '#4f46e5', 1),
+          (411, 0, 'Student Directory', 'students', '4.11', '', 'fa fa-address-book-o', '#AAAAAA', 1),
+          (412, 0, 'New Student Enrolment', 'add-student', '4.12', '', 'fa fa-plus-circle', '#AAAAAA', 1),
+          (413, 0, 'Course Admissions', 'admissions', '4.13', '', 'fa fa-id-card-o', '#AAAAAA', 1),
+          (414, 0, 'Daily Attendance', 'attendance', '4.14', '', 'fa fa-calendar-check-o', '#AAAAAA', 1),
+
+          (500, 2, 'FEES & ACCOUNTS', '#', '5.00', '', 'fa fa-inr', '#4f46e5', 1),
+          (510, 1, 'Fee Management', '#', '5.10', '511,512', 'fa fa-inr', '#4f46e5', 1),
+          (511, 0, 'Received Fee Payments', 'received-fee', '5.11', '', 'fa fa-money', '#AAAAAA', 1),
+          (512, 0, 'Outstanding Fee Dues', 'outstanding-fee', '5.12', '', 'fa fa-exclamation-circle', '#AAAAAA', 1),
+
+          (600, 2, 'COMMUNICATION & REPORTS', '#', '6.00', '', 'fa fa-bullhorn', '#4f46e5', 1),
+          (610, 1, 'Notice & Announcements', 'announcements', '6.10', '', 'fa fa-bullhorn', '#4f46e5', 1),
+          (620, 1, 'Centre & Campus Directory', 'centre-details', '6.20', '', 'fa fa-building-o', '#4f46e5', 1),
+          (630, 1, 'Academic Performance Report', 'performance-report', '6.30', '', 'fa fa-line-chart', '#4f46e5', 1),
+
+          (700, 2, 'SYSTEM & WEB ADMIN CONTROL', '#', '7.00', '', 'fa fa-cogs', '#4f46e5', 1),
+          (710, 1, 'Administration & Settings', '#', '7.10', '711,712,713,714,715,716', 'fa fa-cogs', '#4f46e5', 1),
+          (711, 0, 'LMS Page Structure', 'page-structure-lms', '7.11', '', 'fa fa-sitemap', '#AAAAAA', 1),
+          (712, 0, 'Website Settings', 'website-settings', '7.12', '', 'fa fa-globe', '#AAAAAA', 1),
+          (713, 0, 'Staff Access & Permissions', 'user-access', '7.13', '', 'fa fa-shield', '#AAAAAA', 1),
+          (714, 0, 'Menu Icons Upload', 'icon-menu', '7.14', '', 'fa fa-picture-o', '#AAAAAA', 1),
+          (715, 0, 'User Activity Logs', 'user-log-file', '7.15', '', 'fa fa-file-code-o', '#AAAAAA', 1),
+          (716, 0, 'Super Admin Institute Profile', 'institute', '7.16', '', 'fa fa-institution', '#AAAAAA', 1)
+          ON DUPLICATE KEY UPDATE status = 1, hide = 0;
+        `);
+        console.log("✅ Dedicated LMS page structure seeded successfully.");
+      }
+    } catch (e) {
+      console.warn("LMS page structure seed notice:", e.message);
     }
   } catch (err) {
     console.error("Error seeding initial data:", err.message);

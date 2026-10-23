@@ -249,29 +249,23 @@ const ReceivedFeePage = () => {
             return "01 Jan 1970";
         }
     };
-    return (<AdminLayout>
-      <div className="received-fee-page">
-        {/* Hero Banner Header */}
-        <div className="received-hero-header">
-          <div>
-            <h2 className="received-hero-title">
-              <CheckCircle size={26}/> Received Fees Collection
-            </h2>
-            <p className="received-hero-subtitle">
-              Comprehensive fee receipt tracking, revenue collection reports, and payment logs
-            </p>
-          </div>
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-            <Link to="/admissions" className="btn-received-action">
-              <PlusCircle size={14}/> New Admission
-            </Link>
-            <Link to="/outstanding-fee" className="btn-received-action">
-              <AlertTriangle size={14}/> Outstanding Fees
-            </Link>
-          </div>
-        </div>
+    const feeActions = (
+      <div className="lead-header-actions">
+        <Link to="/outstanding-fee" className="btn-dash-refresh">
+          <AlertTriangle size={13} />
+          <span>Outstanding Fees</span>
+        </Link>
+        <Link to="/admissions" className="btn-dash-create">
+          <PlusCircle size={14} />
+          <span>New Admission</span>
+        </Link>
+      </div>
+    );
 
-        {/* Dynamic KPI Metric Summary Cards */}
+    return (
+      <AdminLayout actions={feeActions}>
+        <div className="received-fee-page">
+          {/* Dynamic KPI Metric Summary Cards */}
         <div className="received-metrics-row">
           {/* Card 1: Total Received Revenue */}
           <div className="received-metric-card" style={{ borderTop: "4px solid #16a34a" }}>

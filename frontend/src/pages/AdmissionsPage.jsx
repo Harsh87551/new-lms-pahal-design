@@ -464,25 +464,22 @@ const AdmissionsPage = () => {
             alert(err.response?.data?.message || "Failed to save admission record.");
         }
     };
-    return (<AdminLayout>
+
+    const admissionActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={() => handleOpenAddModal()}
+        >
+          <PlusCircle size={14} />
+          <span>New Admission</span>
+        </button>
+      </div>
+    );
+
+    return (<AdminLayout actions={admissionActions}>
       <div className="admission-container">
-        {/* Header Gradient Card (Matching Screenshot) */}
-        <div className="admission-header-card">
-          <div className="admission-header-left">
-            <div className="admission-header-icon">
-              <GraduationCap size={24} color="#ffffff"/>
-            </div>
-            <div>
-              <h1 className="admission-header-title">General Admission</h1>
-              <p className="admission-header-subtitle">
-                Fast, dynamic student enrollment and fee calculation management
-              </p>
-            </div>
-          </div>
-          <button type="button" className="btn-header-new-admission" onClick={() => handleOpenAddModal()}>
-            <PlusCircle size={15}/> New Admission
-          </button>
-        </div>
 
         {/* Selected Student Information Banner (When Filtering for a Specific Student) */}
         {selectedStudentInfo && (<div className="student-selected-banner">

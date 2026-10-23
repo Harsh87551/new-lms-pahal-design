@@ -344,7 +344,21 @@ export const InstitutePage = () => {
             return "18/07/2026";
         }
     };
-    return (<AdminLayout hideBreadcrumbs={true}>
+
+    const instituteActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={openCreateDrawer}
+        >
+          <PlusSquare size={14} />
+          <span>Create New Institute</span>
+        </button>
+      </div>
+    );
+
+    return (<AdminLayout actions={instituteActions}>
       <div className="inst-page-container">
         {/* Toast Notification */}
         {toast && (<div style={{
@@ -366,24 +380,6 @@ export const InstitutePage = () => {
             {toast.type === "success" ? <CheckCircle size={16}/> : <AlertCircle size={16}/>}
             <span>{toast.message}</span>
           </div>)}
-
-        {/* Top Breadcrumb Bar matching Screenshot */}
-        <div className="inst-breadcrumb-row">
-          <div className="inst-breadcrumb-content">
-            <span className="inst-bc-brand">
-              <i className="fa fa-th-list" style={{ color: "#dd4b39", marginRight: "3px" }}/> Pahal Design
-            </span>
-            <span className="inst-bc-sep">&gt;</span>
-            <span className="inst-bc-login-url">
-              Institute Login URL :{" "}
-              <a href="https://crm.pahaldesign.com" target="_blank" rel="noreferrer">
-                https://crm.pahaldesign.com
-              </a>
-            </span>
-            <span className="inst-bc-sep">&gt;</span>
-            <span className="inst-bc-title">INSTITUTE DETAILS</span>
-          </div>
-        </div>
 
         {/* Main Card */}
         <div className="inst-main-card">

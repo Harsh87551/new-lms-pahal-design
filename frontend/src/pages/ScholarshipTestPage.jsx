@@ -7,7 +7,6 @@ import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import Select, { components, } from "react-select";
 import { drawerSelectStyles } from "../components/common/ReactSelectStyles";
 import "./ScholarshipTestPage.css";
-import "./LeadManagerPage.css";
 const CheckboxOption = (props) => {
     return (<components.Option {...props}>
       <div style={{
@@ -797,8 +796,14 @@ const ScholarshipTestPage = () => {
         </button>
       </div>);
     };
-    return (<AdminLayout pageName="Lead Details" onEmptyTable={() => fetchLeads()} onExportData={handleExportData}>
-      <div className="st-page-container">
+    return (
+      <AdminLayout
+        title="Scholarship Exam Leads"
+        subtitle="Manage scholarship exam applicants, test scores, discount authorizations, and enrollments."
+        onEmptyTable={() => fetchLeads()}
+        onExportData={handleExportData}
+      >
+        <div className="st-page-container">
 
         {/* Filter Card matching Lead Manager exact style */}
         <form onSubmit={handleApplyFilters} className="filter-card-exact">

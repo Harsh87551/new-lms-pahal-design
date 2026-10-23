@@ -149,8 +149,30 @@ const PerformanceReportPage = () => {
         link.click();
         document.body.removeChild(link);
     };
-    return (<AdminLayout pageName="Daily Report">
-      <div className="hrm-wrapper pr-page-container">
+
+    const reportActions = (
+      <div className="lead-header-actions">
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={() => {
+            setAttendanceStaff(reports[0]?.username || "Staff Member");
+            setShowAttendanceModal(true);
+          }}
+        >
+          <UserCheck size={14} />
+          <span>Present In</span>
+        </button>
+      </div>
+    );
+
+    return (
+      <AdminLayout
+        title="Staff Daily Performance Report"
+        subtitle="Comprehensive analytics on center revenues, counselor conversions, and lead velocity."
+        actions={reportActions}
+      >
+        <div className="hrm-wrapper pr-page-container">
         <div className="hrm-tabs-card">
           <UserNavTabs activeTab="daily-report"/>
 

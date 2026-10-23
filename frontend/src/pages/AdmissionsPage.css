@@ -1,8 +1,8 @@
 /* AdmissionsPage.css - General Admission Styling */
 
 .admission-container {
-  padding: 16px 20px 40px;
-  background-color: #f8fafc;
+  padding: 0 0 40px;
+  background-color: transparent;
   font-family: inherit;
 }
 

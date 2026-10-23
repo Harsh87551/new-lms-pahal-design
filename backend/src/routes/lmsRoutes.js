@@ -25,6 +25,18 @@ import {
   markAttendance,
   getAnnouncements,
   createAnnouncement,
+  getTestSeriesStructure,
+  getTestSeriesPapers,
+  getTestPaperById,
+  getLmsPageStructure,
+  addLmsPageStructure,
+  updateLmsPageStructure,
+  deleteLmsPageStructure,
+  batchLmsPageStructure,
+  getLmsSidebarMenu,
+  reorderLmsPageStructure,
+  getConsoleNavigationOrder,
+  saveConsoleNavigationOrder,
 } from "../controllers/lmsController.js";
 
 const router = express.Router();
@@ -69,5 +81,30 @@ router.post("/lms/attendance", markAttendance);
 // Announcements
 router.get("/lms/announcements", getAnnouncements);
 router.post("/lms/announcements", createAnnouncement);
+
+// Test Series 3-tier hierarchy (Target Examination -> Subject -> Classification -> Mock Tests)
+router.get("/test-series/structure", getTestSeriesStructure);
+router.get("/test-series/tests", getTestSeriesPapers);
+router.get("/test-series/tests/:id", getTestPaperById);
+// Also support prefixed /lms/test-series
+router.get("/lms/test-series/structure", getTestSeriesStructure);
+router.get("/lms/test-series/tests", getTestSeriesPapers);
+router.get("/lms/test-series/tests/:id", getTestPaperById);
+
+// Dedicated LMS Page Structure & Dynamic Navigation (Exclusively on lms_page_structure)
+router.get("/lms/page-structure", getLmsPageStructure);
+router.get("/lms/page-structure-lms", getLmsPageStructure);
+router.post("/lms/page-structure", addLmsPageStructure);
+router.put("/lms/page-structure/:id", updateLmsPageStructure);
+router.delete("/lms/page-structure/:id", deleteLmsPageStructure);
+router.post("/lms/page-structure/batch", batchLmsPageStructure);
+router.post("/lms/page-structure/reorder", reorderLmsPageStructure);
+router.get("/lms/sidebar-menu", getLmsSidebarMenu);
+
+// Console Navigation Settings (tb_console_settings)
+router.get("/console-settings/navigation-order", getConsoleNavigationOrder);
+router.post("/console-settings/navigation-order", saveConsoleNavigationOrder);
+router.get("/lms/console-settings/navigation-order", getConsoleNavigationOrder);
+router.post("/lms/console-settings/navigation-order", saveConsoleNavigationOrder);
 
 export default router;

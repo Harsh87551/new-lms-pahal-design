@@ -251,29 +251,23 @@ const OutstandingFeePage = () => {
             return "01 Jan 1970";
         }
     };
-    return (<AdminLayout>
-      <div className="outstanding-php-container">
-        {/* Hero Banner Header */}
-        <div className="app-hero-header">
-          <div>
-            <h2 className="app-hero-title">
-              <AlertTriangle size={24}/> Outstanding Fees Management
-            </h2>
-            <p className="app-hero-subtitle">
-              Real-time outstanding balance tracking and fee recovery management
-            </p>
-          </div>
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-            <Link to="/admissions" className="btn-hero-action">
-              <PlusCircle size={14}/> New Admission
-            </Link>
-            <Link to="/fees" className="btn-hero-action">
-              <CheckCircle size={14}/> Received Fees
-            </Link>
-          </div>
-        </div>
+    const feeActions = (
+      <div className="lead-header-actions">
+        <Link to="/fees" className="btn-dash-refresh">
+          <CheckCircle size={13} />
+          <span>Received Fees</span>
+        </Link>
+        <Link to="/admissions" className="btn-dash-create">
+          <PlusCircle size={14} />
+          <span>New Admission</span>
+        </Link>
+      </div>
+    );
 
-        {/* Dynamic KPI Metric Summary Cards */}
+    return (
+      <AdminLayout actions={feeActions}>
+        <div className="outstanding-php-container">
+          {/* Dynamic KPI Metric Summary Cards */}
         <div className="metrics-row">
           <div className="metric-card" style={{ borderTop: "4px solid #dc2626" }}>
             <div className="metric-lbl">

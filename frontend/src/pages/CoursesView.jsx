@@ -28,6 +28,7 @@ import {
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
+import AdminLayout from "../components/layout/AdminLayout";
 import "./CoursesView.css";
 
 // Diverse, harmonious color palettes for course avatar badges
@@ -55,7 +56,7 @@ const getAvatarStyle = (name, id) => {
   return AVATAR_PALETTES[index];
 };
 
-export const CoursesView = ({ onRefresh }) => {
+export const CoursesView = ({ onRefresh, embedded = false }) => {
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -504,7 +505,30 @@ export const CoursesView = ({ onRefresh }) => {
     }
   };
 
-  return (
+  const courseActions = (
+    <div className="lead-header-actions">
+      <button
+        type="button"
+        className="btn-dash-refresh"
+        onClick={() => openCreateModal("bulk")}
+        title="Bulk add multiple courses at once"
+      >
+        <Layers size={15} style={{ color: "#16a34a" }} />
+        <span>Bulk Upload</span>
+      </button>
+      <button
+        type="button"
+        className="btn-dash-create"
+        onClick={() => openCreateModal("single")}
+        title="Create a new course"
+      >
+        <Plus size={16} strokeWidth={2.5} />
+        <span>Create Course</span>
+      </button>
+    </div>
+  );
+
+  const content = (
     <div className="cv-modern-container">
       {/* Toast Notification */}
       {toast && (
@@ -525,43 +549,18 @@ export const CoursesView = ({ onRefresh }) => {
         </div>
       )}
 
-      {/* Top Header Row matching screenshot */}
-      <div className="cv-page-header">
-        <div className="cv-header-title-block">
-          <div className="cv-header-title-row">
-            <div className="cv-title-icon-badge">
-              <BookOpen size={20} />
-            </div>
-            <div>
-              <h1 className="cv-page-title" style={{ fontSize: "1.25rem", fontWeight: 700 }}>
-                Course Management
-              </h1>
-              <p className="cv-page-subtitle">
-                Manage course catalogue, fees structure, ordering, and publishing status.
-              </p>
-            </div>
-          </div>
+      {/* Embedded inline action bar when inside settings tab */}
+      {embedded && (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "flex-end",
+            marginBottom: "16px",
+          }}
+        >
+          {courseActions}
         </div>
-        <div className="cv-header-actions">
-          <button
-            type="button"
-            className="cv-btn-secondary"
-            onClick={() => openCreateModal("bulk")}
-            title="Bulk add multiple courses at once"
-          >
-            <Layers size={15} className="cv-btn-icon-green" />
-            <span>Bulk Upload</span>
-          </button>
-          <button
-            type="button"
-            className="cv-btn-primary"
-            onClick={() => openCreateModal("single")}
-          >
-            <Plus size={16} />
-            <span>Create Course</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* 4 KPI Summary Cards Grid with Balanced Horizontal Alignment */}
       <div className="cv-kpi-grid">
@@ -1408,6 +1407,22 @@ export const CoursesView = ({ onRefresh }) => {
         </div>
       )}
     </div>
+  );
+
+  if (embedded) {
+    return content;
+  }
+
+  return (
+    <AdminLayout
+      title="Course Management"
+      pageName="Course Management"
+      icon={<BookOpen size={24} className="lead-page-title-icon" />}
+      subtitle="Manage, filter, and track all course curriculum and system records."
+      actions={courseActions}
+    >
+      {content}
+    </AdminLayout>
   );
 };
 

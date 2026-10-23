@@ -1,365 +1,954 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { crmAPI } from "../services/api";
+import { crmAPI, lmsAPI } from "../services/api";
+import "../pages/Dashboard.css";
+
 // Map database tab_icon string or page name to Font Awesome (fa) icons
 const getMenuIcon = (iconClass, name) => {
-    const lowerIcon = (iconClass || "").toLowerCase().trim();
-    const lowerName = (name || "").toLowerCase().trim();
-    let faClass = "";
-    if (lowerIcon.includes("glyphicon-th-large") || lowerIcon.includes("th-large") || lowerName.includes("dashboard")) {
-        faClass = "fa fa-windows";
-    }
-    else if (lowerIcon.includes("fa-user-plus") || lowerName.includes("add student") || lowerName.includes("student") || lowerName.includes("user access")) {
-        faClass = "fa fa-user-plus";
-    }
-    else if (lowerIcon.includes("fa-hand-o-right") || lowerName.includes("online class")) {
-        faClass = "fa fa-graduation-cap";
-    }
-    else if (lowerIcon.includes("fa-pie-chart") || lowerName.includes("admission")) {
-        faClass = "fa fa-pie-chart";
-    }
-    else if (lowerIcon.includes("fa-inr") || lowerIcon.includes("money") || lowerName.includes("fee")) {
-        faClass = "fa fa-inr";
-    }
-    else if (lowerIcon.includes("fa-bar-chart") || lowerName.includes("enquiry")) {
-        faClass = "fa fa-bar-chart";
-    }
-    else if (lowerIcon.includes("fa-line-chart") || lowerName.includes("lead manager") || lowerName.includes("report")) {
-        faClass = "fa fa-line-chart";
-    }
-    else if (lowerIcon.includes("fa-users") || lowerName.includes("manage user") || lowerName.includes("users")) {
-        faClass = "fa fa-users";
-    }
-    else if (lowerIcon.includes("fa-cog") || lowerName.includes("setting") || lowerName.includes("operational")) {
-        faClass = "fa fa-cog";
-    }
-    else if (lowerIcon.includes("fa-user") || lowerName.includes("profile")) {
-        faClass = "fa fa-user";
-    }
-    else if (lowerIcon.includes("fa-key") || lowerName.includes("password")) {
-        faClass = "fa fa-key";
-    }
-    else if (lowerIcon.includes("fa-sign-out") || lowerName.includes("logout")) {
-        faClass = "fa fa-sign-out";
-    }
-    else if (lowerName.includes("centre") || lowerName.includes("branch") || lowerName.includes("college")) {
-        faClass = "fa fa-building";
-    }
-    else if (lowerName.includes("question") || lowerName.includes("download")) {
-        faClass = "fa fa-download";
-    }
-    else if (lowerName.includes("work with us") || lowerName.includes("partner with us")) {
-        faClass = "fa fa-handshake-o";
-    }
-    else if (lowerName.includes("scholarship")) {
-        faClass = "fa fa-book";
-    }
-    else if (lowerName.includes("contact")) {
-        faClass = "fa fa-phone";
-    }
-    else if (lowerName.includes("file") || lowerName.includes("log") || lowerName.includes("page structure")) {
-        faClass = "fa fa-sitemap";
-    }
-    else if (lowerIcon) {
-        faClass = lowerIcon.startsWith("fa") || lowerIcon.startsWith("glyphicon") ? lowerIcon : `fa ${lowerIcon}`;
-    }
-    else {
-        faClass = "fa fa-circle-o";
-    }
-    return <i className={`${faClass} menu-icon`} aria-hidden="true"/>;
+  const lowerIcon = (iconClass || "").toLowerCase().trim();
+  const lowerName = (name || "").toLowerCase().trim();
+  let faClass = "";
+  if (
+    lowerIcon.includes("glyphicon-th-large") ||
+    lowerIcon.includes("th-large") ||
+    lowerName.includes("dashboard")
+  ) {
+    faClass = "fa fa-windows";
+  } else if (
+    lowerIcon.includes("fa-user-plus") ||
+    lowerName.includes("add student") ||
+    lowerName.includes("student") ||
+    lowerName.includes("user access")
+  ) {
+    faClass = "fa fa-user-plus";
+  } else if (
+    lowerIcon.includes("fa-hand-o-right") ||
+    lowerName.includes("online class")
+  ) {
+    faClass = "fa fa-graduation-cap";
+  } else if (
+    lowerIcon.includes("fa-pie-chart") ||
+    lowerName.includes("admission")
+  ) {
+    faClass = "fa fa-pie-chart";
+  } else if (
+    lowerIcon.includes("fa-inr") ||
+    lowerIcon.includes("money") ||
+    lowerName.includes("fee")
+  ) {
+    faClass = "fa fa-inr";
+  } else if (
+    lowerIcon.includes("fa-bar-chart") ||
+    lowerName.includes("enquiry")
+  ) {
+    faClass = "fa fa-bar-chart";
+  } else if (
+    lowerIcon.includes("fa-line-chart") ||
+    lowerName.includes("lead manager") ||
+    lowerName.includes("report")
+  ) {
+    faClass = "fa fa-line-chart";
+  } else if (
+    lowerIcon.includes("fa-users") ||
+    lowerName.includes("manage user") ||
+    lowerName.includes("users")
+  ) {
+    faClass = "fa fa-users";
+  } else if (
+    lowerIcon.includes("fa-cog") ||
+    lowerName.includes("setting") ||
+    lowerName.includes("operational")
+  ) {
+    faClass = "fa fa-cog";
+  } else if (lowerIcon.includes("fa-user") || lowerName.includes("profile")) {
+    faClass = "fa fa-user";
+  } else if (lowerIcon.includes("fa-key") || lowerName.includes("password")) {
+    faClass = "fa fa-key";
+  } else if (
+    lowerIcon.includes("fa-sign-out") ||
+    lowerName.includes("logout")
+  ) {
+    faClass = "fa fa-sign-out";
+  } else if (
+    lowerName.includes("centre") ||
+    lowerName.includes("branch") ||
+    lowerName.includes("college")
+  ) {
+    faClass = "fa fa-building";
+  } else if (lowerName.includes("question") || lowerName.includes("download")) {
+    faClass = "fa fa-download";
+  } else if (
+    lowerName.includes("work with us") ||
+    lowerName.includes("partner with us")
+  ) {
+    faClass = "fa fa-handshake-o";
+  } else if (lowerName.includes("scholarship")) {
+    faClass = "fa fa-book";
+  } else if (lowerName.includes("contact")) {
+    faClass = "fa fa-phone";
+  } else if (
+    lowerName.includes("subject") ||
+    lowerName.includes("module")
+  ) {
+    faClass = "fa fa-cubes";
+  } else if (
+    lowerName.includes("lesson") ||
+    lowerName.includes("video") ||
+    lowerName.includes("lecture")
+  ) {
+    faClass = "fa fa-play-circle";
+  } else if (
+    lowerName.includes("material") ||
+    lowerName.includes("note") ||
+    lowerName.includes("syllabus")
+  ) {
+    faClass = "fa fa-file-text-o";
+  } else if (
+    lowerName.includes("assignment") ||
+    lowerName.includes("homework") ||
+    lowerName.includes("submission")
+  ) {
+    faClass = "fa fa-tasks";
+  } else if (
+    lowerName.includes("quiz") ||
+    lowerName.includes("test") ||
+    lowerName.includes("exam")
+  ) {
+    faClass = "fa fa-check-square-o";
+  } else if (
+    lowerName.includes("result") ||
+    lowerName.includes("rank")
+  ) {
+    faClass = "fa fa-trophy";
+  } else if (lowerName.includes("attendance")) {
+    faClass = "fa fa-calendar-check-o";
+  } else if (
+    lowerName.includes("announcement") ||
+    lowerName.includes("notice")
+  ) {
+    faClass = "fa fa-bullhorn";
+  } else if (lowerIcon) {
+    faClass =
+      lowerIcon.startsWith("fa") || lowerIcon.startsWith("glyphicon")
+        ? lowerIcon
+        : `fa ${lowerIcon}`;
+  } else {
+    faClass = "fa fa-circle-o";
+  }
+  return <i className={`${faClass} menu-icon`} aria-hidden="true" />;
 };
+
 // Route resolver: maps page_url to clean React Router paths
 export const resolveRoute = (url, name) => {
-    if (!url || url === "#")
-        return "#";
-    const clean = url.trim().toLowerCase();
-    const lowerName = name.trim().toLowerCase();
-    if (clean === "logout" || lowerName === "logout")
-        return "logout";
-    if (clean === "admin-dashboard" || clean === "dashboard")
-        return "/dashboard";
-    if (clean === "user-dashboard")
-        return "/user-dashboard";
-    if (clean === "addstudents" ||
-        clean === "addstudent" ||
-        clean === "add-student" ||
-        clean === "general-admission" ||
-        clean === "coursewise-admission" ||
-        clean === "new-admission" ||
-        lowerName === "add student" ||
-        lowerName === "new admission") {
-        return "/addstudents";
-    }
-    if (clean === "students" || lowerName === "student details" || lowerName === "students")
-        return "/students";
-    if (clean === "online-classes" || clean === "classes" || lowerName === "online classes")
-        return "/classes";
-    if (clean === "admissions" || lowerName === "admission details")
-        return "/admissions";
-    if (clean === "outstanding-fee" || lowerName.includes("outstanding"))
-        return "/outstanding-fee";
-    if (clean === "received-fee" || clean === "received-fees" || lowerName.includes("received"))
-        return "/received-fee";
-    if (clean === "overdue-fee" || clean === "cleared-fee" || clean === "fees" || lowerName === "fee details")
-        return "/fees";
-    if (clean === "enquiry-details" || clean === "enquiries" || lowerName === "enquiry details" || lowerName.includes("enquiry"))
-        return "/enquiry-details";
-    if (clean === "college-details" || clean === "college_details" || lowerName === "college details" || lowerName === "college partner management")
-        return "/college-details";
-    if (clean.includes("college") || lowerName.includes("college"))
-        return "/college-leads";
-    if (clean.includes("question") || clean.includes("download") || lowerName.includes("question"))
-        return "/download-question-lead";
-    if (clean.includes("work-with-us") || clean.includes("work_with_us") || lowerName.includes("work with us"))
-        return "/work-with-us";
-    if (clean.includes("partner-with-us") || clean.includes("partner_with_us") || lowerName.includes("partner with us"))
-        return "/partner-with-us";
-    if (clean.includes("interest") || clean.includes("interest-form") || lowerName.includes("interest"))
-        return "/interest-form";
-    if (clean.includes("scholarship") || lowerName.includes("scholarship"))
-        return "/scholarship-test";
-    if (clean.includes("contact") || lowerName.includes("contact"))
-        return "/contact-us";
-    // Operational Settings specific items (Prioritized to avoid conflicts)
-    if (clean === "lead-source" ||
-        clean === "lead_source" ||
-        clean === "leadsource" ||
-        lowerName.includes("lead source") ||
-        lowerName === "source") {
-        return "/settings?tab=lead-source";
-    }
-    if (clean === "lead-status" ||
-        clean === "lead_status" ||
-        clean === "leadstatus" ||
-        lowerName.includes("lead status") ||
-        lowerName === "status") {
-        return "/settings?tab=lead-status";
-    }
-    if (clean === "lead-sub-stage" ||
-        clean === "lead_sub_stage" ||
-        clean === "leadsubstage" ||
-        clean === "lead-substage" ||
-        clean === "lead-substages" ||
-        lowerName.includes("lead sub stage") ||
-        lowerName.includes("sub stage") ||
-        lowerName.includes("substage")) {
-        return "/settings?tab=lead-sub-stage";
-    }
-    if (clean === "courses" ||
-        clean === "course" ||
-        lowerName === "courses" ||
-        lowerName === "course details") {
-        return "/settings?tab=courses";
-    }
-    if (clean === "batches" ||
-        clean === "batch" ||
-        lowerName === "batches" ||
-        lowerName === "batch details") {
-        return "/settings?tab=batches";
-    }
-    if (clean === "branches" ||
-        clean === "branch" ||
-        lowerName === "branches" ||
-        lowerName === "centre details" ||
-        lowerName === "center details") {
-        return "/settings?tab=branches";
-    }
-    // Super Admin / Institute
-    if (clean === "super-admin" ||
-        clean === "superadmin" ||
-        clean === "super_admin" ||
-        clean === "institute" ||
-        clean === "institutes" ||
-        lowerName.includes("super admin") ||
-        lowerName.includes("institute")) {
-        return "/super-admin";
-    }
-    // Lead Manager (Only if not matched by specific lead settings above)
-    if (clean === "lead-manager" ||
-        clean === "lead-details" ||
-        clean === "leads" ||
-        lowerName === "lead manager" ||
-        clean.includes("lead")) {
-        return "/lead-manager";
-    }
-    if (clean.includes("performance") || lowerName.includes("performance") || lowerName.includes("staff performance"))
-        return "/performance-report";
-    if (clean === "hrmembers" || clean === "user-access" || lowerName === "user access control")
-        return "/user-access";
-    if (clean === "page_structure" || clean === "page-structure" || lowerName === "page structure")
-        return "/page_structure";
-    if (clean === "profile" || lowerName === "my profile")
-        return "/profile";
-    if (clean === "changepassword" || clean === "change-password" || lowerName === "change password")
-        return "/change-password";
-    if (clean === "icon-menu" ||
-        clean === "icon_menu" ||
-        clean === "menu-icon" ||
-        clean === "menu-icons" ||
-        lowerName.includes("menu icon") ||
-        lowerName.includes("icon menu")) {
-        return "/icon-menu";
-    }
-    if (clean === "integration" ||
-        clean === "lead-integration" ||
-        lowerName.includes("integration") ||
-        lowerName.includes("lead integration")) {
-        return "/integration";
-    }
-    if (clean === "website-settings" ||
-        clean === "website-setting" ||
-        clean === "website_settings" ||
-        clean === "website_setting" ||
-        clean === "websitesettings" ||
-        clean === "websitesetting" ||
-        clean === "settings" ||
-        clean === "setting" ||
-        clean === "settings.php" ||
-        lowerName.includes("website setting") ||
-        lowerName.includes("website settings") ||
-        lowerName === "website setting" ||
-        lowerName === "website settings" ||
-        lowerName === "settings") {
-        return "/settings?tab=website-settings";
-    }
-    if (clean === "user-log-file" ||
-        clean === "log-files" ||
-        clean === "log_files" ||
-        lowerName.includes("log")) {
-        return "/user-log-file";
-    }
-    return clean.startsWith("/") ? clean : `/${clean}`;
+  if (!url || url === "#") return "#";
+  const clean = url.trim().toLowerCase();
+  const lowerName = (name || "").trim().toLowerCase();
+
+  if (clean === "logout" || lowerName === "logout") return "logout";
+  if (clean === "admin-dashboard" || clean === "dashboard" || lowerName.includes("dashboard")) return "/dashboard";
+  if (clean === "user-dashboard") return "/user-dashboard";
+
+  // Academics & Courses
+  if (clean === "courses" || clean === "course" || lowerName.includes("course")) return "/courses";
+  if (clean === "subjects" || lowerName.includes("subject") || lowerName.includes("module")) return "/subjects";
+  if (clean === "batches" || clean === "batch" || lowerName.includes("batch")) return "/batches";
+  if (clean === "classes" || clean === "online-classes" || lowerName.includes("class") || lowerName.includes("lecture")) return "/classes";
+  if (clean === "lessons" || lowerName.includes("lesson") || lowerName.includes("video")) return "/lessons";
+  if (clean === "materials" || lowerName.includes("material") || lowerName.includes("notes") || lowerName.includes("syllabus")) return "/materials";
+
+  // Assignments & Exams
+  if (clean === "assignments" || lowerName.includes("homework") || lowerName === "assignments") return "/assignments";
+  if (clean === "submissions" || lowerName.includes("submission") || lowerName.includes("grading")) return "/submissions";
+  if (clean === "test-series" || clean === "testseries" || clean === "tests" || lowerName.includes("test series") || lowerName.includes("mock test")) return "/test-series";
+  if (clean === "quizzes" || lowerName.includes("quiz")) return "/quizzes";
+  if (clean === "results" || lowerName.includes("test result") || lowerName.includes("ranking") || lowerName.includes("result")) return "/results";
+  if (clean.includes("scholarship") || lowerName.includes("scholarship")) return "/scholarship-test";
+
+  // Students & Enrolment
+  if (
+    clean === "addstudents" ||
+    clean === "addstudent" ||
+    clean === "add-student" ||
+    clean === "general-admission" ||
+    clean === "coursewise-admission" ||
+    clean === "new-admission" ||
+    lowerName.includes("enroll") ||
+    lowerName.includes("add student")
+  ) {
+    return "/add-student";
+  }
+  if (clean === "students" || lowerName.includes("student")) return "/students";
+  if (clean === "admissions" || lowerName.includes("admission")) return "/admissions";
+  if (clean === "attendance" || lowerName.includes("attendance")) return "/attendance";
+
+  // Fee Management
+  if (clean === "received-fee" || clean === "received-fees" || lowerName.includes("received")) return "/received-fee";
+  if (clean === "outstanding-fee" || clean === "outstanding-fees" || lowerName.includes("outstanding")) return "/outstanding-fee";
+  if (clean === "fees" || lowerName.includes("fee")) return "/fees";
+
+  // Communication & Reports
+  if (clean === "announcements" || lowerName.includes("notice") || lowerName.includes("announcement")) return "/announcements";
+  if (clean === "performance-report" || clean.includes("performance") || lowerName.includes("performance")) return "/performance-report";
+  if (clean === "centre-details" || clean === "college-details" || clean === "branches" || lowerName.includes("centre") || lowerName.includes("campus") || lowerName.includes("branch")) return "/centre-details";
+
+  // Administration
+  if (
+    clean === "page-structure-lms" ||
+    clean === "page-structure" ||
+    clean === "page_structure" ||
+    lowerName.includes("page structure")
+  ) {
+    return "/page-structure-lms";
+  }
+  if (clean === "icon-menu" || clean === "icon_menu" || clean === "menu-icon" || lowerName.includes("menu icon")) return "/icon-menu";
+  if (clean === "user-access" || clean === "hrmembers" || lowerName.includes("user access") || lowerName.includes("roles")) return "/user-access";
+  if (clean === "website-settings" || lowerName.includes("website")) return "/website-settings";
+  if (clean === "settings" || lowerName.includes("operational")) return "/settings";
+  if (clean === "user-log-file" || clean === "logfiles" || lowerName.includes("log")) return "/user-log-file";
+  if (clean === "profile" || lowerName.includes("profile")) return "/profile";
+  if (clean === "change-password" || lowerName.includes("password")) return "/change-password";
+
+  return clean.startsWith("/") ? clean : `/${clean}`;
 };
-const Sidebar = ({ open, pinned = false, onMouseEnter, onMouseLeave, onClose }) => {
-    const { user, logout, isImpersonating } = useAuth();
-    const location = useLocation();
-    const navigate = useNavigate();
-    const userName = user?.name || "User";
-    const userPic = user?.pic || "";
-    const designation = user?.designation || (Number(user?.admin) === 1 ? "Web Admin" : "Counselor");
-    const [menus, setMenus] = useState([]);
-    const [openSubmenus, setOpenSubmenus] = useState({});
-    // Fetch dynamic menu from backend
-    const fetchMenu = useCallback(async () => {
-        try {
-            const res = await crmAPI.getSidebarMenu(user?.id);
-            if (res.data.success && Array.isArray(res.data.menu)) {
-                let menuList = res.data.menu;
-                const isMasterAdmin = !isImpersonating && Number(user?.id) === 1;
-                if (!isMasterAdmin) {
-                    menuList = menuList
-                        .filter((m) => {
-                        const lowerName = (m.name || "").toLowerCase();
-                        const lowerUrl = (m.url || "").toLowerCase();
-                        return (!lowerName.includes("page structure") &&
-                            !lowerName.includes("menu icon") &&
-                            !lowerName.includes("icon menu") &&
-                            !lowerUrl.includes("page_structure") &&
-                            !lowerUrl.includes("icon-menu"));
-                    })
-                        .map((m) => {
-                        if (!m.submenus)
-                            return m;
-                        return {
-                            ...m,
-                            submenus: m.submenus.filter((sub) => {
-                                const lowerName = (sub.name || "").toLowerCase();
-                                const lowerUrl = (sub.url || "").toLowerCase();
-                                return (!lowerName.includes("page structure") &&
-                                    !lowerName.includes("menu icon") &&
-                                    !lowerName.includes("icon menu") &&
-                                    !lowerUrl.includes("page_structure") &&
-                                    !lowerUrl.includes("icon-menu"));
-                            }),
-                        };
-                    });
-                }
-                setMenus(menuList);
-            }
+
+export const DEFAULT_LMS_SIDEBAR_MENU = [
+  {
+    id: 1,
+    name: "Dashboard",
+    url: "/dashboard",
+    icon: "glyphicon glyphicon-th-large",
+    sort: "1.00",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 101, name: "Admin Dashboard", url: "/admin-dashboard", icon: "fa fa-circle-o", sort: "1.01" },
+      { id: 102, name: "Faculty / User Dashboard", url: "/user-dashboard", icon: "fa fa-circle-o", sort: "1.02" },
+    ],
+  },
+  {
+    id: 200,
+    name: "ACADEMIC & COURSE MANAGEMENT",
+    url: "#",
+    icon: "fa fa-book",
+    sort: "2.00",
+    category: 2,
+    isSection: true,
+    submenus: [],
+  },
+  {
+    id: 210,
+    name: "Course Management",
+    url: "#",
+    icon: "fa fa-graduation-cap",
+    sort: "2.10",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 211, name: "Course Directory", url: "/courses", icon: "fa fa-book", sort: "2.11" },
+      { id: 212, name: "Subjects & Modules", url: "/subjects", icon: "fa fa-cubes", sort: "2.12" },
+      { id: 213, name: "Batches & Cohorts", url: "/batches", icon: "fa fa-users", sort: "2.13" },
+    ],
+  },
+  {
+    id: 220,
+    name: "Digital Classroom",
+    url: "#",
+    icon: "fa fa-video-camera",
+    sort: "2.20",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 221, name: "Live Online Classes", url: "/classes", icon: "fa fa-desktop", sort: "2.21" },
+      { id: 222, name: "Recorded Video Lectures", url: "/lessons", icon: "fa fa-play-circle", sort: "2.22" },
+      { id: 223, name: "Study Materials & Notes", url: "/materials", icon: "fa fa-file-text-o", sort: "2.23" },
+    ],
+  },
+  {
+    id: 300,
+    name: "EXAMS & ASSESSMENTS",
+    url: "#",
+    icon: "fa fa-check-square-o",
+    sort: "3.00",
+    category: 2,
+    isSection: true,
+    submenus: [],
+  },
+  {
+    id: 310,
+    name: "Assignments & Homework",
+    url: "#",
+    icon: "fa fa-tasks",
+    sort: "3.10",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 311, name: "All Assignments", url: "/assignments", icon: "fa fa-list-alt", sort: "3.11" },
+      { id: 312, name: "Student Submissions & Grading", url: "/submissions", icon: "fa fa-check-square-o", sort: "3.12" },
+    ],
+  },
+  {
+    id: 320,
+    name: "Quizzes & Online Tests",
+    url: "#",
+    icon: "fa fa-trophy",
+    sort: "3.20",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 321, name: "Online Test Series", url: "/test-series", icon: "fa fa-trophy", sort: "3.21" },
+      { id: 322, name: "Quizzes & Mock Tests", url: "/quizzes", icon: "fa fa-clock-o", sort: "3.22" },
+      { id: 323, name: "Test Results & Rankings", url: "/results", icon: "fa fa-bar-chart", sort: "3.23" },
+      { id: 324, name: "Scholarship Entrance Exam", url: "/scholarship-test", icon: "fa fa-star", sort: "3.24" },
+    ],
+  },
+  {
+    id: 400,
+    name: "STUDENTS & ADMISSIONS",
+    url: "#",
+    icon: "fa fa-users",
+    sort: "4.00",
+    category: 2,
+    isSection: true,
+    submenus: [],
+  },
+  {
+    id: 410,
+    name: "Student Administration",
+    url: "#",
+    icon: "fa fa-user-plus",
+    sort: "4.10",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 411, name: "Student Directory", url: "/students", icon: "fa fa-address-book-o", sort: "4.11" },
+      { id: 412, name: "New Student Enrolment", url: "/add-student", icon: "fa fa-plus-circle", sort: "4.12" },
+      { id: 413, name: "Course Admissions", url: "/admissions", icon: "fa fa-id-card-o", sort: "4.13" },
+      { id: 414, name: "Daily Attendance", url: "/attendance", icon: "fa fa-calendar-check-o", sort: "4.14" },
+    ],
+  },
+  {
+    id: 500,
+    name: "FEES & ACCOUNTS",
+    url: "#",
+    icon: "fa fa-inr",
+    sort: "5.00",
+    category: 2,
+    isSection: true,
+    submenus: [],
+  },
+  {
+    id: 510,
+    name: "Fee Management",
+    url: "#",
+    icon: "fa fa-inr",
+    sort: "5.10",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 511, name: "Received Fee Payments", url: "/received-fee", icon: "fa fa-money", sort: "5.11" },
+      { id: 512, name: "Outstanding Fee Dues", url: "/outstanding-fee", icon: "fa fa-exclamation-circle", sort: "5.12" },
+    ],
+  },
+  {
+    id: 600,
+    name: "COMMUNICATION & REPORTS",
+    url: "#",
+    icon: "fa fa-bullhorn",
+    sort: "6.00",
+    category: 2,
+    isSection: true,
+    submenus: [],
+  },
+  {
+    id: 610,
+    name: "Notice & Announcements",
+    url: "/announcements",
+    icon: "fa fa-bullhorn",
+    sort: "6.10",
+    category: 1,
+    isSection: false,
+    submenus: [],
+  },
+  {
+    id: 620,
+    name: "Centre & Campus Directory",
+    url: "/centre-details",
+    icon: "fa fa-building-o",
+    sort: "6.20",
+    category: 1,
+    isSection: false,
+    submenus: [],
+  },
+  {
+    id: 630,
+    name: "Academic Performance Report",
+    url: "/performance-report",
+    icon: "fa fa-line-chart",
+    sort: "6.30",
+    category: 1,
+    isSection: false,
+    submenus: [],
+  },
+  {
+    id: 700,
+    name: "SYSTEM & WEB ADMIN CONTROL",
+    url: "#",
+    icon: "fa fa-cogs",
+    sort: "7.00",
+    category: 2,
+    isSection: true,
+    submenus: [],
+  },
+  {
+    id: 710,
+    name: "Administration & Settings",
+    url: "#",
+    icon: "fa fa-cogs",
+    sort: "7.10",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 711, name: "LMS Page Structure", url: "/page-structure-lms", icon: "fa fa-sitemap", sort: "7.11" },
+      { id: 712, name: "Website Settings", url: "/website-settings", icon: "fa fa-globe", sort: "7.12" },
+      { id: 713, name: "Staff Access & Permissions", url: "/user-access", icon: "fa fa-shield", sort: "7.13" },
+      { id: 714, name: "Menu Icons Upload", url: "/icon-menu", icon: "fa fa-picture-o", sort: "7.14" },
+      { id: 715, name: "User Activity Logs", url: "/user-log-file", icon: "fa fa-file-code-o", sort: "7.15" },
+      { id: 716, name: "Super Admin Institute Profile", url: "/institute", icon: "fa fa-institution", sort: "7.16" },
+    ],
+  },
+];
+
+const Sidebar = ({
+  open,
+  pinned = false,
+  isMobile = false,
+  onMouseEnter,
+  onMouseLeave,
+  onClose,
+}) => {
+  const { user, logout, isImpersonating } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const userName = user?.name || "User";
+  const userPic = user?.pic || "";
+  const designation =
+    user?.designation ||
+    (Number(user?.admin) === 1 ? "Web Admin" : "Counselor");
+  const [menus, setMenus] = useState(DEFAULT_LMS_SIDEBAR_MENU);
+  const [openSubmenus, setOpenSubmenus] = useState({});
+
+  // Clear any legacy shrunk sections state so sections never shrink
+  useEffect(() => {
+    try {
+      localStorage.removeItem("pahal_shrunk_sections");
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Fetch dynamic menu from backend
+  const fetchMenu = useCallback(async () => {
+    try {
+      let menuList = null;
+
+      // 1. First try dedicated LMS sidebar menu endpoint
+      try {
+        const lmsRes = await lmsAPI.getLmsSidebarMenu(user?.id);
+        if (lmsRes.data?.success && Array.isArray(lmsRes.data.menu) && lmsRes.data.menu.length > 0) {
+          menuList = lmsRes.data.menu;
         }
-        catch (e) {
-            console.error("Failed to fetch dynamic sidebar menu:", e);
-        }
-    }, [user?.id, isImpersonating]);
-    useEffect(() => {
-        fetchMenu();
-        // Listen to custom refreshSidebar event (triggered when page structure changes)
-        const handleRefresh = () => fetchMenu();
-        window.addEventListener("refreshSidebar", handleRefresh);
-        return () => window.removeEventListener("refreshSidebar", handleRefresh);
-    }, [fetchMenu]);
-    // Automatically expand parent menu if current location matches any submenu
-    useEffect(() => {
-        if (menus.length === 0)
-            return;
-        const currentPath = location.pathname;
-        const updated = {};
-        menus.forEach((menu) => {
-            const hasActiveSub = menu.submenus?.some((sub) => {
-                const subRoute = resolveRoute(sub.url, sub.name);
-                return subRoute === currentPath || (subRoute !== "#" && currentPath.startsWith(subRoute));
-            });
-            // Also check if current path matches Dashboard or Operational settings
-            if (hasActiveSub ||
-                (menu.name.toLowerCase() === "dashboard" &&
-                    (currentPath === "/dashboard" || currentPath === "/user-dashboard" || currentPath === "/")) ||
-                (menu.name.toLowerCase() === "operational settings" &&
-                    (currentPath === "/page_structure" || currentPath === "/settings" || currentPath.startsWith("/website-setting") || currentPath.startsWith("/website_setting") || currentPath === "/user-log-file" || currentPath === "/logfiles"))) {
-                updated[menu.id] = true;
-            }
+      } catch (e) {
+        // fallback
+      }
+
+      // 2. If dedicated LMS menu was empty or error, fallback directly to DEFAULT_LMS_SIDEBAR_MENU
+      if (!menuList || menuList.length === 0) {
+        menuList = DEFAULT_LMS_SIDEBAR_MENU;
+      }
+
+
+      // 3. Filter out legacy CRM entries (leads, enquiries, ad-hoc tracking forms)
+      if (Array.isArray(menuList)) {
+        menuList = menuList.filter((m) => {
+          const lowerName = (m.name || "").toLowerCase();
+          const lowerUrl = (m.url || "").toLowerCase();
+          return (
+            !lowerName.includes("lead") &&
+            !lowerName.includes("enquiry") &&
+            !lowerName.includes("work with us") &&
+            !lowerName.includes("partner with us") &&
+            !lowerName.includes("interested in form") &&
+            !lowerName.includes("contact form") &&
+            !lowerName.includes("tracking") &&
+            !lowerName.includes("automation") &&
+            !lowerUrl.includes("lead") &&
+            !lowerUrl.includes("enquiry") &&
+            !lowerUrl.includes("tracking") &&
+            !lowerUrl.includes("utm_campaign")
+          );
         });
-        setOpenSubmenus(updated);
-    }, [location.pathname, menus]);
-    const toggleSubmenu = (menuId) => {
-        setOpenSubmenus((prev) => ({
-            [menuId]: !prev[menuId],
-        }));
+      }
+
+      // 4. Check if we have authentic LMS items; if not, use DEFAULT_LMS_SIDEBAR_MENU
+      const hasLmsItems =
+        Array.isArray(menuList) &&
+        menuList.some((m) => {
+          const n = (m.name || "").toLowerCase();
+          const u = (m.url || "").toLowerCase();
+          return (
+            n.includes("academic") ||
+            n.includes("course") ||
+            n.includes("subject") ||
+            n.includes("batch") ||
+            n.includes("class") ||
+            n.includes("digital") ||
+            n.includes("lesson") ||
+            n.includes("material") ||
+            n.includes("assignment") ||
+            n.includes("quiz") ||
+            n.includes("test series") ||
+            n.includes("attendance") ||
+            n.includes("fee") ||
+            n.includes("announcement") ||
+            u.includes("courses") ||
+            u.includes("subjects") ||
+            u.includes("batches") ||
+            u.includes("test-series") ||
+            u.includes("assignments") ||
+            u.includes("quizzes")
+          );
+        });
+
+      if (!hasLmsItems || !menuList || menuList.length === 0) {
+        menuList = DEFAULT_LMS_SIDEBAR_MENU;
+      }
+
+      // 5. Admin permission handling
+      const isAdmin =
+        !isImpersonating &&
+        (Number(user?.id) === 1 ||
+          Number(user?.admin) === 1 ||
+          (user?.role || "").toLowerCase().includes("admin") ||
+          (user?.type || "").toLowerCase().includes("admin") ||
+          (user?.designation || "").toLowerCase().includes("admin"));
+
+      if (!isAdmin) {
+        menuList = menuList
+          .filter((m) => {
+            const lowerName = (m.name || "").toLowerCase();
+            const lowerUrl = (m.url || "").toLowerCase();
+            return (
+              !lowerName.includes("page structure") &&
+              !lowerName.includes("menu icon") &&
+              !lowerUrl.includes("page_structure") &&
+              !lowerUrl.includes("page-structure") &&
+              !lowerUrl.includes("icon-menu")
+            );
+          })
+          .map((m) => {
+            if (!m.submenus) return m;
+            return {
+              ...m,
+              submenus: m.submenus.filter((sub) => {
+                const lowerName = (sub.name || "").toLowerCase();
+                const lowerUrl = (sub.url || "").toLowerCase();
+                return (
+                  !lowerName.includes("page structure") &&
+                  !lowerName.includes("menu icon") &&
+                  !lowerUrl.includes("page_structure") &&
+                  !lowerUrl.includes("page-structure") &&
+                  !lowerUrl.includes("icon-menu")
+                );
+              }),
+            };
+          });
+      }
+
+      setMenus(menuList);
+    } catch (e) {
+      console.warn("Using default LMS sidebar menu:", e);
+      setMenus(DEFAULT_LMS_SIDEBAR_MENU);
+    }
+  }, [user?.id, user?.admin, user?.role, user?.type, user?.designation, isImpersonating]);
+
+  // Track console navigation order and inactive items for real-time reactivity
+  const [consoleOrder, setConsoleOrder] = useState(() => {
+    try {
+      const saved = localStorage.getItem("console_nav_order");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    // 1. Initial fetch from API if not cached or on boot
+    lmsAPI
+      .getConsoleNavigationOrder()
+      .then((res) => {
+        if (res.data?.success && res.data.order) {
+          setConsoleOrder(res.data.order);
+          try {
+            localStorage.setItem("console_nav_order", JSON.stringify(res.data.order));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+
+    // 2. Listen to custom event and storage updates from Page Structure page
+    const handleOrderUpdate = (e) => {
+      if (e?.detail) {
+        setConsoleOrder(e.detail);
+      } else {
+        try {
+          const saved = localStorage.getItem("console_nav_order");
+          if (saved) setConsoleOrder(JSON.parse(saved));
+        } catch {}
+      }
     };
-    const handleLogout = async () => {
-        await logout();
-        navigate("/login");
+
+    window.addEventListener("console-nav-order-updated", handleOrderUpdate);
+    window.addEventListener("storage", handleOrderUpdate);
+    return () => {
+      window.removeEventListener("console-nav-order-updated", handleOrderUpdate);
+      window.removeEventListener("storage", handleOrderUpdate);
     };
-    // Check if a main menu or any of its children is currently active
-    const isMenuPathActive = (menu) => {
+  }, []);
+
+  useEffect(() => {
+    fetchMenu();
+    // Listen to custom refreshSidebar and nav update events (triggered when page structure changes)
+    const handleRefresh = () => fetchMenu();
+    window.addEventListener("refreshSidebar", handleRefresh);
+    window.addEventListener("console-nav-order-updated", handleRefresh);
+    return () => {
+      window.removeEventListener("refreshSidebar", handleRefresh);
+      window.removeEventListener("console-nav-order-updated", handleRefresh);
+    };
+  }, [fetchMenu]);
+
+  // Map section name to console order section key
+  const getSectionKey = (name = "") => {
+    const upper = name.toUpperCase();
+    if (upper.includes("ACADEMIC") || upper.includes("COURSE")) return "section:academic";
+    if (upper.includes("EXAM") || upper.includes("ASSESSMENT")) return "section:exams";
+    if (upper.includes("STUDENT") || upper.includes("ADMISSION")) return "section:students";
+    if (upper.includes("FEE") || upper.includes("ACCOUNT")) return "section:fees";
+    if (upper.includes("COMMUNICATION") || upper.includes("REPORT")) return "section:communication";
+    if (upper.includes("SYSTEM") || upper.includes("ADMIN") || upper.includes("CONTROL")) return "section:admin";
+    return "";
+  };
+
+  // Check if a main menu or any of its children is currently active
+  const isMenuPathActive = useCallback(
+    (menu) => {
+      const route = resolveRoute(menu.url, menu.name);
+      const currentPath = location.pathname;
+      if (
+        route !== "#" &&
+        (currentPath === route ||
+          (route !== "/" && currentPath.startsWith(route)))
+      ) {
+        return true;
+      }
+      if (
+        menu.name.toLowerCase() === "dashboard" &&
+        (currentPath === "/dashboard" ||
+          currentPath === "/user-dashboard" ||
+          currentPath === "/")
+      ) {
+        return true;
+      }
+      if (menu.submenus && menu.submenus.length > 0) {
+        return menu.submenus.some((sub) => {
+          const subRoute = resolveRoute(sub.url, sub.name);
+          return (
+            subRoute !== "#" &&
+            (currentPath === subRoute || currentPath.startsWith(subRoute))
+          );
+        });
+      }
+      return false;
+    },
+    [location.pathname]
+  );
+
+  // Group flat menus into standalone top items (Dashboard) and structured sections with dynamic order & inactive filter
+  const { topStandaloneItems, groupedSections } = useMemo(() => {
+    const topItems = [];
+    const sections = [];
+    let currentSection = null;
+
+    const inactiveSet = new Set(consoleOrder?.inactiveItems || []);
+    const sidebarOrder = Array.isArray(consoleOrder?.sidebarOrder)
+      ? consoleOrder.sidebarOrder
+      : [];
+
+    // Filter inactive items and submenus, and sort submenus according to sidebarOrder
+    const processedMenus = menus
+      .filter((menu) => {
         const route = resolveRoute(menu.url, menu.name);
-        const currentPath = location.pathname;
-        if (route !== "#" && (currentPath === route || (route !== "/" && currentPath.startsWith(route)))) {
-            return true;
+        if (inactiveSet.has(route) || inactiveSet.has(menu.url)) return false;
+        return true;
+      })
+      .map((menu) => {
+        if (!menu.submenus || menu.submenus.length === 0) return menu;
+        const visibleSubs = menu.submenus.filter((sub) => {
+          const subRoute = resolveRoute(sub.url, sub.name);
+          return !inactiveSet.has(subRoute) && !inactiveSet.has(sub.url);
+        });
+
+        // Sort submenus if sidebarOrder is available
+        const sortedSubs = [...visibleSubs].sort((a, b) => {
+          const rA = resolveRoute(a.url, a.name);
+          const rB = resolveRoute(b.url, b.name);
+          const posA = sidebarOrder.indexOf(rA);
+          const posB = sidebarOrder.indexOf(rB);
+          if (posA !== -1 && posB !== -1) return posA - posB;
+          if (posA !== -1) return -1;
+          if (posB !== -1) return 1;
+          return 0;
+        });
+
+        return { ...menu, submenus: sortedSubs };
+      });
+
+    processedMenus.forEach((menu) => {
+      const isDashboard =
+        (menu.name || "").toLowerCase().includes("dashboard") ||
+        (menu.url || "").toLowerCase().includes("dashboard");
+
+      if (isDashboard) {
+        if (!inactiveSet.has("/dashboard")) {
+          topItems.push(menu);
         }
-        if (menu.name.toLowerCase() === "dashboard" && (currentPath === "/dashboard" || currentPath === "/user-dashboard" || currentPath === "/")) {
-            return true;
+        return;
+      }
+
+      if (menu.isSection || Number(menu.category) === 2) {
+        if (currentSection) {
+          sections.push(currentSection);
         }
-        if (menu.submenus && menu.submenus.length > 0) {
-            return menu.submenus.some((sub) => {
+        const sKey = getSectionKey(menu.name);
+        currentSection = {
+          id: String(menu.id),
+          name: menu.name,
+          sectionKey: sKey,
+          isSection: true,
+          items: [],
+        };
+      } else if (!currentSection) {
+        topItems.push(menu);
+      } else {
+        // Only include if item has visible submenus or is direct link
+        const hasVisibleContent =
+          !menu.submenus || menu.submenus.length > 0;
+        if (hasVisibleContent) {
+          currentSection.items.push(menu);
+        }
+      }
+    });
+
+    if (currentSection) {
+      sections.push(currentSection);
+    }
+
+    // Filter out inactive sections or sections that ended up with 0 items
+    const activeSections = sections.filter((s) => {
+      if (s.sectionKey && inactiveSet.has(s.sectionKey)) return false;
+      return s.items && s.items.length > 0;
+    });
+
+    // Sort sections according to sidebarOrder if configured
+    const sortedSections = [...activeSections].sort((a, b) => {
+      const posA = a.sectionKey ? sidebarOrder.indexOf(a.sectionKey) : -1;
+      const posB = b.sectionKey ? sidebarOrder.indexOf(b.sectionKey) : -1;
+      if (posA !== -1 && posB !== -1) return posA - posB;
+      if (posA !== -1) return -1;
+      if (posB !== -1) return 1;
+      return 0;
+    });
+
+    return { topStandaloneItems: topItems, groupedSections: sortedSections };
+  }, [menus, consoleOrder]);
+
+  // Automatically expand parent menu if current location matches any submenu
+  useEffect(() => {
+    if (menus.length === 0) return;
+    const currentPath = location.pathname;
+    const updated = {};
+    menus.forEach((menu) => {
+      const hasActiveSub = menu.submenus?.some((sub) => {
+        const subRoute = resolveRoute(sub.url, sub.name);
+        return (
+          subRoute === currentPath ||
+          (subRoute !== "#" && currentPath.startsWith(subRoute))
+        );
+      });
+      if (
+        hasActiveSub ||
+        (menu.name.toLowerCase() === "dashboard" &&
+          (currentPath === "/dashboard" ||
+            currentPath === "/user-dashboard" ||
+            currentPath === "/")) ||
+        (menu.name.toLowerCase() === "operational settings" &&
+          (currentPath === "/page_structure" ||
+            currentPath === "/settings" ||
+            currentPath.startsWith("/website-setting") ||
+            currentPath.startsWith("/website_setting") ||
+            currentPath === "/user-log-file" ||
+            currentPath === "/logfiles"))
+      ) {
+        updated[menu.id] = true;
+      }
+    });
+    setOpenSubmenus(updated);
+  }, [location.pathname, menus]);
+
+
+  const toggleSubmenu = (menuId) => {
+    setOpenSubmenus((prev) => ({
+      [menuId]: !prev[menuId],
+    }));
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login");
+  };
+
+  // Render an individual menu item
+  const renderMenuItem = (menu) => {
+    const hasSub = Boolean(menu.submenus && menu.submenus.length > 0);
+    const isSubOpen = Boolean(openSubmenus[menu.id]);
+    const menuRoute = resolveRoute(menu.url, menu.name);
+    const isActive = isMenuPathActive(menu);
+    const isLogout =
+      menuRoute === "logout" || menu.name.toLowerCase() === "logout";
+
+    if (hasSub) {
+      return (
+        <div className="menu-group" key={menu.id}>
+          <div
+            className={`menu-item has-submenu ${isActive ? "active" : ""}`}
+            onClick={() => toggleSubmenu(menu.id)}
+            title={menu.name}
+            role="button"
+            tabIndex={0}
+          >
+            <div className="menu-left">
+              {getMenuIcon(menu.icon, menu.name)}
+              {open && <span className="menu-label">{menu.name}</span>}
+            </div>
+            {open && (
+              <span className="submenu-caret">
+                <i
+                  className={`fa ${isSubOpen ? "fa-angle-down" : "fa-angle-left"}`}
+                  aria-hidden="true"
+                />
+              </span>
+            )}
+          </div>
+
+          {open && isSubOpen && (
+            <div className="submenu-list">
+              {menu.submenus.map((sub) => {
                 const subRoute = resolveRoute(sub.url, sub.name);
-                return subRoute !== "#" && (currentPath === subRoute || currentPath.startsWith(subRoute));
-            });
-        }
-        return false;
-    };
-    return (<aside className={`sidebar ${open ? "expanded" : "collapsed"} ${pinned ? "pinned" : "floating"}`} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>
-      {/* Mobile Drawer Header with Close Button (Visible on mobile only) */}
-      <div className="sidebar-mobile-header">
-        <div className="sidebar-mobile-brand">
-          <span className="sidebar-mobile-brand-title">PAHAL DESIGN CRM</span>
-          <span className="sidebar-mobile-brand-subtitle">CRM Control Panel</span>
+                const isSubActive =
+                  location.pathname === subRoute ||
+                  (subRoute.includes("?") &&
+                    location.pathname + location.search === subRoute);
+                return (
+                  <Link
+                    key={sub.id}
+                    to={subRoute}
+                    className={`submenu-item ${isSubActive ? "active" : ""}`}
+                    onClick={() => onClose && onClose()}
+                    title={sub.name}
+                  >
+                    <i
+                      className="fa fa-circle-o sub-bullet"
+                      aria-hidden="true"
+                    />
+                    <span>{sub.name}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </div>
-        <button
-          type="button"
-          className="sidebar-mobile-close-btn"
-          onClick={onClose}
-          aria-label="Close menu drawer"
-          title="Close drawer"
+      );
+    }
+
+    if (isLogout) {
+      return (
+        <div
+          key={menu.id}
+          className="menu-item"
+          onClick={handleLogout}
+          title="Logout"
+          style={{ cursor: "pointer" }}
+          role="button"
+          tabIndex={0}
         >
-          <X size={18} />
-        </button>
-      </div>
+          <div className="menu-left">
+            {getMenuIcon(menu.icon, menu.name)}
+            {open && <span className="menu-label">{menu.name}</span>}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <Link
+        key={menu.id}
+        to={menuRoute}
+        className={`menu-item ${isActive ? "active" : ""}`}
+        onClick={() => onClose && onClose()}
+        title={menu.name}
+      >
+        <div className="menu-left">
+          {getMenuIcon(menu.icon, menu.name)}
+          {open && <span className="menu-label">{menu.name}</span>}
+        </div>
+      </Link>
+    );
+  };
+
+  return (
+    <aside
+      className={`sidebar ${open ? "expanded" : "collapsed"} ${pinned ? "pinned" : "floating"}`}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+    >
+      {/* Mobile Drawer Header with Close Button (Visible on mobile only) */}
+      {isMobile && (
+        <div className="sidebar-mobile-header">
+          <div className="sidebar-mobile-brand">
+            <span className="sidebar-mobile-brand-title">PAHAL DESIGN LMS</span>
+            <span className="sidebar-mobile-brand-subtitle">
+              Learning Management System
+            </span>
+          </div>
+          <button
+            type="button"
+            className="sidebar-mobile-close-btn"
+            onClick={onClose}
+            aria-label="Close menu drawer"
+            title="Close drawer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      )}
 
       {/* Profile Header */}
       <div className="sidebar-profile">
-        <div className="avatar-circle" style={{
+        <div
+          className="avatar-circle"
+          style={{
             backgroundColor: "#007bff",
             display: "flex",
             alignItems: "center",
@@ -368,72 +957,78 @@ const Sidebar = ({ open, pinned = false, onMouseEnter, onMouseLeave, onClose }) 
             fontWeight: "bold",
             fontSize: "16px",
             overflow: "hidden",
-        }}>
-          {userPic ? (<img src={userPic} alt={userName} className="avatar-img" onError={(e) => {
+            width: "36px",
+            height: "36px",
+            minWidth: "36px",
+            minHeight: "36px",
+            borderRadius: "50%",
+            flexShrink: 0,
+          }}
+        >
+          {userPic ? (
+            <img
+              src={userPic}
+              alt={userName}
+              className="avatar-img"
+              style={{
+                width: "36px",
+                height: "36px",
+                objectFit: "cover",
+                display: "block",
+                borderRadius: "50%",
+              }}
+              onError={(e) => {
                 e.target.style.display = "none";
-            }}/>) : (userName.charAt(0).toUpperCase())}
+              }}
+            />
+          ) : (
+            userName.charAt(0).toUpperCase()
+          )}
         </div>
-        {open && (<div className="profile-info">
+        {open && (
+          <div className="profile-info">
             <h4 className="profile-name">{userName}</h4>
             <div className="profile-status">
-              <span className="status-indicator-dot"/>
+              <span className="status-indicator-dot" />
               <span className="profile-designation">{designation}</span>
             </div>
-          </div>)}
+          </div>
+        )}
       </div>
 
-      {/* Navigation Menu */}
+      {/* Navigation Menu with Top Items & Shrinkable Sections */}
       <nav className="sidebar-menu">
-        {menus.map((menu) => {
-            const hasSub = Boolean(menu.submenus && menu.submenus.length > 0);
-            const isSubOpen = Boolean(openSubmenus[menu.id]);
-            const menuRoute = resolveRoute(menu.url, menu.name);
-            const isActive = isMenuPathActive(menu);
-            const isLogout = menuRoute === "logout" || menu.name.toLowerCase() === "logout";
-            // If it has submenus, clicking toggles the submenu
-            if (hasSub) {
-                return (<div className="menu-group" key={menu.id}>
-                <div className={`menu-item has-submenu ${isActive ? "active" : ""}`} onClick={() => toggleSubmenu(menu.id)} title={menu.name} role="button" tabIndex={0}>
-                  <div className="menu-left">
-                    {getMenuIcon(menu.icon, menu.name)}
-                    {open && <span className="menu-label">{menu.name}</span>}
-                  </div>
-                  {open && (<span className="submenu-caret">
-                      <i className={`fa ${isSubOpen ? "fa-angle-down" : "fa-angle-left"}`} aria-hidden="true"/>
-                    </span>)}
-                </div>
+        {/* 1. Standalone Top Items (Dashboard) */}
+        {topStandaloneItems.map((menu) => renderMenuItem(menu))}
 
-                {open && isSubOpen && (<div className="submenu-list">
-                    {menu.submenus.map((sub) => {
-                            const subRoute = resolveRoute(sub.url, sub.name);
-                            const isSubActive = location.pathname === subRoute ||
-                                (subRoute.includes("?") && location.pathname + location.search === subRoute);
-                            return (<Link key={sub.id} to={subRoute} className={`submenu-item ${isSubActive ? "active" : ""}`} onClick={() => onClose && onClose()} title={sub.name}>
-                          <i className="fa fa-circle-o sub-bullet" aria-hidden="true"/>
-                          <span>{sub.name}</span>
-                        </Link>);
-                        })}
-                  </div>)}
-              </div>);
-            }
-            // Special handle for Logout
-            if (isLogout) {
-                return (<div key={menu.id} className="menu-item" onClick={handleLogout} title="Logout" style={{ cursor: "pointer" }} role="button" tabIndex={0}>
-                <div className="menu-left">
-                  {getMenuIcon(menu.icon, menu.name)}
-                  {open && <span className="menu-label">{menu.name}</span>}
+        {/* 2. Grouped Sections */}
+        {groupedSections.map((section) => (
+          <div key={`section-group-${section.id}`} className="sidebar-section-group">
+            {section.isSection &&
+              (open ? (
+                <div
+                  className="sidebar-section-header"
+                  title={section.name}
+                >
+                  <div className="sidebar-section-left">
+                    <span className="sidebar-section-title">{section.name}</span>
+                  </div>
                 </div>
-              </div>);
-            }
-            // Standard Single Menu Item
-            return (<Link key={menu.id} to={menuRoute} className={`menu-item ${isActive ? "active" : ""}`} onClick={() => onClose && onClose()} title={menu.name}>
-              <div className="menu-left">
-                {getMenuIcon(menu.icon, menu.name)}
-                {open && <span className="menu-label">{menu.name}</span>}
-              </div>
-            </Link>);
-        })}
+              ) : (
+                <div
+                  className="sidebar-section-divider"
+                  title={section.name}
+                />
+              ))}
+
+            <div className="sidebar-section-items">
+              {section.items.map((menu) => renderMenuItem(menu))}
+            </div>
+          </div>
+        ))}
       </nav>
-    </aside>);
+    </aside>
+  );
 };
+
 export default Sidebar;

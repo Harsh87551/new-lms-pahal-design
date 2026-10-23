@@ -1,567 +1,803 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { ThumbsUp, Search, Plus, Pencil, Clock, X, CheckCircle, AlertCircle, } from "lucide-react";
+import {
+  Layers,
+  Search,
+  Plus,
+  Pencil,
+  Clock,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  TrendingUp,
+  XCircle,
+  Calendar,
+  User,
+  Building,
+  RotateCw,
+  Trash2,
+  Check,
+} from "lucide-react";
 import { crmAPI } from "../services/api";
-import Select from "react-select";
-import { filterSingleSelectStyles } from "../components/common/ReactSelectStyles";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
-import "./BatchDetailsView.css";
-export const BatchDetailsView = ({ onRefresh }) => {
-    const [batches, setBatches] = useState([]);
-    const [courseOptions, setCourseOptions] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState("");
-    const debouncedSearch = useDebounce(search, 300);
-    const [filterStatus, setFilterStatus] = useState("all");
-    const [selectedIds, setSelectedIds] = useState([]);
-    // Modal states
-    const [showAddEditModal, setShowAddEditModal] = useState(false);
-    const [editingItem, setEditingItem] = useState(null);
-    // Form states
-    const [formName, setFormName] = useState("");
-    const [formPackage, setFormPackage] = useState("");
-    const [formFees, setFormFees] = useState("");
-    const [formFaculty, setFormFaculty] = useState("");
-    const [formCenter, setFormCenter] = useState("");
-    const [formYear, setFormYear] = useState("2025-26");
-    const [formBatchType, setFormBatchType] = useState("Online Batch");
-    const [formSortOrder, setFormSortOrder] = useState(1);
-    const [formStatus, setFormStatus] = useState(1);
-    const [submitting, setSubmitting] = useState(false);
-    // Toast
-    const [toast, setToast] = useState(null);
-    const showToast = (type, message) => {
-        setToast({ type, message });
-        setTimeout(() => setToast(null), 3000);
-    };
-    const fetchBatches = async () => {
-        setLoading(true);
-        try {
-            const res = await crmAPI.getOperationalSettings();
-            if (res.data?.success) {
-                if (res.data.courses) {
-                    const cNames = res.data.courses.map((c) => c.coursename).filter(Boolean);
-                    setCourseOptions(Array.from(new Set(cNames)));
-                }
-                if (res.data.batches) {
-                    const batchList = res.data.batches;
-                    batchList.sort((a, b) => b.ID - a.ID);
-                    setBatches(batchList);
-                }
-            }
+import AdminLayout from "../components/layout/AdminLayout";
+import "./CoursesView.css";
+
+const BATCH_PALETTES = [
+  { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
+  { bg: "#ecfdf5", color: "#047857", border: "#a7f3d0" },
+  { bg: "#faf5ff", color: "#7e22ce", border: "#e9d5ff" },
+  { bg: "#fff7ed", color: "#c2410c", border: "#fed7aa" },
+  { bg: "#fdf2f8", color: "#be185d", border: "#fbcfe8" },
+  { bg: "#f0fdfa", color: "#0f766e", border: "#99f6e4" },
+  { bg: "#fefce8", color: "#a16207", border: "#fef08a" },
+  { bg: "#eef2ff", color: "#4338ca", border: "#c7d2fe" },
+];
+
+const getBatchAvatarStyle = (name, id) => {
+  let hash = Number(id) || 0;
+  if (!hash && name) {
+    for (let i = 0; i < name.length; i++) {
+      hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    }
+  }
+  const index = Math.abs(hash) % BATCH_PALETTES.length;
+  return BATCH_PALETTES[index];
+};
+
+export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
+  const [batches, setBatches] = useState([]);
+  const [courseOptions, setCourseOptions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Filters
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [selectedIds, setSelectedIds] = useState([]);
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+
+  // Modal State
+  const [showModal, setShowModal] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [formName, setFormName] = useState("");
+  const [formPackage, setFormPackage] = useState("");
+  const [formFees, setFormFees] = useState("");
+  const [formFaculty, setFormFaculty] = useState("");
+  const [formCenter, setFormCenter] = useState("");
+  const [formYear, setFormYear] = useState("2026-27");
+  const [formBatchType, setFormBatchType] = useState("Online Batch");
+  const [formSortOrder, setFormSortOrder] = useState(1);
+  const [formStatus, setFormStatus] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Toast
+  const [toast, setToast] = useState(null);
+  const showToast = (type, message) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  const fetchBatches = async (isManual = false) => {
+    if (isManual) setRefreshing(true);
+    else setLoading(true);
+
+    try {
+      const res = await crmAPI.getOperationalSettings();
+      if (res.data?.success) {
+        if (res.data.courses) {
+          const cNames = res.data.courses.map((c) => c.coursename).filter(Boolean);
+          setCourseOptions(Array.from(new Set(cNames)));
         }
-        catch (err) {
-            console.error("Failed to load batches:", err);
-            showToast("error", "Failed to load batches from database");
+        if (res.data.batches) {
+          const list = [...res.data.batches];
+          list.sort((a, b) => b.ID - a.ID);
+          setBatches(list);
+          if (isManual) showToast("success", "Batches refreshed successfully");
         }
-        finally {
-            setLoading(false);
+      }
+    } catch (err) {
+      console.error("Failed to load batches:", err);
+      showToast("error", "Failed to load batches from database");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBatches();
+  }, []);
+
+  // KPI Counts
+  const totalCount = batches.length;
+  const activeCount = useMemo(
+    () => batches.filter((s) => Number(s.status) === 1).length,
+    [batches]
+  );
+  const inactiveCount = useMemo(
+    () => batches.filter((s) => Number(s.status) === 0).length,
+    [batches]
+  );
+  const onlineCount = useMemo(
+    () =>
+      batches.filter((s) =>
+        (s.batch_type || "").toLowerCase().includes("online")
+      ).length,
+    [batches]
+  );
+
+  // Filtered
+  const filteredBatches = useMemo(() => {
+    return batches.filter((item) => {
+      if (statusFilter === "active" && Number(item.status) !== 1) return false;
+      if (statusFilter === "inactive" && Number(item.status) !== 0) return false;
+
+      if (typeFilter === "online" && !(item.batch_type || "").toLowerCase().includes("online"))
+        return false;
+      if (typeFilter === "offline" && (item.batch_type || "").toLowerCase().includes("online"))
+        return false;
+
+      if (debouncedSearch.trim() !== "") {
+        const q = debouncedSearch.toLowerCase().trim();
+        const matchesName = (item.batchname || "").toLowerCase().includes(q);
+        const matchesPackage = (item.package || "").toLowerCase().includes(q);
+        const matchesCenter = (item.center_name || "").toLowerCase().includes(q);
+        const matchesFaculty = (item.faculty || "").toLowerCase().includes(q);
+        const matchesId = String(item.ID).includes(q);
+        return matchesName || matchesPackage || matchesCenter || matchesFaculty || matchesId;
+      }
+      return true;
+    });
+  }, [batches, statusFilter, typeFilter, debouncedSearch]);
+
+  const totalPages = Math.ceil(filteredBatches.length / pageSize) || 1;
+  const paginatedBatches = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredBatches.slice(start, start + pageSize);
+  }, [filteredBatches, currentPage, pageSize]);
+
+  const openCreateModal = () => {
+    setEditingItem(null);
+    setFormName("");
+    setFormPackage(courseOptions[0] || "");
+    setFormFees("");
+    setFormFaculty("");
+    setFormCenter("South Delhi (Hauz Khas)");
+    setFormYear("2026-27");
+    setFormBatchType("Online Batch");
+    setFormSortOrder(1);
+    setFormStatus(1);
+    setShowModal(true);
+  };
+
+  const openEditModal = (item) => {
+    setEditingItem(item);
+    setFormName(item.batchname || "");
+    setFormPackage(item.package || "");
+    setFormFees(item.fees || "");
+    setFormFaculty(item.faculty || "");
+    setFormCenter(item.center_name || "");
+    setFormYear(item.year || "2026-27");
+    setFormBatchType(item.batch_type || "Online Batch");
+    setFormSortOrder(item.sortorder ?? 1);
+    setFormStatus(Number(item.status));
+    setShowModal(true);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!formName.trim()) {
+      showToast("error", "Batch name is required");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        batchname: formName.trim(),
+        package: formPackage.trim(),
+        fees: formFees.trim(),
+        faculty: formFaculty.trim(),
+        center_name: formCenter.trim(),
+        year: formYear.trim(),
+        batch_type: formBatchType.trim(),
+        sortorder: Number(formSortOrder) || 1,
+        status: Number(formStatus),
+      };
+
+      if (editingItem) {
+        const res = await crmAPI.updateBatch(editingItem.ID, payload);
+        if (res.data?.success) {
+          showToast("success", "Batch updated successfully");
+          setShowModal(false);
+          await fetchBatches();
+          if (onRefresh) onRefresh();
+        } else {
+          showToast("error", res.data?.message || "Failed to update batch");
         }
-    };
-    useEffect(() => {
-        fetchBatches();
-    }, []);
-    // Compute counts
-    const totalCount = batches.length;
-    const activeCount = batches.filter((s) => Number(s.status) === 1).length;
-    const inactiveCount = batches.filter((s) => Number(s.status) === 0).length;
-    // Filtered list
-    const filteredBatches = useMemo(() => {
-        return batches.filter((item) => {
-            // Status filter
-            if (filterStatus === "active" && Number(item.status) !== 1)
-                return false;
-            if (filterStatus === "inactive" && Number(item.status) !== 0)
-                return false;
-            // Search filter
-            if (debouncedSearch.trim() !== "") {
-                const query = debouncedSearch.toLowerCase().trim();
-                const matchesName = (item.batchname || "").toLowerCase().includes(query);
-                const matchesPackage = (item.package || "").toLowerCase().includes(query);
-                const matchesCenter = (item.center_name || "").toLowerCase().includes(query);
-                const matchesFaculty = (item.faculty || "").toLowerCase().includes(query);
-                const matchesId = String(item.ID).includes(query);
-                return matchesName || matchesPackage || matchesCenter || matchesFaculty || matchesId;
-            }
-            return true;
-        });
-    }, [batches, filterStatus, debouncedSearch]);
-    // Handle select all
-    const handleSelectAll = (e) => {
-        if (e.target.checked) {
-            setSelectedIds(filteredBatches.map((s) => s.ID));
+      } else {
+        const res = await crmAPI.createBatch(payload);
+        if (res.data?.success) {
+          showToast("success", "Batch created successfully");
+          setShowModal(false);
+          await fetchBatches();
+          if (onRefresh) onRefresh();
+        } else {
+          showToast("error", res.data?.message || "Failed to create batch");
         }
-        else {
-            setSelectedIds([]);
-        }
-    };
-    // Handle select individual
-    const handleSelectOne = (id) => {
-        setSelectedIds((prev) => prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]);
-    };
-    // Open Create Modal
-    const openCreateModal = () => {
-        setEditingItem(null);
-        setFormName("");
-        setFormPackage(courseOptions[0] || "CUET");
-        setFormFees("10000");
-        setFormFaculty("Faculty");
-        setFormCenter("Jaipur");
-        setFormYear("2025-26");
-        setFormBatchType("Online Batch");
-        setFormSortOrder(batches.length + 1);
-        setFormStatus(1);
-        setShowAddEditModal(true);
-    };
-    // Open Edit Modal
-    const openEditModal = (item) => {
-        setEditingItem(item);
-        setFormName(item.batchname);
-        setFormPackage(item.package || courseOptions[0] || "");
-        setFormFees(item.fees || "0");
-        setFormFaculty(item.faculty || "");
-        setFormCenter(item.center_name || "");
-        setFormYear(item.year || "2025-26");
-        setFormBatchType(item.batch_type || "Online Batch");
-        setFormSortOrder(item.sortorder ?? 1);
-        setFormStatus(Number(item.status));
-        setShowAddEditModal(true);
-    };
-    // Save or Update Batch
-    const handleSave = async (e) => {
-        e.preventDefault();
-        if (!formName.trim()) {
-            showToast("error", "Batch Name is required");
-            return;
-        }
-        setSubmitting(true);
-        try {
-            if (editingItem) {
-                // Update
-                const res = await crmAPI.updateBatch(editingItem.ID, {
-                    batchname: formName.trim(),
-                    package: formPackage.trim(),
-                    fees: formFees.trim(),
-                    faculty: formFaculty.trim(),
-                    center_name: formCenter.trim(),
-                    year: formYear.trim(),
-                    batch_type: formBatchType.trim(),
-                    sortorder: Number(formSortOrder),
-                    status: Number(formStatus),
-                });
-                if (res.data?.success) {
-                    showToast("success", "Batch updated successfully in MySQL Workbench!");
-                    setShowAddEditModal(false);
-                    await fetchBatches();
-                    if (onRefresh)
-                        onRefresh();
-                }
-                else {
-                    showToast("error", res.data?.message || "Failed to update record");
-                }
-            }
-            else {
-                // Create
-                const res = await crmAPI.createBatch({
-                    batchname: formName.trim(),
-                    package: formPackage.trim(),
-                    fees: formFees.trim(),
-                    faculty: formFaculty.trim(),
-                    center_name: formCenter.trim(),
-                    year: formYear.trim(),
-                    batch_type: formBatchType.trim(),
-                    sortorder: Number(formSortOrder),
-                    status: Number(formStatus),
-                });
-                if (res.data?.success) {
-                    showToast("success", "Batch created successfully in MySQL Workbench!");
-                    setShowAddEditModal(false);
-                    await fetchBatches();
-                    if (onRefresh)
-                        onRefresh();
-                }
-                else {
-                    showToast("error", res.data?.message || "Failed to create record");
-                }
-            }
-        }
-        catch (err) {
-            console.error("Save batch error:", err);
-            showToast("error", err.response?.data?.message || "Error saving record to database");
-        }
-        finally {
-            setSubmitting(false);
-        }
-    };
-    // Inline update for Sort Order
-    const handleOrderBlur = async (id, currentOrder, newOrderStr) => {
-        const newOrder = parseInt(newOrderStr, 10);
-        if (isNaN(newOrder) || newOrder === currentOrder)
-            return;
-        try {
-            await crmAPI.updateBatch(id, { sortorder: newOrder });
-            setBatches((prev) => prev.map((s) => (s.ID === id ? { ...s, sortorder: newOrder } : s)));
-            showToast("success", "Sort order updated in MySQL Workbench");
-        }
-        catch (err) {
-            console.error("Update sortorder error:", err);
-            showToast("error", "Failed to update sort order");
-        }
-    };
-    // Bulk Actions
-    const handleBulkStatus = async (newStatus) => {
-        if (selectedIds.length === 0)
-            return;
-        const actionText = newStatus === 1 ? "Active" : "Inactive";
-        const confirmed = await showConfirm(`Are you sure you want to set ${selectedIds.length} batch(es) to ${actionText}?`, {
-            title: `Confirm ${actionText}`,
-            confirmButtonText: `Yes, Set ${actionText}`,
-            isDanger: newStatus === 0,
-        });
-        if (!confirmed)
-            return;
-        try {
-            await Promise.all(selectedIds.map((id) => crmAPI.updateBatch(id, { status: newStatus })));
-            showSuccess(`Updated status to ${actionText} for ${selectedIds.length} batch(es)`);
-            setSelectedIds([]);
-            await fetchBatches();
-            if (onRefresh)
-                onRefresh();
-        }
-        catch (err) {
-            showError("Failed to update selected records");
-        }
-    };
-    const handleBulkDelete = async () => {
-        if (selectedIds.length === 0)
-            return;
-        const confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} selected batch(es)?`, {
-            title: "Confirm Delete",
-            confirmButtonText: "Yes, Delete",
-            isDanger: true,
-        });
-        if (!confirmed)
-            return;
-        try {
-            await Promise.all(selectedIds.map((id) => crmAPI.deleteBatch(id)));
-            showSuccess(`Deleted ${selectedIds.length} batch(es) successfully`);
-            setSelectedIds([]);
-            await fetchBatches();
-            if (onRefresh)
-                onRefresh();
-        }
-        catch (err) {
-            showError("Failed to delete selected records");
-        }
-    };
-    return (<div className="bv-container">
+      }
+    } catch (err) {
+      console.error("Save batch error:", err);
+      showToast("error", "Error saving batch to database");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (item) => {
+    const confirmed = await showConfirm(
+      `Are you sure you want to delete batch "${item.batchname}"?`,
+      {
+        title: "Delete Batch",
+        confirmButtonText: "Yes, Delete",
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      const res = await crmAPI.deleteBatch(item.ID);
+      if (res.data?.success) {
+        showSuccess("Batch deleted successfully");
+        await fetchBatches();
+        if (onRefresh) onRefresh();
+      }
+    } catch (err) {
+      showError("Failed to delete batch");
+    }
+  };
+
+  const getInitials = (name) => {
+    if (!name) return "BT";
+    const clean = name.replace(/[^a-zA-Z0-9\s]/g, " ").trim();
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  };
+
+  const batchActions = (
+    <div className="lead-header-actions">
+      <button
+        type="button"
+        className="btn-dash-refresh"
+        onClick={() => fetchBatches(true)}
+        disabled={refreshing}
+      >
+        <RotateCw size={14} className={refreshing ? "fa-spin" : ""} />
+        <span>Refresh</span>
+      </button>
+      <button
+        type="button"
+        className="btn-dash-create"
+        onClick={openCreateModal}
+      >
+        <Plus size={16} strokeWidth={2.5} />
+        <span>Create Batch</span>
+      </button>
+    </div>
+  );
+
+  const content = (
+    <div className="cv-modern-container">
       {/* Toast Notification */}
-      {toast && (<div style={{
-                position: "fixed",
-                top: "20px",
-                right: "20px",
-                zIndex: 9999,
-                backgroundColor: toast.type === "success" ? "#d4edda" : "#f8d7da",
-                color: toast.type === "success" ? "#155724" : "#721c24",
-                border: `1px solid ${toast.type === "success" ? "#c3e6cb" : "#f5c6cb"}`,
-                padding: "10px 16px",
-                borderRadius: "4px",
-                boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                fontSize: "13px",
-            }}>
-          {toast.type === "success" ? <CheckCircle size={16}/> : <AlertCircle size={16}/>}
-          <span>{toast.message}</span>
-        </div>)}
-
-      {/* Sub-header Toolbar */}
-      <div className="bv-toolbar">
-        {/* Left: BATCH DETAILS Badge */}
-        <div className="bv-title-badge">
-          <ThumbsUp size={16} className="bv-title-icon"/>
-          <span>BATCH DETAILS</span>
-        </div>
-
-        {/* Center: Status Filter Pills */}
-        <div className="bv-filter-pills">
-          <div className={`bv-pill ${filterStatus === "all" ? "active" : ""}`} onClick={() => setFilterStatus("all")}>
-            ALL : {totalCount}
-          </div>
-          <div className={`bv-pill ${filterStatus === "active" ? "active" : ""}`} onClick={() => setFilterStatus("active")}>
-            ACTIVE : {activeCount}
-          </div>
-          <div className={`bv-pill ${filterStatus === "inactive" ? "active" : ""}`} onClick={() => setFilterStatus("inactive")}>
-            INACTIVE : {inactiveCount}
-          </div>
-        </div>
-
-        {/* Right: Search Box */}
-        <div className="bv-search-wrapper">
-          <input type="text" className="bv-search-input" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)}/>
-          <Search size={14} className="bv-search-icon"/>
-        </div>
-      </div>
-
-      {/* Records Count & Create New Action Row */}
-      <div className="bv-action-row">
-        <div className="bv-records-count">All Records : {filteredBatches.length}</div>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          {selectedIds.length > 0 && (<div className="bv-bulk-actions">
-              <button type="button" className="bv-btn-bulk-delete" onClick={handleBulkDelete}>
-                Delete ({selectedIds.length})
-              </button>
-              <button type="button" className="bv-btn-bulk-active" onClick={() => handleBulkStatus(1)}>
-                Set Active
-              </button>
-              <button type="button" className="bv-btn-bulk-inactive" onClick={() => handleBulkStatus(0)}>
-                Set Inactive
-              </button>
-            </div>)}
-          <button type="button" className="bv-btn-create" onClick={openCreateModal}>
-            <Plus size={14}/> Create New
+      {toast && (
+        <div className={`cv-toast cv-toast-${toast.type}`}>
+          {toast.type === "success" ? (
+            <CheckCircle2 size={18} className="cv-toast-icon" />
+          ) : (
+            <AlertCircle size={18} className="cv-toast-icon" />
+          )}
+          <span className="cv-toast-msg">{toast.message}</span>
+          <button
+            type="button"
+            className="cv-toast-close"
+            onClick={() => setToast(null)}
+          >
+            <X size={14} />
           </button>
         </div>
+      )}
+
+      {/* Embedded inline action bar when inside settings tab */}
+      {embedded && (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "16px" }}>
+          {batchActions}
+        </div>
+      )}
+
+      {/* 4 KPI Grid matching CoursesView */}
+      <div className="cv-kpi-grid">
+        <div
+          className={`cv-kpi-card cv-card-blue ${statusFilter === "all" ? "cv-card-selected" : ""}`}
+          onClick={() => {
+            setStatusFilter("all");
+            setTypeFilter("all");
+          }}
+          role="button"
+          tabIndex={0}
+        >
+          <div className="cv-kpi-title-row">
+            <span className="cv-kpi-label">TOTAL BATCHES</span>
+            <span className="cv-kpi-chip cv-chip-blue">
+              <Layers size={11} /> All Records
+            </span>
+          </div>
+          <div className="cv-kpi-bottom-row">
+            <div className="cv-kpi-value">{totalCount}</div>
+            <div className="cv-kpi-icon-box cv-box-blue">
+              <Layers size={20} />
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={`cv-kpi-card cv-card-green ${statusFilter === "active" ? "cv-card-selected-green" : ""}`}
+          onClick={() => setStatusFilter(statusFilter === "active" ? "all" : "active")}
+          role="button"
+          tabIndex={0}
+        >
+          <div className="cv-kpi-title-row">
+            <span className="cv-kpi-label">ACTIVE BATCHES</span>
+            <span className="cv-kpi-chip cv-chip-green">
+              <TrendingUp size={11} />{" "}
+              {totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 100}% Active
+            </span>
+          </div>
+          <div className="cv-kpi-bottom-row">
+            <div className="cv-kpi-value cv-val-green">{activeCount}</div>
+            <div className="cv-kpi-icon-box cv-box-green">
+              <CheckCircle2 size={20} />
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={`cv-kpi-card cv-card-red ${statusFilter === "inactive" ? "cv-card-selected-red" : ""}`}
+          onClick={() => setStatusFilter(statusFilter === "inactive" ? "all" : "inactive")}
+          role="button"
+          tabIndex={0}
+        >
+          <div className="cv-kpi-title-row">
+            <span className="cv-kpi-label">INACTIVE BATCHES</span>
+            <span className="cv-kpi-chip cv-chip-red">
+              <AlertCircle size={11} /> {inactiveCount} Inactive
+            </span>
+          </div>
+          <div className="cv-kpi-bottom-row">
+            <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
+            <div className="cv-kpi-icon-box cv-box-red">
+              <XCircle size={20} />
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={`cv-kpi-card cv-card-purple ${typeFilter === "online" ? "cv-card-selected-purple" : ""}`}
+          onClick={() => setTypeFilter(typeFilter === "online" ? "all" : "online")}
+          role="button"
+          tabIndex={0}
+        >
+          <div className="cv-kpi-title-row">
+            <span className="cv-kpi-label">ONLINE COHORTS</span>
+            <span className="cv-kpi-chip cv-chip-purple">
+              <Calendar size={11} /> {onlineCount} Live
+            </span>
+          </div>
+          <div className="cv-kpi-bottom-row">
+            <div className="cv-kpi-value cv-val-purple">{onlineCount}</div>
+            <div className="cv-kpi-icon-box cv-box-purple">
+              <Calendar size={20} />
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Batch Details Table */}
-      <div className="bv-table-wrap">
-        <table className="bv-table">
+      {/* Filter Bar */}
+      <div className="cv-filter-bar">
+        <div className="cv-search-box">
+          <Search size={16} className="cv-search-icon" />
+          <input
+            type="text"
+            placeholder="Search by batch name, course, faculty, or centre..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
+            <button
+              type="button"
+              className="cv-clear-btn"
+              onClick={() => setSearch("")}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="cv-filter-actions">
+          <select
+            className="cv-select-filter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="all">All Statuses</option>
+            <option value="active">Active Only</option>
+            <option value="inactive">Inactive Only</option>
+          </select>
+
+          <select
+            className="cv-select-filter"
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+          >
+            <option value="all">All Batch Types</option>
+            <option value="online">Online Batches</option>
+            <option value="offline">Classroom Batches</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Data Table */}
+      <div className="cv-table-container">
+        <table className="cv-table">
           <thead>
             <tr>
-              <th className="bv-th-sn">SN</th>
-              <th className="bv-th-cb">
-                <input type="checkbox" checked={filteredBatches.length > 0 &&
-            selectedIds.length === filteredBatches.length} onChange={handleSelectAll}/>
-              </th>
-              <th className="bv-th-status">Status</th>
-              <th className="bv-th-order">Order</th>
-              <th className="bv-th-name">Batch Name</th>
-              <th className="bv-th-course">Course / Package</th>
-              <th className="bv-th-fees">Fee (₹)</th>
-              <th className="bv-th-details">Centre / Faculty</th>
-              <th className="bv-th-date">Created Date &amp; Time</th>
+              <th style={{ width: "45px", textAlign: "center" }}>#</th>
+              <th>Batch Name &amp; Cohort</th>
+              <th>Course / Package</th>
+              <th>Faculty Mentor</th>
+              <th>Centre Campus</th>
+              <th>Academic Year</th>
+              <th>Batch Fee</th>
+              <th style={{ width: "110px", textAlign: "center" }}>Status</th>
+              <th style={{ width: "110px", textAlign: "center" }}>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {loading ? (<tr>
-                <td colSpan={9} style={{ textAlign: "center", padding: "30px 0", color: "#888" }}>
-                  Loading batches from MySQL Workbench database...
+            {loading ? (
+              <tr>
+                <td colSpan={9} style={{ textAlign: "center", padding: "40px" }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: "10px", color: "#64748b" }}>
+                    <RotateCw size={18} className="cv-spin" />
+                    <span>Loading batches from database...</span>
+                  </div>
                 </td>
-              </tr>) : filteredBatches.length === 0 ? (<tr>
-                <td colSpan={9} style={{ textAlign: "center", padding: "30px 0", color: "#888" }}>
-                  No batches found in database
+              </tr>
+            ) : paginatedBatches.length === 0 ? (
+              <tr>
+                <td colSpan={9} style={{ textAlign: "center", padding: "40px", color: "#94a3b8" }}>
+                  No batches found matching the selected filters.
                 </td>
-              </tr>) : (filteredBatches.map((item, index) => {
-            const isSelected = selectedIds.includes(item.ID);
-            const isActive = Number(item.status) === 1;
-            const snNumber = filteredBatches.length - index;
-            return (<tr key={item.ID} style={{ backgroundColor: isSelected ? "#f0f7fd" : undefined }}>
-                    {/* SN */}
-                    <td className="bv-td-sn">{snNumber}</td>
-
-                    {/* Checkbox */}
-                    <td className="bv-td-cb">
-                      <input type="checkbox" checked={isSelected} onChange={() => handleSelectOne(item.ID)}/>
+              </tr>
+            ) : (
+              paginatedBatches.map((item, idx) => {
+                const avatarStyle = getBatchAvatarStyle(item.batchname, item.ID);
+                const isActive = Number(item.status) === 1;
+                return (
+                  <tr key={item.ID}>
+                    <td style={{ textAlign: "center", color: "#94a3b8", fontWeight: 600 }}>
+                      {(currentPage - 1) * pageSize + idx + 1}
                     </td>
-
-                    {/* Status */}
-                    <td className="bv-td-status">
-                      {isActive ? (<span className="bv-status-active">
-                          <span className="bv-status-dot">●</span> Active
-                        </span>) : (<span className="bv-status-inactive">
-                          <span className="bv-status-dot">●</span> Inactive
-                        </span>)}
-                    </td>
-
-                    {/* Order */}
-                    <td className="bv-td-order">
-                      <input type="number" className="bv-order-input" defaultValue={item.sortorder ?? 1} onBlur={(e) => handleOrderBlur(item.ID, item.sortorder ?? 1, e.target.value)} onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                        e.target.blur();
-                    }
-                }}/>
-                    </td>
-
-                    {/* Batch Name + Edit Pencil */}
-                    <td className="bv-td-name">
-                      <div className="bv-batch-name-cell">
-                        <span>{item.batchname}</span>
-                        <Pencil size={12} className="bv-edit-icon" onClick={() => openEditModal(item)}/>
+                    <td>
+                      <div className="cv-item-cell">
+                        <div
+                          className="cv-avatar-badge"
+                          style={{
+                            backgroundColor: avatarStyle.bg,
+                            color: avatarStyle.color,
+                            border: `1px solid ${avatarStyle.border}`,
+                          }}
+                        >
+                          {getInitials(item.batchname)}
+                        </div>
+                        <div>
+                          <div className="cv-item-name">{item.batchname}</div>
+                          <div className="cv-item-sub">
+                            <span
+                              style={{
+                                display: "inline-block",
+                                padding: "1px 6px",
+                                borderRadius: "4px",
+                                fontSize: "11px",
+                                fontWeight: 600,
+                                background: item.batch_type?.toLowerCase().includes("online")
+                                  ? "#e0e7ff"
+                                  : "#fef3c7",
+                                color: item.batch_type?.toLowerCase().includes("online")
+                                  ? "#4338ca"
+                                  : "#92400e",
+                              }}
+                            >
+                              {item.batch_type || "Classroom"}
+                            </span>
+                          </div>
+                        </div>
                       </div>
                     </td>
-
-                    {/* Course / Package */}
-                    <td className="bv-td-course">
-                      {item.package || (typeof item.course === "string" ? item.course : "-") || "General Course"}
+                    <td>
+                      <span style={{ fontWeight: 600, color: "#1e293b" }}>
+                        {item.package || "General Design"}
+                      </span>
                     </td>
-
-                    {/* Fees */}
-                    <td className="bv-td-fees">
-                      {item.fees ? `₹${Number(item.fees).toLocaleString()}` : "₹0"}
-                    </td>
-
-                    {/* Centre / Faculty */}
-                    <td className="bv-td-details">
-                      {[item.center_name, item.faculty ? `(${item.faculty})` : ""].filter(Boolean).join(" ") || "-"}
-                    </td>
-
-                    {/* Created Date & Time */}
-                    <td className="bv-td-date">
-                      <div className="bv-date-cell">
-                        <Clock size={13} className="bv-date-icon"/>
-                        <span>{item.createdon || "07/08/2026, 12:51:57 PM"}</span>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#475569" }}>
+                        <User size={13} style={{ color: "#94a3b8" }} />
+                        <span>{item.faculty || "Faculty Assigned"}</span>
                       </div>
                     </td>
-                  </tr>);
-        }))}
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#475569" }}>
+                        <Building size={13} style={{ color: "#94a3b8" }} />
+                        <span>{item.center_name || "Head Office"}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span style={{ color: "#64748b", fontSize: "13px" }}>
+                        {item.year || "2026-27"}
+                      </span>
+                    </td>
+                    <td>
+                      <span style={{ fontWeight: 600, color: "#047857" }}>
+                        {item.fees ? `₹${item.fees}` : "Included"}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <span
+                        className={`cv-status-badge ${
+                          isActive ? "cv-status-active" : "cv-status-inactive"
+                        }`}
+                      >
+                        {isActive ? "Active" : "Disabled"}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <div className="cv-actions-row">
+                        <button
+                          type="button"
+                          className="cv-action-btn cv-btn-edit"
+                          onClick={() => openEditModal(item)}
+                          title="Edit Batch"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="cv-action-btn cv-btn-delete"
+                          onClick={() => handleDelete(item)}
+                          title="Delete Batch"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
 
-      {/* Add / Edit Right Drawer */}
-      {showAddEditModal && (<div className="bv-drawer-overlay" onClick={() => setShowAddEditModal(false)}>
-          <div className="bv-drawer-container" onClick={(e) => e.stopPropagation()}>
-            <div className="bv-drawer-header">
-              <h4>{editingItem ? `Edit Batch Details` : `Create New Batch`}</h4>
-              <button type="button" className="bv-drawer-close" onClick={() => setShowAddEditModal(false)}>
-                <X size={18}/>
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="cv-pagination-bar">
+          <div className="cv-pagination-info">
+            Showing {(currentPage - 1) * pageSize + 1} to{" "}
+            {Math.min(currentPage * pageSize, filteredBatches.length)} of{" "}
+            {filteredBatches.length} batches
+          </div>
+          <div className="cv-pagination-buttons">
+            <button
+              type="button"
+              className="cv-pg-btn"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((p) => p - 1)}
+            >
+              Previous
+            </button>
+            <span className="cv-pg-current">
+              {currentPage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              className="cv-pg-btn"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage((p) => p + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Create / Edit Batch */}
+      {showModal && (
+        <div className="cv-modal-backdrop" onClick={() => setShowModal(false)}>
+          <div className="cv-modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="cv-modal-header">
+              <div className="cv-modal-title">
+                {editingItem ? "Edit Academic Batch" : "Create New Academic Batch"}
+              </div>
+              <button
+                type="button"
+                className="cv-modal-close"
+                onClick={() => setShowModal(false)}
+              >
+                <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-              <div className="bv-drawer-body">
-                <div style={{ marginBottom: "14px" }}>
-                  <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
-                    Batch Name *
-                  </label>
-                  <input type="text" required value={formName} onChange={(e) => setFormName(e.target.value)} placeholder="e.g. CUET BATCH A111, NID Studio Test Morning" style={{
-                width: "100%",
-                height: "34px",
-                padding: "4px 10px",
-                border: "1px solid #ccc",
-                borderRadius: "3px",
-                boxSizing: "border-box",
-            }}/>
+            <form onSubmit={handleSubmit} className="cv-modal-form">
+              <div className="cv-form-group">
+                <label className="cv-form-label">
+                  Batch Name <span style={{ color: "#ef4444" }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  className="cv-form-input"
+                  placeholder="e.g. NID DAT Weekend Masterclass 2026"
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="cv-form-row">
+                <div className="cv-form-group" style={{ flex: 1 }}>
+                  <label className="cv-form-label">Associated Course / Package</label>
+                  <select
+                    className="cv-form-select"
+                    value={formPackage}
+                    onChange={(e) => setFormPackage(e.target.value)}
+                  >
+                    <option value="">Select Course</option>
+                    {courseOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "14px" }}>
-                  <div>
-                    <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
-                      Course / Package
-                    </label>
-                    <Select value={formPackage ? { value: formPackage, label: formPackage } : null} onChange={(opt) => setFormPackage(opt ? opt.value : "")} options={courseOptions.map((c) => ({ value: c, label: c }))} styles={filterSingleSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select course..."/>
-                  </div>
-
-                  <div>
-                    <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
-                      Batch Fees (₹)
-                    </label>
-                    <input type="text" value={formFees} onChange={(e) => setFormFees(e.target.value)} placeholder="e.g. 30000" style={{
-                width: "100%",
-                height: "34px",
-                padding: "4px 10px",
-                border: "1px solid #ccc",
-                borderRadius: "3px",
-                boxSizing: "border-box",
-            }}/>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "14px" }}>
-                  <div>
-                    <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
-                      Centre / Branch
-                    </label>
-                    <input type="text" value={formCenter} onChange={(e) => setFormCenter(e.target.value)} placeholder="e.g. Jaipur, Delhi, Online" style={{
-                width: "100%",
-                height: "34px",
-                padding: "4px 10px",
-                border: "1px solid #ccc",
-                borderRadius: "3px",
-                boxSizing: "border-box",
-            }}/>
-                  </div>
-
-                  <div>
-                    <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
-                      Faculty Name
-                    </label>
-                    <input type="text" value={formFaculty} onChange={(e) => setFormFaculty(e.target.value)} placeholder="e.g. Shiv Anand, demo" style={{
-                width: "100%",
-                height: "34px",
-                padding: "4px 10px",
-                border: "1px solid #ccc",
-                borderRadius: "3px",
-                boxSizing: "border-box",
-            }}/>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginBottom: "14px" }}>
-                  <div>
-                    <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
-                      Academic Year
-                    </label>
-                    <input type="text" value={formYear} onChange={(e) => setFormYear(e.target.value)} placeholder="2025-26" style={{
-                width: "100%",
-                height: "34px",
-                padding: "4px 10px",
-                border: "1px solid #ccc",
-                borderRadius: "3px",
-                boxSizing: "border-box",
-            }}/>
-                  </div>
-
-                  <div>
-                    <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
-                      Sort Order
-                    </label>
-                    <input type="number" value={formSortOrder} onChange={(e) => setFormSortOrder(e.target.value)} style={{
-                width: "100%",
-                height: "34px",
-                padding: "4px 10px",
-                border: "1px solid #ccc",
-                borderRadius: "3px",
-                boxSizing: "border-box",
-            }}/>
-                  </div>
-
-                  <div>
-                    <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
-                      Status
-                    </label>
-                    <Select value={{
-                value: String(formStatus),
-                label: formStatus === 1 ? "Active" : "Inactive",
-            }} onChange={(opt) => {
-                if (opt)
-                    setFormStatus(Number(opt.value));
-            }} options={[
-                { value: "1", label: "Active" },
-                { value: "0", label: "Inactive" },
-            ]} styles={filterSingleSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} isSearchable={false}/>
-                  </div>
+                <div className="cv-form-group" style={{ flex: 1 }}>
+                  <label className="cv-form-label">Batch Fee (₹)</label>
+                  <input
+                    type="text"
+                    className="cv-form-input"
+                    placeholder="e.g. 45000"
+                    value={formFees}
+                    onChange={(e) => setFormFees(e.target.value)}
+                  />
                 </div>
               </div>
 
-              <div className="bv-drawer-footer">
-                <button type="button" onClick={() => setShowAddEditModal(false)} style={{
-                padding: "7px 16px",
-                border: "1px solid #ccc",
-                background: "#fff",
-                borderRadius: "3px",
-                cursor: "pointer",
-            }}>
+              <div className="cv-form-row">
+                <div className="cv-form-group" style={{ flex: 1 }}>
+                  <label className="cv-form-label">Faculty Mentor</label>
+                  <input
+                    type="text"
+                    className="cv-form-input"
+                    placeholder="e.g. Prof. Arvind Verma"
+                    value={formFaculty}
+                    onChange={(e) => setFormFaculty(e.target.value)}
+                  />
+                </div>
+
+                <div className="cv-form-group" style={{ flex: 1 }}>
+                  <label className="cv-form-label">Centre Campus</label>
+                  <input
+                    type="text"
+                    className="cv-form-input"
+                    placeholder="e.g. South Delhi / Online"
+                    value={formCenter}
+                    onChange={(e) => setFormCenter(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="cv-form-row">
+                <div className="cv-form-group" style={{ flex: 1 }}>
+                  <label className="cv-form-label">Academic Year</label>
+                  <input
+                    type="text"
+                    className="cv-form-input"
+                    placeholder="2026-27"
+                    value={formYear}
+                    onChange={(e) => setFormYear(e.target.value)}
+                  />
+                </div>
+
+                <div className="cv-form-group" style={{ flex: 1 }}>
+                  <label className="cv-form-label">Batch Delivery Mode</label>
+                  <select
+                    className="cv-form-select"
+                    value={formBatchType}
+                    onChange={(e) => setFormBatchType(e.target.value)}
+                  >
+                    <option value="Online Batch">Online Batch (Live Video)</option>
+                    <option value="Classroom Regular">Classroom Regular (Offline)</option>
+                    <option value="Weekend Masterclass">Weekend Masterclass</option>
+                    <option value="Hybrid (Online + Studio)">Hybrid (Online + Studio)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="cv-form-row">
+                <div className="cv-form-group" style={{ flex: 1 }}>
+                  <label className="cv-form-label">Sort Order</label>
+                  <input
+                    type="number"
+                    className="cv-form-input"
+                    value={formSortOrder}
+                    onChange={(e) => setFormSortOrder(e.target.value)}
+                  />
+                </div>
+
+                <div className="cv-form-group" style={{ flex: 1 }}>
+                  <label className="cv-form-label">Publish Status</label>
+                  <select
+                    className="cv-form-select"
+                    value={formStatus}
+                    onChange={(e) => setFormStatus(Number(e.target.value))}
+                  >
+                    <option value={1}>Active &amp; Open for Enrolment</option>
+                    <option value={0}>Disabled / Archived</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="cv-modal-footer">
+                <button
+                  type="button"
+                  className="cv-btn-secondary"
+                  onClick={() => setShowModal(false)}
+                >
                   Cancel
                 </button>
-                <button type="submit" disabled={submitting} className="bv-btn-create">
-                  {submitting ? "Saving..." : editingItem ? "Update Record in MySQL" : "Save Record to MySQL"}
+                <button
+                  type="submit"
+                  className="cv-btn-primary"
+                  disabled={submitting}
+                >
+                  {submitting ? "Saving..." : editingItem ? "Update Batch" : "Create Batch"}
                 </button>
               </div>
             </form>
           </div>
-        </div>)}
-    </div>);
+        </div>
+      )}
+    </div>
+  );
+
+  if (embedded) {
+    return content;
+  }
+
+  return (
+    <AdminLayout
+      title="Batches & Cohorts"
+      pageName="Batches & Cohorts"
+      icon={<Layers size={24} className="lead-page-title-icon" />}
+      subtitle="Organize academic batches, assign faculty mentors, and configure classroom schedules."
+      actions={batchActions}
+    >
+      {content}
+    </AdminLayout>
+  );
 };
+
 export default BatchDetailsView;
