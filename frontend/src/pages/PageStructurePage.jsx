@@ -39,6 +39,8 @@ import {
   DEFAULT_LMS_HIERARCHY,
   SETTINGS_ITEMS_META,
   flattenHierarchy,
+  serializeHierarchy,
+  hydrateHierarchy,
 } from "../lib/consoleSettings";
 import useDebounce from "../hooks/useDebounce";
 import "./PageStructure.css";
@@ -50,14 +52,73 @@ const formatSort = (sortVal) => {
 };
 
 export default function PageStructurePage() {
-  // Hierarchical Navigation Structure State
-  const [hierarchy, setHierarchy] = useState(DEFAULT_LMS_HIERARCHY);
-  const [settingsOrder, setSettingsOrder] = useState(DEFAULT_SETTINGS_ORDER);
-  const [inactiveItems, setInactiveItems] = useState([]);
-  const [initialState, setInitialState] = useState({
-    hierarchy: DEFAULT_LMS_HIERARCHY,
-    settingsOrder: DEFAULT_SETTINGS_ORDER,
-    inactiveItems: [],
+  // Hierarchical Navigation Structure State (restored immediately from localStorage if available)
+  const [hierarchy, setHierarchy] = useState(() => {
+    try {
+      const saved = localStorage.getItem("console_nav_order");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.hierarchy) && parsed.hierarchy.length > 0) {
+          return hydrateHierarchy(parsed.hierarchy);
+        }
+      }
+      const savedH = localStorage.getItem("console_nav_hierarchy");
+      if (savedH) {
+        const parsedH = JSON.parse(savedH);
+        if (Array.isArray(parsedH) && parsedH.length > 0) {
+          return hydrateHierarchy(parsedH);
+        }
+      }
+    } catch {}
+    return DEFAULT_LMS_HIERARCHY;
+  });
+
+  const [settingsOrder, setSettingsOrder] = useState(() => {
+    try {
+      const saved = localStorage.getItem("console_nav_order");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.settingsOrder)) {
+          return parsed.settingsOrder;
+        }
+      }
+    } catch {}
+    return DEFAULT_SETTINGS_ORDER;
+  });
+
+  const [inactiveItems, setInactiveItems] = useState(() => {
+    try {
+      const saved = localStorage.getItem("console_nav_order");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.inactiveItems)) {
+          return parsed.inactiveItems;
+        }
+      }
+    } catch {}
+    return [];
+  });
+
+  const [initialState, setInitialState] = useState(() => {
+    try {
+      const saved = localStorage.getItem("console_nav_order");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const h = Array.isArray(parsed.hierarchy) && parsed.hierarchy.length > 0
+          ? hydrateHierarchy(parsed.hierarchy)
+          : DEFAULT_LMS_HIERARCHY;
+        return {
+          hierarchy: h,
+          settingsOrder: Array.isArray(parsed.settingsOrder) ? parsed.settingsOrder : DEFAULT_SETTINGS_ORDER,
+          inactiveItems: Array.isArray(parsed.inactiveItems) ? parsed.inactiveItems : [],
+        };
+      }
+    } catch {}
+    return {
+      hierarchy: DEFAULT_LMS_HIERARCHY,
+      settingsOrder: DEFAULT_SETTINGS_ORDER,
+      inactiveItems: [],
+    };
   });
 
   // Track expanded main menus (all open by default for clear hierarchical visibility)
@@ -155,11 +216,30 @@ export default function PageStructurePage() {
           ? orderData.inactiveItems
           : [];
 
+        // Check if custom hierarchy exists in backend orderData
+        let activeHierarchy = null;
+        if (Array.isArray(orderData.hierarchy) && orderData.hierarchy.length > 0) {
+          activeHierarchy = hydrateHierarchy(orderData.hierarchy);
+        } else {
+          try {
+            const cached = localStorage.getItem("console_nav_order");
+            if (cached) {
+              const p = JSON.parse(cached);
+              if (Array.isArray(p.hierarchy) && p.hierarchy.length > 0) {
+                activeHierarchy = hydrateHierarchy(p.hierarchy);
+              }
+            }
+          } catch {}
+          if (!activeHierarchy) {
+            activeHierarchy = DEFAULT_LMS_HIERARCHY;
+          }
+        }
+
         setSettingsOrder(safeSettings);
         setInactiveItems(safeInactive);
-        setHierarchy(DEFAULT_LMS_HIERARCHY);
+        setHierarchy(activeHierarchy);
         setInitialState({
-          hierarchy: DEFAULT_LMS_HIERARCHY,
+          hierarchy: activeHierarchy,
           settingsOrder: safeSettings,
           inactiveItems: safeInactive,
         });
@@ -168,9 +248,10 @@ export default function PageStructurePage() {
           localStorage.setItem(
             "console_nav_order",
             JSON.stringify({
-              sidebarOrder: flattenHierarchy(DEFAULT_LMS_HIERARCHY),
+              sidebarOrder: flattenHierarchy(activeHierarchy),
               settingsOrder: safeSettings,
               inactiveItems: safeInactive,
+              hierarchy: serializeHierarchy(activeHierarchy),
             })
           );
         } catch {}
@@ -179,13 +260,36 @@ export default function PageStructurePage() {
           const cached = localStorage.getItem("console_nav_order");
           if (cached) {
             const parsed = JSON.parse(cached);
-            setSettingsOrder(parsed.settingsOrder || DEFAULT_SETTINGS_ORDER);
-            setInactiveItems(parsed.inactiveItems || []);
+            const loadedSettings = Array.isArray(parsed.settingsOrder) ? parsed.settingsOrder : DEFAULT_SETTINGS_ORDER;
+            const loadedInactive = Array.isArray(parsed.inactiveItems) ? parsed.inactiveItems : [];
+            const loadedHierarchy = Array.isArray(parsed.hierarchy) && parsed.hierarchy.length > 0
+              ? hydrateHierarchy(parsed.hierarchy)
+              : DEFAULT_LMS_HIERARCHY;
+
+            setSettingsOrder(loadedSettings);
+            setInactiveItems(loadedInactive);
+            setHierarchy(loadedHierarchy);
+            setInitialState({
+              hierarchy: loadedHierarchy,
+              settingsOrder: loadedSettings,
+              inactiveItems: loadedInactive,
+            });
           }
         } catch {}
       }
     } catch (err) {
       console.warn("Could not fetch remote console navigation order:", err);
+      try {
+        const cached = localStorage.getItem("console_nav_order");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed.hierarchy) && parsed.hierarchy.length > 0) {
+            const h = hydrateHierarchy(parsed.hierarchy);
+            setHierarchy(h);
+            setInitialState((prev) => ({ ...prev, hierarchy: h }));
+          }
+        }
+      } catch {}
     } finally {
       setLoadingNav(false);
     }
@@ -314,6 +418,13 @@ export default function PageStructurePage() {
       setHierarchy(DEFAULT_LMS_HIERARCHY);
       setSettingsOrder([...DEFAULT_SETTINGS_ORDER]);
       setInactiveItems([]);
+      try {
+        localStorage.removeItem("console_nav_order");
+        localStorage.removeItem("console_nav_hierarchy");
+        localStorage.removeItem("console_nav_sidebar_order");
+        localStorage.removeItem("console_nav_settings_order");
+        localStorage.removeItem("console_nav_inactive_items");
+      } catch {}
       showToast("Navigation hierarchy reset to factory defaults", "info");
     }
   };
@@ -330,13 +441,44 @@ export default function PageStructurePage() {
   const handleSaveOrder = async () => {
     setSavingNav(true);
     const flatSidebar = flattenHierarchy(hierarchy);
+    const serializedHierarchy = serializeHierarchy(hierarchy);
 
     const orderData = {
       sidebarOrder: flatSidebar,
       settingsOrder,
       inactiveItems,
+      hierarchy: serializedHierarchy,
     };
 
+    // 1. Immediately persist to localStorage for instant local responsiveness & page refresh persistence
+    try {
+      localStorage.setItem("console_nav_order", JSON.stringify(orderData));
+      localStorage.setItem("console_nav_hierarchy", JSON.stringify(serializedHierarchy));
+      localStorage.setItem(
+        "console_nav_sidebar_order",
+        JSON.stringify(flatSidebar)
+      );
+      localStorage.setItem(
+        "console_nav_settings_order",
+        JSON.stringify(settingsOrder)
+      );
+      localStorage.setItem(
+        "console_nav_inactive_items",
+        JSON.stringify(inactiveItems)
+      );
+    } catch (e) {
+      console.error("Storage error:", e);
+    }
+
+    // 2. Dispatch events for immediate live reactive update without page refresh
+    window.dispatchEvent(
+      new CustomEvent("console-nav-order-updated", {
+        detail: orderData,
+      })
+    );
+    window.dispatchEvent(new Event("refreshSidebar"));
+
+    // 3. Persist to Backend MySQL database
     try {
       const res = await lmsAPI.saveConsoleNavigationOrder(orderData);
       if (res.data?.success) {
@@ -346,33 +488,6 @@ export default function PageStructurePage() {
           inactiveItems,
         });
 
-        // Update local storage for immediate persistence
-        try {
-          localStorage.setItem("console_nav_order", JSON.stringify(orderData));
-          localStorage.setItem(
-            "console_nav_sidebar_order",
-            JSON.stringify(flatSidebar)
-          );
-          localStorage.setItem(
-            "console_nav_settings_order",
-            JSON.stringify(settingsOrder)
-          );
-          localStorage.setItem(
-            "console_nav_inactive_items",
-            JSON.stringify(inactiveItems)
-          );
-        } catch (e) {
-          console.error("Storage error:", e);
-        }
-
-        // Dispatch events for immediate live reactive update without page refresh
-        window.dispatchEvent(
-          new CustomEvent("console-nav-order-updated", {
-            detail: orderData,
-          })
-        );
-        window.dispatchEvent(new Event("refreshSidebar"));
-
         showSuccess(
           "Navigation structure updated successfully! The sidebar and top settings dropdown have been updated."
         );
@@ -380,8 +495,20 @@ export default function PageStructurePage() {
         throw new Error(res.data?.error || res.data?.message || "Failed to save order");
       }
     } catch (err) {
-      console.error("Error saving console navigation order:", err);
-      showError(err.message || "Failed to save navigation order. Please try again.");
+      console.error("Error saving console navigation order to backend:", err);
+      // Graceful fallback if backend endpoint returns 404
+      if (err.response?.status === 404) {
+        setInitialState({
+          hierarchy,
+          settingsOrder,
+          inactiveItems,
+        });
+        showSuccess(
+          "Navigation preferences saved successfully! (Note: Active in your session; deploy backend changes to enable multi-device sync)."
+        );
+      } else {
+        showError(err.message || "Failed to save navigation order. Please try again.");
+      }
     } finally {
       setSavingNav(false);
     }
@@ -663,78 +790,6 @@ export default function PageStructurePage() {
       actions={pageActions}
     >
       <div className="console-settings-wrapper">
-        {/* Sleek Filter View Tabs */}
-        <div
-          className="console-filter-bar"
-          style={{
-            marginTop: 0,
-            paddingTop: 0,
-            borderTop: "none",
-            marginBottom: "16px",
-          }}
-        >
-          <div className="console-filter-tabs">
-            <button
-              type="button"
-              onClick={() => setActiveTab("all")}
-              className={`console-filter-tab ${
-                activeTab === "all" ? "active" : ""
-              }`}
-            >
-              All Sections
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("sidebar")}
-              className={`console-filter-tab ${
-                activeTab === "sidebar" ? "active" : ""
-              }`}
-            >
-              Sidebar Menu ({totalSidebarPagesCount} pages)
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("settings")}
-              className={`console-filter-tab ${
-                activeTab === "settings" ? "active" : ""
-              }`}
-            >
-              Settings Dropdown ({settingsOrder.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("datatable")}
-              className={`console-filter-tab ${
-                activeTab === "datatable" ? "active" : ""
-              }`}
-            >
-              <List size={13} />
-              Database Datatable
-            </button>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              flexWrap: "wrap",
-            }}
-          >
-            {hasUnsavedChanges && (
-              <span className="console-badge-unsaved" style={{ margin: 0 }}>
-                <AlertCircle size={12} />
-                Unsaved Changes
-              </span>
-            )}
-            <div className="console-hint-text">
-              <Sparkles size={14} style={{ color: "#2563eb" }} />
-              <span>
-                Changes reflect live in Sidebar & Topbar upon save.
-              </span>
-            </div>
-          </div>
-        </div>
 
         {/* Loading nav indicator */}
         {loadingNav ? (

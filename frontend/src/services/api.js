@@ -1,17 +1,29 @@
 import axios from "axios";
 const resolveApiBase = () => {
-    // 1. Explicit environment variable (from .env or .env.production)
-    if (import.meta.env.VITE_API_BASE) {
-        return import.meta.env.VITE_API_BASE.replace(/\/+$/, "");
-    }
-    // 2. Production or hosted on pahaldesign.com domain (e.g. https://lms.pahaldesign.com/lms)
+    // 1. Browser runtime host detection
     if (typeof window !== "undefined") {
         const hostname = window.location.hostname || "";
         const origin = window.location.origin || "";
+
+        // When developing on localhost / 127.0.0.1, always talk to the local backend port 3009
+        if (hostname === "localhost" || hostname === "127.0.0.1") {
+            if (import.meta.env.VITE_API_BASE && (import.meta.env.VITE_API_BASE.includes("localhost") || import.meta.env.VITE_API_BASE.includes("127.0.0.1"))) {
+                return import.meta.env.VITE_API_BASE.replace(/\/+$/, "");
+            }
+            return "http://localhost:3009/api";
+        }
+
+        // When hosted on live domain
         if (hostname.endsWith("pahaldesign.com") || hostname.includes("pahaldesign") || origin.includes("pahaldesign.com")) {
             return "https://apibc.pahaldesign.com/api";
         }
     }
+
+    // 2. Explicit environment variable (from .env or .env.production)
+    if (import.meta.env.VITE_API_BASE) {
+        return import.meta.env.VITE_API_BASE.replace(/\/+$/, "");
+    }
+
     // 3. Local fallback (matching backend port 3009)
     return "http://localhost:3009/api";
 };

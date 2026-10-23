@@ -1400,6 +1400,7 @@ export const getConsoleNavigationOrder = async (req, res) => {
           sidebarOrder: Array.isArray(val.sidebarOrder) ? val.sidebarOrder : [],
           settingsOrder: Array.isArray(val.settingsOrder) ? val.settingsOrder : [],
           inactiveItems: Array.isArray(val.inactiveItems) ? val.inactiveItems : [],
+          hierarchy: Array.isArray(val.hierarchy) ? val.hierarchy : null,
         },
       });
     }
@@ -1416,12 +1417,13 @@ export const getConsoleNavigationOrder = async (req, res) => {
 
 export const saveConsoleNavigationOrder = async (req, res) => {
   try {
-    const { sidebarOrder, settingsOrder, inactiveItems } = req.body || {};
+    const { sidebarOrder, settingsOrder, inactiveItems, hierarchy } = req.body || {};
 
     const orderData = {
       sidebarOrder: Array.isArray(sidebarOrder) ? sidebarOrder : [],
       settingsOrder: Array.isArray(settingsOrder) ? settingsOrder : [],
       inactiveItems: Array.isArray(inactiveItems) ? inactiveItems : [],
+      hierarchy: Array.isArray(hierarchy) ? hierarchy : null,
     };
 
     // Ensure table exists

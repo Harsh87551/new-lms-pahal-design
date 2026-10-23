@@ -576,3 +576,88 @@ export const flattenHierarchy = (hierarchy) => {
   return result;
 };
 
+// Helper to serialize hierarchy state for JSON persistence (stripping non-serializable properties)
+export const serializeHierarchy = (hierarchy) => {
+  if (!Array.isArray(hierarchy)) return [];
+  return hierarchy.map((sec) => ({
+    id: sec.id,
+    name: sec.name,
+    isStandalone: Boolean(sec.isStandalone),
+    description: sec.description || "",
+    mainMenus: (sec.mainMenus || []).map((m) => ({
+      id: m.id,
+      name: m.name,
+      url: m.url || "#",
+      description: m.description || "",
+      submenus: (m.submenus || []).map((sub) => ({
+        id: sub.id,
+        name: sub.name,
+        url: sub.url,
+        permission: sub.permission || "",
+        description: sub.description || "",
+      })),
+    })),
+  }));
+};
+
+// Helper to hydrate a saved hierarchy from JSON by re-attaching Lucide React icon components
+export const hydrateHierarchy = (savedHierarchy) => {
+  if (!Array.isArray(savedHierarchy) || savedHierarchy.length === 0) {
+    return DEFAULT_LMS_HIERARCHY;
+  }
+
+  // Create lookup maps for fast icon and metadata retrieval
+  const defaultSectionMap = new Map();
+  const defaultMainMenuMap = new Map();
+  const defaultSubmenuMap = new Map();
+
+  DEFAULT_LMS_HIERARCHY.forEach((sec) => {
+    defaultSectionMap.set(sec.id, sec);
+    (sec.mainMenus || []).forEach((m) => {
+      defaultMainMenuMap.set(m.id, m);
+      (m.submenus || []).forEach((sub) => {
+        defaultSubmenuMap.set(sub.id || sub.url, sub);
+        if (sub.url) defaultSubmenuMap.set(sub.url, sub);
+      });
+    });
+  });
+
+  const hydrated = savedHierarchy.map((sec) => {
+    const defSec = defaultSectionMap.get(sec.id) || {};
+    const hydratedMainMenus = (sec.mainMenus || []).map((m) => {
+      const defMenu = defaultMainMenuMap.get(m.id) || {};
+      const hydratedSubs = (m.submenus || []).map((sub) => {
+        const defSub = defaultSubmenuMap.get(sub.id || sub.url) || {};
+        return {
+          ...defSub,
+          ...sub,
+          icon: defSub.icon || sub.icon || FolderOpen,
+        };
+      });
+      return {
+        ...defMenu,
+        ...m,
+        icon: defMenu.icon || m.icon || FolderOpen,
+        submenus: hydratedSubs,
+      };
+    });
+
+    return {
+      ...defSec,
+      ...sec,
+      icon: defSec.icon || sec.icon || Layers,
+      mainMenus: hydratedMainMenus,
+    };
+  });
+
+  // Ensure any default sections missing from saved hierarchy are appended at the end
+  const savedSecIds = new Set(savedHierarchy.map((s) => s.id));
+  DEFAULT_LMS_HIERARCHY.forEach((defSec) => {
+    if (!savedSecIds.has(defSec.id)) {
+      hydrated.push(defSec);
+    }
+  });
+
+  return hydrated;
+};
+
