@@ -1,0 +1,618 @@
+/* ==========================================================================
+   TestSeriesPage Modern Admin Control Table Styling
+   Harmonious Companion to CoursesView Design System
+   ========================================================================== */
+
+@import "./CoursesView.css";
+
+/* Large Modal Container for Test Papers */
+.cv-modal-dialog-large {
+  max-width: 720px !important;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.cv-modal-body-scroll {
+  overflow-y: auto;
+  max-height: calc(90vh - 145px);
+  padding: 22px 24px;
+}
+
+/* Three columns layout for numeric specs */
+.cv-form-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .cv-form-row-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Exam Badge Pill */
+.ts-exam-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+/* Subject Badge Pill */
+.ts-subject-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: #fdf2f8;
+  color: #be185d;
+  border: 1px solid #fbcfe8;
+  white-space: nowrap;
+}
+
+/* Batch Badge Pill */
+.ts-batch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  white-space: nowrap;
+}
+
+.ts-batch-all {
+  background: #f8fafc;
+  color: #475569;
+  border-color: #e2e8f0;
+}
+
+/* Format & Scope Pills */
+.ts-format-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #f5f3ff;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
+}
+
+.ts-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+/* Difficulty Indicator */
+.ts-diff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.ts-diff-easy {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.ts-diff-moderate {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.ts-diff-hard {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+/* Web Visibility Status Pills */
+.ts-status-published {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ts-status-published:hover {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+}
+
+.ts-status-draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ts-status-draft:hover {
+  background: #fef3c7;
+  border-color: #fcd34d;
+}
+
+.ts-dot-published {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 6px #10b981;
+}
+
+.ts-dot-draft {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 6px #f59e0b;
+}
+
+/* Links & Action Pill inside table */
+.ts-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.ts-link-cbt {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.ts-link-cbt:hover {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.ts-link-pdf {
+  background: #f8fafc;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.ts-link-pdf:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+/* View Switcher Tabs in Header */
+.ts-view-switcher {
+  display: inline-flex;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.ts-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ts-view-tab.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Web Portal Preview Banner */
+.ts-portal-banner {
+  background: linear-gradient(135deg, #1e293b, #0f172a);
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ts-portal-banner-text h3 {
+  margin: 0 0 4px 0;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ts-portal-banner-text p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.ts-portal-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+/* Student Cards Grid for Preview Mode */
+.ts-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 20px;
+}
+
+.ts-preview-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+
+.ts-preview-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  border-color: #cbd5e1;
+}
+
+.ts-preview-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ts-preview-card-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
+  margin: 0 0 8px 0;
+}
+
+.ts-preview-card-desc {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.45;
+  margin: 0 0 14px 0;
+}
+
+.ts-preview-specs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11.5px;
+  color: #475569;
+  background: #f8fafc;
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+
+.ts-preview-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.ts-preview-take-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 8px;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.ts-preview-take-btn:hover {
+  background: linear-gradient(135deg, #1d4ed8, #1e40af);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+}
+
+.ts-preview-pdf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.ts-preview-pdf-btn:hover {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+/* ==========================================================================
+   Ultra-Compact Zero-Horizontal-Scroll Architecture
+   ========================================================================== */
+
+/* Main Container & Layout */
+.cv-modern-container {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Responsive Table Container: No horizontal scrolling on desktop */
+.cv-table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+/* Ultra-Compact Modern Table */
+.cv-table-card {
+  border-radius: 10px;
+}
+
+.cv-modern-table {
+  width: 100%;
+  table-layout: auto;
+}
+
+.cv-modern-table th {
+  padding: 10px 10px !important;
+  font-size: 10.5px !important;
+  letter-spacing: 0.04em !important;
+  white-space: nowrap !important;
+}
+
+.cv-modern-table td {
+  padding: 8px 10px !important;
+  vertical-align: middle !important;
+}
+
+/* Compact Test Title & Details */
+.ts-course-details-compact {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.ts-test-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: color 0.15s ease;
+  word-break: break-word;
+}
+
+.ts-test-title:hover {
+  color: #2563eb;
+}
+
+.ts-meta-row-compact {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+/* Two-Line Subject & Batch Stack */
+.ts-sub-batch-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+/* Two-Line Duration & Marks Stack */
+.ts-duration-marks-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ts-duration-main {
+  font-size: 12px;
+  font-weight: 650;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.ts-marks-sub {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Two-Line Status & Links Stack */
+.ts-status-links-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.ts-links-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.ts-link-btn-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-decoration: none;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+/* Compact KPI Cards */
+.cv-kpi-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  margin-bottom: 14px !important;
+}
+
+.cv-kpi-card {
+  padding: 11px 14px !important;
+  min-height: 80px !important;
+}
+
+.cv-kpi-value {
+  font-size: 20px !important;
+}
+
+.cv-kpi-icon-box {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 10px !important;
+}
+
+.cv-kpi-icon-box svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+
+/* Compact Filter Bar */
+.cv-toolbar-card {
+  padding: 8px 12px !important;
+  gap: 8px !important;
+  margin-bottom: 12px !important;
+}
+
+.cv-search-container {
+  min-width: 180px !important;
+  max-width: 320px !important;
+}
+
+.cv-search-control {
+  height: 34px !important;
+  font-size: 12px !important;
+  padding: 0 50px 0 32px !important;
+}
+
+.cv-search-magnifier {
+  left: 10px !important;
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.cv-native-select {
+  height: 34px !important;
+  font-size: 11.5px !important;
+  padding: 0 22px 0 26px !important;
+}
+
+.cv-select-lead-icon {
+  left: 8px !important;
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.cv-btn-icon-refresh {
+  height: 34px !important;
+  width: 34px !important;
+}
+
+/* Compact Action Buttons in Table */
+.cv-action-btn {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 6px !important;
+}
+
+.cv-action-btn svg {
+  width: 13px !important;
+  height: 13px !important;
+}
+

@@ -34,6 +34,15 @@ import {
   deleteTestPaper,
   toggleTestPaperStatus,
   batchTestPaperActions,
+  getScholarshipApplicants,
+  createScholarshipApplicant,
+  updateScholarshipApplicant,
+  updateScholarshipScorecard,
+  deleteScholarshipApplicant,
+  batchScholarshipApplicants,
+  getScholarshipExams,
+  createScholarshipExam,
+  getScholarshipSlabs,
   getLmsPageStructure,
   addLmsPageStructure,
   updateLmsPageStructure,
@@ -110,6 +119,27 @@ router.put("/lms/test-series/tests/:id", updateTestPaper);
 router.delete("/lms/test-series/tests/:id", deleteTestPaper);
 router.patch("/lms/test-series/tests/:id/status", toggleTestPaperStatus);
 router.post("/lms/test-series/tests/bulk", batchTestPaperActions);
+
+// Scholarship Entrance Exams, Slabs & Applicant Scorecards
+router.get("/scholarship/applicants", getScholarshipApplicants);
+router.post("/scholarship/applicants", createScholarshipApplicant);
+router.put("/scholarship/applicants/:id", updateScholarshipApplicant);
+router.patch("/scholarship/applicants/:id/score", updateScholarshipScorecard);
+router.delete("/scholarship/applicants/:id", deleteScholarshipApplicant);
+router.post("/scholarship/applicants/bulk", batchScholarshipApplicants);
+router.get("/scholarship/exams", getScholarshipExams);
+router.post("/scholarship/exams", createScholarshipExam);
+router.get("/scholarship/slabs", getScholarshipSlabs);
+
+router.get("/lms/scholarship/applicants", getScholarshipApplicants);
+router.post("/lms/scholarship/applicants", createScholarshipApplicant);
+router.put("/lms/scholarship/applicants/:id", updateScholarshipApplicant);
+router.patch("/lms/scholarship/applicants/:id/score", updateScholarshipScorecard);
+router.delete("/lms/scholarship/applicants/:id", deleteScholarshipApplicant);
+router.post("/lms/scholarship/applicants/bulk", batchScholarshipApplicants);
+router.get("/lms/scholarship/exams", getScholarshipExams);
+router.post("/lms/scholarship/exams", createScholarshipExam);
+router.get("/lms/scholarship/slabs", getScholarshipSlabs);
 
 // Dedicated LMS Page Structure & Dynamic Navigation (Exclusively on lms_page_structure)
 router.get("/lms/page-structure", getLmsPageStructure);

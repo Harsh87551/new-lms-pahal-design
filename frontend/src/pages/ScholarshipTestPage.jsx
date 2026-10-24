@@ -1,1425 +1,2163 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Plus, Upload, MoreVertical, RefreshCw, X, Save, ExternalLink, } from "lucide-react";
-import AdminLayout from "../components/layout/AdminLayout";
-import CustomDatePicker, { getTodayFormatted } from "../components/common/CustomDatePicker";
-import { crmAPI } from "../services/api";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import {
+  GraduationCap,
+  Award,
+  Search,
+  Plus,
+  RotateCw,
+  Calendar,
+  Clock,
+  ExternalLink,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Filter,
+  ArrowUpDown,
+  Sparkles,
+  Users,
+  Save,
+  Download,
+  Phone,
+  MapPin,
+  TrendingUp,
+  Layers,
+  Pencil,
+  Trash2,
+  Star,
+  Percent,
+  BookOpen,
+  Send,
+  Check,
+  FileText,
+  BadgePercent,
+  Compass,
+} from "lucide-react";
+import { lmsAPI } from "../services/api";
+import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
-import Select, { components, } from "react-select";
-import { drawerSelectStyles } from "../components/common/ReactSelectStyles";
+import AdminLayout from "../components/layout/AdminLayout";
 import "./ScholarshipTestPage.css";
-const CheckboxOption = (props) => {
-    return (<components.Option {...props}>
-      <div style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            width: "100%",
-            cursor: "pointer",
-            userSelect: "none",
-        }}>
-        <input type="checkbox" checked={props.isSelected} onChange={() => { }} style={{
-            cursor: "pointer",
-            width: "14px",
-            height: "14px",
-            accentColor: "#2563eb",
-            margin: 0,
-            flexShrink: 0,
-            pointerEvents: "none",
-        }}/>
-        <span style={{
-            fontSize: "12px",
-            color: props.isSelected ? "#1e293b" : "#475569",
-            fontWeight: props.isSelected ? 600 : 400,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-        }}>
-          {props.label}
-        </span>
-      </div>
-    </components.Option>);
-};
-const CommaValueContainer = ({ children, ...props }) => {
-    const selected = props.getValue();
-    const hasValue = selected && selected.length > 0;
-    const isTyping = Boolean(props.selectProps.inputValue);
-    return (<components.ValueContainer {...props}>
-      {hasValue && !isTyping && (<div style={{
-                position: "absolute",
-                left: "8px",
-                right: "4px",
-                top: 0,
-                bottom: 0,
-                display: "flex",
-                alignItems: "center",
-                overflow: "hidden",
-                pointerEvents: "none",
-                userSelect: "none",
-            }} title={selected.map((s) => s.label).join(", ")}>
-          <span style={{
-                fontSize: "12px",
-                color: "#334155",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                width: "100%",
-            }}>
-            {selected.map((s) => s.label).join(", ")}
-          </span>
-        </div>)}
-      {children}
-    </components.ValueContainer>);
-};
-const filterMultiSelectStyles = {
-    container: (base) => ({
-        ...base,
-        width: "100%",
-        position: "relative",
-    }),
-    control: (base, state) => ({
-        ...base,
-        minHeight: "34px",
-        height: "34px",
-        borderRadius: "6px",
-        borderColor: state.isFocused ? "#3182ce" : "#cbd5e1",
-        boxShadow: state.isFocused ? "0 0 0 2px rgba(49, 130, 206, 0.2)" : "none",
-        fontSize: "12px",
-        backgroundColor: "#ffffff",
-        cursor: "pointer",
-        flexWrap: "nowrap",
-        transition: "border-color 0.15s ease, box-shadow 0.15s ease",
-        "&:hover": {
-            borderColor: state.isFocused ? "#3182ce" : "#94a3b8",
-        },
-    }),
-    valueContainer: (base) => ({
-        ...base,
-        position: "relative",
-        height: "32px",
-        padding: "0 8px",
-        display: "flex",
-        alignItems: "center",
-        flexWrap: "nowrap",
-        overflow: "hidden",
-    }),
-    input: (base, state) => ({
-        ...base,
-        margin: "0",
-        padding: "0",
-        fontSize: "12px",
-        color: "#334155",
-        caretColor: state.hasValue && !state.selectProps.inputValue ? "transparent" : "#334155",
-    }),
-    placeholder: (base) => ({
-        ...base,
-        fontSize: "12px",
-        color: "#94a3b8",
-        whiteSpace: "nowrap",
-        margin: 0,
-    }),
-    indicatorsContainer: (base) => ({
-        ...base,
-        height: "32px",
-    }),
-    dropdownIndicator: (base) => ({
-        ...base,
-        padding: "2px 6px",
-        color: "#64748b",
-    }),
-    clearIndicator: (base) => ({
-        ...base,
-        padding: "2px 4px",
-        color: "#94a3b8",
-        cursor: "pointer",
-        "&:hover": {
-            color: "#ef4444",
-        },
-    }),
-    menuPortal: (base) => ({
-        ...base,
-        zIndex: 99999,
-    }),
-    menu: (base) => ({
-        ...base,
-        zIndex: 99999,
-        fontSize: "12px",
-        borderRadius: "6px",
-        boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
-        border: "1px solid #e2e8f0",
-    }),
-    menuList: (base) => ({
-        ...base,
-        maxHeight: "220px",
-        padding: "4px",
-    }),
-    option: (base, state) => ({
-        ...base,
-        fontSize: "12px",
-        padding: "6px 8px",
-        borderRadius: "4px",
-        margin: "1px 0",
-        backgroundColor: state.isSelected
-            ? "#eff6ff"
-            : state.isFocused
-                ? "#f8fafc"
-                : "transparent",
-        color: "#1e293b",
-        cursor: "pointer",
-        "&:active": {
-            backgroundColor: "#dbeafe",
-        },
-    }),
-};
-const quickAssignSelectStyles = {
-    container: (base) => ({
-        ...base,
-        width: "260px",
-    }),
-    control: (base, state) => ({
-        ...base,
-        minHeight: "28px",
-        height: "28px",
-        borderRadius: "3px",
-        borderColor: state.isFocused ? "#3182ce" : "#cbd5e1",
-        boxShadow: "none",
-        fontSize: "12px",
-        backgroundColor: "#ffffff",
-    }),
-    valueContainer: (base) => ({
-        ...base,
-        height: "26px",
-        padding: "0 6px",
-    }),
-    input: (base) => ({
-        ...base,
-        margin: "0",
-        padding: "0",
-        fontSize: "12px",
-        color: "#334155",
-    }),
-    singleValue: (base) => ({
-        ...base,
-        fontSize: "12px",
-        color: "#334155",
-    }),
-    placeholder: (base) => ({
-        ...base,
-        fontSize: "12px",
-        color: "#94a3b8",
-    }),
-    indicatorsContainer: (base) => ({
-        ...base,
-        height: "26px",
-    }),
-    dropdownIndicator: (base) => ({
-        ...base,
-        padding: "1px 4px",
-        color: "#64748b",
-    }),
-    clearIndicator: (base) => ({
-        ...base,
-        padding: "1px 4px",
-        color: "#94a3b8",
-    }),
-    menuPortal: (base) => ({
-        ...base,
-        zIndex: 99999,
-    }),
-    menu: (base) => ({
-        ...base,
-        fontSize: "12px",
-        zIndex: 99999,
-    }),
-    option: (base, state) => ({
-        ...base,
-        fontSize: "12px",
-        padding: "5px 8px",
-        backgroundColor: state.isSelected ? "#0284c7" : state.isFocused ? "#f0f9ff" : "transparent",
-        color: state.isSelected ? "#ffffff" : "#333",
-        cursor: "pointer",
-    }),
-};
-const INITIAL_MOCK_LEADS = [
-    {
-        ID: 6,
-        name: "Sneha Mariam Mani",
-        email: "snehamm20@gmail.com",
-        contact: "9995821882",
-        state: "Kerala",
-        city: "Thiruvananthapuram",
-        utm_source: "Website",
-        utm_campaign: "scholarship-test",
-        leadstatus: "Cold",
-        verified: 1,
-        course: "",
-        centre: "",
-        createdon: "15/09/2026, 01:35:20 PM",
-        rd: "15/09/2026, 01:35:20 PM",
-        remarks: "",
-    },
-    {
-        ID: 5,
-        name: "Ananya Gupta",
-        email: "ananyaguptax110@gmail.com",
-        contact: "6399747546",
-        state: "Uttar Pradesh",
-        city: "Pilibhit",
-        utm_source: "Website",
-        utm_campaign: "scholarship-test",
-        leadstatus: "Warm",
-        verified: 1,
-        course: "",
-        centre: "",
-        createdon: "08/07/2026, 02:24:40 PM",
-        rd: "08/07/2026, 02:24:40 PM",
-        remarks: "",
-    },
-    {
-        ID: 4,
-        name: "Tejaswini Sanjay Bodhare",
-        email: "tejuyt0609@gmail.com",
-        contact: "7507195511",
-        state: "Maharashtra",
-        city: "Nashik",
-        utm_source: "Website",
-        utm_campaign: "scholarship-test",
-        leadstatus: "Hot",
-        verified: 1,
-        course: "",
-        centre: "",
-        createdon: "04/07/2026, 02:08:56 PM",
-        rd: "04/07/2026, 02:08:56 PM",
-        remarks: "",
-    },
-    {
-        ID: 3,
-        name: "Anam Siddiqui",
-        email: "anam2008siddiqui@gmail.com",
-        contact: "9243808849",
-        state: "Chhattisgarh",
-        city: "Korba",
-        utm_source: "Website",
-        utm_campaign: "scholarship-test",
-        leadstatus: "Hot",
-        verified: 1,
-        course: "",
-        centre: "",
-        createdon: "24/06/2026, 02:17:18 PM",
-        rd: "24/06/2026, 02:17:18 PM",
-        remarks: "",
-    },
-    {
-        ID: 2,
-        name: "Vaishnavi Baranwal",
-        email: "vaishnavibaranwal224@gmail.com",
-        contact: "08319909058",
-        state: "Karnataka",
-        city: "Bengaluru (Bangalore) Urban",
-        utm_source: "Website",
-        utm_campaign: "scholarship-test",
-        leadstatus: "Hot 7 days",
-        verified: 1,
-        course: "",
-        centre: "",
-        createdon: "19/06/2026, 06:53:50 PM",
-        rd: "19/06/2026, 06:53:50 PM",
-        remarks: "",
-    },
-    {
-        ID: 1,
-        name: "Hrishika Jaiswal",
-        email: "sdfsandify@gmail.com",
-        contact: "7836868478",
-        state: "Delhi (NCR)",
-        city: "New Delhi",
-        utm_source: "Website",
-        utm_campaign: "scholarship-test",
-        leadstatus: "Warm Will call back",
-        verified: 1,
-        course: "",
-        centre: "",
-        createdon: "15/05/2026, 10:15:32 PM",
-        rd: "15/05/2026, 10:15:32 PM",
-        remarks: "",
-    },
+
+// Diverse, harmonious color palettes for candidate avatar badges
+const AVATAR_PALETTES = [
+  { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" }, // Royal Blue
+  { bg: "#ecfdf5", color: "#047857", border: "#a7f3d0" }, // Emerald Green
+  { bg: "#faf5ff", color: "#7e22ce", border: "#e9d5ff" }, // Electric Purple
+  { bg: "#fff7ed", color: "#c2410c", border: "#fed7aa" }, // Coral Orange
+  { bg: "#fdf2f8", color: "#be185d", border: "#fbcfe8" }, // Berry Pink
+  { bg: "#f0fdfa", color: "#0f766e", border: "#99f6e4" }, // Teal
+  { bg: "#fefce8", color: "#a16207", border: "#fef08a" }, // Amber Gold
+  { bg: "#eef2ff", color: "#4338ca", border: "#c7d2fe" }, // Indigo
+  { bg: "#fff1f2", color: "#be123c", border: "#fecdd3" }, // Crimson Rose
+  { bg: "#ecfeff", color: "#0e7490", border: "#a5f3fc" }, // Cyan Ocean
 ];
-const getTodayString = () => {
-    const d = new Date();
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${day}-${month}-${year}`;
+
+const getAvatarStyle = (name, id) => {
+  let hash = Number(id) || 0;
+  if (!hash && name) {
+    for (let i = 0; i < name.length; i++) {
+      hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    }
+  }
+  const index = Math.abs(hash) % AVATAR_PALETTES.length;
+  return AVATAR_PALETTES[index];
 };
-const ScholarshipTestPage = () => {
-    const [leads, setLeads] = useState(INITIAL_MOCK_LEADS);
-    const [loading, setLoading] = useState(false);
-    const [page, setPage] = useState(1);
-    const [pageSize] = useState(25);
-    const [total, setTotal] = useState(6);
-    const [selectedIds, setSelectedIds] = useState([]);
-    const [selectedCounselor, setSelectedCounselor] = useState("");
-    // Action Dropdowns & Modals
-    const [activeActionDropdown, setActiveActionDropdown] = useState(null);
-    const [showStageModal, setShowStageModal] = useState(false);
-    const [stageModalLead, setStageModalLead] = useState(null);
-    const [quickStage, setQuickStage] = useState("");
-    const [quickSubStage, setQuickSubStage] = useState("");
-    const [stageOwner, setStageOwner] = useState("");
-    const [stageFollowup1, setStageFollowup1] = useState("");
-    const [stageFollowup2, setStageFollowup2] = useState("");
-    const [stageNote, setStageNote] = useState("");
-    const [showReassignModal, setShowReassignModal] = useState(false);
-    const [reassignModalLead, setReassignModalLead] = useState(null);
-    const [quickOwner, setQuickOwner] = useState("");
-    const [reassignNote, setReassignNote] = useState("");
-    // Drawers & Modals
-    const [showAddDrawer, setShowAddDrawer] = useState(false);
-    const [showImportModal, setShowImportModal] = useState(false);
-    const [editingLead, setEditingLead] = useState(null);
-    // Metadata dropdowns
-    const [coursesList, setCoursesList] = useState([]);
-    const [centresList, setCentresList] = useState([]);
-    const [sourcesList, setSourcesList] = useState([]);
-    const [stagesList, setStagesList] = useState([]);
-    const [subStagesList, setSubStagesList] = useState([]);
-    const [ownersList, setOwnersList] = useState([]);
-    const [popupInfo, setPopupInfo] = useState(null);
-    // Filter Bar state
-    const [startDate, setStartDate] = useState("2025-01-01");
-    const [endDate, setEndDate] = useState(getTodayString());
-    // Filter Dropdown selections (multi-select arrays)
-    const [selectedLeadStatuses, setSelectedLeadStatuses] = useState([]);
-    const [selectedAssignIds, setSelectedAssignIds] = useState([]);
-    const [selectedSources, setSelectedSources] = useState([]);
-    const [selectedCampaigns, setSelectedCampaigns] = useState(["scholarship-test"]);
-    // Form State
-    const [formName, setFormName] = useState("");
-    const [formEmail, setFormEmail] = useState("");
-    const [formContact, setFormContact] = useState("");
-    const [formAltContact, setFormAltContact] = useState("");
-    const [formCity, setFormCity] = useState("");
-    const [formState, setFormState] = useState("");
-    const [formUtmSource, setFormUtmSource] = useState("");
-    const [formUtmCampaign, setFormUtmCampaign] = useState("scholarship-test");
-    const [formLeadStatus, setFormLeadStatus] = useState("Untouched");
-    const [formLeadSubStage, setFormLeadSubStage] = useState("");
-    const [formVerified, setFormVerified] = useState("0");
-    const [formCourse, setFormCourse] = useState("");
-    const [formCentre, setFormCentre] = useState("");
-    const [formOwner, setFormOwner] = useState("");
-    const [formGrade, setFormGrade] = useState("");
-    const [formLocationPref, setFormLocationPref] = useState("");
-    const [formCoursePrep, setFormCoursePrep] = useState("");
-    const [formPreparingFor, setFormPreparingFor] = useState("");
-    const [formFeeBudget, setFormFeeBudget] = useState("");
-    const [formLocation, setFormLocation] = useState("");
-    const [formRemarks, setFormRemarks] = useState("");
-    const dropdownRef = useRef(null);
-    useEffect(() => {
-        fetchMetadata();
-        fetchLeads();
-    }, [page]);
-    useEffect(() => {
-        const handleClickOutside = (e) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-                setActiveActionDropdown(null);
-            }
-        };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-    const fetchMetadata = async () => {
-        try {
-            const [settRes, userRes] = await Promise.allSettled([
-                crmAPI.getOperationalSettings(),
-                crmAPI.getUserAccess(),
-            ]);
-            if (settRes.status === "fulfilled" && settRes.value.data?.success) {
-                const d = settRes.value.data;
-                if (Array.isArray(d.courses) && d.courses.length > 0) {
-                    setCoursesList(d.courses.map((c) => c.coursename || c.name).filter(Boolean));
-                }
-                if (Array.isArray(d.branches) && d.branches.length > 0) {
-                    setCentresList(d.branches.map((b) => b.branchname || b.name).filter(Boolean));
-                }
-                if (Array.isArray(d.sources) && d.sources.length > 0) {
-                    setSourcesList(d.sources.map((s) => s.source || s.name).filter(Boolean));
-                }
-                if (Array.isArray(d.statuses) && d.statuses.length > 0) {
-                    const mainStages = d.statuses
-                        .filter((s) => Number(s.substage) === 0)
-                        .map((s) => s.leadstatus);
-                    const subStages = d.statuses
-                        .filter((s) => Number(s.substage) === 1)
-                        .map((s) => s.leadstatus);
-                    if (mainStages.length > 0)
-                        setStagesList(Array.from(new Set(mainStages)));
-                    if (subStages.length > 0)
-                        setSubStagesList(Array.from(new Set(subStages)));
-                }
-            }
-            if (userRes.status === "fulfilled" && userRes.value.data?.success) {
-                const u = userRes.value.data.users || [];
-                if (u.length > 0) {
-                    setOwnersList(u.map((item) => item.name || item.username).filter(Boolean));
-                }
-            }
+
+const getInitials = (name) => {
+  if (!name) return "ST";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
+export const ScholarshipTestPage = () => {
+  // Navigation View Tabs: 'applicants' | 'exams' | 'slabs'
+  const [activeTab, setActiveTab] = useState("applicants");
+
+  // Data state
+  const [applicants, setApplicants] = useState([]);
+  const [exams, setExams] = useState([]);
+  const [slabs, setSlabs] = useState([]);
+  const [stats, setStats] = useState({
+    totalApplicants: 0,
+    testsCompleted: 0,
+    scholarshipsAwarded: 0,
+    enrolledCount: 0,
+    avgDiscount: 0,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Search & Filter state
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [slabFilter, setSlabFilter] = useState("all");
+  const [courseFilter, setCourseFilter] = useState("all");
+  const [examFilter, setExamFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("rank-asc"); // 'rank-asc' | 'score-desc' | 'name-asc' | 'id-desc'
+
+  // Multi-selection
+  const [selectedIds, setSelectedIds] = useState([]);
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+
+  // Modals state
+  const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const [showScorecardModal, setShowScorecardModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showCreateExamModal, setShowCreateExamModal] = useState(false);
+  const [activeApplicant, setActiveApplicant] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Form: Register Applicant
+  const [formName, setFormName] = useState("");
+  const [formContact, setFormContact] = useState("");
+  const [formEmail, setFormEmail] = useState("");
+  const [formCity, setFormCity] = useState("");
+  const [formState, setFormState] = useState("");
+  const [formTargetCourse, setFormTargetCourse] = useState("NID DAT (B.Des & M.Des)");
+  const [formCentre, setFormCentre] = useState("Delhi (Hauz Khas)");
+  const [formExamId, setFormExamId] = useState(1);
+  const [formRemarks, setFormRemarks] = useState("");
+
+  // Form: Scorecard & Discount Evaluation
+  const [scoreMarks, setScoreMarks] = useState("");
+  const [scoreTotalMarks, setScoreTotalMarks] = useState(100);
+  const [scorePercentage, setScorePercentage] = useState("");
+  const [scoreRank, setScoreRank] = useState("");
+  const [scoreSlab, setScoreSlab] = useState("");
+  const [scoreDiscount, setScoreDiscount] = useState(0);
+  const [scoreApprovalStatus, setScoreApprovalStatus] = useState("Scholarship Approved");
+  const [scoreRemarks, setScoreRemarks] = useState("");
+
+  // Form: Create Exam
+  const [examTitle, setExamTitle] = useState("");
+  const [examCode, setExamCode] = useState("");
+  const [examDate, setExamDate] = useState("");
+  const [examTime, setExamTime] = useState("11:00 AM - 12:30 PM");
+  const [examMode, setExamMode] = useState("Online CBT");
+  const [examTargetCourses, setExamTargetCourses] = useState("NID, NIFT, UCEED, NATA, Fine Arts");
+  const [examMaxScholarship, setExamMaxScholarship] = useState(100);
+  const [examQuestions, setExamQuestions] = useState(50);
+  const [examDuration, setExamDuration] = useState(90);
+  const [examTotalMarks, setExamTotalMarks] = useState(100);
+  const [examDescription, setExamDescription] = useState("");
+
+  // Toast Notification
+  const [toast, setToast] = useState(null);
+  const showToast = (type, message) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 3800);
+  };
+
+  // 1. Fetch Applicants
+  const fetchApplicants = useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
+    else setLoading(true);
+
+    try {
+      const res = await lmsAPI.getScholarshipApplicants({
+        search: debouncedSearch.trim() || undefined,
+        status: statusFilter !== "all" ? statusFilter : undefined,
+        slab: slabFilter !== "all" ? slabFilter : undefined,
+        course: courseFilter !== "all" ? courseFilter : undefined,
+        exam_id: examFilter !== "all" ? examFilter : undefined,
+      });
+
+      if (res.data?.success && Array.isArray(res.data.applicants)) {
+        setApplicants(res.data.applicants);
+        if (res.data.stats) {
+          setStats(res.data.stats);
         }
-        catch (err) {
-            console.error("Error loading dynamic metadata:", err);
+        if (isManual) {
+          showToast("success", "Scholarship applicant records refreshed!");
         }
-    };
-    const defaultStages = ["Untouched", "Fresh Lead", "Cold", "Warm", "Hot", "Closed"];
-    const allStages = Array.from(new Set([...stagesList, ...defaultStages]));
-    const filterStageOptions = allStages.map((st) => ({ value: st, label: st }));
-    const filterOwnerOptions = ownersList.map((ow) => ({ value: ow, label: ow }));
-    const defaultSources = ["Website", "JustDial", "Sulekha", "Facebook", "Google", "Walk-in"];
-    const allSources = Array.from(new Set([...sourcesList, ...defaultSources]));
-    const filterSourceOptions = allSources.map((s) => ({ value: s, label: s }));
-    const filterCampaignOptions = [
-        { value: "scholarship-test", label: "Scholarship Test" },
-        { value: "work-with-us", label: "Work With Us" },
-        { value: "contact-us", label: "Contact Us" },
-        { value: "interest-form", label: "Interested in Form" },
-        { value: "partner-with-us", label: "Partner With Us" },
+      }
+    } catch (err) {
+      console.error("Failed to fetch scholarship applicants:", err);
+      showToast("error", "Error loading scholarship records");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [debouncedSearch, statusFilter, slabFilter, courseFilter, examFilter]);
+
+  // 2. Fetch Exams & Slabs
+  const fetchMetadata = useCallback(async () => {
+    try {
+      const [exRes, slabRes] = await Promise.all([
+        lmsAPI.getScholarshipExams(),
+        lmsAPI.getScholarshipSlabs(),
+      ]);
+      if (exRes.data?.success) setExams(exRes.data.exams || []);
+      if (slabRes.data?.success) setSlabs(slabRes.data.slabs || []);
+    } catch (err) {
+      console.error("Error fetching scholarship metadata:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchMetadata();
+  }, [fetchMetadata]);
+
+  useEffect(() => {
+    fetchApplicants();
+  }, [fetchApplicants]);
+
+  // Distinct courses for filter dropdown
+  const distinctCourses = useMemo(() => {
+    const set = new Set();
+    applicants.forEach((a) => {
+      if (a.target_course) set.add(a.target_course);
+    });
+    return Array.from(set);
+  }, [applicants]);
+
+  // Filtered & Sorted Applicants
+  const filteredApplicants = useMemo(() => {
+    return [...applicants].sort((a, b) => {
+      if (sortBy === "rank-asc") {
+        return (a.rank_num || 9999) - (b.rank_num || 9999);
+      }
+      if (sortBy === "score-desc") {
+        return (b.marks_obtained || 0) - (a.marks_obtained || 0);
+      }
+      if (sortBy === "name-asc") {
+        return (a.name || "").localeCompare(b.name || "");
+      }
+      if (sortBy === "id-desc") {
+        return b.id - a.id;
+      }
+      return 0;
+    });
+  }, [applicants, sortBy]);
+
+  // Paginated Applicants
+  const totalPages = Math.ceil(filteredApplicants.length / pageSize) || 1;
+  const paginatedApplicants = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredApplicants.slice(start, start + pageSize);
+  }, [filteredApplicants, currentPage, pageSize]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch, statusFilter, slabFilter, courseFilter, examFilter, sortBy]);
+
+  // Quick Card Filter Handlers
+  const handleCardFilterClick = (filterType) => {
+    if (filterType === "all") {
+      setStatusFilter("all");
+      setSlabFilter("all");
+      setCourseFilter("all");
+      setExamFilter("all");
+      setSearch("");
+    } else if (filterType === "awarded") {
+      setStatusFilter("Scholarship Approved");
+    } else if (filterType === "enrolled") {
+      setStatusFilter("Enrolled");
+    }
+  };
+
+  // Multi-selection
+  const handleSelectAll = (e) => {
+    if (e.target.checked) {
+      setSelectedIds(paginatedApplicants.map((a) => a.id));
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const handleSelectOne = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
+  // Bulk Actions
+  const handleBulkStatus = async (targetStatus) => {
+    if (selectedIds.length === 0) return;
+    const confirmed = await showConfirm(
+      `Mark ${selectedIds.length} candidate(s) as "${targetStatus}"?`,
+      {
+        title: "Bulk Status Update",
+        confirmButtonText: `Yes, Mark as ${targetStatus}`,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      await lmsAPI.batchScholarshipApplicants("status", selectedIds, targetStatus);
+      showSuccess(`Updated ${selectedIds.length} applicants to ${targetStatus}`);
+      setSelectedIds([]);
+      await fetchApplicants();
+    } catch (err) {
+      console.error("Bulk status error:", err);
+      showError("Failed to update status");
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    const confirmed = await showConfirm(
+      `Permanently delete ${selectedIds.length} selected candidate(s)? This cannot be undone.`,
+      {
+        title: "Delete Applicants",
+        confirmButtonText: "Yes, Delete",
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      await lmsAPI.batchScholarshipApplicants("delete", selectedIds);
+      showSuccess(`Deleted ${selectedIds.length} applicants`);
+      setSelectedIds([]);
+      await fetchApplicants();
+    } catch (err) {
+      console.error("Bulk delete error:", err);
+      showError("Failed to delete selected applicants");
+    }
+  };
+
+  // Single Delete
+  const handleDeleteSingle = async (applicant) => {
+    const confirmed = await showConfirm(
+      `Delete scholarship applicant "${applicant.name}" (Roll No. ${applicant.roll_no || applicant.id})?`,
+      {
+        title: "Delete Applicant",
+        confirmButtonText: "Yes, Delete",
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      await lmsAPI.deleteScholarshipApplicant(applicant.id);
+      showSuccess(`Deleted applicant "${applicant.name}"`);
+      setSelectedIds((prev) => prev.filter((id) => id !== applicant.id));
+      await fetchApplicants();
+    } catch (err) {
+      console.error("Delete applicant error:", err);
+      showError("Failed to delete applicant record");
+    }
+  };
+
+  // Open Scorecard Modal
+  const openScorecardModal = (applicant) => {
+    setActiveApplicant(applicant);
+    setScoreMarks(applicant.marks_obtained !== null && applicant.marks_obtained !== undefined ? applicant.marks_obtained : "");
+    setScoreTotalMarks(applicant.total_marks || 100);
+    setScorePercentage(applicant.percentage || "");
+    setScoreRank(applicant.rank_num || "");
+    setScoreSlab(applicant.scholarship_slab || "100% Tuition Fee Waiver (Platinum)");
+    setScoreDiscount(applicant.discount_percentage !== undefined ? applicant.discount_percentage : 100);
+    setScoreApprovalStatus(applicant.approval_status || "Scholarship Approved");
+    setScoreRemarks(applicant.remarks || "");
+    setShowScorecardModal(true);
+  };
+
+  // Dynamic Score Calculation
+  const handleMarksChange = (val) => {
+    setScoreMarks(val);
+    const marks = parseFloat(val);
+    const total = parseFloat(scoreTotalMarks) || 100;
+    if (!isNaN(marks) && total > 0) {
+      const pct = Number(((marks / total) * 100).toFixed(2));
+      setScorePercentage(pct);
+
+      // Auto-suggest slab & discount
+      if (pct >= 90) {
+        setScoreSlab("100% Tuition Fee Waiver (Platinum)");
+        setScoreDiscount(100);
+      } else if (pct >= 80) {
+        setScoreSlab("50% Tuition Fee Waiver (Gold)");
+        setScoreDiscount(50);
+      } else if (pct >= 70) {
+        setScoreSlab("30% Tuition Fee Waiver (Silver)");
+        setScoreDiscount(30);
+      } else if (pct >= 60) {
+        setScoreSlab("15% Tuition Fee Waiver (Bronze)");
+        setScoreDiscount(15);
+      } else {
+        setScoreSlab("Direct Entry / Merit Consideration");
+        setScoreDiscount(0);
+      }
+    }
+  };
+
+  // Save Scorecard & Discount
+  const handleScorecardSubmit = async (e) => {
+    e.preventDefault();
+    if (!activeApplicant) return;
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        marks_obtained: scoreMarks !== "" ? Number(scoreMarks) : null,
+        total_marks: Number(scoreTotalMarks) || 100,
+        percentage: scorePercentage !== "" ? Number(scorePercentage) : null,
+        rank_num: scoreRank ? Number(scoreRank) : null,
+        scholarship_slab: scoreSlab,
+        discount_percentage: Number(scoreDiscount) || 0,
+        approval_status: scoreApprovalStatus,
+        remarks: scoreRemarks.trim(),
+      };
+
+      const res = await lmsAPI.updateScholarshipScorecard(activeApplicant.id, payload);
+      if (res.data?.success) {
+        showSuccess(
+          `Scholarship score updated: ${scoreDiscount}% tuition waiver authorized for ${activeApplicant.name}!`
+        );
+        setShowScorecardModal(false);
+        await fetchApplicants();
+      } else {
+        showToast("error", res.data?.message || "Failed to save scorecard");
+      }
+    } catch (err) {
+      console.error("Scorecard error:", err);
+      showToast("error", "Error saving scholarship scorecard");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Open Register Modal
+  const openRegisterModal = () => {
+    setFormName("");
+    setFormContact("");
+    setFormEmail("");
+    setFormCity("");
+    setFormState("");
+    setFormTargetCourse("NID DAT (B.Des & M.Des)");
+    setFormCentre("Delhi (Hauz Khas)");
+    setFormExamId(exams[0]?.id || 1);
+    setFormRemarks("");
+    setShowRegisterModal(true);
+  };
+
+  // Save New Applicant
+  const handleRegisterSubmit = async (e) => {
+    e.preventDefault();
+    if (!formName.trim()) {
+      showToast("error", "Candidate name is required");
+      return;
+    }
+    if (!formContact.trim()) {
+      showToast("error", "Contact number is required");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const selectedExam = exams.find((x) => Number(x.id) === Number(formExamId));
+      const payload = {
+        exam_id: Number(formExamId) || 1,
+        exam_name: selectedExam?.title || "PNDST 2026 - Pahal National Design Scholarship Test",
+        name: formName.trim(),
+        contact: formContact.trim(),
+        email: formEmail.trim(),
+        city: formCity.trim(),
+        state: formState.trim(),
+        target_course: formTargetCourse,
+        centre: formCentre,
+        test_status: "Test Scheduled",
+        approval_status: "Pending Review",
+        remarks: formRemarks.trim(),
+      };
+
+      const res = await lmsAPI.createScholarshipApplicant(payload);
+      if (res.data?.success) {
+        showSuccess(`Candidate "${formName.trim()}" registered for the scholarship entrance exam!`);
+        setShowRegisterModal(false);
+        await fetchApplicants();
+      } else {
+        showToast("error", res.data?.message || "Failed to register candidate");
+      }
+    } catch (err) {
+      console.error("Register applicant error:", err);
+      showToast("error", "Error registering applicant");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Open Edit Modal
+  const openEditModal = (applicant) => {
+    setActiveApplicant(applicant);
+    setFormName(applicant.name || "");
+    setFormContact(applicant.contact || "");
+    setFormEmail(applicant.email || "");
+    setFormCity(applicant.city || "");
+    setFormState(applicant.state || "");
+    setFormTargetCourse(applicant.target_course || "NID DAT (B.Des & M.Des)");
+    setFormCentre(applicant.centre || "Delhi (Hauz Khas)");
+    setFormRemarks(applicant.remarks || "");
+    setShowEditModal(true);
+  };
+
+  // Save Edit Details
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!activeApplicant) return;
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        name: formName.trim(),
+        contact: formContact.trim(),
+        email: formEmail.trim(),
+        city: formCity.trim(),
+        state: formState.trim(),
+        target_course: formTargetCourse,
+        centre: formCentre,
+        remarks: formRemarks.trim(),
+      };
+
+      const res = await lmsAPI.updateScholarshipApplicant(activeApplicant.id, payload);
+      if (res.data?.success) {
+        showSuccess(`Applicant details updated for "${formName.trim()}"`);
+        setShowEditModal(false);
+        await fetchApplicants();
+      } else {
+        showToast("error", res.data?.message || "Failed to update details");
+      }
+    } catch (err) {
+      console.error("Edit applicant error:", err);
+      showToast("error", "Error updating applicant details");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Save New Exam Drive
+  const handleCreateExamSubmit = async (e) => {
+    e.preventDefault();
+    if (!examTitle.trim()) {
+      showToast("error", "Exam title is required");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        title: examTitle.trim(),
+        code: examCode.trim() || `PNDST-${new Date().getFullYear()}`,
+        exam_date: examDate || null,
+        exam_time: examTime.trim(),
+        mode: examMode,
+        target_courses: examTargetCourses.trim(),
+        max_scholarship: Number(examMaxScholarship) || 100,
+        total_questions: Number(examQuestions) || 50,
+        duration_minutes: Number(examDuration) || 90,
+        total_marks: Number(examTotalMarks) || 100,
+        description: examDescription.trim(),
+      };
+
+      const res = await lmsAPI.createScholarshipExam(payload);
+      if (res.data?.success) {
+        showSuccess(`Scholarship Exam Drive "${examTitle.trim()}" created successfully!`);
+        setShowCreateExamModal(false);
+        await fetchMetadata();
+      } else {
+        showToast("error", res.data?.message || "Failed to create exam drive");
+      }
+    } catch (err) {
+      console.error("Create exam error:", err);
+      showToast("error", "Error creating exam drive");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Export Data to CSV
+  const handleExportCSV = () => {
+    if (filteredApplicants.length === 0) {
+      showToast("error", "No records available to export");
+      return;
+    }
+
+    const headers = [
+      "Roll No",
+      "Candidate Name",
+      "Contact",
+      "Email",
+      "City",
+      "State",
+      "Target Course",
+      "Centre",
+      "Marks",
+      "Total Marks",
+      "Percentage",
+      "Rank",
+      "Scholarship Slab",
+      "Discount %",
+      "Status",
+      "Exam Name",
+      "Date",
     ];
-    const quickOwnerOptions = [
-        { value: "", label: "Select Counselor" },
-        ...ownersList.map((ow) => ({ value: ow, label: ow })),
-    ];
-    const fetchLeads = async () => {
-        setLoading(true);
-        try {
-            let isoStartDate = startDate;
-            if (startDate.includes("-") && startDate.split("-")[0].length === 2) {
-                const [d, m, y] = startDate.split("-");
-                isoStartDate = `${y}-${m}-${d}`;
-            }
-            let isoEndDate = endDate;
-            if (endDate.includes("-") && endDate.split("-")[0].length === 2) {
-                const [d, m, y] = endDate.split("-");
-                isoEndDate = `${y}-${m}-${d}`;
-            }
-            const res = await crmAPI.getLeadsManager({
-                page,
-                limit: pageSize,
-                startDate: isoStartDate || undefined,
-                endDate: isoEndDate || undefined,
-                leadStage: selectedLeadStatuses.length > 0 ? selectedLeadStatuses.join(",") : undefined,
-                owner: selectedAssignIds.length > 0 ? selectedAssignIds.join(",") : undefined,
-                source: selectedSources.length > 0 ? selectedSources.join(",") : undefined,
-                campaign: selectedCampaigns.length > 0 ? selectedCampaigns.join(",") : undefined,
-                queryFor: selectedCampaigns.length > 0 ? selectedCampaigns.join(",") : undefined,
-            });
-            if (res.data && res.data.success && Array.isArray(res.data.leads) && res.data.leads.length > 0) {
-                setLeads(res.data.leads);
-                setTotal(res.data.total || res.data.leads.length);
-            }
-            else if (res.data && res.data.success && res.data.leads && res.data.leads.length === 0) {
-                if (selectedLeadStatuses.length > 0 || selectedAssignIds.length > 0 || selectedSources.length > 0) {
-                    setLeads([]);
-                    setTotal(0);
-                }
-                else {
-                    setLeads(INITIAL_MOCK_LEADS);
-                    setTotal(INITIAL_MOCK_LEADS.length);
-                }
-            }
-        }
-        catch (err) {
-            console.error("Error fetching scholarship test leads:", err);
-            setLeads(INITIAL_MOCK_LEADS);
-            setTotal(INITIAL_MOCK_LEADS.length);
-        }
-        finally {
-            setLoading(false);
-        }
-    };
-    const handleApplyFilters = (e) => {
-        if (e)
-            e.preventDefault();
-        setPage(1);
-        fetchLeads();
-    };
-    const toggleSelectAll = () => {
-        if (selectedIds.length === leads.length) {
-            setSelectedIds([]);
-        }
-        else {
-            setSelectedIds(leads.map((l) => l.ID));
-        }
-    };
-    const toggleSelect = (id) => {
-        if (selectedIds.includes(id)) {
-            setSelectedIds(selectedIds.filter((i) => i !== id));
-        }
-        else {
-            setSelectedIds([...selectedIds, id]);
-        }
-    };
-    const handleAssignCounselor = async () => {
-        if (selectedIds.length === 0) {
-            alert("Please select at least one lead to reassign.");
-            return;
-        }
-        if (!selectedCounselor) {
-            alert("Please select a counselor/owner to assign to.");
-            return;
-        }
-        try {
-            const res = await crmAPI.bulkLeads(selectedIds, "Assign", selectedCounselor);
-            if (res.data?.success) {
-                alert(`Successfully reassigned ${selectedIds.length} lead(s) to ${selectedCounselor}`);
-                setSelectedIds([]);
-                setSelectedCounselor("");
-                fetchLeads();
-            }
-            else {
-                alert(res.data?.message || "Failed to reassign leads");
-            }
-        }
-        catch (err) {
-            console.error("Error reassigning leads:", err);
-            alert(err.response?.data?.message || "Error reassigning leads");
-        }
-    };
-    const openAddDrawer = () => {
-        setEditingLead(null);
-        setFormName("");
-        setFormEmail("");
-        setFormContact("");
-        setFormAltContact("");
-        setFormCity("");
-        setFormState("");
-        setFormUtmSource("Website");
-        setFormUtmCampaign("scholarship-test");
-        setFormLeadStatus("Untouched");
-        setFormLeadSubStage("");
-        setFormVerified("0");
-        setFormCourse("");
-        setFormCentre("");
-        setFormOwner("");
-        setFormGrade("");
-        setFormLocationPref("");
-        setFormCoursePrep("");
-        setFormPreparingFor("");
-        setFormFeeBudget("");
-        setFormLocation("");
-        setFormRemarks("");
-        setShowAddDrawer(true);
-    };
-    const openEditDrawer = (lead) => {
-        setEditingLead(lead);
-        setFormName(lead.name || "");
-        setFormEmail(lead.email || "");
-        setFormContact(lead.contact || "");
-        setFormAltContact(lead.acontact || "");
-        setFormState(lead.state || "");
-        setFormCity(lead.city || "");
-        setFormGrade(lead.grade || "");
-        setFormLocationPref(lead.location_preference || "");
-        setFormCoursePrep(lead.course_preparation || "");
-        setFormPreparingFor(lead.preparing_for || "");
-        setFormUtmSource(lead.utm_source || "Website");
-        setFormUtmCampaign(lead.utm_campaign || "scholarship-test");
-        setFormLeadStatus(lead.leadstatus || "Untouched");
-        setFormLeadSubStage(lead.leadsubstage || "");
-        setFormVerified(String(lead.verified || 0));
-        setFormCourse(lead.course || "NID/CEED (M.Des)");
-        setFormCentre(lead.centre || "");
-        setFormOwner(lead.owner || "");
-        setFormFeeBudget(lead.fee_budget || "");
-        setFormLocation(lead.location || "");
-        setFormRemarks(lead.remarks || "");
-        setShowAddDrawer(true);
-        setActiveActionDropdown(null);
-    };
-    const handleSaveLead = async (e) => {
-        e.preventDefault();
-        if (!formName.trim() || !formContact.trim()) {
-            alert("Name and Mobile are required!");
-            return;
-        }
-        try {
-            const payload = {
-                name: formName.trim(),
-                email: formEmail.trim(),
-                contact: formContact.trim(),
-                acontact: formAltContact.trim(),
-                city: formCity.trim(),
-                state: formState.trim(),
-                utm_source: formUtmSource || "Website",
-                utm_campaign: formUtmCampaign || "scholarship-test",
-                leadstatus: formLeadStatus || "Untouched",
-                leadsubstage: formLeadSubStage,
-                verified: Number(formVerified),
-                course: formCourse,
-                centre: formCentre,
-                owner: formOwner,
-                grade: formGrade,
-                location_preference: formLocationPref,
-                course_preparation: formCoursePrep,
-                preparing_for: formPreparingFor,
-                fee_budget: formFeeBudget,
-                location: formLocation,
-                remarks: formRemarks,
-            };
-            if (editingLead) {
-                const res = await crmAPI.updateLead(editingLead.ID, payload);
-                if (res.data?.success) {
-                    alert("Lead updated successfully!");
-                    setShowAddDrawer(false);
-                    fetchLeads();
-                }
-                else {
-                    alert(res.data?.message || "Failed to update lead");
-                }
-            }
-            else {
-                const res = await crmAPI.createLead(payload);
-                if (res.data?.success) {
-                    alert("Lead created successfully!");
-                    setShowAddDrawer(false);
-                    fetchLeads();
-                }
-                else {
-                    alert(res.data?.message || "Failed to create lead");
-                }
-            }
-        }
-        catch (err) {
-            console.error("Error saving lead:", err);
-            alert(err.response?.data?.message || "Error saving lead");
-        }
-    };
-    const openChangeStageModal = (lead) => {
-        setStageModalLead(lead);
-        setQuickStage(lead.leadstatus || "Cold");
-        setQuickSubStage(lead.leadsubstage || "");
-        setStageOwner(lead.owner || (ownersList.length > 0 ? ownersList[0] : "Southex (info@pahaldesign.com)"));
-        setStageFollowup1("");
-        setStageFollowup2("");
-        setStageNote(lead.remarks || "");
-        setShowStageModal(true);
-        setActiveActionDropdown(null);
-    };
-    const handleSaveStageModal = async (e) => {
-        e.preventDefault();
-        if (!stageModalLead)
-            return;
-        try {
-            const res = await crmAPI.updateLead(stageModalLead.ID, {
-                ...stageModalLead,
-                leadstatus: quickStage,
-                leadsubstage: quickSubStage,
-                owner: stageOwner,
-                remarks: stageNote || stageModalLead.remarks,
-            });
-            if (res.data?.success) {
-                alert("Lead stage updated successfully!");
-                setShowStageModal(false);
-                fetchLeads();
-            }
-            else {
-                alert(res.data?.message || "Failed to update lead stage");
-            }
-        }
-        catch (err) {
-            console.error("Error updating stage:", err);
-            alert(err.response?.data?.message || "Error updating lead stage");
-        }
-    };
-    const openReassignModal = (lead) => {
-        setReassignModalLead(lead);
-        setQuickOwner(lead.owner || (ownersList.length > 0 ? ownersList[0] : "Southex (info@pahaldesign.com)"));
-        setReassignNote(lead.remarks || "");
-        setShowReassignModal(true);
-        setActiveActionDropdown(null);
-    };
-    const handleSaveReassignModal = async (e) => {
-        e.preventDefault();
-        if (!reassignModalLead)
-            return;
-        try {
-            const res = await crmAPI.updateLead(reassignModalLead.ID, {
-                ...reassignModalLead,
-                owner: quickOwner,
-                remarks: reassignNote || reassignModalLead.remarks,
-            });
-            if (res.data?.success) {
-                alert("Lead reassigned successfully!");
-                setShowReassignModal(false);
-                fetchLeads();
-            }
-            else {
-                alert(res.data?.message || "Failed to reassign lead");
-            }
-        }
-        catch (err) {
-            console.error("Error reassigning lead:", err);
-            alert(err.response?.data?.message || "Error reassigning lead");
-        }
-    };
-    const handleExportData = () => {
-        let csv = "ID,Name,Email,Contact,City,State,UTM Source,Campaign,Status,SubStage,Course,Centre,Owner,Created On\n";
-        leads.forEach((l) => {
-            csv += `"${l.ID}","${l.name || ""}","${l.email || ""}","${l.contact || ""}","${l.city || ""}","${l.state || ""}","${l.utm_source || ""}","${l.utm_campaign || ""}","${l.leadstatus || ""}","${l.leadsubstage || ""}","${l.course || ""}","${l.centre || ""}","${l.owner || ""}","${l.createdon || ""}"\n`;
-        });
-        const blob = new Blob([csv], { type: "text/csv" });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.setAttribute("hidden", "");
-        a.setAttribute("href", url);
-        a.setAttribute("download", `scholarship_test_leads_${getTodayString()}.csv`);
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-    };
-    const totalPages = Math.max(1, Math.ceil(total / pageSize));
-    // Render pagination buttons (e.g. « 1 2 3 »)
-    const renderPaginationButtons = () => {
-        if (totalPages <= 1)
-            return null;
-        const pages = [];
-        for (let i = 1; i <= totalPages; i++) {
-            pages.push(i);
-        }
-        return (<div className="st-pagination">
-        <button type="button" className="st-page-btn" disabled={page <= 1} onClick={() => setPage(page - 1)} title="Previous Page">
-          &laquo;
+
+    const rows = filteredApplicants.map((a) => [
+      a.roll_no || `ID-${a.id}`,
+      `"${(a.name || "").replace(/"/g, '""')}"`,
+      `"${a.contact || ""}"`,
+      `"${a.email || ""}"`,
+      `"${a.city || ""}"`,
+      `"${a.state || ""}"`,
+      `"${(a.target_course || "").replace(/"/g, '""')}"`,
+      `"${a.centre || ""}"`,
+      a.marks_obtained !== null ? a.marks_obtained : "N/A",
+      a.total_marks || 100,
+      a.percentage !== null ? `${a.percentage}%` : "N/A",
+      a.rank_num || "N/A",
+      `"${a.scholarship_slab || "Direct Entry"}"`,
+      `${a.discount_percentage || 0}%`,
+      `"${a.approval_status || "Pending"}"`,
+      `"${(a.exam_name || "").replace(/"/g, '""')}"`,
+      `"${a.created_at ? new Date(a.created_at).toLocaleDateString() : ""}"`,
+    ]);
+
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `pahal_scholarship_applicants_${new Date().toISOString().split("T")[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    showToast("success", "Exported scholarship applicants CSV!");
+  };
+
+  // Header Actions
+  const headerActions = (
+    <div className="cv-header-actions">
+      {/* View Switcher Tabs */}
+      <div className="sc-nav-tabs">
+        <button
+          type="button"
+          className={`sc-nav-tab ${activeTab === "applicants" ? "active" : ""}`}
+          onClick={() => setActiveTab("applicants")}
+        >
+          <GraduationCap size={15} />
+          <span>Applicants &amp; Scorecards</span>
         </button>
-        {pages.map((p) => (<button key={p} type="button" className={`st-page-btn ${p === page ? "active" : ""}`} onClick={() => setPage(p)}>
-            {p}
-          </button>))}
-        <button type="button" className="st-page-btn" disabled={page >= totalPages} onClick={() => setPage(page + 1)} title="Next Page">
-          &raquo;
+        <button
+          type="button"
+          className={`sc-nav-tab ${activeTab === "exams" ? "active" : ""}`}
+          onClick={() => setActiveTab("exams")}
+        >
+          <Award size={15} />
+          <span>Scholarship Exam Drives</span>
         </button>
-      </div>);
-    };
-    return (
-      <AdminLayout
-        title="Scholarship Exam Leads"
-        subtitle="Manage scholarship exam applicants, test scores, discount authorizations, and enrollments."
-        onEmptyTable={() => fetchLeads()}
-        onExportData={handleExportData}
+        <button
+          type="button"
+          className={`sc-nav-tab ${activeTab === "slabs" ? "active" : ""}`}
+          onClick={() => setActiveTab("slabs")}
+        >
+          <BadgePercent size={15} />
+          <span>Criteria Slabs Matrix</span>
+        </button>
+      </div>
+
+      {/* Export CSV */}
+      <button
+        type="button"
+        className="cv-btn-secondary"
+        onClick={handleExportCSV}
+        title="Download CSV report of scholarship applicants"
       >
-        <div className="st-page-container">
+        <Download size={14} className="cv-btn-icon-green" />
+        <span>Export CSV</span>
+      </button>
 
-        {/* Filter Card matching Lead Manager exact style */}
-        <form onSubmit={handleApplyFilters} className="filter-card-exact">
-          <div className="filter-grid-exact">
-            {/* Start Date */}
-            <div className="floating-field-exact" style={{ flex: "0 0 130px", minWidth: "120px" }}>
-              <label>Start Date</label>
-              <CustomDatePicker value={startDate} onChange={setStartDate} placeholder="01-01-2025"/>
-            </div>
+      {/* Refresh */}
+      <button
+        type="button"
+        className={`cv-btn-secondary ${refreshing ? "cv-spinning" : ""}`}
+        onClick={() => fetchApplicants(true)}
+        title="Refresh records from database"
+      >
+        <RotateCw size={14} />
+      </button>
 
-            {/* End Date */}
-            <div className="floating-field-exact" style={{ flex: "0 0 130px", minWidth: "120px" }}>
-              <label>End Date</label>
-              <CustomDatePicker value={endDate} onChange={setEndDate} placeholder={getTodayFormatted()}/>
-            </div>
+      {/* Register Applicant Button */}
+      <button
+        type="button"
+        className="cv-btn-primary"
+        onClick={openRegisterModal}
+        title="Register new student for the scholarship entrance exam"
+      >
+        <Plus size={16} strokeWidth={2.5} />
+        <span>Register Applicant</span>
+      </button>
+    </div>
+  );
 
-            {/* Lead Stage Dropdown */}
-            <div className="floating-field-exact" style={{ flex: "1 1 200px", minWidth: "180px" }}>
-              <label>Lead Stage</label>
-              <Select isMulti closeMenuOnSelect={false} hideSelectedOptions={false} isClearable classNamePrefix="filter-select" options={filterStageOptions} value={filterStageOptions.filter((opt) => selectedLeadStatuses.includes(opt.value))} onChange={(selectedOptions) => {
-            setSelectedLeadStatuses(selectedOptions.map((opt) => opt.value));
-        }} placeholder="Search..." components={{
-            Option: CheckboxOption,
-            ValueContainer: CommaValueContainer,
-            MultiValue: () => null,
-        }} styles={filterMultiSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-            </div>
-
-            {/* Lead Owner / Teams Dropdown */}
-            <div className="floating-field-exact" style={{ flex: "1 1 200px", minWidth: "180px" }}>
-              <label>Lead Owner/ Teams</label>
-              <Select isMulti closeMenuOnSelect={false} hideSelectedOptions={false} isClearable classNamePrefix="filter-select" options={filterOwnerOptions} value={filterOwnerOptions.filter((opt) => selectedAssignIds.includes(opt.value))} onChange={(selectedOptions) => {
-            setSelectedAssignIds(selectedOptions.map((opt) => opt.value));
-        }} placeholder="Search..." components={{
-            Option: CheckboxOption,
-            ValueContainer: CommaValueContainer,
-            MultiValue: () => null,
-        }} styles={filterMultiSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-            </div>
-
-            {/* Campaign Source Dropdown */}
-            <div className="floating-field-exact" style={{ flex: "1 1 200px", minWidth: "180px" }}>
-              <label>Campaign Source</label>
-              <Select isMulti closeMenuOnSelect={false} hideSelectedOptions={false} isClearable classNamePrefix="filter-select" options={filterSourceOptions} value={filterSourceOptions.filter((opt) => selectedSources.includes(opt.value))} onChange={(selectedOptions) => {
-            setSelectedSources(selectedOptions.map((opt) => opt.value));
-        }} placeholder="Search..." components={{
-            Option: CheckboxOption,
-            ValueContainer: CommaValueContainer,
-            MultiValue: () => null,
-        }} styles={filterMultiSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-            </div>
-
-            {/* Query For Dropdown */}
-            <div className="floating-field-exact" style={{ flex: "1 1 200px", minWidth: "180px" }}>
-              <label>Query For</label>
-              <Select isMulti closeMenuOnSelect={false} hideSelectedOptions={false} isClearable classNamePrefix="filter-select" options={filterCampaignOptions} value={filterCampaignOptions.filter((opt) => selectedCampaigns.includes(opt.value))} onChange={(selectedOptions) => {
-            setSelectedCampaigns(selectedOptions.map((opt) => opt.value));
-        }} placeholder="Search..." components={{
-            Option: CheckboxOption,
-            ValueContainer: CommaValueContainer,
-            MultiValue: () => null,
-        }} styles={filterMultiSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-            </div>
-
-            {/* Apply Button */}
-            <button type="submit" className="btn-apply-exact" style={{ flex: "0 0 auto", minWidth: "80px" }}>
-              Apply
+  return (
+    <AdminLayout
+      title="Scholarship Entrance Exam & Merit Assessments"
+      pageName="Scholarship Entrance Exam & Merit Assessments"
+      icon={<GraduationCap size={24} className="lead-page-title-icon" />}
+      subtitle="Manage national scholarship drives, applicant registrations, test scorecards, and tuition fee waiver authorizations."
+      actions={headerActions}
+    >
+      <div className="sc-modern-container">
+        {/* Toast Notification */}
+        {toast && (
+          <div className={`cv-toast cv-toast-${toast.type}`}>
+            {toast.type === "success" ? (
+              <CheckCircle2 size={18} className="cv-toast-icon" />
+            ) : (
+              <AlertCircle size={18} className="cv-toast-icon" />
+            )}
+            <span className="cv-toast-msg">{toast.message}</span>
+            <button
+              type="button"
+              className="cv-toast-close"
+              onClick={() => setToast(null)}
+            >
+              <X size={14} />
             </button>
           </div>
-        </form>
+        )}
 
-        {/* Sub Toolbar: All Records, + Add, IMPORT */}
-        <div className="st-sub-toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div className="st-sub-left" style={{ display: 'flex', alignItems: 'center', minHeight: '30px' }}>
-            {selectedIds.length > 0 ? (<div style={{ display: "flex", gap: "10px" }}>
-                <button type="button" onClick={async () => {
-                const confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} lead(s)?`, {
-                    title: "Confirm Delete",
-                    confirmButtonText: "Yes, Delete",
-                    isDanger: true,
-                });
-                if (confirmed) {
-                    try {
-                        await crmAPI.bulkLeads(selectedIds, "Delete");
-                        showSuccess(`Deleted ${selectedIds.length} lead(s) successfully.`);
-                        setSelectedIds([]);
-                        fetchLeads();
-                    }
-                    catch (err) {
-                        showError(err.response?.data?.message || "Failed to delete leads.");
-                    }
-                }
-            }} style={{ background: "#FF0000", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FFFFFF", fontWeight: 500, borderRadius: "2px", fontSize: "12px" }}>
-                  Delete
-                </button>
-                <button type="button" onClick={async () => {
-                const confirmed = await showConfirm(`Are you sure you want to mark ${selectedIds.length} lead(s) as Active (Touched)?`, {
-                    title: "Confirm Activation",
-                    confirmButtonText: "Yes, Mark Active",
-                    isDanger: false,
-                });
-                if (confirmed) {
-                    try {
-                        await crmAPI.bulkLeads(selectedIds, "ON");
-                        showSuccess(`Marked ${selectedIds.length} lead(s) as Active (Touched).`);
-                        setSelectedIds([]);
-                        fetchLeads();
-                    }
-                    catch (err) {
-                        showError(err.response?.data?.message || "Failed to update status.");
-                    }
-                }
-            }} style={{ background: "#FFF", border: "1px solid #009966", cursor: "pointer", padding: "4px 12px", color: "#009966", borderRadius: "2px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#009966", display: "inline-block" }}></span> Touched
-                </button>
-                <button type="button" onClick={async () => {
-                const confirmed = await showConfirm(`Are you sure you want to mark ${selectedIds.length} lead(s) as Inactive (Untouched)?`, {
-                    title: "Confirm Deactivation",
-                    confirmButtonText: "Yes, Mark Inactive",
-                    isDanger: true,
-                });
-                if (confirmed) {
-                    try {
-                        await crmAPI.bulkLeads(selectedIds, "OFF");
-                        showSuccess(`Marked ${selectedIds.length} lead(s) as Inactive (Untouched).`);
-                        setSelectedIds([]);
-                        fetchLeads();
-                    }
-                    catch (err) {
-                        showError(err.response?.data?.message || "Failed to update status.");
-                    }
-                }
-            }} style={{ background: "#FFF", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FF0000", borderRadius: "2px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#FF0000", display: "inline-block" }}></span> Untouched
-                </button>
-              </div>) : (<div>
-                <button type="button" className="btn-st-add" onClick={openAddDrawer} title="Add New Lead">
-                  <Plus size={14}/> Add
-                </button>
-                <button type="button" className="btn-st-import" onClick={() => setShowImportModal(true)} title="Import Data" style={{ marginLeft: "10px" }}>
-                  <Upload size={14}/> IMPORT
-                </button>
-              </div>)}
-          </div>
-
-          <div className="st-sub-right" style={{ display: "flex", alignItems: "center", gap: "15px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <span className="st-records-count" style={{ fontWeight: 600 }}>All Records : {total}</span>
+        {/* 4 KPI Summary Cards Grid matching CoursesView & TestSeriesPage Design */}
+        <div className="cv-kpi-grid">
+          {/* Card 1: TOTAL APPLICANTS */}
+          <div
+            className={`cv-kpi-card cv-card-blue ${
+              statusFilter === "all" ? "cv-card-selected" : ""
+            }`}
+            onClick={() => handleCardFilterClick("all")}
+            role="button"
+            tabIndex={0}
+            title="Click to view all applicants (clear filters)"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">TOTAL APPLICANTS</span>
+              <span className="cv-kpi-chip cv-chip-blue">
+                <Users size={11} /> All Registrations
+              </span>
             </div>
-            
-            {/* Render Pagination */}
-            {renderPaginationButtons()}
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value">{stats.totalApplicants || applicants.length}</div>
+              <div className="cv-kpi-icon-box cv-box-blue">
+                <GraduationCap size={20} />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 2: TESTS EVALUATED */}
+          <div
+            className="cv-kpi-card cv-card-purple"
+            role="button"
+            tabIndex={0}
+            title="Applicants who completed the entrance test"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">TESTS EVALUATED</span>
+              <span className="cv-kpi-chip cv-chip-purple">
+                <CheckCircle2 size={11} /> Scorecards Ready
+              </span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-purple">
+                {stats.testsCompleted || applicants.filter((a) => a.test_status === "Test Completed").length}
+              </div>
+              <div className="cv-kpi-icon-box cv-box-purple">
+                <Award size={20} />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: SCHOLARSHIPS AWARDED */}
+          <div
+            className={`cv-kpi-card cv-card-green ${
+              statusFilter === "Scholarship Approved" ? "cv-card-selected-green" : ""
+            }`}
+            onClick={() => handleCardFilterClick("awarded")}
+            role="button"
+            tabIndex={0}
+            title="Applicants granted fee concessions"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">SCHOLARSHIPS AWARDED</span>
+              <span className="cv-kpi-chip cv-chip-green">
+                <BadgePercent size={11} /> Avg {stats.avgDiscount || 45}% Off
+              </span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-green">
+                {stats.scholarshipsAwarded || applicants.filter((a) => a.discount_percentage > 0).length}
+              </div>
+              <div className="cv-kpi-icon-box cv-box-green">
+                <Star size={20} />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 4: ENROLLED SCHOLARS */}
+          <div
+            className={`cv-kpi-card cv-card-red ${
+              statusFilter === "Enrolled" ? "cv-card-selected-red" : ""
+            }`}
+            onClick={() => handleCardFilterClick("enrolled")}
+            role="button"
+            tabIndex={0}
+            title="Scholars enrolled into regular coaching batches"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">ENROLLED SCHOLARS</span>
+              <span className="cv-kpi-chip cv-chip-red">
+                <TrendingUp size={11} /> Converted
+              </span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-red">
+                {stats.enrolledCount || applicants.filter((a) => a.approval_status === "Enrolled").length}
+              </div>
+              <div className="cv-kpi-icon-box cv-box-red">
+                <Users size={20} />
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Assigned Counselor Toolbar (Always Visible) */}
-        <div className="st-assigned-counselor-bar" style={{ padding: "4px 0 10px 0", fontSize: "12px", display: "flex", alignItems: "center", gap: "8px" }}>
-          <span>Assigned Counselor :</span>
-          <Select classNamePrefix="lead-assign-select" options={quickOwnerOptions} value={quickOwnerOptions.find((opt) => opt.value === String(selectedCounselor)) || quickOwnerOptions[0]} onChange={(opt) => setSelectedCounselor(opt ? opt.value : "")} isSearchable placeholder="Select" styles={quickAssignSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-          <button type="button" className="btn-st-assign" onClick={handleAssignCounselor} style={{ height: "28px", cursor: "pointer", padding: "0 12px", borderRadius: "3px", border: "1px solid #ccc", background: "#f5f5f5", color: "#333" }}>
-            Assigned
-          </button>
-        </div>
+        {/* =========================================================================
+            TAB 1: APPLICANTS & SCORECARDS (CONTROL TABLE)
+            ========================================================================= */}
+        {activeTab === "applicants" && (
+          <div>
+            {/* Search & Filter Toolbar */}
+            <div className="cv-toolbar-card">
+              {/* Left: Search box */}
+              <div className="cv-search-container">
+                <Search size={16} className="cv-search-magnifier" />
+                <input
+                  type="text"
+                  className="cv-search-control"
+                  placeholder="Search by name, roll no, mobile, email, course, city..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {search ? (
+                  <button
+                    type="button"
+                    className="cv-search-clear"
+                    onClick={() => setSearch("")}
+                    title="Clear search"
+                  >
+                    <X size={14} />
+                  </button>
+                ) : (
+                  <span className="cv-search-badge">Search</span>
+                )}
+              </div>
 
-        {/* Main Table */}
-        <div className="st-table-card">
-          {loading ? (<div style={{ padding: "40px", textAlign: "center", color: "#666" }}>
-              <RefreshCw size={24} className="spin-icon" style={{ marginBottom: "8px" }}/>
-              <div>Loading Scholarship Test Leads from MySQL...</div>
-            </div>) : leads.length === 0 ? (<div style={{ padding: "40px", textAlign: "center", color: "#888" }}>
-              No leads found matching selected filters.
-            </div>) : (<table width="100%" border={0} cellPadding={0} cellSpacing={0} align="center" id="tblData" className="lead-table">
-              <thead>
-                <tr className="theader">
-                  <td className="col-sn">SN</td>
-                  <td className="col-check">
-                    <input type="checkbox" id="selectall" title="Select All" style={{ cursor: "pointer" }} checked={leads.length > 0 && selectedIds.length === leads.length} onChange={toggleSelectAll}/>
-                  </td>
-                  <td className="col-name">Registered Name</td>
-                  <td className="col-alloted"></td>
-                  <td className="col-email">Registered Email</td>
-                  <td className="col-mobile">Mobile No</td>
-                  <td className="col-state">State</td>
-                  <td className="col-city">City</td>
-                  <td className="col-source">Source</td>
-                  <td className="col-date">Created ON</td>
-                  <td className="col-action">
-                    <MoreVertical size={14}/>
-                  </td>
-                </tr>
-              </thead>
-              <tbody>
-                {leads.map((row, idx) => {
-                const isUntouched = (row.leadstatus || "Untouched").trim().toLowerCase() === "untouched" || String(row.status) === "0" || !row.status;
-                const snNumber = total - (page - 1) * pageSize - idx;
-                const hasResume = row.remarks && row.remarks.startsWith("http");
-                return (<tr key={row.ID} className={`tcontent ${isUntouched ? "untouched" : ""}`}>
-                      <td className="col-sn">
-                        <b title={row.utm_campaign || ""}>{snNumber}</b>
-                      </td>
-                      <td className="col-check">
-                        <input type="checkbox" className="td" checked={selectedIds.includes(row.ID)} onChange={() => toggleSelect(row.ID)} style={{ cursor: "pointer" }}/>
-                      </td>
-                      <td className="col-name">
-                        <a className="lead-name-link" onClick={() => setPopupInfo({ title: `Lead Details - ${row.name}`, content: `ID: ${row.ID}\nSession ID: ${row.sessionid || 'N/A'}\nCreated: ${row.createdon || row.rd}\nStatus: ${row.leadstatus || 'Untouched'}` })}>
-                          {row.name || "N/A"}
-                        </a>
-                        <span className="lead-stage-text">
-                          {row.leadstatus || (isUntouched ? "Untouched" : "Touched")} {row.leadsubstage || ""}
+              {/* Right: Dropdowns */}
+              <div className="cv-controls-group" style={{ flexWrap: "wrap" }}>
+                {/* Approval Status Filter */}
+                <div className="cv-select-wrap">
+                  <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                  >
+                    <option value="all">All Approval Statuses</option>
+                    <option value="Scholarship Approved">Scholarship Approved</option>
+                    <option value="Enrolled">Enrolled in Batch</option>
+                    <option value="Pending Review">Pending Review</option>
+                    <option value="Rejected">Rejected / Not Qualified</option>
+                  </select>
+                </div>
+
+                {/* Scholarship Slab Filter */}
+                <div className="cv-select-wrap">
+                  <BadgePercent size={13} className="cv-select-lead-icon cv-lead-purple" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={slabFilter}
+                    onChange={(e) => setSlabFilter(e.target.value)}
+                  >
+                    <option value="all">All Scholarship Slabs</option>
+                    <option value="Platinum">100% Waiver (Platinum)</option>
+                    <option value="Gold">50% Waiver (Gold)</option>
+                    <option value="Silver">30% Waiver (Silver)</option>
+                    <option value="Bronze">15% Waiver (Bronze)</option>
+                    <option value="Direct Entry">Direct Entry (0%)</option>
+                  </select>
+                </div>
+
+                {/* Target Course Filter */}
+                <div className="cv-select-wrap">
+                  <BookOpen size={13} className="cv-select-lead-icon cv-lead-blue" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={courseFilter}
+                    onChange={(e) => setCourseFilter(e.target.value)}
+                  >
+                    <option value="all">All Target Courses</option>
+                    {distinctCourses.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Sort By Filter */}
+                <div className="cv-select-wrap">
+                  <ArrowUpDown size={13} className="cv-select-lead-icon cv-lead-amber" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                  >
+                    <option value="rank-asc">National Rank (High to Low)</option>
+                    <option value="score-desc">Test Score (High to Low)</option>
+                    <option value="name-asc">Candidate Name (A-Z)</option>
+                    <option value="id-desc">Latest Registered (ID)</option>
+                  </select>
+                </div>
+
+                {/* Refresh */}
+                <button
+                  type="button"
+                  className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
+                  onClick={() => fetchApplicants(true)}
+                  title="Refresh applicants"
+                >
+                  <RotateCw size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Bulk Action Bar */}
+            {selectedIds.length > 0 && (
+              <div className="cv-bulk-banner">
+                <div className="cv-bulk-info">
+                  <span className="cv-bulk-pill">{selectedIds.length}</span>
+                  <span>Candidate(s) selected</span>
+                </div>
+                <div className="cv-bulk-buttons">
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-active"
+                    onClick={() => handleBulkStatus("Scholarship Approved")}
+                  >
+                    <CheckCircle2 size={14} /> Approve Scholarship
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-active"
+                    style={{ background: "#4338ca", borderColor: "#3730a3" }}
+                    onClick={() => handleBulkStatus("Enrolled")}
+                  >
+                    <GraduationCap size={14} /> Mark as Enrolled
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-delete"
+                    onClick={handleBulkDelete}
+                  >
+                    <Trash2 size={14} /> Delete Selected
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk-clear"
+                    onClick={() => setSelectedIds([])}
+                  >
+                    Deselect All
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Main Applicants Table Card */}
+            <div className="cv-table-card">
+              <div className="cv-table-responsive">
+                <table className="cv-modern-table">
+                  <thead>
+                    <tr>
+                      <th className="cv-th-select" style={{ width: "38px" }}>
+                        <input
+                          type="checkbox"
+                          className="cv-checkbox"
+                          checked={
+                            paginatedApplicants.length > 0 &&
+                            selectedIds.length === paginatedApplicants.length
+                          }
+                          onChange={handleSelectAll}
+                          aria-label="Select all applicants"
+                        />
+                      </th>
+                      <th style={{ width: "32%" }}>
+                        <span className="cv-th-content">
+                          <GraduationCap size={13} className="cv-th-icon cv-icon-blue" />
+                          CANDIDATE &amp; CONTACT
                         </span>
-                      </td>
-                      <td className="col-alloted">
-                        <a className="alloted-college-badge" onClick={() => setPopupInfo({ title: `Alloted College - ${row.name}`, content: `State: ${row.state || 'N/A'}\nCity: ${row.city || 'N/A'}\nLocation Preference: ${row.location_preference || 'Not set'}` })}>
-                          Alloted College
-                        </a>
-                      </td>
-                      <td className="col-email">
-                        {row.email || ""}
-                      </td>
-                      <td className="col-mobile">
-                        <a href={row.contact ? `https://api.whatsapp.com/send?phone=91${row.contact.replace(/\D/g, '')}` : "#"} target="_blank" rel="noopener noreferrer" title="Send WhatsApp Message" style={{ textDecoration: "none" }}>
-                          <i className="fa fa-whatsapp whatsapp-icon"></i>
-                        </a>
-                        <span>{row.contact || ""}</span>
-                      </td>
-                      <td className="col-state">
-                        {row.state || ""}
-                      </td>
-                      <td className="col-city">
-                        {row.city || ""}
-                      </td>
-                      <td className="col-source">
-                        {row.utm_source || "Website"}
-                      </td>
-                      <td className="col-date">
-                        {row.createdon || row.rd || "-"}
-                      </td>
-                      <td className="col-action">
-                        <div className="dots-menu left" onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveActionDropdown(activeActionDropdown === row.ID ? null : row.ID);
-                    }}>
-                          <MoreVertical size={14} style={{ cursor: "pointer" }}/>
-                          {activeActionDropdown === row.ID && (<div className="dropdown-menu-actions">
-                              <a onClick={() => openEditDrawer(row)}>
-                                Edit Lead
-                              </a>
-                              <a onClick={() => openChangeStageModal(row)}>
-                                Change Lead Stage
-                              </a>
-                              <a onClick={() => openReassignModal(row)}>
-                                Lead Re Assigned
-                              </a>
-                              {hasResume && (<a href={row.remarks} target="_blank" rel="noreferrer">
-                                  <ExternalLink size={13} color="#00a65a" style={{ display: 'inline', marginRight: '4px' }}/> View Resume
-                                </a>)}
-                              <a className="text-danger" onClick={async () => {
-                            const confirmed = await showConfirm("Are you sure you want to delete this lead?", {
-                                title: "Confirm Delete",
-                                confirmButtonText: "Yes, Delete",
-                                isDanger: true,
-                            });
-                            if (confirmed) {
-                                try {
-                                    await crmAPI.deleteLead(row.ID);
-                                    showSuccess("Lead deleted successfully!");
-                                    fetchLeads();
-                                }
-                                catch (err) {
-                                    showError("Error deleting lead");
-                                }
-                            }
-                        }}>
-                                Delete Lead
-                              </a>
-                            </div>)}
-                        </div>
-                      </td>
-                    </tr>);
-            })}
-              </tbody>
-            </table>)}
-        </div>
-      </div>
+                      </th>
+                      <th style={{ width: "18%" }}>
+                        <span className="cv-th-content">
+                          <BookOpen size={13} className="cv-th-icon cv-icon-purple" />
+                          TARGET COURSE &amp; CENTRE
+                        </span>
+                      </th>
+                      <th style={{ width: "16%" }}>
+                        <span className="cv-th-content">
+                          <Award size={13} className="cv-th-icon cv-icon-amber" />
+                          TEST PERFORMANCE
+                        </span>
+                      </th>
+                      <th style={{ width: "24%" }}>
+                        <span className="cv-th-content">
+                          <BadgePercent size={13} className="cv-th-icon cv-icon-teal" />
+                          SCHOLARSHIP &amp; STATUS
+                        </span>
+                      </th>
+                      <th className="cv-th-actions" style={{ width: "10%", textAlign: "right" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "flex-end" }}>
+                          <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
+                          ACTIONS
+                        </span>
+                      </th>
+                    </tr>
+                  </thead>
 
-        {/* ================= MODAL 1: CHANGE LEAD STAGE (SLIDE-IN DRAWER) ================= */}
-        {showStageModal && stageModalLead && (<div className="lead-drawer-overlay" onClick={() => setShowStageModal(false)}>
-            <div className="lead-drawer-container" onClick={(e) => e.stopPropagation()}>
-              <div className="lead-drawer-header">
-                <h3>Update Lead</h3>
-                <button type="button" className="lead-drawer-close" onClick={() => setShowStageModal(false)}>
-                  <X size={18}/>
-                </button>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan={6} className="cv-loading-cell">
+                          <div className="cv-skeleton-loader">
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
+                          </div>
+                        </td>
+                      </tr>
+                    ) : filteredApplicants.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="cv-empty-cell">
+                          <div className="cv-empty-state">
+                            <div className="cv-empty-icon-wrapper">
+                              <GraduationCap size={36} className="cv-empty-icon" />
+                            </div>
+                            <h4>No Scholarship Applicants Found</h4>
+                            <p>Try resetting your search query or filter parameters.</p>
+                            {(search ||
+                              statusFilter !== "all" ||
+                              slabFilter !== "all" ||
+                              courseFilter !== "all") && (
+                              <button
+                                type="button"
+                                className="cv-btn-reset-filters"
+                                onClick={() => {
+                                  setSearch("");
+                                  setStatusFilter("all");
+                                  setSlabFilter("all");
+                                  setCourseFilter("all");
+                                  setExamFilter("all");
+                                }}
+                              >
+                                <RotateCw size={13} />
+                                <span>Reset All Filters</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedApplicants.map((item) => {
+                        const isSelected = selectedIds.includes(item.id);
+                        const avatarStyle = getAvatarStyle(item.name, item.id);
+                        const initials = getInitials(item.name);
+                        const cleanPhone = (item.contact || "").replace(/\D/g, "");
+
+                        // Slab style determination
+                        const slabStr = (item.scholarship_slab || "").toLowerCase();
+                        let slabClass = "sc-slab-none";
+                        if (slabStr.includes("100") || slabStr.includes("platinum")) {
+                          slabClass = "sc-slab-platinum";
+                        } else if (slabStr.includes("50") || slabStr.includes("gold")) {
+                          slabClass = "sc-slab-gold";
+                        } else if (slabStr.includes("30") || slabStr.includes("silver")) {
+                          slabClass = "sc-slab-silver";
+                        } else if (slabStr.includes("15") || slabStr.includes("bronze")) {
+                          slabClass = "sc-slab-bronze";
+                        }
+
+                        // Approval status determination
+                        const stStr = (item.approval_status || "Pending Review").toLowerCase();
+                        let statusClass = "sc-status-pending";
+                        let dotClass = "sc-dot-pending";
+                        if (stStr.includes("approved")) {
+                          statusClass = "sc-status-approved";
+                          dotClass = "sc-dot-approved";
+                        } else if (stStr.includes("enrolled")) {
+                          statusClass = "sc-status-enrolled";
+                          dotClass = "sc-dot-enrolled";
+                        } else if (stStr.includes("reject")) {
+                          statusClass = "sc-status-rejected";
+                          dotClass = "sc-dot-rejected";
+                        }
+
+                        return (
+                          <tr
+                            key={item.id}
+                            className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
+                          >
+                            {/* Checkbox */}
+                            <td className="cv-td-select">
+                              <input
+                                type="checkbox"
+                                className="cv-checkbox"
+                                checked={isSelected}
+                                onChange={() => handleSelectOne(item.id)}
+                                aria-label={`Select ${item.name}`}
+                              />
+                            </td>
+
+                            {/* Candidate & Contact (Integrated Column) */}
+                            <td>
+                              <div className="sc-candidate-integrated">
+                                <div
+                                  className="sc-avatar-compact"
+                                  style={{
+                                    backgroundColor: avatarStyle.bg,
+                                    color: avatarStyle.color,
+                                    borderColor: avatarStyle.border,
+                                  }}
+                                  title={item.name}
+                                >
+                                  {initials}
+                                </div>
+                                <div className="sc-candidate-block">
+                                  <span
+                                    className="sc-candidate-name-link"
+                                    onClick={() => openScorecardModal(item)}
+                                    title="Click to view/update scorecard"
+                                  >
+                                    {item.name}
+                                  </span>
+                                  <div className="sc-sub-contact-row">
+                                    <span className="sc-roll-pill">
+                                      {item.roll_no || `#${item.id}`}
+                                    </span>
+                                    {cleanPhone ? (
+                                      <a
+                                        href={`https://api.whatsapp.com/send?phone=91${cleanPhone}&text=${encodeURIComponent(
+                                          `Hello ${item.name}, regarding your Pahal Design Scholarship Entrance Test results...`
+                                        )}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="sc-whatsapp-btn-micro"
+                                        title={`Chat with ${item.name} on WhatsApp`}
+                                      >
+                                        <Send size={9} />
+                                      </a>
+                                    ) : null}
+                                    <span className="sc-phone-text">{item.contact || "N/A"}</span>
+                                    <span className="cv-meta-separator">•</span>
+                                    <span className="sc-city-text">
+                                      {item.city ? `${item.city}` : "Candidate"}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Target Course & Centre (Stacked) */}
+                            <td>
+                              <div className="sc-course-centre-col">
+                                <span className="sc-course-badge" title={item.target_course}>
+                                  <BookOpen size={10} />
+                                  <span>{item.target_course || "Design Aptitude"}</span>
+                                </span>
+                                <span className="sc-centre-text">
+                                  <MapPin size={10} style={{ display: "inline", marginRight: "3px" }} />
+                                  {item.centre || "Delhi (Hauz Khas)"}
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Test Performance (Marks, %, Rank Stacked) */}
+                            <td>
+                              <div className="sc-perf-col">
+                                {item.marks_obtained !== null && item.marks_obtained !== undefined ? (
+                                  <>
+                                    <span className="sc-perf-score">
+                                      {item.marks_obtained} / {item.total_marks || 100} M{" "}
+                                      <span style={{ color: "#2563eb", fontWeight: 700 }}>
+                                        ({item.percentage || Math.round(item.marks_obtained)}%)
+                                      </span>
+                                    </span>
+                                    {item.rank_num ? (
+                                      <span className="sc-rank-chip">
+                                        <Award size={10} /> Rank #{item.rank_num}
+                                      </span>
+                                    ) : (
+                                      <span style={{ fontSize: "10.5px", color: "#64748b" }}>
+                                        Scorecard Ready
+                                      </span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span style={{ fontSize: "11.5px", color: "#f59e0b", fontWeight: 600 }}>
+                                    <Clock size={10} style={{ display: "inline", marginRight: "3px" }} />
+                                    {item.test_status || "Test Scheduled"}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Scholarship Awarded Slab & Status (Stacked) */}
+                            <td>
+                              <div className="sc-slab-status-col">
+                                <span className={`sc-slab-badge ${slabClass}`} title={item.scholarship_slab}>
+                                  <Star size={10} />
+                                  <span>
+                                    {item.discount_percentage
+                                      ? `${item.discount_percentage}% Tuition Waiver`
+                                      : item.scholarship_slab || "Direct Entry"}
+                                  </span>
+                                </span>
+                                <span
+                                  className={`sc-status-pill ${statusClass}`}
+                                  onClick={() => openScorecardModal(item)}
+                                  title="Click to update authorization"
+                                >
+                                  <span className={`sc-dot ${dotClass}`} />
+                                  <span>{item.approval_status || "Pending"}</span>
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Actions: Scorecard, Edit, Delete */}
+                            <td className="cv-td-actions" style={{ textAlign: "right" }}>
+                              <div className="cv-actions-row" style={{ justifyContent: "flex-end" }}>
+                                <button
+                                  type="button"
+                                  className="sc-action-score-btn"
+                                  onClick={() => openScorecardModal(item)}
+                                  title="Evaluate test marks & grant scholarship waiver"
+                                >
+                                  <Award size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="cv-action-btn cv-action-edit"
+                                  onClick={() => openEditModal(item)}
+                                  title="Edit candidate personal details"
+                                >
+                                  <Pencil size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="cv-action-btn cv-action-delete"
+                                  onClick={() => handleDeleteSingle(item)}
+                                  title="Delete applicant record"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
 
-              <form onSubmit={handleSaveStageModal} style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-                <div className="lead-drawer-body">
-                  <div className="drawer-lead-title">
-                    {stageModalLead.name || "Lead"} Details
+              {/* Pagination Controls */}
+              {!loading && filteredApplicants.length > 0 && (
+                <div className="cv-pagination-footer">
+                  <div className="cv-pagination-left">
+                    <span>Showing</span>
+                    <select
+                      className="cv-pagination-size-select"
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setCurrentPage(1);
+                      }}
+                    >
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                    </select>
+                    <span>
+                      of <strong>{filteredApplicants.length}</strong> records (Page {currentPage} of{" "}
+                      {totalPages})
+                    </span>
                   </div>
 
-                  {/* Lead Stage */}
-                  <div>
-                    <Select value={quickStage ? { value: quickStage, label: quickStage } : null} onChange={(opt) => setQuickStage(opt ? opt.value : "")} options={stagesList.map((st) => ({ value: st, label: st }))} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Stage" isClearable/>
-                  </div>
+                  <div className="cv-pagination-right">
+                    <button
+                      type="button"
+                      className="cv-page-nav-btn"
+                      disabled={currentPage === 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      title="Previous page"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
 
-                  {/* Select Lead Sub Stage */}
-                  <div style={{ marginTop: "10px" }}>
-                    <Select value={quickSubStage ? { value: quickSubStage, label: quickSubStage } : null} onChange={(opt) => setQuickSubStage(opt ? opt.value : "")} options={subStagesList.map((sub) => ({ value: sub, label: sub }))} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Lead Sub Stage" isClearable/>
-                  </div>
+                    {Array.from({ length: totalPages }, (_, i) => i + 1)
+                      .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                      .map((pageNum, idx, arr) => {
+                        const showEllipsis = idx > 0 && pageNum - arr[idx - 1] > 1;
+                        return (
+                          <React.Fragment key={pageNum}>
+                            {showEllipsis && <span className="cv-page-ellipsis">...</span>}
+                            <button
+                              type="button"
+                              className={`cv-page-number-btn ${
+                                currentPage === pageNum ? "cv-page-number-active" : ""
+                              }`}
+                              onClick={() => setCurrentPage(pageNum)}
+                            >
+                              {pageNum}
+                            </button>
+                          </React.Fragment>
+                        );
+                      })}
 
-                  {/* Owner / Center Email */}
-                  <div style={{ marginTop: "10px" }}>
-                    <Select value={stageOwner ? { value: stageOwner, label: stageOwner } : null} onChange={(opt) => setStageOwner(opt ? opt.value : "")} options={[
-                { value: "Southex (info@pahaldesign.com)", label: "Southex (info@pahaldesign.com)" },
-                ...ownersList.filter((o) => o !== "Southex (info@pahaldesign.com)").map((ow) => ({ value: ow, label: ow })),
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Owner / Center" isClearable/>
-                  </div>
-
-                  {/* Followup Date 1 */}
-                  <div>
-                    <input type="text" className="lead-form-input" placeholder="Followup Date" value={stageFollowup1} onChange={(e) => setStageFollowup1(e.target.value)}/>
-                  </div>
-
-                  {/* Followup Date 2 */}
-                  <div>
-                    <input type="text" className="lead-form-input" placeholder="Followup Date" value={stageFollowup2} onChange={(e) => setStageFollowup2(e.target.value)}/>
-                  </div>
-
-                  {/* Note */}
-                  <div>
-                    <textarea className="lead-form-textarea" placeholder="Note" value={stageNote} onChange={(e) => setStageNote(e.target.value)}/>
-                  </div>
-
-                  {/* Save Button */}
-                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "2px" }}>
-                    <button type="submit" className="btn-drawer-save">
-                      <Save size={15}/> Save
+                    <button
+                      type="button"
+                      className="cv-page-nav-btn"
+                      disabled={currentPage === totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      title="Next page"
+                    >
+                      <ChevronRight size={16} />
                     </button>
                   </div>
-
-                  {/* Previous Activities Section */}
-                  <div className="previous-activities-box">
-                    <div className="previous-activities-header">Previous Activities</div>
-
-                    <div className="activity-log-item">
-                      <div className="activity-log-desc">
-                        {stageModalLead.owner || "Southex"} changed lead stage of {stageModalLead.email || "lead"} from Untouched() to Stage: {stageModalLead.leadstatus || "Cold"}()
-                      </div>
-                      <div className="activity-log-note">
-                        {stageModalLead.remarks || "answered bt disconnected call in between"}
-                      </div>
-                    </div>
-
-                    <div className="activity-log-item">
-                      <div className="activity-log-desc">
-                        {stageModalLead.owner || "Vishal Singh"} Reassigned the Lead on {stageModalLead.createdon || stageModalLead.rd || "15/09/2026, 01:55:30 PM"}
-                      </div>
-                    </div>
-                  </div>
                 </div>
-              </form>
+              )}
             </div>
-          </div>)}
+          </div>
+        )}
 
-        {/* ================= MODAL 2: REASSIGN LEAD (SLIDE-IN DRAWER) ================= */}
-        {showReassignModal && reassignModalLead && (<div className="lead-drawer-overlay" onClick={() => setShowReassignModal(false)}>
-            <div className="lead-drawer-container" onClick={(e) => e.stopPropagation()}>
-              <div className="lead-drawer-header">
-                <h3>Update Lead</h3>
-                <button type="button" className="lead-drawer-close" onClick={() => setShowReassignModal(false)}>
-                  <X size={18}/>
-                </button>
-              </div>
-
-              <form onSubmit={handleSaveReassignModal} style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-                <div className="lead-drawer-body">
-                  <div className="drawer-lead-title">
-                    {reassignModalLead.name || "Lead"} Details
-                  </div>
-
-                  {/* Owner / Center Email */}
-                  <div>
-                    <Select value={quickOwner ? { value: quickOwner, label: quickOwner } : null} onChange={(opt) => setQuickOwner(opt ? opt.value : "")} options={[
-                { value: "Southex (info@pahaldesign.com)", label: "Southex (info@pahaldesign.com)" },
-                ...ownersList.filter((o) => o !== "Southex (info@pahaldesign.com)").map((ow) => ({ value: ow, label: ow })),
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Counselor / Owner" isClearable/>
-                  </div>
-
-                  {/* Note */}
-                  <div>
-                    <textarea className="lead-form-textarea" placeholder="Note" value={reassignNote} onChange={(e) => setReassignNote(e.target.value)} rows={4}/>
-                  </div>
-
-                  {/* Update Owner Button */}
-                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
-                    <button type="submit" className="btn-drawer-save">
-                      <Save size={15}/> Update Owner
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-          </div>)}
-
-        {/* ================= DRAWER 3: EDIT / ADD LEAD (SLIDE-IN DRAWER) ================= */}
-        {showAddDrawer && (<div className="lead-drawer-overlay" onClick={() => setShowAddDrawer(false)}>
-            <div className="lead-drawer-container" onClick={(e) => e.stopPropagation()}>
-              <div className="lead-drawer-header">
-                <h3>Update Lead</h3>
-                <button type="button" className="lead-drawer-close" onClick={() => setShowAddDrawer(false)}>
-                  <X size={18}/>
-                </button>
-              </div>
-
-              <form onSubmit={handleSaveLead} style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-                <div className="lead-drawer-body">
-                  <div className="drawer-lead-title">
-                    {editingLead ? `${editingLead.name || "Lead"} Details` : "Add Lead Details"}
-                  </div>
-
-                  {/* Row 1: Name | Email */}
-                  <div className="lead-form-row-2">
-                    <input type="text" className="lead-form-input" placeholder="Name" value={formName} onChange={(e) => setFormName(e.target.value)} required/>
-                    <input type="email" className="lead-form-input" placeholder="Email" value={formEmail} onChange={(e) => setFormEmail(e.target.value)}/>
-                  </div>
-
-                  {/* Row 2: Mobile | Alternate Mobile */}
-                  <div className="lead-form-row-2">
-                    <input type="text" className="lead-form-input" placeholder="Mobile" value={formContact} onChange={(e) => setFormContact(e.target.value)} required/>
-                    <input type="text" className="lead-form-input" placeholder="Alternate Mobile" value={formAltContact} onChange={(e) => setFormAltContact(e.target.value)}/>
-                  </div>
-
-                  {/* Row 3: Select Grade | Select Location Preference for College */}
-                  <div className="lead-form-row-2">
-                    <Select value={formGrade ? { value: formGrade, label: formGrade } : null} onChange={(opt) => setFormGrade(opt ? opt.value : "")} options={[
-                { value: "10th", label: "10th" },
-                { value: "11th", label: "11th" },
-                { value: "12th", label: "12th" },
-                { value: "12th Pass", label: "12th Pass" },
-                { value: "Graduate", label: "Graduate" },
-                { value: "Other", label: "Other" },
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Grade" isClearable/>
-                    <Select value={formLocationPref ? { value: formLocationPref, label: formLocationPref } : null} onChange={(opt) => setFormLocationPref(opt ? opt.value : "")} options={[
-                { value: "Delhi", label: "Delhi" },
-                { value: "Mumbai", label: "Mumbai" },
-                { value: "Bangalore", label: "Bangalore" },
-                { value: "Pune", label: "Pune" },
-                { value: "Ahmedabad", label: "Ahmedabad" },
-                { value: "Kolkata", label: "Kolkata" },
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Location Preference for College" isClearable/>
-                  </div>
-
-                  {/* Row 4: Select Course Preparing for | Preparing for */}
-                  <div className="lead-form-row-2">
-                    <Select value={formCoursePrep ? { value: formCoursePrep, label: formCoursePrep } : null} onChange={(opt) => setFormCoursePrep(opt ? opt.value : "")} options={[
-                { value: "NID", label: "NID" },
-                { value: "NIFT", label: "NIFT" },
-                { value: "UCEED", label: "UCEED" },
-                { value: "CEED", label: "CEED" },
-                { value: "NATA", label: "NATA" },
-                { value: "JEE B.Arch", label: "JEE B.Arch" },
-                { value: "Fine Arts", label: "Fine Arts" },
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Course Preparing for" isClearable/>
-                    <input type="text" className="lead-form-input" placeholder="Preparing for" value={formPreparingFor} onChange={(e) => setFormPreparingFor(e.target.value)}/>
-                  </div>
-
-                  {/* Row 5: State | City */}
-                  <div className="lead-form-row-2">
-                    <input type="text" className="lead-form-input" placeholder="State" value={formState} onChange={(e) => setFormState(e.target.value)}/>
-                    <input type="text" className="lead-form-input" placeholder="City" value={formCity} onChange={(e) => setFormCity(e.target.value)}/>
-                  </div>
-
-                  {/* Row 6: Source | Campaign */}
-                  <div className="lead-form-row-2">
-                    <Select value={formUtmSource ? { value: formUtmSource, label: formUtmSource } : { value: "Website", label: "Website" }} onChange={(opt) => setFormUtmSource(opt ? opt.value : "Website")} options={[
-                { value: "Website", label: "Website" },
-                { value: "Google", label: "Google" },
-                { value: "Facebook", label: "Facebook" },
-                { value: "Instagram", label: "Instagram" },
-                ...sourcesList.filter((s) => !["Website", "Google", "Facebook", "Instagram"].includes(s)).map((src) => ({ value: src, label: src })),
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Source"/>
-                    <input type="text" className="lead-form-input" placeholder="scholarship-test" value={formUtmCampaign} onChange={(e) => setFormUtmCampaign(e.target.value)}/>
-                  </div>
-
-                  {/* Row 7: Course | Centre */}
-                  <div className="lead-form-row-2">
-                    <Select value={formCourse ? { value: formCourse, label: formCourse } : null} onChange={(opt) => setFormCourse(opt ? opt.value : "")} options={[
-                { value: "NID/CEED (M.Des)", label: "NID/CEED (M.Des)" },
-                { value: "NIFT (B.Des)", label: "NIFT (B.Des)" },
-                { value: "NATA / JEE B.Arch", label: "NATA / JEE B.Arch" },
-                { value: "UCEED (B.Des)", label: "UCEED (B.Des)" },
-                ...coursesList.filter((c) => !["NID/CEED (M.Des)", "NIFT (B.Des)", "NATA / JEE B.Arch", "UCEED (B.Des)"].includes(c)).map((c) => ({ value: c, label: c })),
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Course" isClearable/>
-                    <Select value={formCentre ? { value: formCentre, label: formCentre } : null} onChange={(opt) => setFormCentre(opt ? opt.value : "")} options={[
-                { value: "South Extension", label: "South Extension" },
-                { value: "Janakpuri", label: "Janakpuri" },
-                { value: "Hauz Khas", label: "Hauz Khas" },
-                { value: "Pitampura", label: "Pitampura" },
-                { value: "Lucknow", label: "Lucknow" },
-                { value: "Patna", label: "Patna" },
-                { value: "Bengaluru", label: "Bengaluru" },
-                ...centresList.filter((ct) => !["South Extension", "Janakpuri", "Hauz Khas", "Pitampura", "Lucknow", "Patna", "Bengaluru"].includes(ct)).map((ct) => ({ value: ct, label: ct })),
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Select Centre" isClearable/>
-                  </div>
-
-                  {/* Row 8: Location | Verified Status */}
-                  <div className="lead-form-row-2">
-                    <input type="text" className="lead-form-input" placeholder="Location" value={formLocation} onChange={(e) => setFormLocation(e.target.value)}/>
-                    <Select value={{
-                value: formVerified,
-                label: formVerified === "1" ? "Verified" : "Unverified",
-            }} onChange={(opt) => setFormVerified(opt ? opt.value : "0")} options={[
-                { value: "0", label: "Unverified" },
-                { value: "1", label: "Verified" },
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} isSearchable={false}/>
-                  </div>
-
-                  {/* Row 9: Fees Budget */}
-                  <div>
-                    <Select value={formFeeBudget ? { value: formFeeBudget, label: formFeeBudget } : null} onChange={(opt) => setFormFeeBudget(opt ? opt.value : "")} options={[
-                { value: "Below 25K", label: "Below 25K" },
-                { value: "25K - 50K", label: "25K - 50K" },
-                { value: "50K - 1 Lakh", label: "50K - 1 Lakh" },
-                { value: "Above 1 Lakh", label: "Above 1 Lakh" },
-            ]} styles={drawerSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} placeholder="Fees Budget" isClearable/>
-                  </div>
-
-                  {/* Row 10: Remarks */}
-                  <div>
-                    <textarea rows={3} className="lead-form-textarea" placeholder="Remarks" value={formRemarks} onChange={(e) => setFormRemarks(e.target.value)}/>
-                  </div>
-
-                  {/* Save Button */}
-                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "6px", marginBottom: "16px" }}>
-                    <button type="submit" className="btn-drawer-save">
-                      <Save size={15}/> Save
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-          </div>)}
-
-        {/* ================= MODAL 4: IMPORT CSV ================= */}
-        {showImportModal && (<div className="import-modal-overlay" onClick={() => setShowImportModal(false)}>
-            <div className="import-modal-box" onClick={(e) => e.stopPropagation()}>
-              <div className="import-modal-header">
-                <h3>
-                  <Upload size={18} color="#3c8dbc"/> Import Leads to MySQL
-                </h3>
-                <button type="button" className="lead-drawer-close" onClick={() => setShowImportModal(false)}>
-                  <X size={18}/>
-                </button>
-              </div>
-
-              <div style={{ padding: "20px" }}>
-                <p style={{ fontSize: "13px", color: "#555", marginBottom: "15px" }}>
-                  Upload a CSV file containing scholarship-test records. Supported columns: <code>Name, Mobile, Email, City, State, Remarks</code>.
-                </p>
-                <input type="file" accept=".csv" style={{ fontSize: "13px" }}/>
-              </div>
-
-              <div style={{
-                padding: "12px 20px",
-                background: "#f8f9fb",
-                borderTop: "1px solid #e2e5e8",
+        {/* =========================================================================
+            TAB 2: SCHOLARSHIP EXAM DRIVES
+            ========================================================================= */}
+        {activeTab === "exams" && (
+          <div>
+            <div
+              style={{
                 display: "flex",
-                justifyContent: "flex-end",
-                gap: "10px",
-            }}>
-                <button type="button" onClick={() => setShowImportModal(false)} style={{
-                padding: "6px 14px",
-                fontSize: "12px",
-                border: "1px solid #ddd",
-                background: "#fff",
-                borderRadius: "3px",
-                cursor: "pointer",
-            }}>
-                  Cancel
-                </button>
-                <button type="button" onClick={() => {
-                alert("CSV Import simulated successfully!");
-                setShowImportModal(false);
-                fetchLeads();
-            }} style={{
-                padding: "6px 18px",
-                fontSize: "12px",
-                fontWeight: 600,
-                border: "none",
-                background: "#00a65a",
-                color: "#fff",
-                borderRadius: "3px",
-                cursor: "pointer",
-            }}>
-                  Import Leads
-                </button>
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "20px",
+                flexWrap: "wrap",
+                gap: "12px",
+              }}
+            >
+              <div>
+                <h3 style={{ fontSize: "16px", fontWeight: 750, color: "#0f172a", margin: "0 0 4px 0" }}>
+                  Active National Scholarship Drives
+                </h3>
+                <p style={{ fontSize: "13px", color: "#64748b", margin: 0 }}>
+                  Entrance exam assessments open for applicant registrations and computer-based test (CBT) attempts.
+                </p>
               </div>
-            </div>
-          </div>)}
 
-        {/* Modal Popup for Alloted College or Lead History Details */}
-        {popupInfo && (<div className="lead-drawer-overlay" onClick={() => setPopupInfo(null)} style={{ justifyContent: "center", alignItems: "center" }}>
-            <div className="lead-drawer-container" onClick={(e) => e.stopPropagation()} style={{ height: "auto", maxHeight: "80vh", borderRadius: "6px", maxWidth: "450px" }}>
-              <div className="lead-drawer-header">
-                <h3>{popupInfo.title}</h3>
-                <button type="button" className="lead-drawer-close" onClick={() => setPopupInfo(null)}>&times;</button>
-              </div>
-              <div style={{ padding: "20px", fontSize: "13px", whiteSpace: "pre-line" }}>
-                {popupInfo.content}
-              </div>
-              <div style={{ padding: "10px 20px", textAlign: "right", backgroundColor: "#f8f9fa", borderTop: "1px solid #eee" }}>
-                <button type="button" className="btn btn-default btn-sm" onClick={() => setPopupInfo(null)}>Close</button>
-              </div>
+              <button
+                type="button"
+                className="cv-btn-primary"
+                onClick={() => setShowCreateExamModal(true)}
+              >
+                <Plus size={15} />
+                <span>Schedule New Scholarship Drive</span>
+              </button>
             </div>
-          </div>)}
-    </AdminLayout>);
+
+            <div className="sc-exam-grid">
+              {exams.map((exam) => (
+                <div key={exam.id} className="sc-exam-card">
+                  <div>
+                    <div className="sc-exam-header">
+                      <span className="sc-exam-code-pill">{exam.code || `SCH-${exam.id}`}</span>
+                      <span className="sc-exam-status-active">
+                        <span className="sc-dot sc-dot-approved" />
+                        <span>{exam.status || "Active"}</span>
+                      </span>
+                    </div>
+
+                    <h4 className="sc-exam-title">{exam.title}</h4>
+
+                    {exam.description && <p className="sc-exam-desc">{exam.description}</p>}
+
+                    <div className="sc-exam-specs-row">
+                      <div className="sc-spec-item">
+                        <Calendar size={13} style={{ color: "#2563eb" }} />
+                        <span>{exam.exam_date ? new Date(exam.exam_date).toLocaleDateString() : "Next Sunday"}</span>
+                      </div>
+                      <div className="sc-spec-item">
+                        <Clock size={13} style={{ color: "#64748b" }} />
+                        <span>{exam.duration_minutes || 90} Mins</span>
+                      </div>
+                      <div className="sc-spec-item">
+                        <Award size={13} style={{ color: "#d97706" }} />
+                        <span>Max {exam.max_scholarship || 100}% Waiver</span>
+                      </div>
+                    </div>
+
+                    <div style={{ fontSize: "12px", color: "#64748b", marginBottom: "16px" }}>
+                      <strong>Target Courses:</strong> {exam.target_courses || "NID, NIFT, UCEED, NATA"}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "10px", marginTop: "auto" }}>
+                    <button
+                      type="button"
+                      className="cv-btn-primary"
+                      style={{ flex: 1, justifyContent: "center" }}
+                      onClick={() => {
+                        setFormExamId(exam.id);
+                        openRegisterModal();
+                      }}
+                    >
+                      <Plus size={14} />
+                      <span>Register Candidate</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 3: SCHOLARSHIP SLABS & CRITERIA MATRIX
+            ========================================================================= */}
+        {activeTab === "slabs" && (
+          <div>
+            <div style={{ marginBottom: "20px" }}>
+              <h3 style={{ fontSize: "16px", fontWeight: 750, color: "#0f172a", margin: "0 0 4px 0" }}>
+                National Merit Scholarship Criteria &amp; Discount Slabs
+              </h3>
+              <p style={{ fontSize: "13px", color: "#64748b", margin: 0 }}>
+                Transparent scoring cutoffs, tuition fee concession rules, and eligibility matrix for Pahal Design scholars.
+              </p>
+            </div>
+
+            <div className="sc-slabs-grid">
+              {slabs.map((slab) => {
+                const color = slab.badge_color || "#2563eb";
+                return (
+                  <div key={slab.id} className="sc-slab-card">
+                    <div className="sc-slab-card-accent" style={{ backgroundColor: color }} />
+                    <div className="sc-slab-card-header">
+                      <span className="sc-slab-discount-badge" style={{ color }}>
+                        {slab.discount_percent}% Fee Waiver
+                      </span>
+                      <span className="sc-slab-range">
+                        {slab.min_percent}% - {slab.max_percent}% Score
+                      </span>
+                    </div>
+
+                    <h4 className="sc-slab-name">{slab.slab_name}</h4>
+                    <p className="sc-slab-desc">{slab.description}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL 1: REGISTER CANDIDATE MODAL
+            ========================================================================= */}
+        {showRegisterModal && (
+          <div className="cv-modal-backdrop" onClick={() => setShowRegisterModal(false)}>
+            <div
+              className="cv-modal-dialog cv-modal-dialog-large"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="cv-modal-header">
+                <div className="cv-modal-title-group">
+                  <div className="cv-modal-icon-badge cv-icon-badge-blue">
+                    <GraduationCap size={20} />
+                  </div>
+                  <div>
+                    <h3 className="cv-modal-title">Register Candidate for Scholarship Exam</h3>
+                    <p className="cv-modal-subtitle">
+                      Enrolls student for national design scholarship assessment and generates official roll number.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cv-modal-close"
+                  onClick={() => setShowRegisterModal(false)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleRegisterSubmit}>
+                <div className="cv-modal-body cv-modal-body-scroll">
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">
+                      Candidate Full Name <span className="cv-required">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="cv-form-input"
+                      placeholder="e.g. Sneha Mariam Mani"
+                      value={formName}
+                      onChange={(e) => setFormName(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">
+                        Mobile Number <span className="cv-required">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        className="cv-form-input"
+                        placeholder="e.g. 9899429740"
+                        value={formContact}
+                        onChange={(e) => setFormContact(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Email Address</label>
+                      <input
+                        type="email"
+                        className="cv-form-input"
+                        placeholder="e.g. candidate@gmail.com"
+                        value={formEmail}
+                        onChange={(e) => setFormEmail(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">City</label>
+                      <input
+                        type="text"
+                        className="cv-form-input"
+                        placeholder="e.g. Korba / New Delhi"
+                        value={formCity}
+                        onChange={(e) => setFormCity(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">State</label>
+                      <input
+                        type="text"
+                        className="cv-form-input"
+                        placeholder="e.g. Chhattisgarh / Delhi (NCR)"
+                        value={formState}
+                        onChange={(e) => setFormState(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Target Course / Coaching</label>
+                      <select
+                        className="cv-form-select"
+                        value={formTargetCourse}
+                        onChange={(e) => setFormTargetCourse(e.target.value)}
+                      >
+                        <option value="NID DAT (B.Des & M.Des)">NID DAT (B.Des & M.Des)</option>
+                        <option value="NIFT CAT & GAT">NIFT CAT & GAT (Design & Fashion)</option>
+                        <option value="UCEED / CEED (IIT)">UCEED / CEED (IIT Bombay Cohort)</option>
+                        <option value="NATA & JEE B.Arch">NATA & JEE B.Arch (Paper 2)</option>
+                        <option value="Fine Arts (BFA)">Fine Arts (BFA Entrance)</option>
+                      </select>
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Nearest Study Centre</label>
+                      <select
+                        className="cv-form-select"
+                        value={formCentre}
+                        onChange={(e) => setFormCentre(e.target.value)}
+                      >
+                        <option value="Delhi (Hauz Khas)">Delhi (Hauz Khas - Corporate)</option>
+                        <option value="Delhi (South Ext)">Delhi (South Extension)</option>
+                        <option value="Bengaluru">Bengaluru (Indiranagar)</option>
+                        <option value="Mumbai">Mumbai (Andheri)</option>
+                        <option value="Kolkata">Kolkata</option>
+                        <option value="Patna">Patna</option>
+                        <option value="Ahmedabad">Ahmedabad</option>
+                        <option value="Online / Hybrid">Online / Hybrid Campus</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Scholarship Exam Drive</label>
+                    <select
+                      className="cv-form-select"
+                      value={formExamId}
+                      onChange={(e) => setFormExamId(e.target.value)}
+                    >
+                      {exams.map((ex) => (
+                        <option key={ex.id} value={ex.id}>
+                          {ex.title} ({ex.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Internal Counselor Remarks</label>
+                    <textarea
+                      rows={2}
+                      className="cv-form-textarea"
+                      placeholder="Add candidate notes, academic background, or remarks..."
+                      value={formRemarks}
+                      onChange={(e) => setFormRemarks(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="cv-modal-footer">
+                  <button
+                    type="button"
+                    className="cv-btn-modal-cancel"
+                    onClick={() => setShowRegisterModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="cv-btn-modal-submit"
+                  >
+                    <Save size={15} />
+                    <span>{submitting ? "Registering..." : "Register Candidate"}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL 2: SCORECARD & DISCOUNT AUTHORIZATION MODAL
+            ========================================================================= */}
+        {showScorecardModal && activeApplicant && (
+          <div className="cv-modal-backdrop" onClick={() => setShowScorecardModal(false)}>
+            <div
+              className="cv-modal-dialog cv-modal-dialog-large"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="cv-modal-header">
+                <div className="cv-modal-title-group">
+                  <div className="cv-modal-icon-badge cv-icon-badge-amber">
+                    <Award size={20} />
+                  </div>
+                  <div>
+                    <h3 className="cv-modal-title">
+                      Scholarship Scorecard &amp; Fee Waiver Authorization
+                    </h3>
+                    <p className="cv-modal-subtitle">
+                      Candidate: <strong>{activeApplicant.name}</strong> • Roll No:{" "}
+                      <strong>{activeApplicant.roll_no || activeApplicant.id}</strong>
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cv-modal-close"
+                  onClick={() => setShowScorecardModal(false)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleScorecardSubmit}>
+                <div className="cv-modal-body cv-modal-body-scroll">
+                  {/* Dynamic Calculation Row */}
+                  <div className="cv-form-row-3">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Marks Obtained</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        className="cv-form-input"
+                        placeholder="e.g. 94"
+                        value={scoreMarks}
+                        onChange={(e) => handleMarksChange(e.target.value)}
+                        min={0}
+                        max={scoreTotalMarks}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Total Exam Marks</label>
+                      <input
+                        type="number"
+                        className="cv-form-input"
+                        value={scoreTotalMarks}
+                        onChange={(e) => setScoreTotalMarks(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Calculated Score %</label>
+                      <input
+                        type="text"
+                        className="cv-form-input"
+                        style={{ fontWeight: 700, color: "#1d4ed8" }}
+                        value={scorePercentage ? `${scorePercentage}%` : "Enter marks"}
+                        readOnly
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">All-India National Rank</label>
+                      <input
+                        type="number"
+                        className="cv-form-input"
+                        placeholder="e.g. 1"
+                        value={scoreRank}
+                        onChange={(e) => setScoreRank(e.target.value)}
+                        min={1}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Authorized Tuition Discount %</label>
+                      <input
+                        type="number"
+                        className="cv-form-input"
+                        style={{ fontWeight: 700, color: "#047857" }}
+                        value={scoreDiscount}
+                        onChange={(e) => setScoreDiscount(e.target.value)}
+                        min={0}
+                        max={100}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Assigned Scholarship Slab</label>
+                    <select
+                      className="cv-form-select"
+                      value={scoreSlab}
+                      onChange={(e) => setScoreSlab(e.target.value)}
+                    >
+                      <option value="100% Tuition Fee Waiver (Platinum)">
+                        100% Tuition Fee Waiver (Platinum Scholar - 90%+ Score)
+                      </option>
+                      <option value="50% Tuition Fee Waiver (Gold)">
+                        50% Tuition Fee Waiver (Gold Scholar - 80-89% Score)
+                      </option>
+                      <option value="30% Tuition Fee Waiver (Silver)">
+                        30% Tuition Fee Waiver (Silver Scholar - 70-79% Score)
+                      </option>
+                      <option value="15% Tuition Fee Waiver (Bronze)">
+                        15% Tuition Fee Waiver (Bronze Scholar - 60-69% Score)
+                      </option>
+                      <option value="Direct Entry / Merit Consideration">
+                        Direct Entry / Merit Consideration (Below 60%)
+                      </option>
+                    </select>
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Scholarship Approval Status</label>
+                    <select
+                      className="cv-form-select"
+                      value={scoreApprovalStatus}
+                      onChange={(e) => setScoreApprovalStatus(e.target.value)}
+                    >
+                      <option value="Scholarship Approved">
+                        Scholarship Approved (Authorized by Academic Dean)
+                      </option>
+                      <option value="Enrolled">
+                        Enrolled in Regular Coaching Batch (Concession Applied)
+                      </option>
+                      <option value="Pending Review">Pending Interview / Review</option>
+                      <option value="Rejected">Rejected / Cutoff Not Met</option>
+                    </select>
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Evaluation Remarks &amp; Feedback</label>
+                    <textarea
+                      rows={2}
+                      className="cv-form-textarea"
+                      placeholder="Outline evaluator remarks on drawing, perception, and authorized scholarship justification..."
+                      value={scoreRemarks}
+                      onChange={(e) => setScoreRemarks(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="cv-modal-footer">
+                  <button
+                    type="button"
+                    className="cv-btn-modal-cancel"
+                    onClick={() => setShowScorecardModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="cv-btn-modal-submit"
+                  >
+                    <Save size={15} />
+                    <span>{submitting ? "Saving..." : "Authorize Scholarship"}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL 3: EDIT APPLICANT DETAILS
+            ========================================================================= */}
+        {showEditModal && activeApplicant && (
+          <div className="cv-modal-backdrop" onClick={() => setShowEditModal(false)}>
+            <div
+              className="cv-modal-dialog cv-modal-dialog-large"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="cv-modal-header">
+                <div className="cv-modal-title-group">
+                  <div className="cv-modal-icon-badge cv-icon-badge-blue">
+                    <Pencil size={20} />
+                  </div>
+                  <div>
+                    <h3 className="cv-modal-title">Edit Candidate Information</h3>
+                    <p className="cv-modal-subtitle">
+                      Update contact numbers, location, and target course.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cv-modal-close"
+                  onClick={() => setShowEditModal(false)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleEditSubmit}>
+                <div className="cv-modal-body cv-modal-body-scroll">
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Candidate Name</label>
+                    <input
+                      type="text"
+                      className="cv-form-input"
+                      value={formName}
+                      onChange={(e) => setFormName(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Mobile Number</label>
+                      <input
+                        type="tel"
+                        className="cv-form-input"
+                        value={formContact}
+                        onChange={(e) => setFormContact(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Email</label>
+                      <input
+                        type="email"
+                        className="cv-form-input"
+                        value={formEmail}
+                        onChange={(e) => setFormEmail(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">City</label>
+                      <input
+                        type="text"
+                        className="cv-form-input"
+                        value={formCity}
+                        onChange={(e) => setFormCity(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">State</label>
+                      <input
+                        type="text"
+                        className="cv-form-input"
+                        value={formState}
+                        onChange={(e) => setFormState(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Target Course</label>
+                      <select
+                        className="cv-form-select"
+                        value={formTargetCourse}
+                        onChange={(e) => setFormTargetCourse(e.target.value)}
+                      >
+                        <option value="NID DAT (B.Des & M.Des)">NID DAT (B.Des & M.Des)</option>
+                        <option value="NIFT CAT & GAT">NIFT CAT & GAT (Design & Fashion)</option>
+                        <option value="UCEED / CEED (IIT)">UCEED / CEED (IIT Bombay Cohort)</option>
+                        <option value="NATA & JEE B.Arch">NATA & JEE B.Arch (Paper 2)</option>
+                        <option value="Fine Arts (BFA)">Fine Arts (BFA Entrance)</option>
+                      </select>
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Study Centre</label>
+                      <input
+                        type="text"
+                        className="cv-form-input"
+                        value={formCentre}
+                        onChange={(e) => setFormCentre(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Remarks</label>
+                    <textarea
+                      rows={2}
+                      className="cv-form-textarea"
+                      value={formRemarks}
+                      onChange={(e) => setFormRemarks(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="cv-modal-footer">
+                  <button
+                    type="button"
+                    className="cv-btn-modal-cancel"
+                    onClick={() => setShowEditModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="cv-btn-modal-submit"
+                  >
+                    <Save size={15} />
+                    <span>{submitting ? "Saving..." : "Save Changes"}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            MODAL 4: CREATE SCHOLARSHIP EXAM DRIVE
+            ========================================================================= */}
+        {showCreateExamModal && (
+          <div className="cv-modal-backdrop" onClick={() => setShowCreateExamModal(false)}>
+            <div
+              className="cv-modal-dialog cv-modal-dialog-large"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="cv-modal-header">
+                <div className="cv-modal-title-group">
+                  <div className="cv-modal-icon-badge cv-icon-badge-blue">
+                    <Award size={20} />
+                  </div>
+                  <div>
+                    <h3 className="cv-modal-title">Schedule New Scholarship Exam Drive</h3>
+                    <p className="cv-modal-subtitle">
+                      Create a national assessment with test dates, eligibility, and scholarship cutoffs.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cv-modal-close"
+                  onClick={() => setShowCreateExamModal(false)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateExamSubmit}>
+                <div className="cv-modal-body cv-modal-body-scroll">
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">
+                      Exam Drive Title <span className="cv-required">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="cv-form-input"
+                      placeholder="e.g. PNDST Phase 2 - All India Design Talent Hunt 2026"
+                      value={examTitle}
+                      onChange={(e) => setExamTitle(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Exam Code</label>
+                      <input
+                        type="text"
+                        className="cv-form-input"
+                        placeholder="e.g. PNDST-P2-2026"
+                        value={examCode}
+                        onChange={(e) => setExamCode(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Exam Mode</label>
+                      <select
+                        className="cv-form-select"
+                        value={examMode}
+                        onChange={(e) => setExamMode(e.target.value)}
+                      >
+                        <option value="Online CBT">Online CBT (Computer-Based Test)</option>
+                        <option value="Hybrid">Hybrid (Online Objective + Studio Sketching)</option>
+                        <option value="Offline Pen-Paper">Offline Centre Examination</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Exam Date</label>
+                      <input
+                        type="date"
+                        className="cv-form-input"
+                        value={examDate}
+                        onChange={(e) => setExamDate(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Exam Time Slot</label>
+                      <input
+                        type="text"
+                        className="cv-form-input"
+                        value={examTime}
+                        onChange={(e) => setExamTime(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cv-form-row-3">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Duration (Mins)</label>
+                      <input
+                        type="number"
+                        className="cv-form-input"
+                        value={examDuration}
+                        onChange={(e) => setExamDuration(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Total Questions</label>
+                      <input
+                        type="number"
+                        className="cv-form-input"
+                        value={examQuestions}
+                        onChange={(e) => setExamQuestions(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Total Marks</label>
+                      <input
+                        type="number"
+                        className="cv-form-input"
+                        value={examTotalMarks}
+                        onChange={(e) => setExamTotalMarks(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Target Courses</label>
+                    <input
+                      type="text"
+                      className="cv-form-input"
+                      value={examTargetCourses}
+                      onChange={(e) => setExamTargetCourses(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Description &amp; Guidelines</label>
+                    <textarea
+                      rows={2}
+                      className="cv-form-textarea"
+                      placeholder="Outline test instructions and eligibility criteria..."
+                      value={examDescription}
+                      onChange={(e) => setExamDescription(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="cv-modal-footer">
+                  <button
+                    type="button"
+                    className="cv-btn-modal-cancel"
+                    onClick={() => setShowCreateExamModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="cv-btn-modal-submit"
+                  >
+                    <Save size={15} />
+                    <span>{submitting ? "Scheduling..." : "Schedule Exam Drive"}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+      </div>
+    </AdminLayout>
+  );
 };
+
 export default ScholarshipTestPage;

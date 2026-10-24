@@ -226,6 +226,16 @@ export const lmsAPI = {
     deleteTestPaper: (id) => api.delete(`/test-series/tests/${id}`),
     toggleTestPaperStatus: (id, status) => api.patch(`/test-series/tests/${id}/status`, { status }),
     batchTestPaperActions: (action, ids, status) => api.post("/test-series/tests/bulk", { action, ids, status }),
+    // Scholarship Entrance Exams, Slabs & Applicant Scorecards
+    getScholarshipApplicants: (params) => api.get("/scholarship/applicants", { params }),
+    createScholarshipApplicant: (data) => api.post("/scholarship/applicants", data),
+    updateScholarshipApplicant: (id, data) => api.put(`/scholarship/applicants/${id}`, data),
+    updateScholarshipScorecard: (id, data) => api.patch(`/scholarship/applicants/${id}/score`, data),
+    deleteScholarshipApplicant: (id) => api.delete(`/scholarship/applicants/${id}`),
+    batchScholarshipApplicants: (action, ids, status) => api.post("/scholarship/applicants/bulk", { action, ids, status }),
+    getScholarshipExams: () => api.get("/scholarship/exams"),
+    createScholarshipExam: (data) => api.post("/scholarship/exams", data),
+    getScholarshipSlabs: () => api.get("/scholarship/slabs"),
     // Dedicated LMS Page Structure & Dynamic Sidebar (exclusively on lms_page_structure)
     getLmsPageStructure: (params) => api.get("/lms/page-structure", { params }),
     addLmsPageStructure: (data) => api.post("/lms/page-structure", data),
