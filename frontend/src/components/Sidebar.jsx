@@ -172,8 +172,9 @@ export const resolveRoute = (url, name) => {
   if (clean === "assignments" || lowerName.includes("homework") || lowerName === "assignments") return "/assignments";
   if (clean === "submissions" || lowerName.includes("submission") || lowerName.includes("grading")) return "/submissions";
   if (clean === "test-series" || clean === "testseries" || clean === "tests" || lowerName.includes("test series") || lowerName.includes("mock test")) return "/test-series";
+  if (clean === "question-bank" || clean === "questionbank" || clean === "questionbank_testseries" || lowerName.includes("question bank")) return "/question-bank";
   if (clean === "quizzes" || lowerName.includes("quiz")) return "/quizzes";
-  if (clean === "results" || lowerName.includes("test result") || lowerName.includes("ranking") || lowerName.includes("result")) return "/results";
+  if (clean === "test-reports" || clean === "testreport" || clean === "test-results" || clean === "results" || lowerName.includes("test result") || lowerName.includes("ranking") || lowerName.includes("report")) return "/test-reports";
   if (clean.includes("scholarship") || lowerName.includes("scholarship")) return "/scholarship-test";
 
   // Students & Enrolment
@@ -308,9 +309,10 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
     isSection: false,
     submenus: [
       { id: 321, name: "Online Test Series", url: "/test-series", icon: "fa fa-trophy", sort: "3.21" },
-      { id: 322, name: "Quizzes & Mock Tests", url: "/quizzes", icon: "fa fa-clock-o", sort: "3.22" },
-      { id: 323, name: "Test Results & Rankings", url: "/results", icon: "fa fa-bar-chart", sort: "3.23" },
-      { id: 324, name: "Scholarship Entrance Exam", url: "/scholarship-test", icon: "fa fa-star", sort: "3.24" },
+      { id: 322, name: "Question Bank", url: "/question-bank", icon: "fa fa-question-circle", sort: "3.22" },
+      { id: 323, name: "Quizzes & Mock Tests", url: "/quizzes", icon: "fa fa-clock-o", sort: "3.23" },
+      { id: 324, name: "Test Results & Reports", url: "/test-reports", icon: "fa fa-bar-chart", sort: "3.24" },
+      { id: 325, name: "Scholarship Entrance Exam", url: "/scholarship-test", icon: "fa fa-star", sort: "3.25" },
     ],
   },
   {

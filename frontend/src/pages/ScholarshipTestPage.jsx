@@ -705,10 +705,10 @@ export const ScholarshipTestPage = () => {
 
   return (
     <AdminLayout
-      title="Scholarship Entrance Exam & Merit Assessments"
-      pageName="Scholarship Entrance Exam & Merit Assessments"
+      title="Scholarship Test"
+      pageName="Scholarship Test"
       icon={<GraduationCap size={24} className="lead-page-title-icon" />}
-      subtitle="Manage national scholarship drives, applicant registrations, test scorecards, and tuition fee waiver authorizations."
+      subtitle="Manage Scholarship Test"
       actions={headerActions}
     >
       <div className="sc-modern-container">

@@ -30,6 +30,8 @@ import LmsMaterialsPage from "./pages/LmsMaterialsPage";
 import LmsAssignmentsPage from "./pages/LmsAssignmentsPage";
 import LmsQuizzesPage from "./pages/LmsQuizzesPage";
 import TestSeriesPage from "./pages/TestSeriesPage";
+import TestQuestionBankPage from "./pages/TestQuestionBankPage";
+import TestReportsPage from "./pages/TestReportsPage";
 import LmsAttendancePage from "./pages/LmsAttendancePage";
 import LmsAnnouncementsPage from "./pages/LmsAnnouncementsPage";
 import { getUserMainLandingRoute } from "./utils/userNavigation";
@@ -175,6 +177,17 @@ const AppRoutes = () => {
         <Route path="/online-test-series" element={<Navigate to="/test-series" replace/>}/>
         <Route path="/mock-tests" element={<Navigate to="/test-series" replace/>}/>
         <Route path="/test-frontend" element={<Navigate to="/test-series" replace/>}/>
+        <Route path="/question-bank" element={<ProtectedRoute><TestQuestionBankPage /></ProtectedRoute>}/>
+        <Route path="/question-bank/:testId" element={<ProtectedRoute><TestQuestionBankPage /></ProtectedRoute>}/>
+        <Route path="/questionbank_testseries" element={<ProtectedRoute><TestQuestionBankPage /></ProtectedRoute>}/>
+        <Route path="/test-series/questions" element={<ProtectedRoute><TestQuestionBankPage /></ProtectedRoute>}/>
+        <Route path="/test-series/questions/:testId" element={<ProtectedRoute><TestQuestionBankPage /></ProtectedRoute>}/>
+        <Route path="/test-reports" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>}/>
+        <Route path="/test-reports/:testId" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>}/>
+        <Route path="/test-results" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>}/>
+        <Route path="/testreport" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>}/>
+        <Route path="/test-series/reports" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>}/>
+        <Route path="/test-series/reports/:testId" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>}/>
         <Route path="/scholarship-test" element={<ProtectedRoute><ScholarshipTestPage /></ProtectedRoute>}/>
         <Route path="/scholarship_test" element={<Navigate to="/scholarship-test" replace/>}/>
         <Route path="/scholarshiptest" element={<Navigate to="/scholarship-test" replace/>}/>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Search,
   Plus,
@@ -31,6 +32,17 @@ import {
   FileText,
   Table as TableIcon,
   LayoutGrid,
+  HelpCircle,
+  BarChart2,
+  Eye,
+  MessageSquare,
+  Send,
+  Calendar,
+  Check,
+  CheckSquare,
+  FileQuestion,
+  Activity,
+  Percent,
 } from "lucide-react";
 import { lmsAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
@@ -64,6 +76,7 @@ const getAvatarStyle = (name, id) => {
 };
 
 export const TestSeriesPage = () => {
+  const navigate = useNavigate();
   // Test records and options
   const [tests, setTests] = useState([]);
   const [options, setOptions] = useState({
@@ -105,10 +118,56 @@ export const TestSeriesPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
-  // View Mode: 'table' (Admin Control Table) vs 'preview' (Live Student Web Portal)
+  // View Mode: 'table' (Admin Control Table) | 'questions' (Question Bank) | 'results' (Student Reports) | 'preview' (Live Student Web Portal)
   const [viewMode, setViewMode] = useState("table");
 
-  // Modal states
+  // Selected test for Question Bank & Student Reports
+  const [activeTestId, setActiveTestId] = useState(null);
+  const [selectedTestObj, setSelectedTestObj] = useState(null);
+
+  // Question Bank State (Matching Screenshot 2)
+  const [questions, setQuestions] = useState([]);
+  const [qbStats, setQbStats] = useState({
+    totalQuestions: 0,
+    activeQuestions: 0,
+    inactiveQuestions: 0,
+    archiveQuestions: 0,
+  });
+  const [qbLoading, setQbLoading] = useState(false);
+  const [qbSearch, setQbSearch] = useState("");
+  const debouncedQbSearch = useDebounce(qbSearch, 250);
+  const [qbStatusFilter, setQbStatusFilter] = useState("all");
+  const [showQuestionModal, setShowQuestionModal] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState(null);
+  const [formQNumber, setFormQNumber] = useState(1.0);
+  const [formQText, setFormQText] = useState("");
+  const [formOptA, setFormOptA] = useState("");
+  const [formOptB, setFormOptB] = useState("");
+  const [formOptC, setFormOptC] = useState("");
+  const [formOptD, setFormOptD] = useState("");
+  const [formCorrectAnswer, setFormCorrectAnswer] = useState("B");
+  const [formQExplanation, setFormQExplanation] = useState("");
+  const [formQMarks, setFormQMarks] = useState(2.0);
+  const [formQNegative, setFormQNegative] = useState(0.5);
+  const [formQStatus, setFormQStatus] = useState("Active");
+
+  // Results & Student Reports State (Matching Screenshot 3)
+  const [reports, setReports] = useState([]);
+  const [reportStats, setReportStats] = useState({
+    totalAttempts: 0,
+    completed: 0,
+    incomplete: 0,
+    highestScore: "0.00",
+    averageScore: "0.00",
+  });
+  const [reportsLoading, setReportsLoading] = useState(false);
+  const [reportsSearch, setReportsSearch] = useState("");
+  const debouncedReportsSearch = useDebounce(reportsSearch, 250);
+  const [reportsStatusFilter, setReportsStatusFilter] = useState("all");
+  const [showBreakdownModal, setShowBreakdownModal] = useState(false);
+  const [selectedReport, setSelectedReport] = useState(null);
+
+  // Modal states for Test Series CRUD
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -184,10 +243,275 @@ export const TestSeriesPage = () => {
     }
   }, []);
 
+  // Fetch questions for Question Bank (Matching Screenshot 2)
+  const fetchQuestions = useCallback(async (testIdToFetch) => {
+    const id = testIdToFetch || activeTestId;
+    if (!id) return;
+    setQbLoading(true);
+    try {
+      const res = await lmsAPI.getTestQuestions(id, {
+        search: debouncedQbSearch,
+        status: qbStatusFilter,
+      });
+      if (res.data?.success) {
+        setQuestions(res.data.questions || []);
+        if (res.data.stats) setQbStats(res.data.stats);
+        if (res.data.test) setSelectedTestObj(res.data.test);
+      }
+    } catch (err) {
+      console.error("Failed to load question bank:", err);
+      showToast("error", "Failed to load questions from server");
+    } finally {
+      setQbLoading(false);
+    }
+  }, [activeTestId, debouncedQbSearch, qbStatusFilter]);
+
+  // Fetch student reports & attempts (Matching Screenshot 3)
+  const fetchReports = useCallback(async (testIdToFetch) => {
+    const id = testIdToFetch || activeTestId;
+    if (!id) return;
+    setReportsLoading(true);
+    try {
+      const res = await lmsAPI.getTestReports(id, {
+        search: debouncedReportsSearch,
+        status: reportsStatusFilter,
+      });
+      if (res.data?.success) {
+        setReports(res.data.attempts || []);
+        if (res.data.stats) setReportStats(res.data.stats);
+        if (res.data.test) setSelectedTestObj(res.data.test);
+      }
+    } catch (err) {
+      console.error("Failed to load test reports:", err);
+      showToast("error", "Failed to load student reports from server");
+    } finally {
+      setReportsLoading(false);
+    }
+  }, [activeTestId, debouncedReportsSearch, reportsStatusFilter]);
+
   useEffect(() => {
     fetchOptions();
     fetchTests();
   }, [fetchOptions, fetchTests]);
+
+  // Ensure activeTestId and selectedTestObj are initialized
+  useEffect(() => {
+    if (tests.length > 0) {
+      if (!activeTestId) {
+        setActiveTestId(tests[0].id);
+        setSelectedTestObj(tests[0]);
+      } else {
+        const match = tests.find((t) => t.id === activeTestId);
+        if (match) setSelectedTestObj(match);
+      }
+    }
+  }, [tests, activeTestId]);
+
+  // Sync questions when in question bank view
+  useEffect(() => {
+    if (viewMode === "questions" && activeTestId) {
+      fetchQuestions(activeTestId);
+    }
+  }, [viewMode, activeTestId, debouncedQbSearch, qbStatusFilter, fetchQuestions]);
+
+  // Sync reports when in results view
+  useEffect(() => {
+    if (viewMode === "results" && activeTestId) {
+      fetchReports(activeTestId);
+    }
+  }, [viewMode, activeTestId, debouncedReportsSearch, reportsStatusFilter, fetchReports]);
+
+  // Navigation into dedicated Question Bank page
+  const handleOpenQuestionBank = (test) => {
+    navigate(`/question-bank?testId=${test.id}`);
+  };
+
+  // Navigation into dedicated Results & Reports page
+  const handleOpenResults = (test) => {
+    navigate(`/test-reports?testId=${test.id}`);
+  };
+
+  // Question CRUD Handlers
+  const openCreateQuestionModal = () => {
+    setEditingQuestion(null);
+    setFormQNumber(questions.length + 1);
+    setFormQText("");
+    setFormOptA("");
+    setFormOptB("");
+    setFormOptC("");
+    setFormOptD("");
+    setFormCorrectAnswer("B");
+    setFormQExplanation("");
+    setFormQMarks(2.0);
+    setFormQNegative(0.5);
+    setFormQStatus("Active");
+    setShowQuestionModal(true);
+  };
+
+  const openEditQuestionModal = (q) => {
+    setEditingQuestion(q);
+    setFormQNumber(q.question_number || 1);
+    setFormQText(q.question_text || "");
+    setFormOptA(q.option_a || "");
+    setFormOptB(q.option_b || "");
+    setFormOptC(q.option_c || "");
+    setFormOptD(q.option_d || "");
+    setFormCorrectAnswer(q.correct_answer || "B");
+    setFormQExplanation(q.explanation || "");
+    setFormQMarks(q.marks || 2.0);
+    setFormQNegative(q.negative_marks || 0.5);
+    setFormQStatus(q.status || "Active");
+    setShowQuestionModal(true);
+  };
+
+  const handleSaveQuestion = async (e) => {
+    e.preventDefault();
+    if (!formQText.trim()) {
+      showToast("error", "Question text is required");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const payload = {
+        test_id: activeTestId,
+        question_number: Number(formQNumber) || 1,
+        question_text: formQText.trim(),
+        option_a: formOptA.trim(),
+        option_b: formOptB.trim(),
+        option_c: formOptC.trim(),
+        option_d: formOptD.trim(),
+        correct_answer: formCorrectAnswer,
+        explanation: formQExplanation.trim(),
+        marks: Number(formQMarks) || 2.0,
+        negative_marks: Number(formQNegative) || 0,
+        status: formQStatus,
+      };
+
+      if (editingQuestion) {
+        await lmsAPI.updateTestQuestion(editingQuestion.id, payload);
+        showSuccess(`Question #${editingQuestion.id} updated successfully!`);
+      } else {
+        await lmsAPI.createTestQuestion(activeTestId, payload);
+        showSuccess("New question added to bank successfully!");
+      }
+      setShowQuestionModal(false);
+      await fetchQuestions(activeTestId);
+    } catch (err) {
+      console.error("Save question error:", err);
+      showError("Failed to save question to bank");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteQuestion = async (q) => {
+    const confirmed = await showConfirm(
+      `Permanently delete question #${q.id}? This cannot be undone.`,
+      {
+        title: "Delete Question",
+        confirmButtonText: "Yes, Delete",
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      await lmsAPI.deleteTestQuestion(q.id);
+      showSuccess(`Deleted question #${q.id}`);
+      await fetchQuestions(activeTestId);
+    } catch (err) {
+      console.error("Delete question error:", err);
+      showError("Failed to delete question");
+    }
+  };
+
+  const handleToggleQuestionStatus = async (q) => {
+    const nextStatus = q.status === "Active" ? "Inactive" : "Active";
+    try {
+      await lmsAPI.toggleTestQuestionStatus(q.id, nextStatus);
+      setQuestions((prev) =>
+        prev.map((item) => (item.id === q.id ? { ...item, status: nextStatus } : item))
+      );
+      showToast("success", `Question #${q.id} marked as ${nextStatus}`);
+      setQbStats((prev) => ({
+        ...prev,
+        activeQuestions: nextStatus === "Active" ? prev.activeQuestions + 1 : Math.max(0, prev.activeQuestions - 1),
+        inactiveQuestions: nextStatus === "Inactive" ? prev.inactiveQuestions + 1 : Math.max(0, prev.inactiveQuestions - 1),
+      }));
+    } catch (err) {
+      console.error("Toggle question status error:", err);
+      showToast("error", "Failed to update question status");
+    }
+  };
+
+  // Format datetime for student reports (matching Screenshot 3: DD-MM-YYYY hh:mm AM/PM)
+  const formatReportDateTime = (dtStr) => {
+    if (!dtStr) return "—";
+    try {
+      const d = new Date(dtStr);
+      if (isNaN(d.getTime())) return dtStr;
+      const day = String(d.getDate()).padStart(2, "0");
+      const month = String(d.getMonth() + 1).padStart(2, "0");
+      const year = d.getFullYear();
+      let hours = d.getHours();
+      const minutes = String(d.getMinutes()).padStart(2, "0");
+      const ampm = hours >= 12 ? "PM" : "AM";
+      hours = hours % 12;
+      hours = hours ? hours : 12;
+      const hoursStr = String(hours).padStart(2, "0");
+      return `${day}-${month}-${year} ${hoursStr}:${minutes} ${ampm}`;
+    } catch (e) {
+      return dtStr;
+    }
+  };
+
+  // CSV Export for student test reports
+  const handleExportReportsCSV = () => {
+    if (reports.length === 0) {
+      showToast("info", "No student attempts available to export.");
+      return;
+    }
+    const headers = [
+      "SN",
+      "Student Name",
+      "Phone",
+      "Email",
+      "Status",
+      "Score",
+      "Total Marks",
+      "Percentage",
+      "Date & Time",
+    ];
+    const rows = reports.map((r, i) => [
+      i + 1,
+      `"${r.student_name || ""}"`,
+      `"${r.student_phone || ""}"`,
+      `"${r.student_email || ""}"`,
+      r.status || "Completed",
+      r.score !== undefined ? Number(r.score).toFixed(2) : "0.00",
+      selectedTestObj?.total_marks || 200,
+      `${r.percentage !== undefined ? Number(r.percentage).toFixed(1) : "0"}%`,
+      `"${formatReportDateTime(r.attempted_at || r.attempt_date || r.created_at)}"`,
+    ]);
+
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `student_reports_test_${activeTestId}_${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showSuccess("Student reports exported to CSV successfully!");
+  };
+
+  // Open Scorecard Modal
+  const openBreakdownModal = (rep) => {
+    setSelectedReport(rep);
+    setShowBreakdownModal(true);
+  };
 
   // Dynamic KPI counts calculation
   const totalCount = stats.total || tests.length;
@@ -571,7 +895,7 @@ export const TestSeriesPage = () => {
   // Header Actions
   const headerActions = (
     <div className="cv-header-actions">
-      {/* View Switcher: Admin Table vs Student Web Preview */}
+      {/* View Switcher: Admin Control Table vs Student Web Preview */}
       <div className="ts-view-switcher" title="Toggle between Admin Control Table and Live Student Portal preview">
         <button
           type="button"
@@ -586,10 +910,31 @@ export const TestSeriesPage = () => {
           className={`ts-view-tab ${viewMode === "preview" ? "active" : ""}`}
           onClick={() => setViewMode("preview")}
         >
-          <LayoutGrid size={14} />
+          <Globe size={14} />
           <span>Student Web Portal</span>
         </button>
       </div>
+
+      {/* Direct links to dedicated Question Bank and Reports Pages */}
+      <button
+        type="button"
+        className="cv-btn-secondary"
+        onClick={() => navigate("/question-bank")}
+        title="Open dedicated Question Bank page"
+      >
+        <FileQuestion size={14} />
+        <span>Question Bank</span>
+      </button>
+
+      <button
+        type="button"
+        className="cv-btn-secondary"
+        onClick={() => navigate("/test-reports")}
+        title="Open dedicated Student Results & Reports page"
+      >
+        <BarChart2 size={14} />
+        <span>Test Reports</span>
+      </button>
 
       {/* Refresh Button */}
       <button
@@ -643,8 +988,11 @@ export const TestSeriesPage = () => {
           </div>
         )}
 
-        {/* 4 KPI Summary Cards Grid matching CoursesView Design */}
-        <div className="cv-kpi-grid">
+        {/* VIEW MODE 1: ADMIN CONTROL TABLE */}
+        {viewMode === "table" && (
+          <>
+            {/* 4 KPI Summary Cards Grid matching CoursesView Design */}
+            <div className="cv-kpi-grid">
           {/* Card 1: TOTAL TESTS */}
           <div
             className={`cv-kpi-card cv-card-blue ${
@@ -923,15 +1271,14 @@ export const TestSeriesPage = () => {
           </div>
         )}
 
-        {/* VIEW MODE 1: ADMIN CONTROL TABLE */}
-        {viewMode === "table" && (
-          <div className="cv-table-card">
+        {/* Table Card */}
+        <div className="cv-table-card">
             <div className="cv-table-responsive">
               <table className="cv-modern-table">
                 <thead>
                   <tr>
                     {/* Checkbox */}
-                    <th className="cv-th-select" style={{ width: "38px" }}>
+                    <th className="cv-th-select" style={{ width: "36px" }}>
                       <input
                         type="checkbox"
                         className="cv-checkbox"
@@ -945,7 +1292,7 @@ export const TestSeriesPage = () => {
                     </th>
 
                     {/* Test Title & Exam */}
-                    <th style={{ width: "34%" }}>
+                    <th style={{ width: "26%" }}>
                       <span className="cv-th-content">
                         <Award size={13} className="cv-th-icon cv-icon-blue" />
                         TEST TITLE &amp; EXAM
@@ -953,7 +1300,7 @@ export const TestSeriesPage = () => {
                     </th>
 
                     {/* Subject & Target Batch */}
-                    <th style={{ width: "22%" }}>
+                    <th style={{ width: "16%" }}>
                       <span className="cv-th-content">
                         <BookOpen size={13} className="cv-th-icon cv-icon-teal" />
                         SUBJECT &amp; BATCH
@@ -961,26 +1308,34 @@ export const TestSeriesPage = () => {
                     </th>
 
                     {/* Duration & Questions */}
-                    <th style={{ width: "16%" }}>
+                    <th style={{ width: "13%" }}>
                       <span className="cv-th-content">
                         <Clock size={13} className="cv-th-icon cv-icon-amber" />
                         DURATION &amp; MARKS
                       </span>
                     </th>
 
-                    {/* Web Status & Links */}
-                    <th style={{ width: "20%" }}>
+                    {/* Student Results Action Column (Matching Screenshot 1) */}
+                    <th style={{ width: "11%" }}>
                       <span className="cv-th-content">
-                        <Globe size={13} className="cv-th-icon cv-icon-green" />
-                        WEB STATUS &amp; LINKS
+                        <BarChart2 size={13} className="cv-th-icon cv-icon-purple" />
+                        RESULT
                       </span>
                     </th>
 
-                    {/* Actions */}
-                    <th className="cv-th-actions" style={{ width: "8%", textAlign: "right" }}>
-                      <span className="cv-th-content" style={{ justifyContent: "flex-end" }}>
-                        <Sparkles size={13} className="cv-th-icon cv-icon-purple" />
-                        ACTIONS
+                    {/* Question Bank Action Column (Matching Screenshot 1) */}
+                    <th style={{ width: "12%" }}>
+                      <span className="cv-th-content">
+                        <FileQuestion size={13} className="cv-th-icon cv-icon-teal" />
+                        QUESTION BANK
+                      </span>
+                    </th>
+
+                    {/* Web Status & Actions */}
+                    <th style={{ width: "22%" }}>
+                      <span className="cv-th-content">
+                        <Globe size={13} className="cv-th-icon cv-icon-green" />
+                        WEB STATUS &amp; ACTIONS
                       </span>
                     </th>
                   </tr>
@@ -989,7 +1344,7 @@ export const TestSeriesPage = () => {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={6} className="cv-loading-cell">
+                      <td colSpan={7} className="cv-loading-cell">
                         <div className="cv-skeleton-loader">
                           <div className="cv-skeleton-row" />
                           <div className="cv-skeleton-row" />
@@ -1000,7 +1355,7 @@ export const TestSeriesPage = () => {
                     </tr>
                   ) : filteredTests.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="cv-empty-cell">
+                      <td colSpan={7} className="cv-empty-cell">
                         <div className="cv-empty-state">
                           <div className="cv-empty-icon-wrapper">
                             <Award size={36} className="cv-empty-icon" />
@@ -1125,31 +1480,79 @@ export const TestSeriesPage = () => {
                             </div>
                           </td>
 
-                          {/* Web Status & Links (Stacked Compactly) */}
+                          {/* Student Results Action Button (Matching Screenshot 1) */}
+                          <td>
+                            <button
+                              type="button"
+                              className="ts-table-btn ts-table-btn-result"
+                              onClick={() => handleOpenResults(item)}
+                              title={`View student reports & scores for "${item.title}"`}
+                            >
+                              <BarChart2 size={12} />
+                              <span>View Result</span>
+                            </button>
+                          </td>
+
+                          {/* Question Bank Action Button (Matching Screenshot 1) */}
+                          <td>
+                            <button
+                              type="button"
+                              className="ts-table-btn ts-table-btn-qbank"
+                              onClick={() => handleOpenQuestionBank(item)}
+                              title={`Open question bank for "${item.title}"`}
+                            >
+                              <FileQuestion size={12} />
+                              <span>Q-Bank ({item.total_questions || 30})</span>
+                            </button>
+                          </td>
+
+                          {/* Web Status & Links (Stacked Compactly with Edit/Delete Actions) */}
                           <td>
                             <div className="ts-status-links-col">
-                              {/* Clickable Status Toggle Pill */}
-                              {isPublished ? (
-                                <span
-                                  className="ts-status-published"
-                                  onClick={() => handleToggleStatus(item)}
-                                  title="Click to hide from student web portal (set as Draft)"
-                                >
-                                  <span className="ts-dot-published" />
-                                  <span>Live on Web</span>
-                                </span>
-                              ) : (
-                                <span
-                                  className="ts-status-draft"
-                                  onClick={() => handleToggleStatus(item)}
-                                  title="Click to publish live to student web portal"
-                                >
-                                  <span className="ts-dot-draft" />
-                                  <span>Draft (Hidden)</span>
-                                </span>
-                              )}
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+                                {/* Clickable Status Toggle Pill */}
+                                {isPublished ? (
+                                  <span
+                                    className="ts-status-published"
+                                    onClick={() => handleToggleStatus(item)}
+                                    title="Click to hide from student web portal (set as Draft)"
+                                  >
+                                    <span className="ts-dot-published" />
+                                    <span>Live on Web</span>
+                                  </span>
+                                ) : (
+                                  <span
+                                    className="ts-status-draft"
+                                    onClick={() => handleToggleStatus(item)}
+                                    title="Click to publish live to student web portal"
+                                  >
+                                    <span className="ts-dot-draft" />
+                                    <span>Draft (Hidden)</span>
+                                  </span>
+                                )}
 
-                              {/* Quick Action Links */}
+                                {/* Row Edit & Delete Actions */}
+                                <div className="cv-actions-row">
+                                  <button
+                                    type="button"
+                                    className="cv-action-btn cv-action-edit"
+                                    onClick={() => openEditModal(item)}
+                                    title="Edit test details, batch, or subject"
+                                  >
+                                    <Pencil size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cv-action-btn cv-action-delete"
+                                    onClick={() => handleDeleteSingle(item)}
+                                    title="Delete test paper record"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Quick Action Links: Take CBT & PDF */}
                               <div className="ts-links-row">
                                 <a
                                   href={item.test_url || `/test-series/attempt/${item.id}`}
@@ -1174,28 +1577,6 @@ export const TestSeriesPage = () => {
                                   </a>
                                 ) : null}
                               </div>
-                            </div>
-                          </td>
-
-                          {/* Actions: Edit, Delete */}
-                          <td className="cv-td-actions" style={{ textAlign: "right" }}>
-                            <div className="cv-actions-row" style={{ justifyContent: "flex-end" }}>
-                              <button
-                                type="button"
-                                className="cv-action-btn cv-action-edit"
-                                onClick={() => openEditModal(item)}
-                                title="Edit test details, batch, subject, or links"
-                              >
-                                <Pencil size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className="cv-action-btn cv-action-delete"
-                                onClick={() => handleDeleteSingle(item)}
-                                title="Delete test paper record"
-                              >
-                                <Trash2 size={13} />
-                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1271,7 +1652,8 @@ export const TestSeriesPage = () => {
               </div>
             )}
           </div>
-        )}
+        </>
+      )}
 
         {/* VIEW MODE 2: LIVE STUDENT WEB PORTAL (PREVIEW) */}
         {viewMode === "preview" && (

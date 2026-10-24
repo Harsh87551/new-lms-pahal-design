@@ -27,6 +27,8 @@ import {
   User,
   KeyRound,
   SlidersHorizontal,
+  FileQuestion,
+  BarChart2,
 } from "lucide-react";
 
 export const DEFAULT_SIDEBAR_ORDER = [
@@ -42,7 +44,9 @@ export const DEFAULT_SIDEBAR_ORDER = [
   "/assignments",
   "/submissions",
   "/test-series",
+  "/question-bank",
   "/quizzes",
+  "/test-reports",
   "/results",
   "/scholarship-test",
   "section:students",
@@ -160,12 +164,26 @@ export const SIDEBAR_ITEMS_META = {
     permission: "tests:read",
     description: "Full-length mock entrance examinations and simulation tests",
   },
+  "/question-bank": {
+    path: "/question-bank",
+    title: "Question Bank",
+    icon: FileQuestion,
+    permission: "tests:read",
+    description: "Subject question banks, MCQ answer keys, and explanations",
+  },
   "/quizzes": {
     path: "/quizzes",
     title: "Quizzes & Mock Tests",
     icon: HelpCircle,
     permission: "tests:read",
     description: "Timed entrance mock examinations and automated scorecards",
+  },
+  "/test-reports": {
+    path: "/test-reports",
+    title: "Test Results & Reports",
+    icon: BarChart2,
+    permission: "tests:read",
+    description: "Student attempt logs, marks breakdown, and rank cards",
   },
   "/results": {
     path: "/results",
@@ -443,8 +461,9 @@ export const DEFAULT_LMS_HIERARCHY = [
         description: "Full-length mock entrance examinations and simulation tests",
         submenus: [
           { id: "/test-series", name: "Online Test Series", url: "/test-series", icon: Trophy, permission: "tests:read", description: "Full-length mock entrance examinations and simulation tests" },
+          { id: "/question-bank", name: "Question Bank", url: "/question-bank", icon: FileQuestion, permission: "tests:read", description: "Subject question banks, MCQ answer keys, and explanations" },
           { id: "/quizzes", name: "Quizzes & Mock Tests", url: "/quizzes", icon: HelpCircle, permission: "tests:read", description: "Timed entrance mock examinations and automated scorecards" },
-          { id: "/results", name: "Test Results & Rankings", url: "/results", icon: Trophy, permission: "tests:read", description: "Automated test scorecards, student ranks, and performance analytics" },
+          { id: "/test-reports", name: "Test Results & Reports", url: "/test-reports", icon: BarChart2, permission: "tests:read", description: "Student attempt logs, marks breakdown, and rank cards" },
           { id: "/scholarship-test", name: "Scholarship Entrance Exam", url: "/scholarship-test", icon: GraduationCap, permission: "scholarship:read", description: "Scholarship applicant leads, test scores, and discount authorizations" },
         ],
       },

@@ -226,6 +226,16 @@ export const lmsAPI = {
     deleteTestPaper: (id) => api.delete(`/test-series/tests/${id}`),
     toggleTestPaperStatus: (id, status) => api.patch(`/test-series/tests/${id}/status`, { status }),
     batchTestPaperActions: (action, ids, status) => api.post("/test-series/tests/bulk", { action, ids, status }),
+    // Question Bank (Screenshot 2)
+    getTestQuestions: (testId, params) => api.get(`/test-series/tests/${testId}/questions`, { params }),
+    createTestQuestion: (testId, data) => api.post(`/test-series/tests/${testId}/questions`, data),
+    updateTestQuestion: (id, data) => api.put(`/test-series/questions/${id}`, data),
+    deleteTestQuestion: (id) => api.delete(`/test-series/questions/${id}`),
+    toggleTestQuestionStatus: (id, status) => api.patch(`/test-series/questions/${id}/status`, { status }),
+    // Student Reports & Results (Screenshot 3)
+    getTestReports: (testId, params) => api.get(`/test-series/tests/${testId}/reports`, { params }),
+    createTestReport: (testId, data) => api.post(`/test-series/tests/${testId}/reports`, data),
+    deleteTestReport: (id) => api.delete(`/test-series/reports/${id}`),
     // Scholarship Entrance Exams, Slabs & Applicant Scorecards
     getScholarshipApplicants: (params) => api.get("/scholarship/applicants", { params }),
     createScholarshipApplicant: (data) => api.post("/scholarship/applicants", data),

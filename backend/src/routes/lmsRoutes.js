@@ -34,6 +34,14 @@ import {
   deleteTestPaper,
   toggleTestPaperStatus,
   batchTestPaperActions,
+  getTestQuestions,
+  createTestQuestion,
+  updateTestQuestion,
+  deleteTestQuestion,
+  toggleTestQuestionStatus,
+  getTestReports,
+  createTestReport,
+  deleteTestReport,
   getScholarshipApplicants,
   createScholarshipApplicant,
   updateScholarshipApplicant,
@@ -109,6 +117,20 @@ router.delete("/test-series/tests/:id", deleteTestPaper);
 router.patch("/test-series/tests/:id/status", toggleTestPaperStatus);
 router.post("/test-series/tests/bulk", batchTestPaperActions);
 
+// Test Series Question Bank
+router.get("/test-series/tests/:id/questions", getTestQuestions);
+router.post("/test-series/tests/:id/questions", createTestQuestion);
+router.get("/test-series/questions", getTestQuestions);
+router.put("/test-series/questions/:id", updateTestQuestion);
+router.delete("/test-series/questions/:id", deleteTestQuestion);
+router.patch("/test-series/questions/:id/status", toggleTestQuestionStatus);
+
+// Test Series Student Reports & Results (Screenshot 3)
+router.get("/test-series/tests/:id/reports", getTestReports);
+router.post("/test-series/tests/:id/reports", createTestReport);
+router.get("/test-series/reports", getTestReports);
+router.delete("/test-series/reports/:id", deleteTestReport);
+
 // Also support prefixed /lms/test-series
 router.get("/lms/test-series/options", getTestSeriesOptions);
 router.get("/lms/test-series/structure", getTestSeriesStructure);
@@ -119,6 +141,16 @@ router.put("/lms/test-series/tests/:id", updateTestPaper);
 router.delete("/lms/test-series/tests/:id", deleteTestPaper);
 router.patch("/lms/test-series/tests/:id/status", toggleTestPaperStatus);
 router.post("/lms/test-series/tests/bulk", batchTestPaperActions);
+router.get("/lms/test-series/tests/:id/questions", getTestQuestions);
+router.post("/lms/test-series/tests/:id/questions", createTestQuestion);
+router.get("/lms/test-series/questions", getTestQuestions);
+router.put("/lms/test-series/questions/:id", updateTestQuestion);
+router.delete("/lms/test-series/questions/:id", deleteTestQuestion);
+router.patch("/lms/test-series/questions/:id/status", toggleTestQuestionStatus);
+router.get("/lms/test-series/tests/:id/reports", getTestReports);
+router.post("/lms/test-series/tests/:id/reports", createTestReport);
+router.get("/lms/test-series/reports", getTestReports);
+router.delete("/lms/test-series/reports/:id", deleteTestReport);
 
 // Scholarship Entrance Exams, Slabs & Applicant Scorecards
 router.get("/scholarship/applicants", getScholarshipApplicants);
