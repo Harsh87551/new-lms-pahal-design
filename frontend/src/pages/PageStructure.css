@@ -1924,5 +1924,135 @@
   gap: 8px;
 }
 
+/* ================= NAVIGATION TOP TAB SWITCHER ================= */
+.console-nav-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.console-nav-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #475569;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.console-nav-tab-btn:hover {
+  color: #0f172a;
+  background-color: #f1f5f9;
+}
+
+.console-nav-tab-btn.active {
+  color: #1d4ed8;
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.08);
+}
+
+.console-tab-count-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background-color: #e2e8f0;
+  color: #334155;
+  transition: all 0.15s ease;
+}
+
+.console-nav-tab-btn.active .console-tab-count-badge {
+  background-color: #2563eb;
+  color: #ffffff;
+}
+
+/* ================= ENHANCED DRAG & DROP VISUAL FEEDBACK ================= */
+.console-hierarchy-section-block {
+  transition: all 0.18s ease;
+  border-radius: 8px;
+}
+
+.console-hierarchy-section-block.is-drag-target {
+  outline: 2px dashed #2563eb;
+  outline-offset: 4px;
+  background-color: rgba(239, 246, 255, 0.6);
+}
+
+.console-compact-section-divider {
+  cursor: grab;
+  user-select: none;
+}
+
+.console-compact-section-divider:active {
+  cursor: grabbing;
+}
+
+.console-main-menu-card {
+  user-select: none;
+  cursor: grab;
+}
+
+.console-main-menu-card:active {
+  cursor: grabbing;
+}
+
+.console-main-menu-card.is-drag-target {
+  border-color: #2563eb !important;
+  background-color: #eff6ff !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.3) !important;
+}
+
+.console-submenu-item {
+  user-select: none;
+  cursor: grab;
+}
+
+.console-submenu-item:active {
+  cursor: grabbing;
+}
+
+.console-submenu-item.is-drag-target {
+  border-color: #2563eb !important;
+  background-color: #eff6ff !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.3) !important;
+}
+
+.console-item-row.is-drag-target {
+  border-color: #2563eb !important;
+  background-color: #eff6ff !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.3) !important;
+}
+
+.is-dragging {
+  opacity: 0.45 !important;
+  transform: scale(0.99);
+}
+
+.console-drag-handle {
+  cursor: grab !important;
+}
+
+.console-drag-handle:active {
+  cursor: grabbing !important;
+}
+
+.console-drag-handle:hover {
+  color: #2563eb !important;
+}
+
 
 

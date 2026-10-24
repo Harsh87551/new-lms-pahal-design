@@ -31,13 +31,21 @@ export const login = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid contact number or password." });
     }
 
-    const isProd = process.env.NODE_ENV === "production" || !!process.env.COOKIE_DOMAIN;
+    const origin = req.headers.origin || "";
+    const host = req.headers.host || "";
+    const isLocal =
+      host.includes("localhost") ||
+      host.includes("127.0.0.1") ||
+      origin.includes("localhost") ||
+      origin.includes("127.0.0.1");
+
+    const maxAge = stayLogin ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
     const cookieOptions = {
       httpOnly: true,
       maxAge,
-      sameSite: isProd ? "none" : "lax",
-      secure: isProd,
-      domain: process.env.COOKIE_DOMAIN || undefined,
+      sameSite: isLocal ? "lax" : "none",
+      secure: isLocal ? false : true,
+      domain: isLocal ? undefined : (process.env.COOKIE_DOMAIN || undefined),
       path: "/",
     };
     res.cookie("pahal_admin_id", String(user.ID), cookieOptions);
@@ -67,12 +75,19 @@ export const login = async (req, res) => {
 };
 
 export const logout = (req, res) => {
-  const isProd = process.env.NODE_ENV === "production" || !!process.env.COOKIE_DOMAIN;
+  const origin = req.headers.origin || "";
+  const host = req.headers.host || "";
+  const isLocal =
+    host.includes("localhost") ||
+    host.includes("127.0.0.1") ||
+    origin.includes("localhost") ||
+    origin.includes("127.0.0.1");
+
   res.clearCookie("pahal_admin_id", {
     httpOnly: true,
-    sameSite: isProd ? "none" : "lax",
-    secure: isProd,
-    domain: process.env.COOKIE_DOMAIN || undefined,
+    sameSite: isLocal ? "lax" : "none",
+    secure: isLocal ? false : true,
+    domain: isLocal ? undefined : (process.env.COOKIE_DOMAIN || undefined),
     path: "/",
   });
   return res.json({ success: true, message: "Logged out successfully" });

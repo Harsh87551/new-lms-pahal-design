@@ -134,7 +134,8 @@ export default function PageStructurePage() {
 
   const [loadingNav, setLoadingNav] = useState(true);
   const [savingNav, setSavingNav] = useState(false);
-  const [draggedSettingsIndex, setDraggedSettingsIndex] = useState(null);
+  const [dragItem, setDragItem] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null);
   const [activeTab, setActiveTab] = useState("all"); // "all", "sidebar", "settings", "datatable"
 
   // Raw Database Table State
@@ -328,7 +329,7 @@ export default function PageStructurePage() {
 
   // Reordering: 1. Move Section Up / Down / Top / Bottom
   const moveSection = (fromIndex, toIndex) => {
-    if (toIndex < 0 || toIndex >= hierarchy.length) return;
+    if (toIndex < 0 || toIndex >= hierarchy.length || fromIndex === toIndex) return;
     setHierarchy((prev) => {
       const next = [...prev];
       const [moved] = next.splice(fromIndex, 1);
@@ -343,11 +344,34 @@ export default function PageStructurePage() {
       const next = [...prev];
       const section = { ...next[sectionIndex] };
       const menus = [...section.mainMenus];
-      if (toIndex < 0 || toIndex >= menus.length) return prev;
+      if (toIndex < 0 || toIndex >= menus.length || fromIndex === toIndex) return prev;
       const [moved] = menus.splice(fromIndex, 1);
       menus.splice(toIndex, 0, moved);
       section.mainMenus = menus;
       next[sectionIndex] = section;
+      return next;
+    });
+  };
+
+  // Reordering: Move Main Menu across Sections (drag menu into another section)
+  const moveMainMenuCrossSection = (fromSecIdx, fromMenuIdx, toSecIdx, toMenuIdx = -1) => {
+    setHierarchy((prev) => {
+      const next = [...prev];
+      const sourceSection = { ...next[fromSecIdx] };
+      const sourceMenus = [...sourceSection.mainMenus];
+      const [movedMenu] = sourceMenus.splice(fromMenuIdx, 1);
+      sourceSection.mainMenus = sourceMenus;
+      next[fromSecIdx] = sourceSection;
+
+      const targetSection = { ...next[toSecIdx] };
+      const targetMenus = [...targetSection.mainMenus];
+      if (toMenuIdx === -1 || toMenuIdx >= targetMenus.length) {
+        targetMenus.push(movedMenu);
+      } else {
+        targetMenus.splice(toMenuIdx, 0, movedMenu);
+      }
+      targetSection.mainMenus = targetMenus;
+      next[toSecIdx] = targetSection;
       return next;
     });
   };
@@ -360,7 +384,7 @@ export default function PageStructurePage() {
       const menus = [...section.mainMenus];
       const menu = { ...menus[menuIndex] };
       const subs = [...menu.submenus];
-      if (toIndex < 0 || toIndex >= subs.length) return prev;
+      if (toIndex < 0 || toIndex >= subs.length || fromIndex === toIndex) return prev;
       const [moved] = subs.splice(fromIndex, 1);
       subs.splice(toIndex, 0, moved);
       menu.submenus = subs;
@@ -371,9 +395,40 @@ export default function PageStructurePage() {
     });
   };
 
+  // Reordering: Move Submenu / Tab across Main Menus (even across different sections!)
+  const moveSubmenuCrossMenu = (fromSecIdx, fromMenuIdx, fromSubIdx, toSecIdx, toMenuIdx, toSubIdx = -1) => {
+    setHierarchy((prev) => {
+      const next = [...prev];
+      const fromSection = { ...next[fromSecIdx] };
+      const fromMenus = [...fromSection.mainMenus];
+      const fromMenu = { ...fromMenus[fromMenuIdx] };
+      const fromSubs = [...(fromMenu.submenus || [])];
+      const [movedSub] = fromSubs.splice(fromSubIdx, 1);
+      fromMenu.submenus = fromSubs;
+      fromMenus[fromMenuIdx] = fromMenu;
+      fromSection.mainMenus = fromMenus;
+      next[fromSecIdx] = fromSection;
+
+      const toSection = { ...next[toSecIdx] };
+      const toMenus = [...toSection.mainMenus];
+      const toMenu = { ...toMenus[toMenuIdx] };
+      const toSubs = [...(toMenu.submenus || [])];
+      if (toSubIdx === -1 || toSubIdx >= toSubs.length) {
+        toSubs.push(movedSub);
+      } else {
+        toSubs.splice(toSubIdx, 0, movedSub);
+      }
+      toMenu.submenus = toSubs;
+      toMenus[toMenuIdx] = toMenu;
+      toSection.mainMenus = toMenus;
+      next[toSecIdx] = toSection;
+      return next;
+    });
+  };
+
   // Reordering: Settings Dropdown items
   const moveSettingsItem = (fromIndex, toIndex) => {
-    if (toIndex < 0 || toIndex >= settingsOrder.length) return;
+    if (toIndex < 0 || toIndex >= settingsOrder.length || fromIndex === toIndex) return;
     setSettingsOrder((prev) => {
       const next = [...prev];
       const [moved] = next.splice(fromIndex, 1);
@@ -790,6 +845,44 @@ export default function PageStructurePage() {
       actions={pageActions}
     >
       <div className="console-settings-wrapper">
+        {/* Navigation View Tab Switcher */}
+        <div className="console-nav-tabs-bar">
+          <button
+            type="button"
+            className={`console-nav-tab-btn ${activeTab === "all" ? "active" : ""}`}
+            onClick={() => setActiveTab("all")}
+          >
+            <SlidersHorizontal size={15} />
+            <span>All Navigation (Dual View)</span>
+          </button>
+          <button
+            type="button"
+            className={`console-nav-tab-btn ${activeTab === "sidebar" ? "active" : ""}`}
+            onClick={() => setActiveTab("sidebar")}
+          >
+            <LayoutDashboard size={15} />
+            <span>Sidebar Hierarchy</span>
+            <span className="console-tab-count-badge">{totalSidebarPagesCount}</span>
+          </button>
+          <button
+            type="button"
+            className={`console-nav-tab-btn ${activeTab === "settings" ? "active" : ""}`}
+            onClick={() => setActiveTab("settings")}
+          >
+            <Settings size={15} />
+            <span>Header Settings Dropdown</span>
+            <span className="console-tab-count-badge">{settingsOrder.length}</span>
+          </button>
+          <button
+            type="button"
+            className={`console-nav-tab-btn ${activeTab === "datatable" ? "active" : ""}`}
+            onClick={() => setActiveTab("datatable")}
+          >
+            <List size={15} />
+            <span>Database Table (Raw Pages)</span>
+            <span className="console-tab-count-badge">{stats.total || dbPages.length}</span>
+          </button>
+        </div>
 
         {/* Loading nav indicator */}
         {loadingNav ? (
@@ -1227,9 +1320,41 @@ export default function PageStructurePage() {
                     const isSecLast = secIdx === hierarchy.length - 1;
                     const isSecInactive = inactiveItems.includes(section.id);
                     const SectionIcon = section.icon || Layers;
+                    const isSecDragging = dragItem?.type === "section" && dragItem.secIdx === secIdx;
+                    const isSecDropTarget = dropTarget?.type === "section" && dropTarget.secIdx === secIdx;
 
                     return (
-                      <div key={section.id} className="console-hierarchy-section-block">
+                      <div
+                        key={section.id}
+                        className={`console-hierarchy-section-block ${
+                          isSecDragging ? "is-dragging" : ""
+                        } ${isSecDropTarget ? "is-drag-target" : ""}`}
+                        onDragOver={(e) => {
+                          if (!dragItem) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (dropTarget?.type !== "section" || dropTarget.secIdx !== secIdx) {
+                            setDropTarget({ type: "section", secIdx });
+                          }
+                        }}
+                        onDragLeave={(e) => {
+                          e.stopPropagation();
+                          if (dropTarget?.type === "section" && dropTarget.secIdx === secIdx) {
+                            setDropTarget(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (dragItem?.type === "section") {
+                            moveSection(dragItem.secIdx, secIdx);
+                          } else if (dragItem?.type === "menu" && dragItem.secIdx !== secIdx) {
+                            moveMainMenuCrossSection(dragItem.secIdx, dragItem.menuIdx, secIdx);
+                          }
+                          setDragItem(null);
+                          setDropTarget(null);
+                        }}
+                      >
                         {/* 1. COMPACT & AESTHETIC SECTION DIVIDER (or Standalone Header) */}
                         {section.isStandalone ? (
                           <div className="console-compact-section-divider" style={{ borderLeftColor: "#475569" }}>
@@ -1246,11 +1371,24 @@ export default function PageStructurePage() {
                           </div>
                         ) : (
                           <div
+                            draggable
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              setDragItem({ type: "section", secIdx });
+                              e.dataTransfer.setData("text/plain", section.id);
+                            }}
+                            onDragEnd={() => {
+                              setDragItem(null);
+                              setDropTarget(null);
+                            }}
                             className={`console-compact-section-divider ${
                               isSecInactive ? "is-inactive" : ""
                             }`}
                           >
                             <div className="console-section-left-compact">
+                              <div className="console-drag-handle" title="Drag to reorder section">
+                                <GripVertical size={14} />
+                              </div>
                               <div className="console-section-compact-pos">
                                 {secIdx + 1}
                               </div>
@@ -1336,17 +1474,65 @@ export default function PageStructurePage() {
                             const isMenuInactive = inactiveItems.includes(menu.id) || isSecInactive;
                             const isExpanded = expandedMenus[menu.id] ?? true;
                             const hasSubmenus = menu.submenus && menu.submenus.length > 0;
+                            const isMenuDragging = dragItem?.type === "menu" && dragItem.secIdx === secIdx && dragItem.menuIdx === mIdx;
+                            const isMenuDropTarget = dropTarget?.type === "menu" && dropTarget.secIdx === secIdx && dropTarget.menuIdx === mIdx;
 
                             return (
-                              <div key={menu.id} className="console-main-menu-wrap">
+                              <div
+                                key={menu.id}
+                                className={`console-main-menu-wrap ${
+                                  isMenuDropTarget ? "is-drag-target" : ""
+                                }`}
+                                onDragOver={(e) => {
+                                  if (!dragItem) return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  if (dropTarget?.type !== "menu" || dropTarget.secIdx !== secIdx || dropTarget.menuIdx !== mIdx) {
+                                    setDropTarget({ type: "menu", secIdx, menuIdx: mIdx });
+                                  }
+                                }}
+                                onDragLeave={(e) => {
+                                  e.stopPropagation();
+                                  if (dropTarget?.type === "menu" && dropTarget.secIdx === secIdx && dropTarget.menuIdx === mIdx) {
+                                    setDropTarget(null);
+                                  }
+                                }}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  if (dragItem?.type === "menu") {
+                                    if (dragItem.secIdx === secIdx) {
+                                      moveMainMenu(secIdx, dragItem.menuIdx, mIdx);
+                                    } else {
+                                      moveMainMenuCrossSection(dragItem.secIdx, dragItem.menuIdx, secIdx, mIdx);
+                                    }
+                                  } else if (dragItem?.type === "submenu") {
+                                    moveSubmenuCrossMenu(dragItem.secIdx, dragItem.menuIdx, dragItem.subIdx, secIdx, mIdx);
+                                  }
+                                  setDragItem(null);
+                                  setDropTarget(null);
+                                }}
+                              >
                                 {/* MAIN MENU CARD */}
                                 <div
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.stopPropagation();
+                                    setDragItem({ type: "menu", secIdx, menuIdx: mIdx });
+                                    e.dataTransfer.setData("text/plain", menu.id);
+                                  }}
+                                  onDragEnd={() => {
+                                    setDragItem(null);
+                                    setDropTarget(null);
+                                  }}
                                   className={`console-main-menu-card ${
+                                    isMenuDragging ? "is-dragging" : ""
+                                  } ${
                                     isMenuInactive ? "is-inactive" : ""
                                   }`}
                                 >
                                   <div className="console-main-menu-left">
-                                    <div className="console-drag-handle" title="Reorder within section">
+                                    <div className="console-drag-handle" title="Drag to reorder menu or move between sections">
                                       <GripVertical size={15} />
                                     </div>
 
@@ -1456,15 +1642,79 @@ export default function PageStructurePage() {
                                         inactiveItems.includes(sub.url) ||
                                         inactiveItems.includes(sub.id) ||
                                         isMenuInactive;
+                                      const isSubDragging =
+                                        dragItem?.type === "submenu" &&
+                                        dragItem.secIdx === secIdx &&
+                                        dragItem.menuIdx === mIdx &&
+                                        dragItem.subIdx === sIdx;
+                                      const isSubDropTarget =
+                                        dropTarget?.type === "submenu" &&
+                                        dropTarget.secIdx === secIdx &&
+                                        dropTarget.menuIdx === mIdx &&
+                                        dropTarget.subIdx === sIdx;
 
                                       return (
                                         <div
                                           key={sub.id || sub.url}
+                                          draggable
+                                          onDragStart={(e) => {
+                                            e.stopPropagation();
+                                            setDragItem({ type: "submenu", secIdx, menuIdx: mIdx, subIdx: sIdx });
+                                            e.dataTransfer.setData("text/plain", sub.id || sub.url);
+                                          }}
+                                          onDragOver={(e) => {
+                                            if (!dragItem || dragItem.type !== "submenu") return;
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            if (
+                                              dropTarget?.type !== "submenu" ||
+                                              dropTarget.secIdx !== secIdx ||
+                                              dropTarget.menuIdx !== mIdx ||
+                                              dropTarget.subIdx !== sIdx
+                                            ) {
+                                              setDropTarget({ type: "submenu", secIdx, menuIdx: mIdx, subIdx: sIdx });
+                                            }
+                                          }}
+                                          onDragLeave={(e) => {
+                                            e.stopPropagation();
+                                            if (
+                                              dropTarget?.type === "submenu" &&
+                                              dropTarget.secIdx === secIdx &&
+                                              dropTarget.menuIdx === mIdx &&
+                                              dropTarget.subIdx === sIdx
+                                            ) {
+                                              setDropTarget(null);
+                                            }
+                                          }}
+                                          onDrop={(e) => {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            if (dragItem?.type === "submenu") {
+                                              if (dragItem.secIdx === secIdx && dragItem.menuIdx === mIdx) {
+                                                moveSubmenu(secIdx, mIdx, dragItem.subIdx, sIdx);
+                                              } else {
+                                                moveSubmenuCrossMenu(dragItem.secIdx, dragItem.menuIdx, dragItem.subIdx, secIdx, mIdx, sIdx);
+                                              }
+                                            }
+                                            setDragItem(null);
+                                            setDropTarget(null);
+                                          }}
+                                          onDragEnd={() => {
+                                            setDragItem(null);
+                                            setDropTarget(null);
+                                          }}
                                           className={`console-submenu-item ${
+                                            isSubDragging ? "is-dragging" : ""
+                                          } ${
+                                            isSubDropTarget ? "is-drag-target" : ""
+                                          } ${
                                             isSubInactive ? "is-inactive" : ""
                                           }`}
                                         >
                                           <div className="console-submenu-left">
+                                            <div className="console-drag-handle" title="Drag to reorder tab/submenu">
+                                              <GripVertical size={13} />
+                                            </div>
                                             <div className="console-submenu-bullet">
                                               {sIdx + 1}
                                             </div>
@@ -1590,27 +1840,50 @@ export default function PageStructurePage() {
                     const Icon = meta.icon;
                     const isFirst = index === 0;
                     const isLast = index === settingsOrder.length - 1;
-                    const isDragging = draggedSettingsIndex === index;
+                    const isDragging = dragItem?.type === "settings" && dragItem.index === index;
+                    const isDropTarget = dropTarget?.type === "settings" && dropTarget.index === index;
                     const isInactive = inactiveItems.includes(path);
 
                     return (
                       <div
                         key={path}
                         draggable
-                        onDragStart={() => setDraggedSettingsIndex(index)}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          if (
-                            draggedSettingsIndex === null ||
-                            draggedSettingsIndex === index
-                          )
-                            return;
-                          moveSettingsItem(draggedSettingsIndex, index);
-                          setDraggedSettingsIndex(index);
+                        onDragStart={(e) => {
+                          e.stopPropagation();
+                          setDragItem({ type: "settings", index });
+                          e.dataTransfer.setData("text/plain", path);
                         }}
-                        onDragEnd={() => setDraggedSettingsIndex(null)}
+                        onDragOver={(e) => {
+                          if (!dragItem || dragItem.type !== "settings") return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (dropTarget?.type !== "settings" || dropTarget.index !== index) {
+                            setDropTarget({ type: "settings", index });
+                          }
+                        }}
+                        onDragLeave={(e) => {
+                          e.stopPropagation();
+                          if (dropTarget?.type === "settings" && dropTarget.index === index) {
+                            setDropTarget(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (dragItem?.type === "settings") {
+                            moveSettingsItem(dragItem.index, index);
+                          }
+                          setDragItem(null);
+                          setDropTarget(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragItem(null);
+                          setDropTarget(null);
+                        }}
                         className={`console-item-row ${
                           isDragging ? "is-dragging" : ""
+                        } ${
+                          isDropTarget ? "is-drag-target" : ""
                         } ${isInactive ? "is-inactive" : ""}`}
                       >
                         <div className="console-item-left">

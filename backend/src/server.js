@@ -31,12 +31,18 @@ app.set("trust proxy", 1);
 
 // Allowed origins for CORS with credentials
 const allowedOrigins = [
-  configuredClientUrl,
+  "https://lms.pahaldesign.com",
+  "http://lms.pahaldesign.com",
+  "https://lms.pahaldesign.com/lms",
   "http://lms.pahaldesign.com/lms",
   "https://apibc.pahaldesign.com",
+  configuredClientUrl,
+  "http://localhost:5173",
+  "http://localhost:3000",
   "http://localhost:3009",
   "http://127.0.0.1:5173",
   "http://127.0.0.1:3000",
+  "http://127.0.0.1:3009",
 ];
 
 app.use(
