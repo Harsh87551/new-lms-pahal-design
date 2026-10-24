@@ -167,7 +167,13 @@ const Topbar = ({ onMenuClick, sidebarOpen = true }) => {
           "/change-password",
         ];
 
-    const inactiveSet = new Set(consoleSettings?.inactiveItems || []);
+    const inactiveSettingsList = Array.isArray(consoleSettings?.inactiveSettingsItems)
+      ? consoleSettings.inactiveSettingsItems
+      : (consoleSettings?.inactiveItems || [])
+          .filter((item) => typeof item === "string" && item.startsWith("settings:"))
+          .map((item) => item.replace("settings:", ""));
+
+    const inactiveSet = new Set(inactiveSettingsList);
 
     const definitions = [
       {

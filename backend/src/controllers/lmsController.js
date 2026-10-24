@@ -743,10 +743,163 @@ export const createAnnouncement = async (req, res) => {
 // 9. LMS TEST SERIES (3-LEVEL DRILLDOWN)
 // Target Examination -> Subject / Paper -> Paper Classification -> Mock Tests
 // ==========================================
+// 9. LMS TEST SERIES (ADMIN CONTROL & 3-LEVEL DRILLDOWN)
+// Target Examination -> Subject / Paper -> Paper Classification -> Mock Tests
+// Admin Upload / Management for Subjects and Batches -> Visible on test-frontend-web
+// ==========================================
+
+let testSeriesSchemaChecked = false;
+export const ensureTestSeriesTables = async () => {
+  if (testSeriesSchemaChecked) return;
+  try {
+    // 1. Target Examinations
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lms_test_exams (
+        id INT(11) NOT NULL AUTO_INCREMENT,
+        name VARCHAR(150) NOT NULL,
+        slug VARCHAR(150) DEFAULT NULL,
+        description VARCHAR(255) DEFAULT NULL,
+        upcoming TINYINT(1) DEFAULT 0,
+        sort_order INT(11) DEFAULT 0,
+        status ENUM('Published', 'Draft', 'Archived') DEFAULT 'Published',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 2. Test Subjects
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lms_test_subjects (
+        id INT(11) NOT NULL AUTO_INCREMENT,
+        exam_id INT(11) NOT NULL,
+        name VARCHAR(150) NOT NULL,
+        description VARCHAR(255) DEFAULT NULL,
+        sort_order INT(11) DEFAULT 0,
+        status ENUM('Published', 'Draft', 'Archived') DEFAULT 'Published',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 3. Classifications
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lms_test_classifications (
+        id INT(11) NOT NULL AUTO_INCREMENT,
+        exam_id INT(11) NOT NULL,
+        subject_id INT(11) NOT NULL,
+        name VARCHAR(150) NOT NULL,
+        year INT(11) DEFAULT 2026,
+        manual_count INT(11) DEFAULT 0,
+        sort_order INT(11) DEFAULT 0,
+        status ENUM('Published', 'Draft', 'Archived') DEFAULT 'Published',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 4. Test Papers
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lms_test_papers (
+        id INT(11) NOT NULL AUTO_INCREMENT,
+        exam_id INT(11) NOT NULL DEFAULT 1,
+        subject_id INT(11) NOT NULL DEFAULT 1,
+        classification_id INT(11) NOT NULL DEFAULT 1,
+        batch_id INT(11) DEFAULT NULL,
+        batch_name VARCHAR(255) DEFAULT 'All Batches',
+        title VARCHAR(255) NOT NULL,
+        paper_format ENUM('PYQ', 'MCQ', 'Sketching', 'Hybrid') DEFAULT 'MCQ',
+        paper_scope ENUM('Full', 'Sectional') DEFAULT 'Full',
+        year INT(11) DEFAULT 2026,
+        total_questions INT(11) DEFAULT 30,
+        duration_minutes INT(11) DEFAULT 60,
+        total_marks INT(11) DEFAULT 100,
+        passing_marks INT(11) DEFAULT 40,
+        negative_marking DECIMAL(4,2) DEFAULT 0.25,
+        difficulty ENUM('Easy', 'Moderate', 'Hard') DEFAULT 'Moderate',
+        file_url VARCHAR(500) DEFAULT NULL,
+        test_url VARCHAR(500) DEFAULT NULL,
+        description TEXT DEFAULT NULL,
+        status ENUM('Published', 'Draft', 'Archived') DEFAULT 'Published',
+        created_by VARCHAR(100) DEFAULT 'Admin',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // Ensure columns batch_id, batch_name, test_url exist in lms_test_papers if table was created previously
+    try {
+      await pool.query("ALTER TABLE lms_test_papers ADD COLUMN batch_id INT(11) DEFAULT NULL AFTER classification_id");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_test_papers ADD COLUMN batch_name VARCHAR(255) DEFAULT 'All Batches' AFTER batch_id");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_test_papers ADD COLUMN test_url VARCHAR(500) DEFAULT NULL AFTER file_url");
+    } catch (_) {}
+
+    // Check if initial starter exams exist
+    const [[examCount]] = await pool.query("SELECT COUNT(*) as count FROM lms_test_exams");
+    if (Number(examCount?.count) === 0) {
+      await pool.query(`
+        INSERT INTO lms_test_exams (id, name, slug, description, upcoming, sort_order, status) VALUES
+        (1, 'NID DAT (B.Des & M.Des)', 'nid-dat', 'National Institute of Design Entrance Exam', 0, 1, 'Published'),
+        (2, 'NIFT Entrance Examination', 'nift', 'National Institute of Fashion Technology B.Des & B.FTech', 0, 2, 'Published'),
+        (3, 'UCEED / CEED (IIT)', 'uceed-ceed', 'Undergraduate & Common Entrance Exam for Design (IIT Bombay)', 0, 3, 'Published'),
+        (4, 'NATA & JEE B.Arch (Paper 2)', 'nata-jee', 'National Aptitude Test in Architecture & JEE Paper 2', 0, 4, 'Published');
+      `);
+
+      await pool.query(`
+        INSERT INTO lms_test_subjects (id, exam_id, name, description, sort_order, status) VALUES
+        (1, 1, 'Design Aptitude (DAT Prelims)', 'Visual perception, sketching & theme analysis', 1, 'Published'),
+        (2, 1, 'Studio Test & Material Handling (DAT Mains)', '3D modeling, wire, clay & craft studio simulation', 2, 'Published'),
+        (3, 2, 'Creative Ability Test (CAT)', 'Drawing, color composition, perspective & design ideas', 1, 'Published'),
+        (4, 2, 'General Ability Test (GAT)', 'Quantitative aptitude, analytical reasoning & English', 2, 'Published'),
+        (5, 3, 'Visualization & Spatial Ability', 'Mental rotation, 2D/3D transformations & geometry', 1, 'Published'),
+        (6, 4, 'Architectural Drawing & Awareness', 'Perspective drawing, building heritage & light-shade', 1, 'Published');
+      `);
+
+      await pool.query(`
+        INSERT INTO lms_test_classifications (id, exam_id, subject_id, name, year, sort_order, status) VALUES
+        (1, 1, 1, 'Full Length Mock Papers', 2026, 1, 'Published'),
+        (2, 1, 1, 'Sectional Practice Drills', 2026, 2, 'Published'),
+        (3, 2, 3, 'CAT Drawing Simulations', 2026, 1, 'Published'),
+        (4, 2, 4, 'GAT Speed Tests', 2026, 2, 'Published'),
+        (5, 3, 5, 'UCEED Part A & Part B Mock', 2026, 1, 'Published'),
+        (6, 4, 6, 'NATA Mock Test Series', 2026, 1, 'Published');
+      `);
+    }
+
+    // Check if initial starter mock papers exist
+    const [[paperCount]] = await pool.query("SELECT COUNT(*) as count FROM lms_test_papers");
+    if (Number(paperCount?.count) === 0) {
+      await pool.query(`
+        INSERT INTO lms_test_papers (exam_id, subject_id, classification_id, batch_name, title, paper_format, paper_scope, year, total_questions, duration_minutes, total_marks, passing_marks, negative_marking, difficulty, file_url, test_url, description, status) VALUES
+        (1, 1, 1, 'NID 2026 Foundation Batch', 'NID DAT Prelims All-India Mock Paper 1', 'Hybrid', 'Full', 2026, 30, 180, 100, 45, 0.25, 'Moderate', 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', '/test-series/attempt/1', 'Full 3-hour official simulation covering Part A Objective MCQs and Part B Drawing / Perspective questions.', 'Published'),
+        (1, 1, 1, 'NID 2026 Foundation Batch', 'NID DAT Prelims All-India Mock Paper 2', 'Hybrid', 'Full', 2026, 30, 180, 100, 45, 0.25, 'Hard', 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', '/test-series/attempt/2', 'Comprehensive test with emphasis on visual perception, proportions, visual puzzle questions and storyboards.', 'Published'),
+        (2, 3, 3, 'NIFT 2026 Target Batch', 'NIFT CAT Creative Ability Practice Simulation 1', 'Sketching', 'Full', 2026, 3, 120, 100, 40, 0.00, 'Moderate', 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', '/test-series/attempt/3', 'Three creative design challenges: Grid composition, Product redesign, and Comic strip storytelling.', 'Published'),
+        (2, 4, 4, 'NIFT 2026 Target Batch', 'NIFT GAT General Ability Online Timed Mock 1', 'MCQ', 'Full', 2026, 100, 120, 100, 40, 0.25, 'Moderate', 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', '/test-series/attempt/4', 'Timed quantitative aptitude, analytical reasoning, communication ability and business domain GK.', 'Published'),
+        (3, 5, 5, 'UCEED 2026 Cohort', 'UCEED Full Mock Examination 1 (Part A + B)', 'Hybrid', 'Full', 2026, 69, 180, 300, 120, 0.33, 'Hard', 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', '/test-series/attempt/5', 'Strict computer-based mock following standard IIT UCEED exam pattern (NAT, MSQ, MCQ, and Part B Sketching).', 'Published'),
+        (4, 6, 6, 'NATA & JEE B.Arch Batch', 'NATA Drawing & Architecture Aptitude Mock 1', 'Hybrid', 'Full', 2026, 50, 180, 200, 80, 0.00, 'Moderate', 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', '/test-series/attempt/6', '3D object visualization, light & shade rendering, architectural terminology and perspective sketches.', 'Published'),
+        (1, 1, 2, 'All Batches', 'Design Thinking & Creative Aptitude Practice Drill', 'MCQ', 'Sectional', 2026, 25, 45, 50, 20, 0.25, 'Easy', 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', '/test-series/attempt/7', 'Topic-wise practice drill focusing on lateral thinking, riddles, optical illusions and observation skills.', 'Published'),
+        (2, 4, 4, 'All Batches', 'English Comprehension & Grammar Practice Drill', 'MCQ', 'Sectional', 2026, 30, 40, 30, 12, 0.25, 'Easy', 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', '/test-series/attempt/8', 'Sectional English vocabulary, idiom usage, reading comprehension and grammatical sentence corrections.', 'Draft');
+      `);
+    }
+
+    testSeriesSchemaChecked = true;
+  } catch (err) {
+    console.error("ensureTestSeriesTables notice:", err.message);
+  }
+};
 
 // GET /api/test-series/structure
 export const getTestSeriesStructure = async (req, res) => {
   try {
+    await ensureTestSeriesTables();
+
     // 1. Fetch all published Target Examinations
     const [exams] = await pool.query(
       "SELECT id, name, slug, description, upcoming, sort_order FROM lms_test_exams WHERE status = 'Published' ORDER BY sort_order ASC, id ASC"
@@ -826,20 +979,99 @@ export const getTestSeriesStructure = async (req, res) => {
   }
 };
 
-// GET /api/test-series/tests
+// GET /api/test-series/options (Dropdown metadata for admin)
+export const getTestSeriesOptions = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+
+    const [exams] = await pool.query(
+      "SELECT id, name, slug, description, upcoming FROM lms_test_exams WHERE status = 'Published' ORDER BY sort_order ASC, id ASC"
+    );
+    const [testSubjects] = await pool.query(
+      "SELECT id, exam_id, name, description FROM lms_test_subjects WHERE status = 'Published' ORDER BY sort_order ASC, id ASC"
+    );
+    const [lmsSubjects] = await pool.query(
+      "SELECT id, subject_name as name, description, color FROM lms_subjects WHERE status = 1 ORDER BY sort_order ASC, id ASC"
+    );
+
+    // Fetch batches from CRM batches table
+    let batches = [];
+    try {
+      const [batchRows] = await pool.query(
+        "SELECT ID as id, batchname as name, course, batch_type, year FROM batches WHERE status = 1 ORDER BY ID DESC"
+      );
+      batches = batchRows;
+    } catch (_) {}
+
+    const [classifications] = await pool.query(
+      "SELECT id, exam_id, subject_id, name, year FROM lms_test_classifications WHERE status = 'Published' ORDER BY sort_order ASC, id ASC"
+    );
+
+    // Merge and deduplicate subjects
+    const subjectList = testSubjects.length > 0 ? testSubjects : lmsSubjects;
+
+    return res.json({
+      success: true,
+      exams,
+      subjects: subjectList,
+      allSubjects: [...testSubjects, ...lmsSubjects],
+      batches,
+      classifications,
+      formats: ["MCQ", "PYQ", "Sketching", "Hybrid"],
+      scopes: ["Full", "Sectional"],
+      difficulties: ["Easy", "Moderate", "Hard"],
+      years: [2027, 2026, 2025, 2024, 2023],
+    });
+  } catch (error) {
+    console.error("Error in getTestSeriesOptions:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// GET /api/test-series/tests (Admin Control & Student Web visibility)
 export const getTestSeriesPapers = async (req, res) => {
   try {
-    const { exam, subject, paper, classification, format, scope, search } = req.query;
+    await ensureTestSeriesTables();
+
+    const {
+      exam,
+      subject,
+      batch,
+      paper,
+      classification,
+      format,
+      scope,
+      difficulty,
+      status,
+      admin,
+      search,
+    } = req.query;
 
     let query = `
-      SELECT p.*, e.name as exam_name, s.name as subject_name, c.name as classification_name
+      SELECT p.*,
+             COALESCE(e.name, 'All Examinations') as exam_name,
+             COALESCE(s.name, 'General Subject') as subject_name,
+             COALESCE(c.name, 'Mock Paper') as classification_name,
+             COALESCE(p.batch_name, b.batchname, 'All Batches') as assigned_batch_name
       FROM lms_test_papers p
       LEFT JOIN lms_test_exams e ON p.exam_id = e.id
       LEFT JOIN lms_test_subjects s ON p.subject_id = s.id
       LEFT JOIN lms_test_classifications c ON p.classification_id = c.id
-      WHERE p.status = 'Published'
+      LEFT JOIN batches b ON p.batch_id = b.ID
+      WHERE 1=1
     `;
     const params = [];
+
+    // Admin vs Student Web Filter:
+    // If student web accesses, only 'Published' tests are shown.
+    // If admin requests, allows filtering by status or showing all.
+    const isAdmin = admin === "true" || admin === true || admin === "1";
+    if (status && status !== "all") {
+      query += " AND p.status = ?";
+      params.push(status);
+    } else if (!isAdmin) {
+      query += " AND p.status = 'Published'";
+    }
 
     // Filter by Exam (name or id)
     if (exam && exam !== "all") {
@@ -863,7 +1095,18 @@ export const getTestSeriesPapers = async (req, res) => {
       }
     }
 
-    // Filter by Paper Classification (name or id)
+    // Filter by Batch
+    if (batch && batch !== "all") {
+      if (!isNaN(batch)) {
+        query += " AND (p.batch_id = ? OR p.batch_name LIKE ?)";
+        params.push(Number(batch), `%${batch}%`);
+      } else {
+        query += " AND (p.batch_name LIKE ? OR b.batchname LIKE ?)";
+        params.push(`%${batch}%`, `%${batch}%`);
+      }
+    }
+
+    // Filter by Paper Classification
     const targetPaper = paper || classification;
     if (targetPaper && targetPaper !== "all") {
       if (!isNaN(targetPaper)) {
@@ -875,29 +1118,54 @@ export const getTestSeriesPapers = async (req, res) => {
       }
     }
 
-    // Filter by Paper Format ('PYQ', 'MCQ', 'Sketching', 'Hybrid')
+    // Filter by Format
     if (format && format !== "all") {
       query += " AND p.paper_format = ?";
       params.push(format);
     }
 
-    // Filter by Paper Scope ('Full', 'Sectional')
+    // Filter by Scope
     if (scope && scope !== "All" && scope !== "all") {
       query += " AND p.paper_scope = ?";
       params.push(scope);
     }
 
+    // Filter by Difficulty
+    if (difficulty && difficulty !== "all") {
+      query += " AND p.difficulty = ?";
+      params.push(difficulty);
+    }
+
     // Filter by Keyword Search
     if (search && search.trim() !== "") {
       const q = `%${search.trim()}%`;
-      query += " AND (p.title LIKE ? OR p.description LIKE ?)";
-      params.push(q, q);
+      query += " AND (p.title LIKE ? OR p.description LIKE ? OR s.name LIKE ? OR e.name LIKE ? OR p.batch_name LIKE ?)";
+      params.push(q, q, q, q, q);
     }
 
     query += " ORDER BY p.year DESC, p.id DESC";
 
     const [rows] = await pool.query(query, params);
-    return res.json({ success: true, count: rows.length, tests: rows });
+
+    // Compute Summary Stats
+    const [[statTotal]] = await pool.query("SELECT COUNT(*) as total FROM lms_test_papers");
+    const [[statPublished]] = await pool.query("SELECT COUNT(*) as published FROM lms_test_papers WHERE status = 'Published'");
+    const [[statDraft]] = await pool.query("SELECT COUNT(*) as draft FROM lms_test_papers WHERE status = 'Draft'");
+    const [[statSubjects]] = await pool.query("SELECT COUNT(DISTINCT subject_id) as subjects FROM lms_test_papers");
+    const [[statBatches]] = await pool.query("SELECT COUNT(DISTINCT batch_name) as batches FROM lms_test_papers WHERE batch_name IS NOT NULL AND batch_name != ''");
+
+    return res.json({
+      success: true,
+      count: rows.length,
+      tests: rows,
+      stats: {
+        total: Number(statTotal?.total || 0),
+        published: Number(statPublished?.published || 0),
+        draft: Number(statDraft?.draft || 0),
+        subjectsCount: Number(statSubjects?.subjects || 0),
+        batchesCount: Number(statBatches?.batches || 0),
+      },
+    });
   } catch (error) {
     console.error("Error in getTestSeriesPapers:", error);
     return res.status(500).json({ success: false, message: error.message });
@@ -907,13 +1175,16 @@ export const getTestSeriesPapers = async (req, res) => {
 // GET /api/test-series/tests/:id
 export const getTestPaperById = async (req, res) => {
   try {
+    await ensureTestSeriesTables();
     const { id } = req.params;
     const [rows] = await pool.query(
-      `SELECT p.*, e.name as exam_name, s.name as subject_name, c.name as classification_name
+      `SELECT p.*, e.name as exam_name, s.name as subject_name, c.name as classification_name,
+              COALESCE(p.batch_name, b.batchname, 'All Batches') as assigned_batch_name
        FROM lms_test_papers p
        LEFT JOIN lms_test_exams e ON p.exam_id = e.id
        LEFT JOIN lms_test_subjects s ON p.subject_id = s.id
        LEFT JOIN lms_test_classifications c ON p.classification_id = c.id
+       LEFT JOIN batches b ON p.batch_id = b.ID
        WHERE p.id = ?`,
       [id]
     );
@@ -924,6 +1195,312 @@ export const getTestPaperById = async (req, res) => {
 
     return res.json({ success: true, test: rows[0] });
   } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/test-series/tests (Admin Upload Test)
+export const createTestPaper = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const {
+      title,
+      exam_id,
+      exam_name,
+      subject_id,
+      subject_name,
+      classification_id,
+      batch_id,
+      batch_name,
+      paper_format = "MCQ",
+      paper_scope = "Full",
+      year = new Date().getFullYear(),
+      total_questions = 30,
+      duration_minutes = 60,
+      total_marks = 100,
+      passing_marks = 40,
+      negative_marking = 0.25,
+      difficulty = "Moderate",
+      file_url = "",
+      test_url = "",
+      description = "",
+      status = "Published",
+      created_by = "Admin",
+    } = req.body || {};
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({ success: false, message: "Test title is required" });
+    }
+
+    // Resolve or find exam_id
+    let resolvedExamId = Number(exam_id) || null;
+    if (!resolvedExamId && exam_name) {
+      const [exRows] = await pool.query("SELECT id FROM lms_test_exams WHERE name = ? LIMIT 1", [exam_name.trim()]);
+      if (exRows.length > 0) resolvedExamId = exRows[0].id;
+      else {
+        const [newEx] = await pool.query(
+          "INSERT INTO lms_test_exams (name, slug, sort_order) VALUES (?, ?, 10)",
+          [exam_name.trim(), exam_name.toLowerCase().replace(/[^a-z0-9]/g, "-")]
+        );
+        resolvedExamId = newEx.insertId;
+      }
+    }
+    if (!resolvedExamId) resolvedExamId = 1;
+
+    // Resolve or find subject_id
+    let resolvedSubjectId = Number(subject_id) || null;
+    if (!resolvedSubjectId && subject_name) {
+      const [subRows] = await pool.query("SELECT id FROM lms_test_subjects WHERE name = ? LIMIT 1", [subject_name.trim()]);
+      if (subRows.length > 0) resolvedSubjectId = subRows[0].id;
+      else {
+        const [newSub] = await pool.query(
+          "INSERT INTO lms_test_subjects (exam_id, name, sort_order) VALUES (?, ?, 10)",
+          [resolvedExamId, subject_name.trim()]
+        );
+        resolvedSubjectId = newSub.insertId;
+      }
+    }
+    if (!resolvedSubjectId) resolvedSubjectId = 1;
+
+    // Resolve classification_id
+    let resolvedClassId = Number(classification_id) || 1;
+
+    const [result] = await pool.query(
+      `INSERT INTO lms_test_papers (
+        exam_id, subject_id, classification_id, batch_id, batch_name,
+        title, paper_format, paper_scope, year, total_questions,
+        duration_minutes, total_marks, passing_marks, negative_marking,
+        difficulty, file_url, test_url, description, status, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        resolvedExamId,
+        resolvedSubjectId,
+        resolvedClassId,
+        batch_id ? Number(batch_id) : null,
+        batch_name?.trim() || "All Batches",
+        title.trim(),
+        paper_format,
+        paper_scope,
+        Number(year) || 2026,
+        Number(total_questions) || 30,
+        Number(duration_minutes) || 60,
+        Number(total_marks) || 100,
+        Number(passing_marks) || 40,
+        Number(negative_marking) || 0,
+        difficulty,
+        file_url?.trim() || null,
+        test_url?.trim() || null,
+        description?.trim() || null,
+        status || "Published",
+        created_by || "Admin",
+      ]
+    );
+
+    const [newTest] = await pool.query(
+      `SELECT p.*, e.name as exam_name, s.name as subject_name, c.name as classification_name,
+              COALESCE(p.batch_name, b.batchname, 'All Batches') as assigned_batch_name
+       FROM lms_test_papers p
+       LEFT JOIN lms_test_exams e ON p.exam_id = e.id
+       LEFT JOIN lms_test_subjects s ON p.subject_id = s.id
+       LEFT JOIN lms_test_classifications c ON p.classification_id = c.id
+       LEFT JOIN batches b ON p.batch_id = b.ID
+       WHERE p.id = ?`,
+      [result.insertId]
+    );
+
+    return res.json({
+      success: true,
+      message: `Test "${title.trim()}" created successfully and ${status === "Published" ? "is now visible on test website" : "saved as draft"}.`,
+      test: newTest[0],
+    });
+  } catch (error) {
+    console.error("Error in createTestPaper:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// PUT /api/test-series/tests/:id (Admin Update Test)
+export const updateTestPaper = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const { id } = req.params;
+    const {
+      title,
+      exam_id,
+      exam_name,
+      subject_id,
+      subject_name,
+      classification_id,
+      batch_id,
+      batch_name,
+      paper_format,
+      paper_scope,
+      year,
+      total_questions,
+      duration_minutes,
+      total_marks,
+      passing_marks,
+      negative_marking,
+      difficulty,
+      file_url,
+      test_url,
+      description,
+      status,
+    } = req.body || {};
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({ success: false, message: "Test title is required" });
+    }
+
+    // Resolve exam_id if name passed
+    let resolvedExamId = Number(exam_id) || null;
+    if (!resolvedExamId && exam_name) {
+      const [exRows] = await pool.query("SELECT id FROM lms_test_exams WHERE name = ? LIMIT 1", [exam_name.trim()]);
+      if (exRows.length > 0) resolvedExamId = exRows[0].id;
+    }
+
+    // Resolve subject_id if name passed
+    let resolvedSubjectId = Number(subject_id) || null;
+    if (!resolvedSubjectId && subject_name) {
+      const [subRows] = await pool.query("SELECT id FROM lms_test_subjects WHERE name = ? LIMIT 1", [subject_name.trim()]);
+      if (subRows.length > 0) resolvedSubjectId = subRows[0].id;
+    }
+
+    await pool.query(
+      `UPDATE lms_test_papers SET
+        title = ?,
+        exam_id = COALESCE(?, exam_id),
+        subject_id = COALESCE(?, subject_id),
+        classification_id = COALESCE(?, classification_id),
+        batch_id = ?,
+        batch_name = ?,
+        paper_format = COALESCE(?, paper_format),
+        paper_scope = COALESCE(?, paper_scope),
+        year = COALESCE(?, year),
+        total_questions = COALESCE(?, total_questions),
+        duration_minutes = COALESCE(?, duration_minutes),
+        total_marks = COALESCE(?, total_marks),
+        passing_marks = COALESCE(?, passing_marks),
+        negative_marking = COALESCE(?, negative_marking),
+        difficulty = COALESCE(?, difficulty),
+        file_url = ?,
+        test_url = ?,
+        description = ?,
+        status = COALESCE(?, status)
+      WHERE id = ?`,
+      [
+        title.trim(),
+        resolvedExamId,
+        resolvedSubjectId,
+        classification_id ? Number(classification_id) : null,
+        batch_id ? Number(batch_id) : null,
+        batch_name?.trim() || "All Batches",
+        paper_format,
+        paper_scope,
+        year ? Number(year) : null,
+        total_questions ? Number(total_questions) : null,
+        duration_minutes ? Number(duration_minutes) : null,
+        total_marks ? Number(total_marks) : null,
+        passing_marks ? Number(passing_marks) : null,
+        negative_marking !== undefined ? Number(negative_marking) : null,
+        difficulty,
+        file_url?.trim() || null,
+        test_url?.trim() || null,
+        description?.trim() || null,
+        status,
+        id,
+      ]
+    );
+
+    const [updated] = await pool.query(
+      `SELECT p.*, e.name as exam_name, s.name as subject_name, c.name as classification_name,
+              COALESCE(p.batch_name, b.batchname, 'All Batches') as assigned_batch_name
+       FROM lms_test_papers p
+       LEFT JOIN lms_test_exams e ON p.exam_id = e.id
+       LEFT JOIN lms_test_subjects s ON p.subject_id = s.id
+       LEFT JOIN lms_test_classifications c ON p.classification_id = c.id
+       LEFT JOIN batches b ON p.batch_id = b.ID
+       WHERE p.id = ?`,
+      [id]
+    );
+
+    return res.json({
+      success: true,
+      message: `Test "${title.trim()}" updated successfully.`,
+      test: updated[0],
+    });
+  } catch (error) {
+    console.error("Error in updateTestPaper:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// DELETE /api/test-series/tests/:id
+export const deleteTestPaper = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const { id } = req.params;
+    await pool.query("DELETE FROM lms_test_papers WHERE id = ?", [id]);
+    return res.json({ success: true, message: "Test paper deleted successfully." });
+  } catch (error) {
+    console.error("Error in deleteTestPaper:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// PATCH /api/test-series/tests/:id/status (Active/Inactive Toggle)
+export const toggleTestPaperStatus = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const { id } = req.params;
+    const { status } = req.body || {};
+
+    let targetStatus = status;
+    if (!targetStatus) {
+      const [curr] = await pool.query("SELECT status FROM lms_test_papers WHERE id = ?", [id]);
+      if (curr.length === 0) return res.status(404).json({ success: false, message: "Test not found" });
+      targetStatus = curr[0].status === "Published" ? "Draft" : "Published";
+    }
+
+    await pool.query("UPDATE lms_test_papers SET status = ? WHERE id = ?", [targetStatus, id]);
+
+    return res.json({
+      success: true,
+      message: `Test is now ${targetStatus} (${targetStatus === "Published" ? "Visible on test-frontend-web" : "Hidden from test-frontend-web"}).`,
+      status: targetStatus,
+    });
+  } catch (error) {
+    console.error("Error in toggleTestPaperStatus:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/test-series/tests/bulk (Bulk Publish, Draft, or Delete)
+export const batchTestPaperActions = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const { ids, action, status } = req.body || {};
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No test papers selected" });
+    }
+
+    if (action === "delete") {
+      await pool.query("DELETE FROM lms_test_papers WHERE id IN (?)", [ids]);
+      return res.json({ success: true, message: `${ids.length} test papers deleted successfully.` });
+    }
+
+    if (action === "status" || action === "publish" || action === "draft") {
+      const targetStatus = action === "publish" ? "Published" : action === "draft" ? "Draft" : (status || "Published");
+      await pool.query("UPDATE lms_test_papers SET status = ? WHERE id IN (?)", [targetStatus, ids]);
+      return res.json({
+        success: true,
+        message: `${ids.length} test papers marked as ${targetStatus}.`,
+      });
+    }
+
+    return res.status(400).json({ success: false, message: "Unknown action" });
+  } catch (error) {
+    console.error("Error in batchTestPaperActions:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -1400,6 +1977,8 @@ export const getConsoleNavigationOrder = async (req, res) => {
           sidebarOrder: Array.isArray(val.sidebarOrder) ? val.sidebarOrder : [],
           settingsOrder: Array.isArray(val.settingsOrder) ? val.settingsOrder : [],
           inactiveItems: Array.isArray(val.inactiveItems) ? val.inactiveItems : [],
+          inactiveSidebarItems: Array.isArray(val.inactiveSidebarItems) ? val.inactiveSidebarItems : [],
+          inactiveSettingsItems: Array.isArray(val.inactiveSettingsItems) ? val.inactiveSettingsItems : [],
           hierarchy: Array.isArray(val.hierarchy) ? val.hierarchy : null,
         },
       });
@@ -1417,12 +1996,14 @@ export const getConsoleNavigationOrder = async (req, res) => {
 
 export const saveConsoleNavigationOrder = async (req, res) => {
   try {
-    const { sidebarOrder, settingsOrder, inactiveItems, hierarchy } = req.body || {};
+    const { sidebarOrder, settingsOrder, inactiveItems, inactiveSidebarItems, inactiveSettingsItems, hierarchy } = req.body || {};
 
     const orderData = {
       sidebarOrder: Array.isArray(sidebarOrder) ? sidebarOrder : [],
       settingsOrder: Array.isArray(settingsOrder) ? settingsOrder : [],
       inactiveItems: Array.isArray(inactiveItems) ? inactiveItems : [],
+      inactiveSidebarItems: Array.isArray(inactiveSidebarItems) ? inactiveSidebarItems : [],
+      inactiveSettingsItems: Array.isArray(inactiveSettingsItems) ? inactiveSettingsItems : [],
       hierarchy: Array.isArray(hierarchy) ? hierarchy : null,
     };
 

@@ -20,9 +20,11 @@ import {
   PlusSquare,
   X,
   Edit2,
-  Trash2,
   Layers,
   FolderOpen,
+  Pencil,
+  Power,
+  Plus,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { lmsAPI } from "../services/api";
@@ -86,13 +88,36 @@ export default function PageStructurePage() {
     return DEFAULT_SETTINGS_ORDER;
   });
 
-  const [inactiveItems, setInactiveItems] = useState(() => {
+  const [inactiveSidebarItems, setInactiveSidebarItems] = useState(() => {
     try {
       const saved = localStorage.getItem("console_nav_order");
       if (saved) {
         const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.inactiveSidebarItems)) {
+          return parsed.inactiveSidebarItems;
+        }
         if (Array.isArray(parsed.inactiveItems)) {
-          return parsed.inactiveItems;
+          return parsed.inactiveItems.filter(
+            (p) => typeof p === "string" && !p.startsWith("settings:")
+          );
+        }
+      }
+    } catch {}
+    return [];
+  });
+
+  const [inactiveSettingsItems, setInactiveSettingsItems] = useState(() => {
+    try {
+      const saved = localStorage.getItem("console_nav_order");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.inactiveSettingsItems)) {
+          return parsed.inactiveSettingsItems;
+        }
+        if (Array.isArray(parsed.inactiveItems)) {
+          return parsed.inactiveItems
+            .filter((p) => typeof p === "string" && p.startsWith("settings:"))
+            .map((p) => p.replace("settings:", ""));
         }
       }
     } catch {}
@@ -107,17 +132,32 @@ export default function PageStructurePage() {
         const h = Array.isArray(parsed.hierarchy) && parsed.hierarchy.length > 0
           ? hydrateHierarchy(parsed.hierarchy)
           : DEFAULT_LMS_HIERARCHY;
+        const sideInactive = Array.isArray(parsed.inactiveSidebarItems)
+          ? parsed.inactiveSidebarItems
+          : (Array.isArray(parsed.inactiveItems)
+              ? parsed.inactiveItems.filter((p) => typeof p === "string" && !p.startsWith("settings:"))
+              : []);
+        const setInactive = Array.isArray(parsed.inactiveSettingsItems)
+          ? parsed.inactiveSettingsItems
+          : (Array.isArray(parsed.inactiveItems)
+              ? parsed.inactiveItems
+                  .filter((p) => typeof p === "string" && p.startsWith("settings:"))
+                  .map((p) => p.replace("settings:", ""))
+              : []);
+
         return {
           hierarchy: h,
           settingsOrder: Array.isArray(parsed.settingsOrder) ? parsed.settingsOrder : DEFAULT_SETTINGS_ORDER,
-          inactiveItems: Array.isArray(parsed.inactiveItems) ? parsed.inactiveItems : [],
+          inactiveSidebarItems: sideInactive,
+          inactiveSettingsItems: setInactive,
         };
       }
     } catch {}
     return {
       hierarchy: DEFAULT_LMS_HIERARCHY,
       settingsOrder: DEFAULT_SETTINGS_ORDER,
-      inactiveItems: [],
+      inactiveSidebarItems: [],
+      inactiveSettingsItems: [],
     };
   });
 
@@ -136,7 +176,6 @@ export default function PageStructurePage() {
   const [savingNav, setSavingNav] = useState(false);
   const [dragItem, setDragItem] = useState(null);
   const [dropTarget, setDropTarget] = useState(null);
-  const [activeTab, setActiveTab] = useState("all"); // "all", "sidebar", "settings", "datatable"
 
   // Raw Database Table State
   const [dbPages, setDbPages] = useState([]);
@@ -166,6 +205,26 @@ export default function PageStructurePage() {
   const [formIcon, setFormIcon] = useState("fa fa-circle-o");
   const [formColor, setFormColor] = useState("#4f46e5");
 
+  // Navigation Hierarchy Edit Modal State
+  const [structureModal, setStructureModal] = useState({
+    isOpen: false,
+    type: null, // "section", "menu", "submenu", "setting"
+    item: null,
+    secIdx: null,
+    menuIdx: null,
+    subIdx: null,
+    name: "",
+    url: "",
+    description: "",
+    permission: "",
+    newMenuName: "",
+    newMenuUrl: "",
+    newMenuDesc: "",
+    newSubName: "",
+    newSubUrl: "",
+    newSubPermission: "",
+  });
+
   // Flat sidebar order computed from the current hierarchy
   const currentSidebarOrder = useMemo(() => {
     return flattenHierarchy(hierarchy);
@@ -174,14 +233,22 @@ export default function PageStructurePage() {
   // Determine if there are unsaved order changes
   const hasUnsavedChanges = useMemo(() => {
     return (
-      JSON.stringify(currentSidebarOrder) !==
-        JSON.stringify(flattenHierarchy(initialState.hierarchy)) ||
+      JSON.stringify(serializeHierarchy(hierarchy)) !==
+        JSON.stringify(serializeHierarchy(initialState.hierarchy)) ||
       JSON.stringify(settingsOrder) !==
         JSON.stringify(initialState.settingsOrder) ||
-      JSON.stringify([...inactiveItems].sort()) !==
-        JSON.stringify([...initialState.inactiveItems].sort())
+      JSON.stringify([...inactiveSidebarItems].sort()) !==
+        JSON.stringify([...(initialState.inactiveSidebarItems || [])].sort()) ||
+      JSON.stringify([...inactiveSettingsItems].sort()) !==
+        JSON.stringify([...(initialState.inactiveSettingsItems || [])].sort())
     );
-  }, [currentSidebarOrder, settingsOrder, inactiveItems, initialState]);
+  }, [
+    hierarchy,
+    settingsOrder,
+    inactiveSidebarItems,
+    inactiveSettingsItems,
+    initialState,
+  ]);
 
   // Count total pages across sections
   const totalSidebarPagesCount = useMemo(() => {
@@ -213,9 +280,21 @@ export default function PageStructurePage() {
           ),
         ];
 
-        const safeInactive = Array.isArray(orderData.inactiveItems)
-          ? orderData.inactiveItems
-          : [];
+        const safeSidebarInactive = Array.isArray(orderData.inactiveSidebarItems)
+          ? orderData.inactiveSidebarItems
+          : (Array.isArray(orderData.inactiveItems)
+              ? orderData.inactiveItems.filter(
+                  (p) => typeof p === "string" && !p.startsWith("settings:")
+                )
+              : []);
+
+        const safeSettingsInactive = Array.isArray(orderData.inactiveSettingsItems)
+          ? orderData.inactiveSettingsItems
+          : (Array.isArray(orderData.inactiveItems)
+              ? orderData.inactiveItems
+                  .filter((p) => typeof p === "string" && p.startsWith("settings:"))
+                  .map((p) => p.replace("settings:", ""))
+              : []);
 
         // Check if custom hierarchy exists in backend orderData
         let activeHierarchy = null;
@@ -237,12 +316,14 @@ export default function PageStructurePage() {
         }
 
         setSettingsOrder(safeSettings);
-        setInactiveItems(safeInactive);
+        setInactiveSidebarItems(safeSidebarInactive);
+        setInactiveSettingsItems(safeSettingsInactive);
         setHierarchy(activeHierarchy);
         setInitialState({
           hierarchy: activeHierarchy,
           settingsOrder: safeSettings,
-          inactiveItems: safeInactive,
+          inactiveSidebarItems: safeSidebarInactive,
+          inactiveSettingsItems: safeSettingsInactive,
         });
 
         try {
@@ -251,7 +332,12 @@ export default function PageStructurePage() {
             JSON.stringify({
               sidebarOrder: flattenHierarchy(activeHierarchy),
               settingsOrder: safeSettings,
-              inactiveItems: safeInactive,
+              inactiveSidebarItems: safeSidebarInactive,
+              inactiveSettingsItems: safeSettingsInactive,
+              inactiveItems: [
+                ...safeSidebarInactive,
+                ...safeSettingsInactive.map((p) => "settings:" + p),
+              ],
               hierarchy: serializeHierarchy(activeHierarchy),
             })
           );
@@ -261,19 +347,37 @@ export default function PageStructurePage() {
           const cached = localStorage.getItem("console_nav_order");
           if (cached) {
             const parsed = JSON.parse(cached);
-            const loadedSettings = Array.isArray(parsed.settingsOrder) ? parsed.settingsOrder : DEFAULT_SETTINGS_ORDER;
-            const loadedInactive = Array.isArray(parsed.inactiveItems) ? parsed.inactiveItems : [];
-            const loadedHierarchy = Array.isArray(parsed.hierarchy) && parsed.hierarchy.length > 0
-              ? hydrateHierarchy(parsed.hierarchy)
-              : DEFAULT_LMS_HIERARCHY;
+            const loadedSettings = Array.isArray(parsed.settingsOrder)
+              ? parsed.settingsOrder
+              : DEFAULT_SETTINGS_ORDER;
+            const loadedSidebarInactive = Array.isArray(parsed.inactiveSidebarItems)
+              ? parsed.inactiveSidebarItems
+              : (Array.isArray(parsed.inactiveItems)
+                  ? parsed.inactiveItems.filter(
+                      (p) => typeof p === "string" && !p.startsWith("settings:")
+                    )
+                  : []);
+            const loadedSettingsInactive = Array.isArray(parsed.inactiveSettingsItems)
+              ? parsed.inactiveSettingsItems
+              : (Array.isArray(parsed.inactiveItems)
+                  ? parsed.inactiveItems
+                      .filter((p) => typeof p === "string" && p.startsWith("settings:"))
+                      .map((p) => p.replace("settings:", ""))
+                  : []);
+            const loadedHierarchy =
+              Array.isArray(parsed.hierarchy) && parsed.hierarchy.length > 0
+                ? hydrateHierarchy(parsed.hierarchy)
+                : DEFAULT_LMS_HIERARCHY;
 
             setSettingsOrder(loadedSettings);
-            setInactiveItems(loadedInactive);
+            setInactiveSidebarItems(loadedSidebarInactive);
+            setInactiveSettingsItems(loadedSettingsInactive);
             setHierarchy(loadedHierarchy);
             setInitialState({
               hierarchy: loadedHierarchy,
               settingsOrder: loadedSettings,
-              inactiveItems: loadedInactive,
+              inactiveSidebarItems: loadedSidebarInactive,
+              inactiveSettingsItems: loadedSettingsInactive,
             });
           }
         } catch {}
@@ -447,15 +551,380 @@ export default function PageStructurePage() {
     moveSettingsItem(index, settingsOrder.length - 1);
   };
 
-  // Toggle Active / Inactive for any section, main menu, or submenu
-  const toggleItemActive = (key) => {
-    setInactiveItems((prev) => {
+  // Toggle Active / Inactive for Sidebar section, main menu, or submenu
+  const toggleSidebarItemActive = (key) => {
+    setInactiveSidebarItems((prev) => {
       if (prev.includes(key)) {
         return prev.filter((p) => p !== key);
       } else {
         return [...prev, key];
       }
     });
+  };
+
+  // Toggle Active / Inactive for Settings Dropdown items
+  const toggleSettingItemActive = (path) => {
+    setInactiveSettingsItems((prev) => {
+      if (prev.includes(path)) {
+        return prev.filter((p) => p !== path);
+      } else {
+        return [...prev, path];
+      }
+    });
+  };
+
+  // Open Hierarchical Navigation Edit Modal
+  const handleOpenStructureModal = (type, item, secIdx, menuIdx = null, subIdx = null) => {
+    setStructureModal({
+      isOpen: true,
+      type,
+      item,
+      secIdx,
+      menuIdx,
+      subIdx,
+      name: item?.name || item?.title || "",
+      url: item?.url || item?.path || "",
+      description: item?.description || "",
+      permission: item?.permission || "",
+      newMenuName: "",
+      newMenuUrl: "",
+      newMenuDesc: "",
+      newSubName: "",
+      newSubUrl: "",
+      newSubPermission: "",
+    });
+  };
+
+  const handleCloseStructureModal = () => {
+    setStructureModal((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  // Central helper to persist navigation state immediately to localStorage, live events, and backend MySQL database
+  const persistNavigationState = async (
+    targetHierarchy = hierarchy,
+    targetSettingsOrder = settingsOrder,
+    targetSidebarInactive = inactiveSidebarItems,
+    targetSettingsInactive = inactiveSettingsItems
+  ) => {
+    const flatSidebar = flattenHierarchy(targetHierarchy);
+    const serializedHierarchy = serializeHierarchy(targetHierarchy);
+
+    const combinedLegacyInactive = [
+      ...targetSidebarInactive,
+      ...targetSettingsInactive.map((p) => "settings:" + p),
+    ];
+
+    const orderData = {
+      sidebarOrder: flatSidebar,
+      settingsOrder: targetSettingsOrder,
+      inactiveSidebarItems: targetSidebarInactive,
+      inactiveSettingsItems: targetSettingsInactive,
+      inactiveItems: combinedLegacyInactive,
+      hierarchy: serializedHierarchy,
+    };
+
+    // 1. Immediately persist to localStorage for instant local responsiveness & page refresh persistence
+    try {
+      localStorage.setItem("console_nav_order", JSON.stringify(orderData));
+      localStorage.setItem("console_nav_hierarchy", JSON.stringify(serializedHierarchy));
+      localStorage.setItem("console_nav_sidebar_order", JSON.stringify(flatSidebar));
+      localStorage.setItem("console_nav_settings_order", JSON.stringify(targetSettingsOrder));
+      localStorage.setItem("console_nav_inactive_items", JSON.stringify(combinedLegacyInactive));
+      localStorage.setItem("console_nav_inactive_sidebar_items", JSON.stringify(targetSidebarInactive));
+      localStorage.setItem("console_nav_inactive_settings_items", JSON.stringify(targetSettingsInactive));
+    } catch (e) {
+      console.error("Storage error:", e);
+    }
+
+    // 2. Dispatch events for immediate live reactive update in Sidebar & Topbar without page refresh
+    window.dispatchEvent(
+      new CustomEvent("console-nav-order-updated", {
+        detail: orderData,
+      })
+    );
+    window.dispatchEvent(new Event("refreshSidebar"));
+
+    // 3. Persist to Backend MySQL database
+    try {
+      await lmsAPI.saveConsoleNavigationOrder(orderData);
+    } catch (err) {
+      console.warn("Could not save console navigation order to backend:", err);
+    }
+
+    // 4. Update initialState so the page recognizes the latest state as saved
+    setInitialState({
+      hierarchy: targetHierarchy,
+      settingsOrder: targetSettingsOrder,
+      inactiveSidebarItems: targetSidebarInactive,
+      inactiveSettingsItems: targetSettingsInactive,
+    });
+
+    return orderData;
+  };
+
+  const handleSaveStructureEdit = async (e) => {
+    e.preventDefault();
+    const { type, secIdx, menuIdx, subIdx, name, url, description, permission } = structureModal;
+
+    if (!name.trim()) {
+      showError("Name is required");
+      return;
+    }
+
+    let updatedHierarchy = null;
+
+    setHierarchy((prevHierarchy) => {
+      const nextHierarchy = [...prevHierarchy];
+      if (type === "section" && nextHierarchy[secIdx]) {
+        const sec = { ...nextHierarchy[secIdx] };
+        sec.name = name.trim();
+        nextHierarchy[secIdx] = sec;
+      } else if (type === "menu" && nextHierarchy[secIdx]?.mainMenus?.[menuIdx]) {
+        const sec = { ...nextHierarchy[secIdx] };
+        const menus = [...sec.mainMenus];
+        const menu = { ...menus[menuIdx] };
+        menu.name = name.trim();
+        menu.url = url.trim() || "#";
+        menu.description = description.trim();
+        menus[menuIdx] = menu;
+        sec.mainMenus = menus;
+        nextHierarchy[secIdx] = sec;
+      } else if (type === "submenu" && nextHierarchy[secIdx]?.mainMenus?.[menuIdx]?.submenus?.[subIdx]) {
+        const sec = { ...nextHierarchy[secIdx] };
+        const menus = [...sec.mainMenus];
+        const menu = { ...menus[menuIdx] };
+        const subs = [...menu.submenus];
+        const sub = { ...subs[subIdx] };
+        sub.name = name.trim();
+        sub.url = url.trim() || "#";
+        sub.permission = permission.trim();
+        subs[subIdx] = sub;
+        menu.submenus = subs;
+        menus[menuIdx] = menu;
+        sec.mainMenus = menus;
+        nextHierarchy[secIdx] = sec;
+      }
+      updatedHierarchy = nextHierarchy;
+      return nextHierarchy;
+    });
+
+    handleCloseStructureModal();
+
+    if (updatedHierarchy) {
+      await persistNavigationState(updatedHierarchy, settingsOrder, inactiveSidebarItems, inactiveSettingsItems);
+    }
+
+    showToast(`${type.charAt(0).toUpperCase() + type.slice(1)} name updated successfully.`);
+  };
+
+  const handleAddMenuToSection = async () => {
+    const { secIdx, newMenuName, newMenuUrl, newMenuDesc } = structureModal;
+    if (!newMenuName.trim()) {
+      showWarning("Please enter a name for the new main menu");
+      return;
+    }
+
+    const newMenuObj = {
+      id: "menu:" + newMenuName.toLowerCase().replace(/[^a-z0-9]/g, "-") + "-" + Date.now(),
+      name: newMenuName.trim(),
+      url: newMenuUrl.trim() || "#",
+      description: newMenuDesc.trim(),
+      icon: FolderOpen,
+      submenus: [],
+    };
+
+    let updatedHierarchy = null;
+    setHierarchy((prev) => {
+      const next = [...prev];
+      const sec = { ...next[secIdx] };
+      sec.mainMenus = [...(sec.mainMenus || []), newMenuObj];
+      next[secIdx] = sec;
+      updatedHierarchy = next;
+      return next;
+    });
+
+    setStructureModal((prev) => ({
+      ...prev,
+      item: {
+        ...prev.item,
+        mainMenus: [...(prev.item?.mainMenus || []), newMenuObj],
+      },
+      newMenuName: "",
+      newMenuUrl: "",
+      newMenuDesc: "",
+    }));
+
+    if (updatedHierarchy) {
+      await persistNavigationState(updatedHierarchy, settingsOrder, inactiveSidebarItems, inactiveSettingsItems);
+    }
+
+    showToast(`Added main menu "${newMenuName}" to section.`);
+  };
+
+  const handleRemoveMenuFromSection = async (mIdx) => {
+    const { secIdx } = structureModal;
+    let updatedHierarchy = null;
+    setHierarchy((prev) => {
+      const next = [...prev];
+      const sec = { ...next[secIdx] };
+      const menus = [...sec.mainMenus];
+      menus.splice(mIdx, 1);
+      sec.mainMenus = menus;
+      next[secIdx] = sec;
+      updatedHierarchy = next;
+      return next;
+    });
+
+    setStructureModal((prev) => {
+      const nextMenus = [...(prev.item?.mainMenus || [])];
+      nextMenus.splice(mIdx, 1);
+      return {
+        ...prev,
+        item: { ...prev.item, mainMenus: nextMenus },
+      };
+    });
+
+    if (updatedHierarchy) {
+      await persistNavigationState(updatedHierarchy, settingsOrder, inactiveSidebarItems, inactiveSettingsItems);
+    }
+
+    showToast("Main menu removed from section.");
+  };
+
+  const handleAddSubmenuToMenu = async () => {
+    const { secIdx, menuIdx, newSubName, newSubUrl, newSubPermission } = structureModal;
+    if (!newSubName.trim()) {
+      showWarning("Please enter a name for the submenu page");
+      return;
+    }
+    if (!newSubUrl.trim()) {
+      showWarning("Please enter a URL / Route for the submenu page");
+      return;
+    }
+
+    const newSubObj = {
+      id: newSubUrl.trim() || ("sub:" + newSubName.toLowerCase().replace(/[^a-z0-9]/g, "-") + "-" + Date.now()),
+      name: newSubName.trim(),
+      url: newSubUrl.trim(),
+      permission: newSubPermission.trim(),
+      icon: FolderOpen,
+    };
+
+    let updatedHierarchy = null;
+    setHierarchy((prev) => {
+      const next = [...prev];
+      const sec = { ...next[secIdx] };
+      const menus = [...sec.mainMenus];
+      const menu = { ...menus[menuIdx] };
+      menu.submenus = [...(menu.submenus || []), newSubObj];
+      menus[menuIdx] = menu;
+      sec.mainMenus = menus;
+      next[secIdx] = sec;
+      updatedHierarchy = next;
+      return next;
+    });
+
+    setStructureModal((prev) => ({
+      ...prev,
+      item: {
+        ...prev.item,
+        submenus: [...(prev.item?.submenus || []), newSubObj],
+      },
+      newSubName: "",
+      newSubUrl: "",
+      newSubPermission: "",
+    }));
+
+    if (updatedHierarchy) {
+      await persistNavigationState(updatedHierarchy, settingsOrder, inactiveSidebarItems, inactiveSettingsItems);
+    }
+
+    showToast(`Added submenu page "${newSubName}".`);
+  };
+
+  const handleRemoveSubmenuFromMenu = async (sIdx) => {
+    const { secIdx, menuIdx } = structureModal;
+    let updatedHierarchy = null;
+    setHierarchy((prev) => {
+      const next = [...prev];
+      const sec = { ...next[secIdx] };
+      const menus = [...sec.mainMenus];
+      const menu = { ...menus[menuIdx] };
+      const subs = [...(menu.submenus || [])];
+      subs.splice(sIdx, 1);
+      menu.submenus = subs;
+      menus[menuIdx] = menu;
+      sec.mainMenus = menus;
+      next[secIdx] = sec;
+      updatedHierarchy = next;
+      return next;
+    });
+
+    setStructureModal((prev) => {
+      const nextSubs = [...(prev.item?.submenus || [])];
+      nextSubs.splice(sIdx, 1);
+      return {
+        ...prev,
+        item: { ...prev.item, submenus: nextSubs },
+      };
+    });
+
+    if (updatedHierarchy) {
+      await persistNavigationState(updatedHierarchy, settingsOrder, inactiveSidebarItems, inactiveSettingsItems);
+    }
+
+    showToast("Submenu removed.");
+  };
+
+  const handleDeleteHierarchyItem = async (type, item, secIdx, menuIdx = null, subIdx = null) => {
+    const itemName = item?.name || item?.title || "item";
+    const confirmed = await showConfirm(
+      `Are you sure you want to remove ${type} "${itemName}" from the navigation tree?`,
+      {
+        title: `Delete ${type.charAt(0).toUpperCase() + type.slice(1)}?`,
+        confirmButtonText: "Yes, Delete",
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+
+    if (type === "section") {
+      setHierarchy((prev) => {
+        const next = [...prev];
+        next.splice(secIdx, 1);
+        return next;
+      });
+      showToast(`Section "${itemName}" deleted.`);
+    } else if (type === "menu") {
+      setHierarchy((prev) => {
+        const next = [...prev];
+        const sec = { ...next[secIdx] };
+        const menus = [...sec.mainMenus];
+        menus.splice(menuIdx, 1);
+        sec.mainMenus = menus;
+        next[secIdx] = sec;
+        return next;
+      });
+      showToast(`Main menu "${itemName}" deleted.`);
+    } else if (type === "submenu") {
+      setHierarchy((prev) => {
+        const next = [...prev];
+        const sec = { ...next[secIdx] };
+        const menus = [...sec.mainMenus];
+        const menu = { ...menus[menuIdx] };
+        const subs = [...(menu.submenus || [])];
+        subs.splice(subIdx, 1);
+        menu.submenus = subs;
+        menus[menuIdx] = menu;
+        sec.mainMenus = menus;
+        next[secIdx] = sec;
+        return next;
+      });
+      showToast(`Submenu "${itemName}" deleted.`);
+    } else if (type === "setting") {
+      setSettingsOrder((prev) => prev.filter((p, idx) => idx !== secIdx));
+      showToast(`Setting "${itemName}" deleted.`);
+    }
   };
 
   // Reset to Default Order
@@ -472,13 +941,16 @@ export default function PageStructurePage() {
     if (confirmed) {
       setHierarchy(DEFAULT_LMS_HIERARCHY);
       setSettingsOrder([...DEFAULT_SETTINGS_ORDER]);
-      setInactiveItems([]);
+      setInactiveSidebarItems([]);
+      setInactiveSettingsItems([]);
       try {
         localStorage.removeItem("console_nav_order");
         localStorage.removeItem("console_nav_hierarchy");
         localStorage.removeItem("console_nav_sidebar_order");
         localStorage.removeItem("console_nav_settings_order");
         localStorage.removeItem("console_nav_inactive_items");
+        localStorage.removeItem("console_nav_inactive_sidebar_items");
+        localStorage.removeItem("console_nav_inactive_settings_items");
       } catch {}
       showToast("Navigation hierarchy reset to factory defaults", "info");
     }
@@ -488,82 +960,22 @@ export default function PageStructurePage() {
   const handleDiscardChanges = () => {
     setHierarchy(initialState.hierarchy);
     setSettingsOrder(initialState.settingsOrder);
-    setInactiveItems(initialState.inactiveItems || []);
+    setInactiveSidebarItems(initialState.inactiveSidebarItems || []);
+    setInactiveSettingsItems(initialState.inactiveSettingsItems || []);
     showToast("Unsaved changes discarded", "info");
   };
 
   // Save Console Navigation Order to Database & Broadcast to Live UI
   const handleSaveOrder = async () => {
     setSavingNav(true);
-    const flatSidebar = flattenHierarchy(hierarchy);
-    const serializedHierarchy = serializeHierarchy(hierarchy);
-
-    const orderData = {
-      sidebarOrder: flatSidebar,
-      settingsOrder,
-      inactiveItems,
-      hierarchy: serializedHierarchy,
-    };
-
-    // 1. Immediately persist to localStorage for instant local responsiveness & page refresh persistence
     try {
-      localStorage.setItem("console_nav_order", JSON.stringify(orderData));
-      localStorage.setItem("console_nav_hierarchy", JSON.stringify(serializedHierarchy));
-      localStorage.setItem(
-        "console_nav_sidebar_order",
-        JSON.stringify(flatSidebar)
+      await persistNavigationState(hierarchy, settingsOrder, inactiveSidebarItems, inactiveSettingsItems);
+      showSuccess(
+        "Navigation structure updated successfully! The sidebar and top settings dropdown have been updated."
       );
-      localStorage.setItem(
-        "console_nav_settings_order",
-        JSON.stringify(settingsOrder)
-      );
-      localStorage.setItem(
-        "console_nav_inactive_items",
-        JSON.stringify(inactiveItems)
-      );
-    } catch (e) {
-      console.error("Storage error:", e);
-    }
-
-    // 2. Dispatch events for immediate live reactive update without page refresh
-    window.dispatchEvent(
-      new CustomEvent("console-nav-order-updated", {
-        detail: orderData,
-      })
-    );
-    window.dispatchEvent(new Event("refreshSidebar"));
-
-    // 3. Persist to Backend MySQL database
-    try {
-      const res = await lmsAPI.saveConsoleNavigationOrder(orderData);
-      if (res.data?.success) {
-        setInitialState({
-          hierarchy,
-          settingsOrder,
-          inactiveItems,
-        });
-
-        showSuccess(
-          "Navigation structure updated successfully! The sidebar and top settings dropdown have been updated."
-        );
-      } else {
-        throw new Error(res.data?.error || res.data?.message || "Failed to save order");
-      }
     } catch (err) {
       console.error("Error saving console navigation order to backend:", err);
-      // Graceful fallback if backend endpoint returns 404
-      if (err.response?.status === 404) {
-        setInitialState({
-          hierarchy,
-          settingsOrder,
-          inactiveItems,
-        });
-        showSuccess(
-          "Navigation preferences saved successfully! (Note: Active in your session; deploy backend changes to enable multi-device sync)."
-        );
-      } else {
-        showError(err.message || "Failed to save navigation order. Please try again.");
-      }
+      showError(err.message || "Failed to save navigation order. Please try again.");
     } finally {
       setSavingNav(false);
     }
@@ -845,45 +1257,6 @@ export default function PageStructurePage() {
       actions={pageActions}
     >
       <div className="console-settings-wrapper">
-        {/* Navigation View Tab Switcher */}
-        <div className="console-nav-tabs-bar">
-          <button
-            type="button"
-            className={`console-nav-tab-btn ${activeTab === "all" ? "active" : ""}`}
-            onClick={() => setActiveTab("all")}
-          >
-            <SlidersHorizontal size={15} />
-            <span>All Navigation (Dual View)</span>
-          </button>
-          <button
-            type="button"
-            className={`console-nav-tab-btn ${activeTab === "sidebar" ? "active" : ""}`}
-            onClick={() => setActiveTab("sidebar")}
-          >
-            <LayoutDashboard size={15} />
-            <span>Sidebar Hierarchy</span>
-            <span className="console-tab-count-badge">{totalSidebarPagesCount}</span>
-          </button>
-          <button
-            type="button"
-            className={`console-nav-tab-btn ${activeTab === "settings" ? "active" : ""}`}
-            onClick={() => setActiveTab("settings")}
-          >
-            <Settings size={15} />
-            <span>Header Settings Dropdown</span>
-            <span className="console-tab-count-badge">{settingsOrder.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`console-nav-tab-btn ${activeTab === "datatable" ? "active" : ""}`}
-            onClick={() => setActiveTab("datatable")}
-          >
-            <List size={15} />
-            <span>Database Table (Raw Pages)</span>
-            <span className="console-tab-count-badge">{stats.total || dbPages.length}</span>
-          </button>
-        </div>
-
         {/* Loading nav indicator */}
         {loadingNav ? (
           <div
@@ -908,253 +1281,13 @@ export default function PageStructurePage() {
               Loading console navigation configuration...
             </p>
           </div>
-        ) : activeTab === "datatable" ? (
-          /* ================= DATATABLE VIEW (RAW DATABASE MANAGEMENT) ================= */
-          <div className="nav-tabs-custom">
-            <div className="tab-content" style={{ padding: "16px" }}>
-              <div className="box-header-toolbar">
-                <table width="100%" border={0} cellPadding={0} cellSpacing={0}>
-                  <tbody>
-                    <tr>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn-add-page"
-                          onClick={openAddModal}
-                        >
-                          <PlusSquare size={14} />
-                          <span>ADD NEW LMS PAGE</span>
-                        </button>
-                      </td>
-                      <td align="right" style={{ fontSize: "12px" }}>
-                        <div
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "8px",
-                          }}
-                        >
-                          <select
-                            className="toolbar-search-input"
-                            style={{ width: "160px", cursor: "pointer" }}
-                            value={categoryFilter}
-                            onChange={(e) => setCategoryFilter(e.target.value)}
-                          >
-                            <option value="all">All Menu Categories</option>
-                            <option value="2">Section Headers (Cat: 2)</option>
-                            <option value="1">Main Menus (Cat: 1)</option>
-                            <option value="0">Sub Menus (Cat: 0)</option>
-                          </select>
-
-                          <div
-                            style={{
-                              position: "relative",
-                              display: "inline-block",
-                            }}
-                          >
-                            <input
-                              type="text"
-                              className="toolbar-search-input"
-                              placeholder="Search page name, url..."
-                              value={search}
-                              onChange={(e) => setSearch(e.target.value)}
-                            />
-                            <Search
-                              size={13}
-                              style={{
-                                position: "absolute",
-                                right: "8px",
-                                top: "50%",
-                                transform: "translateY(-50%)",
-                                color: "#888",
-                                pointerEvents: "none",
-                              }}
-                            />
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Stats Row */}
-              <div className="small-boxes-row">
-                <div
-                  className="small-box-col"
-                  onClick={() =>
-                    setStatusFilter(statusFilter === 1 ? "all" : 1)
-                  }
-                >
-                  <div
-                    className={`small-box bg-green-gradient ${
-                      statusFilter === 1 ? "selected-filter" : ""
-                    }`}
-                  >
-                    <div className="inner">
-                      Active Pages : <b>{stats.active}</b>
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  className="small-box-col"
-                  onClick={() =>
-                    setStatusFilter(statusFilter === 0 ? "all" : 0)
-                  }
-                >
-                  <div
-                    className={`small-box bg-yellow-gradient ${
-                      statusFilter === 0 ? "selected-filter" : ""
-                    }`}
-                  >
-                    <div className="inner">
-                      Inactive Pages : <b>{stats.inactive}</b>
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  className="small-box-col"
-                  onClick={() =>
-                    setStatusFilter(statusFilter === 2 ? "all" : 2)
-                  }
-                >
-                  <div
-                    className={`small-box bg-red-gradient ${
-                      statusFilter === 2 ? "selected-filter" : ""
-                    }`}
-                  >
-                    <div className="inner">
-                      Archive / Hidden : <b>{stats.archive}</b>
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  className="small-box-col"
-                  onClick={() => {
-                    setStatusFilter("all");
-                    setCategoryFilter("all");
-                  }}
-                >
-                  <div className="small-box" style={{ background: "#4f46e5" }}>
-                    <div className="inner">
-                      Total LMS Pages : <b>{stats.total}</b>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Batch Action Toolbar */}
-              {selectedIds.length > 0 && (
-                <div className="batch-actions-bar">
-                  <span style={{ fontSize: "12px", fontWeight: "bold" }}>
-                    Selected ({selectedIds.length}):
-                  </span>
-                  <button
-                    type="button"
-                    className="batch-btn batch-btn-on"
-                    onClick={() => handleBatchAction("ON")}
-                  >
-                    ON (Active)
-                  </button>
-                  <button
-                    type="button"
-                    className="batch-btn batch-btn-off"
-                    onClick={() => handleBatchAction("OFF")}
-                  >
-                    OFF (Inactive)
-                  </button>
-                  <button
-                    type="button"
-                    className="batch-btn batch-btn-delete"
-                    onClick={() => handleBatchAction("Delete")}
-                  >
-                    Delete
-                  </button>
-                </div>
-              )}
-
-              {/* The Data Table */}
-              <div style={{ width: "100%", overflowX: "auto" }}>
-                <table className="exact-php-table" cellPadding={1} cellSpacing={1}>
-                  <thead>
-                    <tr className="header-row">
-                      <td style={{ width: "50px" }}>ID</td>
-                      <td style={{ width: "45px" }}>
-                        <input
-                          type="checkbox"
-                          checked={
-                            filteredDbPages.length > 0 &&
-                            selectedIds.length === filteredDbPages.length
-                          }
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedIds(
-                                filteredDbPages.map((p) => p.id || p.ID)
-                              );
-                            } else {
-                              setSelectedIds([]);
-                            }
-                          }}
-                        />
-                      </td>
-                      <td style={{ width: "80px" }}>Sort</td>
-                      <td style={{ width: "95px", textAlign: "left", paddingLeft: "10px" }}>
-                        Status
-                      </td>
-                      <td style={{ width: "95px", textAlign: "left", paddingLeft: "10px" }}>
-                        Allot Status
-                      </td>
-                      <td style={{ textAlign: "left", paddingLeft: "10px" }}>
-                        Page Name
-                      </td>
-                      <td style={{ textAlign: "left", paddingLeft: "10px" }}>
-                        Page URL
-                      </td>
-                      <td style={{ width: "140px", textAlign: "left", paddingLeft: "10px" }}>
-                        Menu Type
-                      </td>
-                      <td style={{ width: "100px" }}>Actions</td>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {loadingDb ? (
-                      <tr>
-                        <td
-                          colSpan={9}
-                          style={{
-                            textAlign: "center",
-                            padding: "40px",
-                            color: "#666",
-                          }}
-                        >
-                          Loading LMS page structure...
-                        </td>
-                      </tr>
-                    ) : filteredDbPages.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={9}
-                          style={{
-                            textAlign: "center",
-                            padding: "40px",
-                            color: "#0000FF",
-                            fontWeight: "bold",
-                          }}
-                        >
-                          No LMS Pages Found Matching Filters!
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredDbPages.map((item, index) => {
-                        const itemId = item.id || item.ID;
-                        const isSection = Number(item.category) === 2;
-                        const rowClass =
-                          index % 2 === 0 ? "row-white" : "row-ghost";
-
-                        return (
+        ) : (
+          /* ================= DUAL COLUMN HIERARCHICAL NAVIGATION VIEW ================= */
+          <div className="console-grid-cols">
+            {/* COLUMN 1: SIDEBAR HIERARCHY (SECTIONS > MAIN MENUS > SUBMENUS) */}
+            <div className="console-col-card">
+              <div style={{ display: "none" }}>
+                {false && (
                           <tr
                             key={itemId}
                             className={rowClass}
@@ -1195,22 +1328,23 @@ export default function PageStructurePage() {
                                 }}
                               />
                             </td>
-                            <td style={{ textAlign: "left", paddingLeft: "10px" }}>
-                              <span
+                            <td style={{ textAlign: "center" }}>
+                              <button
+                                type="button"
+                                className={`cv-action-btn ${
+                                  Number(item.status) === 1
+                                    ? "cv-action-power-active"
+                                    : "cv-action-power-inactive"
+                                }`}
                                 onClick={() => handleToggleDbStatus(item)}
-                                style={{ cursor: "pointer" }}
-                                title="Click to toggle status"
+                                title={
+                                  Number(item.status) === 1
+                                    ? "Active. Click to Inactivate."
+                                    : "Inactive. Click to Activate."
+                                }
                               >
-                                {Number(item.status) === 1 ? (
-                                  <span style={{ color: "#009966", fontWeight: "bold" }}>
-                                    Active
-                                  </span>
-                                ) : (
-                                  <span style={{ color: "#dc2626", fontWeight: "bold" }}>
-                                    Inactive
-                                  </span>
-                                )}
-                              </span>
+                                <Power size={13} />
+                              </button>
                             </td>
                             <td style={{ textAlign: "left", paddingLeft: "10px" }}>
                               <span
@@ -1229,76 +1363,10 @@ export default function PageStructurePage() {
                                 )}
                               </span>
                             </td>
-                            <td style={{ textAlign: "left", paddingLeft: "10px" }}>
-                              <b>{item.pagename}</b>
-                            </td>
-                            <td
-                              style={{
-                                textAlign: "left",
-                                paddingLeft: "10px",
-                                fontFamily: "monospace",
-                                fontSize: "12px",
-                              }}
-                            >
-                              {item.page_url}
-                            </td>
-                            <td style={{ textAlign: "left", paddingLeft: "10px" }}>
-                              {Number(item.category) === 2 ? (
-                                <span className="category-badge-section">
-                                  Section Header
-                                </span>
-                              ) : Number(item.category) === 1 ? (
-                                <span className="category-badge-main">
-                                  Main Menu
-                                </span>
-                              ) : (
-                                <span className="category-badge-sub">
-                                  Submenu
-                                </span>
-                              )}
-                            </td>
-                            <td>
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  gap: "6px",
-                                }}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => openEditModal(item)}
-                                  className="action-btn-edit"
-                                  title="Edit Page"
-                                >
-                                  <Edit2 size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteDbPage(item)}
-                                  className="action-btn-del"
-                                  title="Delete Page"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            </td>
+                            <td>dummy</td>
                           </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+                        )}
               </div>
-            </div>
-          </div>
-        ) : (
-          /* ================= DUAL COLUMN HIERARCHICAL NAVIGATION VIEW ================= */
-          <div className="console-grid-cols">
-            {/* COLUMN 1: SIDEBAR HIERARCHY (SECTIONS > MAIN MENUS > SUBMENUS) */}
-            {(activeTab === "all" || activeTab === "sidebar") && (
-              <div className="console-col-card">
                 <div className="console-col-header">
                   <div className="console-col-title-box">
                     <div className="console-col-icon-box sidebar-theme">
@@ -1318,7 +1386,7 @@ export default function PageStructurePage() {
                   {hierarchy.map((section, secIdx) => {
                     const isSecFirst = secIdx === 0;
                     const isSecLast = secIdx === hierarchy.length - 1;
-                    const isSecInactive = inactiveItems.includes(section.id);
+                    const isSecInactive = inactiveSidebarItems.includes(section.id);
                     const SectionIcon = section.icon || Layers;
                     const isSecDragging = dragItem?.type === "section" && dragItem.secIdx === secIdx;
                     const isSecDropTarget = dropTarget?.type === "section" && dropTarget.secIdx === secIdx;
@@ -1414,31 +1482,29 @@ export default function PageStructurePage() {
                               )}
                             </div>
 
-                            {/* Section Controls */}
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                            {/* Section Controls: Edit, Power (Active/Inactive), Delete, and Move */}
+                            <div className="cv-actions-row">
                               <button
                                 type="button"
-                                onClick={() => toggleItemActive(section.id)}
-                                className={`console-status-btn console-section-compact-status-btn ${
-                                  isSecInactive ? "inactive" : "active"
+                                className="cv-action-btn cv-action-edit"
+                                onClick={() => handleOpenStructureModal("section", section, secIdx)}
+                                title="Edit Section & Manage Menus Inside"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className={`cv-action-btn ${
+                                  isSecInactive ? "cv-action-power-inactive" : "cv-action-power-active"
                                 }`}
+                                onClick={() => toggleSidebarItemActive(section.id)}
                                 title={
                                   isSecInactive
                                     ? "Section is Inactive. Click to Activate."
                                     : "Section is Active. Click to Inactivate."
                                 }
                               >
-                                {isSecInactive ? (
-                                  <>
-                                    <EyeOff size={11} />
-                                    <span>Inactive</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Check size={11} />
-                                    <span>Active</span>
-                                  </>
-                                )}
+                                <Power size={13} />
                               </button>
 
                               <div className="console-move-btns">
@@ -1449,7 +1515,7 @@ export default function PageStructurePage() {
                                   className="console-move-btn"
                                   title="Move section up"
                                 >
-                                  <ChevronUp size={15} />
+                                  <ChevronUp size={14} />
                                 </button>
                                 <button
                                   type="button"
@@ -1458,7 +1524,7 @@ export default function PageStructurePage() {
                                   className="console-move-btn"
                                   title="Move section down"
                                 >
-                                  <ChevronDown size={15} />
+                                  <ChevronDown size={14} />
                                 </button>
                               </div>
                             </div>
@@ -1471,7 +1537,7 @@ export default function PageStructurePage() {
                             const MenuIcon = menu.icon || FolderOpen;
                             const isMenuFirst = mIdx === 0;
                             const isMenuLast = mIdx === section.mainMenus.length - 1;
-                            const isMenuInactive = inactiveItems.includes(menu.id) || isSecInactive;
+                            const isMenuInactive = inactiveSidebarItems.includes(menu.id) || isSecInactive;
                             const isExpanded = expandedMenus[menu.id] ?? true;
                             const hasSubmenus = menu.submenus && menu.submenus.length > 0;
                             const isMenuDragging = dragItem?.type === "menu" && dragItem.secIdx === secIdx && dragItem.menuIdx === mIdx;
@@ -1581,31 +1647,29 @@ export default function PageStructurePage() {
                                     </div>
                                   </div>
 
-                                  {/* Main Menu Controls */}
-                                  <div className="console-item-actions">
+                                  {/* Main Menu Controls: Edit, Power, Delete, and Move */}
+                                  <div className="cv-actions-row">
                                     <button
                                       type="button"
-                                      onClick={() => toggleItemActive(menu.id)}
-                                      className={`console-status-btn ${
-                                        isMenuInactive ? "inactive" : "active"
+                                      className="cv-action-btn cv-action-edit"
+                                      onClick={() => handleOpenStructureModal("menu", menu, secIdx, mIdx)}
+                                      title="Edit Main Menu & Add Submenu Pages Inside"
+                                    >
+                                      <Pencil size={13} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`cv-action-btn ${
+                                        isMenuInactive ? "cv-action-power-inactive" : "cv-action-power-active"
                                       }`}
+                                      onClick={() => toggleSidebarItemActive(menu.id)}
                                       title={
                                         isMenuInactive
                                           ? "Main Menu Inactive. Click to Activate."
                                           : "Main Menu Active. Click to Inactivate."
                                       }
                                     >
-                                      {isMenuInactive ? (
-                                        <>
-                                          <EyeOff size={11} />
-                                          <span>Inactive</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Check size={11} />
-                                          <span>Active</span>
-                                        </>
-                                      )}
+                                      <Power size={13} />
                                     </button>
 
                                     <div className="console-move-btns">
@@ -1616,7 +1680,7 @@ export default function PageStructurePage() {
                                         className="console-move-btn"
                                         title="Move main menu up"
                                       >
-                                        <ChevronUp size={15} />
+                                        <ChevronUp size={14} />
                                       </button>
                                       <button
                                         type="button"
@@ -1625,7 +1689,7 @@ export default function PageStructurePage() {
                                         className="console-move-btn"
                                         title="Move main menu down"
                                       >
-                                        <ChevronDown size={15} />
+                                        <ChevronDown size={14} />
                                       </button>
                                     </div>
                                   </div>
@@ -1639,8 +1703,8 @@ export default function PageStructurePage() {
                                       const isSubFirst = sIdx === 0;
                                       const isSubLast = sIdx === menu.submenus.length - 1;
                                       const isSubInactive =
-                                        inactiveItems.includes(sub.url) ||
-                                        inactiveItems.includes(sub.id) ||
+                                        inactiveSidebarItems.includes(sub.url) ||
+                                        inactiveSidebarItems.includes(sub.id) ||
                                         isMenuInactive;
                                       const isSubDragging =
                                         dragItem?.type === "submenu" &&
@@ -1739,32 +1803,29 @@ export default function PageStructurePage() {
                                             )}
                                           </div>
 
-                                          {/* Submenu Controls */}
-                                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                          {/* Submenu Controls: Edit, Power, Delete, and Move */}
+                                          <div className="cv-actions-row">
                                             <button
                                               type="button"
-                                              onClick={() => toggleItemActive(sub.url || sub.id)}
-                                              className={`console-status-btn ${
-                                                isSubInactive ? "inactive" : "active"
+                                              className="cv-action-btn cv-action-edit"
+                                              onClick={() => handleOpenStructureModal("submenu", sub, secIdx, mIdx, sIdx)}
+                                              title="Edit Submenu Page"
+                                            >
+                                              <Pencil size={11} />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className={`cv-action-btn ${
+                                                isSubInactive ? "cv-action-power-inactive" : "cv-action-power-active"
                                               }`}
-                                              style={{ padding: "2px 7px", fontSize: "10.5px" }}
+                                              onClick={() => toggleSidebarItemActive(sub.url || sub.id)}
                                               title={
                                                 isSubInactive
                                                   ? "Submenu Inactive. Click to Activate."
                                                   : "Submenu Active. Click to Inactivate."
                                               }
                                             >
-                                              {isSubInactive ? (
-                                                <>
-                                                  <EyeOff size={10} />
-                                                  <span>Inactive</span>
-                                                </>
-                                              ) : (
-                                                <>
-                                                  <Check size={10} />
-                                                  <span>Active</span>
-                                                </>
-                                              )}
+                                              <Power size={11} />
                                             </button>
 
                                             <div className="console-move-btns">
@@ -1808,11 +1869,9 @@ export default function PageStructurePage() {
                   })}
                 </div>
               </div>
-            )}
 
             {/* COLUMN 2: SETTINGS DROPDOWN ORDER */}
-            {(activeTab === "all" || activeTab === "settings") && (
-              <div className="console-col-card">
+            <div className="console-col-card">
                 <div className="console-col-header">
                   <div className="console-col-title-box">
                     <div className="console-col-icon-box settings-theme">
@@ -1842,7 +1901,7 @@ export default function PageStructurePage() {
                     const isLast = index === settingsOrder.length - 1;
                     const isDragging = dragItem?.type === "settings" && dragItem.index === index;
                     const isDropTarget = dropTarget?.type === "settings" && dropTarget.index === index;
-                    const isInactive = inactiveItems.includes(path);
+                    const isInactive = inactiveSettingsItems.includes(path);
 
                     return (
                       <div
@@ -1930,32 +1989,29 @@ export default function PageStructurePage() {
                           </div>
                         </div>
 
-                        {/* Controls (Active/Inactive Toggle + Move Buttons) */}
-                        <div className="console-item-actions">
-                          {/* Active / Inactive Button */}
+                        {/* Controls: Edit, Power, Delete, and Move */}
+                        <div className="cv-actions-row">
                           <button
                             type="button"
-                            onClick={() => toggleItemActive(path)}
-                            className={`console-status-btn ${
-                              isInactive ? "inactive" : "active"
+                            className="cv-action-btn cv-action-edit"
+                            onClick={() => handleOpenStructureModal("setting", meta, index)}
+                            title="Edit Settings Item"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`cv-action-btn ${
+                              isInactive ? "cv-action-power-inactive" : "cv-action-power-active"
                             }`}
+                            onClick={() => toggleSettingItemActive(path)}
                             title={
                               isInactive
                                 ? "Currently Inactive. Click to Activate."
                                 : "Currently Active. Click to Inactivate."
                             }
                           >
-                            {isInactive ? (
-                              <>
-                                <EyeOff size={12} />
-                                <span>Inactive</span>
-                              </>
-                            ) : (
-                              <>
-                                <Check size={12} />
-                                <span>Active</span>
-                              </>
-                            )}
+                            <Power size={13} />
                           </button>
 
                           {/* Reorder Buttons */}
@@ -2003,52 +2059,319 @@ export default function PageStructurePage() {
                   })}
                 </div>
               </div>
-            )}
           </div>
         )}
 
-        {/* Floating Save Bar when there are unsaved changes */}
-        {hasUnsavedChanges && (
-          <div className="console-floating-save-bar">
-            <div className="console-floating-text">
-              <span className="console-floating-dot" />
-              <span>You have unsaved navigation order changes</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <button
-                type="button"
-                onClick={handleDiscardChanges}
-                className="console-floating-discard"
-              >
-                Discard
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveOrder}
-                disabled={savingNav}
-                className="console-floating-save"
-              >
-                {savingNav ? (
-                  <>
-                    <div
-                      style={{
-                        width: "12px",
-                        height: "12px",
-                        border: "2px solid #ffffff",
-                        borderTopColor: "transparent",
-                        borderRadius: "50%",
-                        animation: "spin 0.8s linear infinite",
-                      }}
+        {/* ================= HIERARCHICAL NAVIGATION STRUCTURE EDIT MODAL ================= */}
+        {structureModal.isOpen && (
+          <div className="nav-edit-modal-backdrop" onClick={handleCloseStructureModal}>
+            <div
+              className="nav-edit-modal-box"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="nav-edit-modal-header">
+                <div className="nav-edit-modal-title">
+                  <Pencil size={15} style={{ color: "#2563eb" }} />
+                  <span>
+                    Edit {structureModal.type === "section"
+                      ? "Section Header"
+                      : structureModal.type === "menu"
+                      ? "Main Menu"
+                      : structureModal.type === "submenu"
+                      ? "Submenu Page"
+                      : "Settings Item"}
+                  </span>
+                  <span className="nav-edit-modal-badge">
+                    {structureModal.type}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="exact-modal-close"
+                  onClick={handleCloseStructureModal}
+                  title="Close"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Modal Form */}
+              <form onSubmit={handleSaveStructureEdit}>
+                <div className="nav-edit-modal-body">
+                  {/* Basic Name field */}
+                  <div className="exact-form-group">
+                    <label style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>
+                      Title / Display Name *
+                    </label>
+                    <input
+                      type="text"
+                      className="exact-form-input"
+                      value={structureModal.name}
+                      onChange={(e) =>
+                        setStructureModal((prev) => ({ ...prev, name: e.target.value }))
+                      }
+                      placeholder="e.g. Courses & Batches"
+                      required
                     />
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save size={13} />
+                  </div>
+
+                  {structureModal.type !== "section" && (
+                    <div className="exact-form-group">
+                      <label style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>
+                        Route / URL
+                      </label>
+                      <input
+                        type="text"
+                        className="exact-form-input"
+                        value={structureModal.url}
+                        onChange={(e) =>
+                          setStructureModal((prev) => ({ ...prev, url: e.target.value }))
+                        }
+                        placeholder="e.g. /courses or #"
+                      />
+                    </div>
+                  )}
+
+                  {structureModal.type === "menu" && (
+                    <div className="exact-form-group">
+                      <label style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>
+                        Menu Description (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        className="exact-form-input"
+                        value={structureModal.description}
+                        onChange={(e) =>
+                          setStructureModal((prev) => ({
+                            ...prev,
+                            description: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. Manage courses and curriculum"
+                      />
+                    </div>
+                  )}
+
+                  {structureModal.type === "submenu" && (
+                    <div className="exact-form-group">
+                      <label style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>
+                        Permission / Access Role (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        className="exact-form-input"
+                        value={structureModal.permission}
+                        onChange={(e) =>
+                          setStructureModal((prev) => ({
+                            ...prev,
+                            permission: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. courses.view or all"
+                      />
+                    </div>
+                  )}
+
+                  {/* 1. SECTION EDIT: MANAGE MAIN MENUS INSIDE THIS SECTION */}
+                  {structureModal.type === "section" && (
+                    <div className="nav-edit-section-card">
+                      <div className="nav-edit-section-card-title">
+                        <span>Main Menus in this Section ({structureModal.item?.mainMenus?.length || 0})</span>
+                      </div>
+
+                      {/* List existing main menus */}
+                      <div className="nav-edit-items-list">
+                        {(structureModal.item?.mainMenus || []).length === 0 ? (
+                          <div style={{ padding: "8px", fontSize: "12px", color: "#94a3b8", textAlign: "center" }}>
+                            No main menus inside this section yet.
+                          </div>
+                        ) : (
+                          structureModal.item.mainMenus.map((m, mIdx) => (
+                            <div key={m.id || mIdx} className="nav-edit-sub-item-row">
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                <FolderOpen size={14} style={{ color: "#2563eb" }} />
+                                <div>
+                                  <div style={{ fontWeight: 600, color: "#1e293b" }}>{m.name}</div>
+                                  <div style={{ fontSize: "11px", color: "#64748b" }}>{m.url || "#"} • {m.submenus?.length || 0} submenus</div>
+                                </div>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      {/* Add new main menu form */}
+                      <div className="nav-add-nested-form">
+                        <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#475569" }}>
+                          + Add Main Menu inside this Section
+                        </div>
+                        <div className="nav-add-nested-grid">
+                          <input
+                            type="text"
+                            className="exact-form-input"
+                            style={{ fontSize: "12px", padding: "6px 10px" }}
+                            placeholder="Menu Name (e.g. Tests & Quizzes)"
+                            value={structureModal.newMenuName}
+                            onChange={(e) =>
+                              setStructureModal((prev) => ({
+                                ...prev,
+                                newMenuName: e.target.value,
+                              }))
+                            }
+                          />
+                          <input
+                            type="text"
+                            className="exact-form-input"
+                            style={{ fontSize: "12px", padding: "6px 10px" }}
+                            placeholder="Menu Route (e.g. /tests or #)"
+                            value={structureModal.newMenuUrl}
+                            onChange={(e) =>
+                              setStructureModal((prev) => ({
+                                ...prev,
+                                newMenuUrl: e.target.value,
+                              }))
+                            }
+                          />
+                        </div>
+                        <div style={{ display: "flex", gap: "8px" }}>
+                          <input
+                            type="text"
+                            className="exact-form-input"
+                            style={{ fontSize: "12px", padding: "6px 10px", flex: 1 }}
+                            placeholder="Short description (optional)"
+                            value={structureModal.newMenuDesc}
+                            onChange={(e) =>
+                              setStructureModal((prev) => ({
+                                ...prev,
+                                newMenuDesc: e.target.value,
+                              }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAddMenuToSection}
+                            className="btn-dash-create"
+                            style={{ padding: "6px 14px", fontSize: "12px", whiteSpace: "nowrap" }}
+                          >
+                            <Plus size={13} />
+                            <span>Add Menu</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 2. MAIN MENU EDIT: MANAGE SUBMENU PAGES INSIDE THIS MENU */}
+                  {structureModal.type === "menu" && (
+                    <div className="nav-edit-section-card">
+                      <div className="nav-edit-section-card-title">
+                        <span>Submenu Pages inside this Menu ({structureModal.item?.submenus?.length || 0})</span>
+                      </div>
+
+                      {/* List existing submenus */}
+                      <div className="nav-edit-items-list">
+                        {(structureModal.item?.submenus || []).length === 0 ? (
+                          <div style={{ padding: "8px", fontSize: "12px", color: "#94a3b8", textAlign: "center" }}>
+                            No submenus inside this main menu.
+                          </div>
+                        ) : (
+                          structureModal.item.submenus.map((s, sIdx) => (
+                            <div key={s.id || sIdx} className="nav-edit-sub-item-row">
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                <FolderOpen size={14} style={{ color: "#0284c7" }} />
+                                <div>
+                                  <div style={{ fontWeight: 600, color: "#1e293b" }}>{s.name}</div>
+                                  <div style={{ fontSize: "11px", color: "#64748b" }}>{s.url || "#"} {s.permission ? `• [${s.permission}]` : ""}</div>
+                                </div>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      {/* Add new submenu form */}
+                      <div className="nav-add-nested-form">
+                        <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#475569" }}>
+                          + Add Submenu Page inside this Menu
+                        </div>
+                        <div className="nav-add-nested-grid">
+                          <input
+                            type="text"
+                            className="exact-form-input"
+                            style={{ fontSize: "12px", padding: "6px 10px" }}
+                            placeholder="Page Name (e.g. Batch Master)"
+                            value={structureModal.newSubName}
+                            onChange={(e) =>
+                              setStructureModal((prev) => ({
+                                ...prev,
+                                newSubName: e.target.value,
+                              }))
+                            }
+                          />
+                          <input
+                            type="text"
+                            className="exact-form-input"
+                            style={{ fontSize: "12px", padding: "6px 10px" }}
+                            placeholder="Page URL (e.g. /batch-master)"
+                            value={structureModal.newSubUrl}
+                            onChange={(e) =>
+                              setStructureModal((prev) => ({
+                                ...prev,
+                                newSubUrl: e.target.value,
+                              }))
+                            }
+                          />
+                        </div>
+                        <div style={{ display: "flex", gap: "8px" }}>
+                          <input
+                            type="text"
+                            className="exact-form-input"
+                            style={{ fontSize: "12px", padding: "6px 10px", flex: 1 }}
+                            placeholder="Permission / Key (optional, e.g. batch.manage)"
+                            value={structureModal.newSubPermission}
+                            onChange={(e) =>
+                              setStructureModal((prev) => ({
+                                ...prev,
+                                newSubPermission: e.target.value,
+                              }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAddSubmenuToMenu}
+                            className="btn-dash-create"
+                            style={{ padding: "6px 14px", fontSize: "12px", whiteSpace: "nowrap" }}
+                          >
+                            <Plus size={13} />
+                            <span>Add Submenu</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Modal Footer */}
+                <div className="nav-edit-modal-footer">
+                  <button
+                    type="button"
+                    className="btn-dash-refresh"
+                    onClick={handleCloseStructureModal}
+                    style={{ padding: "7px 14px", fontSize: "12.5px" }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn-dash-create"
+                    style={{ padding: "7px 18px", fontSize: "12.5px" }}
+                  >
+                    <Save size={13} strokeWidth={2.5} />
                     <span>Save Changes</span>
-                  </>
-                )}
-              </button>
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

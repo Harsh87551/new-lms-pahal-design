@@ -3,10 +3,20 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { crmAPI, lmsAPI } from "../services/api";
+import { DEFAULT_LMS_HIERARCHY, hydrateHierarchy } from "../lib/consoleSettings";
 import "../pages/Dashboard.css";
 
-// Map database tab_icon string or page name to Font Awesome (fa) icons
+// Map database tab_icon string, Lucide component, or page name to icons
 const getMenuIcon = (iconClass, name) => {
+  if (iconClass) {
+    if (typeof iconClass === "function" || (typeof iconClass === "object" && iconClass !== null)) {
+      if (React.isValidElement(iconClass)) {
+        return iconClass;
+      }
+      const IconComponent = iconClass;
+      return <IconComponent size={15} className="menu-icon" aria-hidden="true" style={{ width: "18px", flexShrink: 0, display: "inline-block" }} />;
+    }
+  }
   const lowerIcon = (iconClass || "").toLowerCase().trim();
   const lowerName = (name || "").toLowerCase().trim();
   let faClass = "";
@@ -589,9 +599,21 @@ const Sidebar = ({
       .getConsoleNavigationOrder()
       .then((res) => {
         if (res.data?.success && res.data.order) {
-          setConsoleOrder(res.data.order);
+          const remoteOrder = res.data.order;
+          if (!Array.isArray(remoteOrder.hierarchy) || remoteOrder.hierarchy.length === 0) {
+            try {
+              const savedH = localStorage.getItem("console_nav_hierarchy");
+              if (savedH) {
+                const parsed = JSON.parse(savedH);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                  remoteOrder.hierarchy = parsed;
+                }
+              }
+            } catch {}
+          }
+          setConsoleOrder(remoteOrder);
           try {
-            localStorage.setItem("console_nav_order", JSON.stringify(res.data.order));
+            localStorage.setItem("console_nav_order", JSON.stringify(remoteOrder));
           } catch {}
         }
       })
@@ -675,137 +697,157 @@ const Sidebar = ({
     [location.pathname]
   );
 
-  // Group flat menus into standalone top items (Dashboard) and structured sections with dynamic order & inactive filter
+  // Derive active hierarchy from consoleOrder, localStorage, or factory defaults
+  const activeHierarchy = useMemo(() => {
+    if (Array.isArray(consoleOrder?.hierarchy) && consoleOrder.hierarchy.length > 0) {
+      return hydrateHierarchy(consoleOrder.hierarchy);
+    }
+    try {
+      const savedH = localStorage.getItem("console_nav_hierarchy");
+      if (savedH) {
+        const parsed = JSON.parse(savedH);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return hydrateHierarchy(parsed);
+        }
+      }
+      const savedO = localStorage.getItem("console_nav_order");
+      if (savedO) {
+        const parsedO = JSON.parse(savedO);
+        if (Array.isArray(parsedO?.hierarchy) && parsedO.hierarchy.length > 0) {
+          return hydrateHierarchy(parsedO.hierarchy);
+        }
+      }
+    } catch {}
+    return DEFAULT_LMS_HIERARCHY;
+  }, [consoleOrder]);
+
+  // Group hierarchy into standalone top items (Dashboard) and structured sections with dynamic order & inactive filter
   const { topStandaloneItems, groupedSections } = useMemo(() => {
     const topItems = [];
     const sections = [];
-    let currentSection = null;
 
-    const inactiveSet = new Set(consoleOrder?.inactiveItems || []);
-    const sidebarOrder = Array.isArray(consoleOrder?.sidebarOrder)
-      ? consoleOrder.sidebarOrder
-      : [];
+    const inactiveSidebarList = Array.isArray(consoleOrder?.inactiveSidebarItems)
+      ? consoleOrder.inactiveSidebarItems
+      : (consoleOrder?.inactiveItems || []).filter(
+          (item) => typeof item === "string" && !item.startsWith("settings:")
+        );
+    const inactiveSet = new Set(inactiveSidebarList);
 
-    // Filter inactive items and submenus, and sort submenus according to sidebarOrder
-    const processedMenus = menus
-      .filter((menu) => {
-        const route = resolveRoute(menu.url, menu.name);
-        if (inactiveSet.has(route) || inactiveSet.has(menu.url)) return false;
-        return true;
-      })
-      .map((menu) => {
-        if (!menu.submenus || menu.submenus.length === 0) return menu;
-        const visibleSubs = menu.submenus.filter((sub) => {
-          const subRoute = resolveRoute(sub.url, sub.name);
-          return !inactiveSet.has(subRoute) && !inactiveSet.has(sub.url);
-        });
+    // Admin permission check
+    const isAdmin =
+      !isImpersonating &&
+      (Number(user?.id) === 1 ||
+        Number(user?.admin) === 1 ||
+        (user?.role || "").toLowerCase().includes("admin") ||
+        (user?.type || "").toLowerCase().includes("admin") ||
+        (user?.designation || "").toLowerCase().includes("admin") ||
+        (user?.role || "").toLowerCase().includes("super") ||
+        (user?.type || "").toLowerCase().includes("super") ||
+        (user?.designation || "").toLowerCase().includes("super"));
 
-        // Sort submenus if sidebarOrder is available
-        const sortedSubs = [...visibleSubs].sort((a, b) => {
-          const rA = resolveRoute(a.url, a.name);
-          const rB = resolveRoute(b.url, b.name);
-          const posA = sidebarOrder.indexOf(rA);
-          const posB = sidebarOrder.indexOf(rB);
-          if (posA !== -1 && posB !== -1) return posA - posB;
-          if (posA !== -1) return -1;
-          if (posB !== -1) return 1;
-          return 0;
-        });
+    activeHierarchy.forEach((sec, secIdx) => {
+      // 1. Skip inactive section
+      if (inactiveSet.has(sec.id)) return;
 
-        return { ...menu, submenus: sortedSubs };
+      const visibleMenus = [];
+
+      (sec.mainMenus || []).forEach((main, mIdx) => {
+        // Skip inactive main menu
+        if (inactiveSet.has(main.id) || (main.url && inactiveSet.has(main.url))) return;
+
+        // Process submenus
+        let visibleSubs = [];
+        if (main.submenus && main.submenus.length > 0) {
+          visibleSubs = main.submenus.filter((sub) => {
+            const subRoute = resolveRoute(sub.url, sub.name);
+            if (
+              inactiveSet.has(subRoute) ||
+              inactiveSet.has(sub.url) ||
+              inactiveSet.has(sub.id)
+            ) {
+              return false;
+            }
+            if (!isAdmin) {
+              const lower = (subRoute || "").toLowerCase();
+              if (
+                lower.includes("page-structure") ||
+                lower.includes("page_structure") ||
+                lower.includes("website-setting") ||
+                lower.includes("icon-menu")
+              ) {
+                return false;
+              }
+            }
+            return true;
+          });
+        }
+
+        if (!isAdmin && main.url) {
+          const lower = main.url.toLowerCase();
+          if (
+            lower.includes("page-structure") ||
+            lower.includes("page_structure") ||
+            lower.includes("website-setting") ||
+            lower.includes("icon-menu")
+          ) {
+            return;
+          }
+        }
+
+        // Keep menu if it has visible submenus or is a direct link
+        if (visibleSubs.length > 0 || (main.url && main.url !== "#")) {
+          visibleMenus.push({
+            id: main.id || `menu-${secIdx}-${mIdx}`,
+            name: main.name,
+            url: main.url,
+            icon: main.icon,
+            submenus: visibleSubs,
+          });
+        }
       });
 
-    processedMenus.forEach((menu) => {
-      const isDashboard =
-        (menu.name || "").toLowerCase().includes("dashboard") ||
-        (menu.url || "").toLowerCase().includes("dashboard");
-
-      if (isDashboard) {
-        if (!inactiveSet.has("/dashboard")) {
-          topItems.push(menu);
-        }
-        return;
-      }
-
-      if (menu.isSection || Number(menu.category) === 2) {
-        if (currentSection) {
-          sections.push(currentSection);
-        }
-        const sKey = getSectionKey(menu.name);
-        currentSection = {
-          id: String(menu.id),
-          name: menu.name,
-          sectionKey: sKey,
+      if (sec.isStandalone) {
+        visibleMenus.forEach((m) => topItems.push(m));
+      } else if (visibleMenus.length > 0) {
+        sections.push({
+          id: sec.id || `section-${secIdx}`,
+          name: sec.name,
+          icon: sec.icon,
           isSection: true,
-          items: [],
-        };
-      } else if (!currentSection) {
-        topItems.push(menu);
-      } else {
-        // Only include if item has visible submenus or is direct link
-        const hasVisibleContent =
-          !menu.submenus || menu.submenus.length > 0;
-        if (hasVisibleContent) {
-          currentSection.items.push(menu);
-        }
+          items: visibleMenus,
+        });
       }
     });
 
-    if (currentSection) {
-      sections.push(currentSection);
-    }
-
-    // Filter out inactive sections or sections that ended up with 0 items
-    const activeSections = sections.filter((s) => {
-      if (s.sectionKey && inactiveSet.has(s.sectionKey)) return false;
-      return s.items && s.items.length > 0;
-    });
-
-    // Sort sections according to sidebarOrder if configured
-    const sortedSections = [...activeSections].sort((a, b) => {
-      const posA = a.sectionKey ? sidebarOrder.indexOf(a.sectionKey) : -1;
-      const posB = b.sectionKey ? sidebarOrder.indexOf(b.sectionKey) : -1;
-      if (posA !== -1 && posB !== -1) return posA - posB;
-      if (posA !== -1) return -1;
-      if (posB !== -1) return 1;
-      return 0;
-    });
-
-    return { topStandaloneItems: topItems, groupedSections: sortedSections };
-  }, [menus, consoleOrder]);
+    return { topStandaloneItems: topItems, groupedSections: sections };
+  }, [activeHierarchy, consoleOrder, user, isImpersonating]);
 
   // Automatically expand parent menu if current location matches any submenu
   useEffect(() => {
-    if (menus.length === 0) return;
     const currentPath = location.pathname;
     const updated = {};
-    menus.forEach((menu) => {
-      const hasActiveSub = menu.submenus?.some((sub) => {
-        const subRoute = resolveRoute(sub.url, sub.name);
-        return (
-          subRoute === currentPath ||
-          (subRoute !== "#" && currentPath.startsWith(subRoute))
-        );
+    activeHierarchy.forEach((sec) => {
+      (sec.mainMenus || []).forEach((menu) => {
+        const hasActiveSub = menu.submenus?.some((sub) => {
+          const subRoute = resolveRoute(sub.url, sub.name);
+          return (
+            subRoute === currentPath ||
+            (subRoute !== "#" && currentPath.startsWith(subRoute))
+          );
+        });
+        if (
+          hasActiveSub ||
+          (menu.name?.toLowerCase() === "dashboard" &&
+            (currentPath === "/dashboard" ||
+              currentPath === "/user-dashboard" ||
+              currentPath === "/"))
+        ) {
+          updated[menu.id] = true;
+        }
       });
-      if (
-        hasActiveSub ||
-        (menu.name.toLowerCase() === "dashboard" &&
-          (currentPath === "/dashboard" ||
-            currentPath === "/user-dashboard" ||
-            currentPath === "/")) ||
-        (menu.name.toLowerCase() === "operational settings" &&
-          (currentPath === "/page_structure" ||
-            currentPath === "/settings" ||
-            currentPath.startsWith("/website-setting") ||
-            currentPath.startsWith("/website_setting") ||
-            currentPath === "/user-log-file" ||
-            currentPath === "/logfiles"))
-      ) {
-        updated[menu.id] = true;
-      }
     });
-    setOpenSubmenus(updated);
-  }, [location.pathname, menus]);
+    setOpenSubmenus((prev) => ({ ...prev, ...updated }));
+  }, [location.pathname, activeHierarchy]);
 
 
   const toggleSubmenu = (menuId) => {
@@ -862,7 +904,7 @@ const Sidebar = ({
                     location.pathname + location.search === subRoute);
                 return (
                   <Link
-                    key={sub.id}
+                    key={sub.id || sub.url}
                     to={subRoute}
                     className={`submenu-item ${isSubActive ? "active" : ""}`}
                     onClick={() => onClose && onClose()}
@@ -954,13 +996,13 @@ const Sidebar = ({
             alignItems: "center",
             justifyContent: "center",
             color: "#ffffff",
-            fontWeight: "bold",
+            fontWeight: 500,
             fontSize: "16px",
             overflow: "hidden",
-            width: "36px",
-            height: "36px",
-            minWidth: "36px",
-            minHeight: "36px",
+            width: "34px",
+            height: "34px",
+            minWidth: "34px",
+            minHeight: "34px",
             borderRadius: "50%",
             flexShrink: 0,
           }}
@@ -971,8 +1013,8 @@ const Sidebar = ({
               alt={userName}
               className="avatar-img"
               style={{
-                width: "36px",
-                height: "36px",
+                width: "34px",
+                height: "34px",
                 objectFit: "cover",
                 display: "block",
                 borderRadius: "50%",

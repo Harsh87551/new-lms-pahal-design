@@ -216,10 +216,16 @@ export const lmsAPI = {
     // Announcements
     getAnnouncements: () => api.get("/lms/announcements"),
     createAnnouncement: (data) => api.post("/lms/announcements", data),
-    // Test Series 3-tier hierarchy (Exams -> Subjects -> Classifications -> Papers)
+    // Test Series 3-tier hierarchy & Admin Control Table
+    getTestSeriesOptions: () => api.get("/test-series/options"),
     getTestSeriesStructure: () => api.get("/test-series/structure"),
     getTestSeriesPapers: (params) => api.get("/test-series/tests", { params }),
     getTestPaperById: (id) => api.get(`/test-series/tests/${id}`),
+    createTestPaper: (data) => api.post("/test-series/tests", data),
+    updateTestPaper: (id, data) => api.put(`/test-series/tests/${id}`, data),
+    deleteTestPaper: (id) => api.delete(`/test-series/tests/${id}`),
+    toggleTestPaperStatus: (id, status) => api.patch(`/test-series/tests/${id}/status`, { status }),
+    batchTestPaperActions: (action, ids, status) => api.post("/test-series/tests/bulk", { action, ids, status }),
     // Dedicated LMS Page Structure & Dynamic Sidebar (exclusively on lms_page_structure)
     getLmsPageStructure: (params) => api.get("/lms/page-structure", { params }),
     addLmsPageStructure: (data) => api.post("/lms/page-structure", data),

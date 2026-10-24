@@ -466,7 +466,24 @@ html, body, #root {
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-  scrollbar-color: #37474f transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+
+.sidebar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+}
+
+.sidebar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .sidebar.expanded {
@@ -487,20 +504,21 @@ html, body, #root {
 .sidebar-profile {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: 9px;
+  padding: 8px 10px;
   background-color: var(--crm-sidebar-dark);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   flex-shrink: 0;
 }
 
 .sidebar.collapsed .sidebar-profile {
-  padding: 10px 0;
+  padding: 6px 0;
   justify-content: center;
 }
 
 .avatar-circle {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   overflow: hidden;
   background-color: #455a64;
@@ -521,74 +539,82 @@ html, body, #root {
 
 .profile-name {
   color: #ffffff;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  margin: 0;
+  line-height: 1.25;
 }
 
 .profile-status {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   margin-top: 2px;
 }
 
 .status-indicator-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background-color: #4caf50;
   flex-shrink: 0;
 }
 
 .profile-designation {
-  color: #b8c7ce;
-  font-size: 12.5px;
+  color: #8aa4af;
+  font-size: 11px;
+  line-height: 1.2;
 }
 
 /* Sidebar Menu */
 .sidebar-menu {
   display: flex;
   flex-direction: column;
-  padding: 4px 0 20px;
+  padding: 2px 0 16px;
   width: 100%;
 }
 
 .sidebar-section-header {
-  padding: 10px 14px 6px 14px;
+  padding: 7px 10px 3px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 8px;
+  margin-top: 6px;
   user-select: none;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  cursor: pointer;
-  transition: background-color 0.18s ease, color 0.15s ease;
-  border-radius: 6px;
-  margin-left: 6px;
-  margin-right: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+  cursor: default;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  border-radius: 4px;
+  margin-left: 4px;
+  margin-right: 4px;
+}
+
+.sidebar-section-group:first-child .sidebar-section-header {
+  border-top: none;
+  margin-top: 2px;
 }
 
 .sidebar-section-header:hover {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: rgba(255, 255, 255, 0.03);
 }
 
 .sidebar-section-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
   overflow: hidden;
 }
 
 .sidebar-section-title {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  font-weight: 400 !important; /* Non-bold, clean, legible label */
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #7b919e;
+  color: #7a93a1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -596,35 +622,35 @@ html, body, #root {
 }
 
 .sidebar-section-header:hover .sidebar-section-title {
-  color: #c0d1dc;
+  color: #a4bcc9;
 }
 
 .sidebar-section-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .sidebar-section-badge {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 9.5px;
+  font-weight: 500;
   padding: 1px 6px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
   color: #8aa4af;
   line-height: 1.2;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
 .sidebar-section-header:hover .sidebar-section-badge {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
 }
 
 .sidebar-section-toggle-icon {
   color: #6c8290;
-  font-size: 12px;
+  font-size: 11px;
   width: 14px;
   height: 14px;
   display: inline-flex;
@@ -643,8 +669,8 @@ html, body, #root {
 
 .sidebar-section-divider {
   height: 1px;
-  background: rgba(255, 255, 255, 0.08);
-  margin: 10px 14px;
+  background: rgba(255, 255, 255, 0.05);
+  margin: 6px 10px;
   border-radius: 1px;
 }
 
@@ -653,7 +679,7 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: max-height 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+  transition: max-height 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
   max-height: 1600px;
   opacity: 1;
 }
@@ -671,46 +697,53 @@ html, body, #root {
 }
 
 .menu-item {
-  width: 100%;
+  width: calc(100% - 8px);
+  margin: 1px 4px;
   background: transparent;
   border: none;
+  border-left: 3px solid transparent;
   color: #b8c7ce;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
-  font-size: 16px;
+  padding: 5px 10px;
+  font-size: 14.5px;
   font-weight: 400;
-  transition: all 0.15s ease;
+  line-height: 1.34;
+  border-radius: 0 4px 4px 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
   text-align: left;
   text-decoration: none;
 }
 
 .sidebar.collapsed .menu-item {
-  padding: 11px 0;
+  width: 100%;
+  margin: 1px 0;
+  padding: 7px 0;
   justify-content: center;
+  border-radius: 0;
 }
 
 .menu-item:hover {
-  background-color: #1e282c;
+  background-color: rgba(255, 255, 255, 0.06);
   color: #ffffff;
 }
 
 .menu-item.active {
-  background-color: #1e282c;
+  background-color: rgba(255, 255, 255, 0.08);
   color: #ffffff;
-  border-left: 3px solid var(--crm-blue-btn);
+  border-left-color: var(--crm-blue-btn, #3c8dbc);
 }
 
 .sidebar.collapsed .menu-item.active {
-  border-left: 3px solid var(--crm-blue-btn);
+  border-left-color: var(--crm-blue-btn, #3c8dbc);
 }
 
 .menu-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .sidebar.collapsed .menu-left {
@@ -720,16 +753,27 @@ html, body, #root {
 
 .menu-icon {
   flex-shrink: 0;
-  color: #b8c7ce;
-  font-size: 17px;
+  color: #8aa4af;
+  font-size: 14px;
   width: 18px;
   text-align: center;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-family: 'FontAwesome', 'Font Awesome 6 Free', sans-serif !important;
+  transition: color 0.15s ease;
+}
+
+svg.menu-icon {
+  font-family: inherit !important;
+  height: 15.5px;
+  width: 15.5px;
 }
 
 .menu-item:hover .menu-icon,
-.menu-item.active .menu-icon {
+.menu-item:hover svg.menu-icon,
+.menu-item.active .menu-icon,
+.menu-item.active svg.menu-icon {
   color: #ffffff;
 }
 
@@ -738,10 +782,10 @@ html, body, #root {
 }
 
 .submenu-caret {
-  color: #8aa4af;
+  color: #728a96;
   display: flex;
   align-items: center;
-  font-size: 14px;
+  font-size: 11px;
 }
 
 .submenu-caret i {
@@ -752,8 +796,10 @@ html, body, #root {
 .submenu-list {
   display: flex;
   flex-direction: column;
-  background-color: #1c2529;
-  padding: 4px 0 6px;
+  background-color: rgba(0, 0, 0, 0.15);
+  padding: 2px 0;
+  margin: 1px 4px 2px;
+  border-radius: 4px;
 }
 
 .submenu-item {
@@ -765,34 +811,40 @@ html, body, #root {
   background: transparent;
   border: none;
   color: #8aa4af;
-  padding: 6px 14px 6px 36px;
-  font-size: 15px;
+  padding: 4.5px 10px 4.5px 26px;
+  font-size: 13px;
+  line-height: 1.32;
   cursor: pointer;
   text-align: left;
-  transition: all 0.15s;
+  border-radius: 3px;
+  transition: all 0.15s ease;
   text-decoration: none;
 }
 
 .submenu-item:hover {
   color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.04);
 }
 
 .submenu-item.active {
   color: #ffffff;
-  font-weight: 600;
+  font-weight: 500;
+  background-color: rgba(255, 255, 255, 0.07);
 }
 
 .sub-bullet {
   flex-shrink: 0;
-  color: #8aa4af;
-  font-size: 8px;
-  width: 12px;
+  color: #6c8290;
+  font-size: 6px;
+  width: 8px;
   text-align: center;
   font-family: 'FontAwesome', 'Font Awesome 6 Free', sans-serif !important;
+  transition: color 0.15s ease;
 }
 
+.submenu-item:hover .sub-bullet,
 .submenu-item.active .sub-bullet {
-  color: #ffffff;
+  color: #3c8dbc;
 }
 
 /* ================= MAIN CONTENT ================= */

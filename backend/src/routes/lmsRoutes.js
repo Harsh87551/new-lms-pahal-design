@@ -26,8 +26,14 @@ import {
   getAnnouncements,
   createAnnouncement,
   getTestSeriesStructure,
+  getTestSeriesOptions,
   getTestSeriesPapers,
   getTestPaperById,
+  createTestPaper,
+  updateTestPaper,
+  deleteTestPaper,
+  toggleTestPaperStatus,
+  batchTestPaperActions,
   getLmsPageStructure,
   addLmsPageStructure,
   updateLmsPageStructure,
@@ -82,14 +88,28 @@ router.post("/lms/attendance", markAttendance);
 router.get("/lms/announcements", getAnnouncements);
 router.post("/lms/announcements", createAnnouncement);
 
-// Test Series 3-tier hierarchy (Target Examination -> Subject -> Classification -> Mock Tests)
+// Test Series (Target Examination -> Subject -> Classification -> Mock Tests)
+// Admin Upload & Control Table -> Visible on test-frontend-web
+router.get("/test-series/options", getTestSeriesOptions);
 router.get("/test-series/structure", getTestSeriesStructure);
 router.get("/test-series/tests", getTestSeriesPapers);
 router.get("/test-series/tests/:id", getTestPaperById);
+router.post("/test-series/tests", createTestPaper);
+router.put("/test-series/tests/:id", updateTestPaper);
+router.delete("/test-series/tests/:id", deleteTestPaper);
+router.patch("/test-series/tests/:id/status", toggleTestPaperStatus);
+router.post("/test-series/tests/bulk", batchTestPaperActions);
+
 // Also support prefixed /lms/test-series
+router.get("/lms/test-series/options", getTestSeriesOptions);
 router.get("/lms/test-series/structure", getTestSeriesStructure);
 router.get("/lms/test-series/tests", getTestSeriesPapers);
 router.get("/lms/test-series/tests/:id", getTestPaperById);
+router.post("/lms/test-series/tests", createTestPaper);
+router.put("/lms/test-series/tests/:id", updateTestPaper);
+router.delete("/lms/test-series/tests/:id", deleteTestPaper);
+router.patch("/lms/test-series/tests/:id/status", toggleTestPaperStatus);
+router.post("/lms/test-series/tests/bulk", batchTestPaperActions);
 
 // Dedicated LMS Page Structure & Dynamic Navigation (Exclusively on lms_page_structure)
 router.get("/lms/page-structure", getLmsPageStructure);
