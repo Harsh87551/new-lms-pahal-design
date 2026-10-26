@@ -1,464 +1,133 @@
-/* Batch Details View Styles */
+/* ==========================================================================
+   BatchDetailsView Modern Styling Enhancements
+   Harmonizes seamlessly with CoursesView modern design system
+   ========================================================================== */
 
-.bv-container {
-  font-family: 'Source Sans 3', 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  color: #333333;
-}
-
-/* Sub-header toolbar */
-.bv-toolbar {
-  background-color: #eff3ff;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 15px;
-  padding: 10px 14px;
-  margin-bottom: 12px;
-  border-radius: 2px;
-}
-
-.bv-title-badge {
+/* Associated Course Pill in Table */
+.cv-course-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: #00a65a;
-  font-weight: 700;
-  font-size: 14px;
-  letter-spacing: 0.5px;
-  user-select: none;
-}
-
-.bv-title-icon {
-  color: #00a65a;
-}
-
-.bv-filter-pills {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.bv-pill {
-  background-color: #dcdfe3;
-  color: #333333;
-  font-size: 11.5px;
-  font-weight: 700;
-  padding: 4px 14px;
-  border-radius: 2px;
-  cursor: pointer;
-  border: 1px solid #c8c8c8;
+  gap: 6px;
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: all 0.15s ease;
-  user-select: none;
 }
 
-.bv-pill:hover {
-  background-color: #cfcfcf;
+.cv-course-pill:hover {
+  background: #dcfce7;
+  border-color: #86efac;
 }
 
-.bv-pill.active {
-  background-color: #337ab7;
-  color: #ffffff;
-  border-color: #2e6da4;
-}
-
-.bv-search-wrapper {
-  position: relative;
-  display: inline-block;
-}
-
-.bv-search-input {
-  width: 220px;
-  height: 30px;
-  padding: 4px 28px 4px 10px;
-  border: 1px solid #cccccc;
-  border-radius: 2px;
-  font-size: 12.5px;
-  outline: none;
-  background-color: #ffffff;
-}
-
-.bv-search-input:focus {
-  border-color: #66afe9;
-  box-shadow: 0 0 4px rgba(102, 175, 233, 0.5);
-}
-
-.bv-search-icon {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #999999;
-  pointer-events: none;
-}
-
-/* Records count & action row */
-.bv-action-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.bv-records-count {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: #333333;
-}
-
-.bv-bulk-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.bv-btn-bulk-delete {
-  background-color: #dd4b39;
-  color: #ffffff;
-  border: 1px solid #d73925;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.bv-btn-bulk-active {
-  background-color: #00a65a;
-  color: #ffffff;
-  border: 1px solid #008d4c;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.bv-btn-bulk-inactive {
-  background-color: #f39c12;
-  color: #ffffff;
-  border: 1px solid #e08e0b;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.bv-btn-create {
-  background-color: #2080c0;
-  border: 1px solid #1a6da5;
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 6px 14px;
-  border-radius: 3px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: background-color 0.15s ease;
-}
-
-.bv-btn-create:hover {
-  background-color: #176ea7;
-}
-
-/* Batches Table */
-.bv-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid #cccccc;
-  background-color: #ffffff;
-  margin-top: 5px;
-}
-
-.bv-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-  background-color: #ffffff;
-}
-
-.bv-table th {
-  background-color: #c4c4c4;
-  color: #222222;
-  font-weight: 700;
-  padding: 8px 10px;
-  text-align: left;
-  border-right: 1px solid #b5b5b5;
-  border-bottom: 1px solid #b5b5b5;
-  white-space: nowrap;
-  font-size: 12.5px;
-  user-select: none;
-}
-
-.bv-table th:last-child {
-  border-right: none;
-}
-
-.bv-table td {
-  padding: 6px 10px;
-  border-bottom: 1px solid #e0e0e0;
-  border-right: 1px solid #e0e0e0;
-  vertical-align: middle;
-  height: 38px;
-  box-sizing: border-box;
-}
-
-.bv-table td:last-child {
-  border-right: none;
-}
-
-.bv-table tr:hover {
-  background-color: #f9fbfd;
-}
-
-/* Column widths & alignments */
-.bv-th-sn {
-  width: 50px;
-  text-align: center !important;
-}
-.bv-td-sn {
-  text-align: center;
-  font-weight: 600;
-  color: #222222;
-}
-
-.bv-th-cb {
-  width: 36px;
-  text-align: center !important;
-}
-.bv-td-cb {
-  text-align: center;
-}
-
-.bv-th-status {
-  width: 100px;
-  padding-left: 14px !important;
-}
-.bv-td-status {
-  padding-left: 14px !important;
-}
-
-.bv-th-order {
-  width: 70px;
-  text-align: center !important;
-}
-.bv-td-order {
-  text-align: center;
-}
-
-.bv-th-name {
-  padding-left: 14px !important;
-}
-.bv-td-name {
-  padding-left: 14px !important;
-}
-
-.bv-th-course {
-  width: 160px;
-  padding-left: 14px !important;
-}
-.bv-td-course {
-  padding-left: 14px !important;
-}
-
-.bv-th-fees {
-  width: 110px;
-  padding-left: 14px !important;
-}
-.bv-td-fees {
-  padding-left: 14px !important;
-  font-weight: 600;
-  color: #00a65a;
-}
-
-.bv-th-details {
-  width: 160px;
-  padding-left: 14px !important;
-}
-.bv-td-details {
-  padding-left: 14px !important;
-  color: #555555;
-}
-
-.bv-th-date {
-  width: 220px;
-  padding-left: 12px !important;
-}
-.bv-td-date {
-  padding-left: 12px !important;
-}
-
-/* Status indicator */
-.bv-status-active {
-  color: #00a65a;
-  font-weight: 600;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.bv-status-inactive {
-  color: #dd4b39;
-  font-weight: 600;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.bv-status-dot {
-  font-size: 11px;
-  line-height: 1;
-}
-
-/* Order input */
-.bv-order-input {
-  width: 50px;
-  height: 25px;
-  border: 1px solid #cccccc;
-  border-radius: 2px;
-  text-align: center;
-  font-size: 12px;
-  font-family: inherit;
+.cv-course-pill-empty {
+  background: #f8fafc;
+  color: #94a3b8;
+  border-color: #e2e8f0;
+  font-style: italic;
   font-weight: 500;
-  color: #333333;
-  outline: none;
-  background-color: #ffffff;
-  padding: 0 4px;
-  box-sizing: border-box;
 }
 
-.bv-order-input:focus {
-  border-color: #66afe9;
-  box-shadow: 0 0 3px rgba(102, 175, 233, 0.5);
-}
-
-/* Batch Name cell */
-.bv-batch-name-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-weight: 600;
-  color: #222222;
-  font-size: 12.5px;
-}
-
-.bv-edit-icon {
-  color: #337ab7;
-  cursor: pointer;
-  transition: color 0.15s ease, transform 0.15s ease;
-  margin-left: 2px;
-}
-
-.bv-edit-icon:hover {
-  color: #23527c;
-  transform: scale(1.2);
-}
-
-/* Date cell */
-.bv-date-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #333333;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.bv-date-icon {
-  color: #337ab7;
-}
-
-/* Right Slide-in Drawer Styles */
-.bv-drawer-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-color: rgba(0, 0, 0, 0.45);
-  z-index: 99999;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.bv-drawer-container {
-  width: 100%;
-  max-width: 500px;
-  height: 100vh;
-  background: #ffffff;
+/* Faculty & Campus Stack / Tags */
+.cv-faculty-campus-cell {
   display: flex;
   flex-direction: column;
-  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.2);
-  animation: bvSlideInRight 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  overflow-y: auto;
+  gap: 4px;
 }
 
-@keyframes bvSlideInRight {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-.bv-drawer-header {
-  padding: 14px 18px;
-  border-bottom: 1px solid #e2e5e8;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #fafafa;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-
-.bv-drawer-header h4 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: #333333;
-}
-
-.bv-drawer-close {
-  background: transparent;
-  border: none;
-  font-size: 16px;
-  font-weight: bold;
-  color: #555555;
-  cursor: pointer;
-  padding: 2px 6px;
+.cv-faculty-row {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  transition: color 0.15s ease;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
 }
 
-.bv-drawer-close:hover {
-  color: #000000;
+.cv-faculty-icon {
+  color: #8b5cf6;
+  flex-shrink: 0;
 }
 
-.bv-drawer-body {
-  padding: 18px;
-  flex: 1;
-  overflow-y: auto;
-  font-size: 13px;
-  color: #444444;
+.cv-campus-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #64748b;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
-.bv-drawer-footer {
-  padding: 12px 18px;
-  border-top: 1px solid #e2e5e8;
-  background: #fafafa;
+.cv-campus-icon {
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+/* Academic Year & Mode Stack */
+.cv-year-mode-cell {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  position: sticky;
-  bottom: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cv-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+  width: fit-content;
+}
+
+.cv-mode-online {
+  background: #eef2ff;
+  color: #4338ca;
+  border: 1px solid #c7d2fe;
+}
+
+.cv-mode-offline {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.cv-mode-hybrid {
+  background: #f0fdfa;
+  color: #0f766e;
+  border: 1px solid #99f6e4;
+}
+
+.cv-year-text {
+  font-size: 11.5px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+/* Column Header width adjustments for batches table */
+.cv-th-batch-info {
+  min-width: 220px;
+}
+
+.cv-th-package {
+  min-width: 150px;
+}
+
+.cv-th-mentor-campus {
+  min-width: 160px;
+}
+
+.cv-th-year-mode {
+  min-width: 140px;
 }

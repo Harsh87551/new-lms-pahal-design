@@ -128,6 +128,7 @@ export const crmAPI = {
     createBatch: (data) => api.post("/settings/batches", data),
     updateBatch: (id, data) => api.put(`/settings/batches/${id}`, data),
     deleteBatch: (id) => api.delete(`/settings/batches/${id}`),
+    bulkBatches: (ids, action) => api.post("/settings/batches/bulk", { ids, action }),
     createLeadSource: (data) => api.post("/settings/sources", data),
     updateLeadSource: (id, data) => api.put(`/settings/sources/${id}`, data),
     deleteLeadSource: (id) => api.delete(`/settings/sources/${id}`),

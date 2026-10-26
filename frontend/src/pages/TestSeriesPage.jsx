@@ -892,10 +892,10 @@ export const TestSeriesPage = () => {
     }
   };
 
-  // Header Actions
+  // Header Actions - Structured two-sided layout: View Switcher (Left) & Action Buttons (Right)
   const headerActions = (
-    <div className="cv-header-actions">
-      {/* View Switcher: Admin Control Table vs Student Web Preview */}
+    <div className="ts-header-action-bar">
+      {/* Left: View Switcher (Admin Control Table vs Student Web Preview) */}
       <div className="ts-view-switcher" title="Toggle between Admin Control Table and Live Student Portal preview">
         <button
           type="button"
@@ -915,55 +915,55 @@ export const TestSeriesPage = () => {
         </button>
       </div>
 
-      {/* Direct links to dedicated Question Bank and Reports Pages */}
-      <button
-        type="button"
-        className="cv-btn-secondary"
-        onClick={() => navigate("/question-bank")}
-        title="Open dedicated Question Bank page"
-      >
-        <FileQuestion size={14} />
-        <span>Question Bank</span>
-      </button>
+      {/* Right: Quick Action Buttons */}
+      <div className="ts-header-right-btns">
+        <button
+          type="button"
+          className="cv-btn-secondary"
+          onClick={() => navigate("/question-bank")}
+          title="Open dedicated Question Bank page"
+        >
+          <FileQuestion size={14} />
+          <span>Question Bank</span>
+        </button>
 
-      <button
-        type="button"
-        className="cv-btn-secondary"
-        onClick={() => navigate("/test-reports")}
-        title="Open dedicated Student Results & Reports page"
-      >
-        <BarChart2 size={14} />
-        <span>Test Reports</span>
-      </button>
+        <button
+          type="button"
+          className="cv-btn-secondary"
+          onClick={() => navigate("/test-reports")}
+          title="Open dedicated Student Results & Reports page"
+        >
+          <BarChart2 size={14} />
+          <span>Test Reports</span>
+        </button>
 
-      {/* Refresh Button */}
-      <button
-        type="button"
-        className={`cv-btn-secondary ${refreshing ? "cv-spinning" : ""}`}
-        onClick={() => fetchTests(true)}
-        title="Refresh test series data"
-      >
-        <RotateCw size={15} className="cv-btn-icon-green" />
-        <span>Refresh</span>
-      </button>
+        <button
+          type="button"
+          className={`cv-btn-secondary ${refreshing ? "cv-spinning" : ""}`}
+          onClick={() => fetchTests(true)}
+          title="Refresh test series data"
+        >
+          <RotateCw size={15} className="cv-btn-icon-green" />
+          <span>Refresh</span>
+        </button>
 
-      {/* Upload New Test Button */}
-      <button
-        type="button"
-        className="cv-btn-primary"
-        onClick={openCreateModal}
-        title="Upload or create a new test for subjects and batches"
-      >
-        <Plus size={16} strokeWidth={2.5} />
-        <span>Upload New Test</span>
-      </button>
+        <button
+          type="button"
+          className="cv-btn-primary"
+          onClick={openCreateModal}
+          title="Upload or create a new test for subjects and batches"
+        >
+          <Plus size={16} strokeWidth={2.5} />
+          <span>Upload New Test</span>
+        </button>
+      </div>
     </div>
   );
 
   return (
     <AdminLayout
-      title="Test Series & Mock Examinations"
-      pageName="Test Series & Mock Examinations"
+      title="Test Series"
+      pageName="Test Series"
       icon={<Award size={24} className="lead-page-title-icon" />}
       subtitle="Admin control table to upload, configure, and publish mock tests across subjects and batches for the student web portal."
       actions={headerActions}
@@ -1589,31 +1589,35 @@ export const TestSeriesPage = () => {
 
             {/* Pagination Controls */}
             {!loading && filteredTests.length > 0 && (
-              <div className="cv-pagination-footer">
-                <div className="cv-pagination-left">
-                  <span>Showing</span>
-                  <select
-                    className="cv-pagination-size-select"
-                    value={pageSize}
-                    onChange={(e) => {
-                      setPageSize(Number(e.target.value));
-                      setCurrentPage(1);
-                    }}
-                  >
-                    <option value={10}>10</option>
-                    <option value={15}>15</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                  </select>
+              <div className="cv-table-footer">
+                <div className="cv-footer-left">
                   <span>
-                    of <strong>{filteredTests.length}</strong> records (Page {currentPage} of {totalPages})
+                    Showing <b>{(currentPage - 1) * pageSize + 1}</b> to{" "}
+                    <b>{Math.min(currentPage * pageSize, filteredTests.length)}</b> of{" "}
+                    <b>{filteredTests.length}</b> records
                   </span>
+                  <div className="cv-page-size-selector">
+                    <span>Per page:</span>
+                    <select
+                      className="cv-page-select"
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setCurrentPage(1);
+                      }}
+                    >
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                    </select>
+                  </div>
                 </div>
 
-                <div className="cv-pagination-right">
+                <div className="cv-pagination-nav">
                   <button
                     type="button"
-                    className="cv-page-nav-btn"
+                    className="cv-page-btn"
                     disabled={currentPage === 1}
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                     title="Previous page"
@@ -1630,7 +1634,7 @@ export const TestSeriesPage = () => {
                           {showEllipsis && <span className="cv-page-ellipsis">...</span>}
                           <button
                             type="button"
-                            className={`cv-page-number-btn ${currentPage === pageNum ? "cv-page-number-active" : ""}`}
+                            className={`cv-page-btn ${currentPage === pageNum ? "cv-page-btn-active" : ""}`}
                             onClick={() => setCurrentPage(pageNum)}
                           >
                             {pageNum}
@@ -1641,7 +1645,7 @@ export const TestSeriesPage = () => {
 
                   <button
                     type="button"
-                    className="cv-page-nav-btn"
+                    className="cv-page-btn"
                     disabled={currentPage === totalPages}
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                     title="Next page"

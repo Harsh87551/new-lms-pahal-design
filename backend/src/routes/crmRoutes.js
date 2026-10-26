@@ -49,6 +49,7 @@ import {
   createBatch,
   updateBatch,
   deleteBatch,
+  bulkBatchesAction,
   createLeadSource,
   updateLeadSource,
   deleteLeadSource,
@@ -166,6 +167,7 @@ router.put("/settings/courses/:id", updateCourse);
 router.delete("/settings/courses/:id", deleteCourse);
 
 router.post("/settings/batches", createBatch);
+router.post("/settings/batches/bulk", bulkBatchesAction);
 router.put("/settings/batches/:id", updateBatch);
 router.delete("/settings/batches/:id", deleteBatch);
 

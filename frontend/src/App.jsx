@@ -5,7 +5,6 @@ import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
 import StudentsPage from "./pages/StudentsPage";
 import AddStudentPage from "./pages/AddStudentPage";
-import AdmissionsPage from "./pages/AdmissionsPage";
 import OutstandingFeePage from "./pages/OutstandingFeePage";
 import ReceivedFeePage from "./pages/ReceivedFeePage";
 import OnlineClassesPage from "./pages/OnlineClassesPage";
@@ -94,16 +93,6 @@ const MasterAdminRoute = ({ children }) => {
         return <Navigate to="/dashboard" replace/>;
     }
     return children;
-};
-
-// If student_id or search is passed, show AdmissionsPage; otherwise redirect to /add-student
-const AdmissionRouteWrapper = () => {
-    const [params] = useSearchParams();
-    const studentId = params.get("student_id") || params.get("newstudentid") || params.get("search");
-    if (!studentId) {
-        return <Navigate to="/add-student" replace/>;
-    }
-    return <AdmissionsPage />;
 };
 
 const DashboardRouteWrapper = () => {
@@ -201,8 +190,8 @@ const AppRoutes = () => {
         <Route path="/general-admission" element={<Navigate to="/add-student" replace/>}/>
         <Route path="/coursewise-admission" element={<Navigate to="/add-student" replace/>}/>
         <Route path="/new-admission" element={<Navigate to="/add-student" replace/>}/>
-        <Route path="/admission" element={<ProtectedRoute><AdmissionRouteWrapper /></ProtectedRoute>}/>
-        <Route path="/admissions" element={<ProtectedRoute><AdmissionsPage /></ProtectedRoute>}/>
+        <Route path="/admission" element={<Navigate to="/students" replace/>}/>
+        <Route path="/admissions" element={<Navigate to="/students" replace/>}/>
         <Route path="/attendance" element={<ProtectedRoute><LmsAttendancePage /></ProtectedRoute>}/>
 
         {/* Fees Management */}

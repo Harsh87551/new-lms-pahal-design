@@ -52,7 +52,6 @@ export const DEFAULT_SIDEBAR_ORDER = [
   "section:students",
   "/students",
   "/add-student",
-  "/admissions",
   "/attendance",
   "section:fees",
   "/received-fee",
@@ -219,13 +218,6 @@ export const SIDEBAR_ITEMS_META = {
     icon: UserPlus,
     permission: "students:manage",
     description: "Register and enroll a new student into the academy LMS database",
-  },
-  "/admissions": {
-    path: "/admissions",
-    title: "Course Admissions",
-    icon: UserCheck,
-    permission: "admissions:read",
-    description: "Fast, dynamic student enrollment, course registration, and fee calculation",
   },
   "/attendance": {
     path: "/attendance",
@@ -484,7 +476,6 @@ export const DEFAULT_LMS_HIERARCHY = [
         submenus: [
           { id: "/students", name: "Student Directory", url: "/students", icon: Users, permission: "students:read", description: "Search, filter, manage admissions, and view complete student records" },
           { id: "/add-student", name: "New Student Enrolment", url: "/add-student", icon: UserPlus, permission: "students:manage", description: "Register and enroll a new student into the academy LMS database" },
-          { id: "/admissions", name: "Course Admissions", url: "/admissions", icon: UserCheck, permission: "admissions:read", description: "Fast, dynamic student enrollment, course registration, and fee calculation" },
           { id: "/attendance", name: "Daily Attendance Tracker", url: "/attendance", icon: CalendarCheck, permission: "attendance:read", description: "Record daily lecture, classroom studio, and mock examination attendance" },
         ],
       },
@@ -645,14 +636,28 @@ export const hydrateHierarchy = (savedHierarchy) => {
     const defSec = defaultSectionMap.get(sec.id) || {};
     const hydratedMainMenus = (sec.mainMenus || []).map((m) => {
       const defMenu = defaultMainMenuMap.get(m.id) || {};
-      const hydratedSubs = (m.submenus || []).map((sub) => {
-        const defSub = defaultSubmenuMap.get(sub.id || sub.url) || {};
-        return {
-          ...defSub,
-          ...sub,
-          icon: defSub.icon || sub.icon || FolderOpen,
-        };
-      });
+      const hydratedSubs = (m.submenus || [])
+        .filter((sub) => {
+          const subUrl = (sub.url || "").toLowerCase();
+          const subId = (sub.id || "").toLowerCase();
+          const subName = (sub.name || "").toLowerCase();
+          return (
+            subUrl !== "/admissions" &&
+            subUrl !== "/admission" &&
+            subId !== "/admissions" &&
+            subId !== "/admission" &&
+            !subName.includes("course admission") &&
+            !subName.includes("general admission")
+          );
+        })
+        .map((sub) => {
+          const defSub = defaultSubmenuMap.get(sub.id || sub.url) || {};
+          return {
+            ...defSub,
+            ...sub,
+            icon: defSub.icon || sub.icon || FolderOpen,
+          };
+        });
       return {
         ...defMenu,
         ...m,

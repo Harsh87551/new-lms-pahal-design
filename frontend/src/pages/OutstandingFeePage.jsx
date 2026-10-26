@@ -257,9 +257,9 @@ const OutstandingFeePage = () => {
           <CheckCircle size={13} />
           <span>Received Fees</span>
         </Link>
-        <Link to="/admissions" className="btn-dash-create">
+        <Link to="/add-student" className="btn-dash-create">
           <PlusCircle size={14} />
-          <span>New Admission</span>
+          <span>New Enrolment</span>
         </Link>
       </div>
     );

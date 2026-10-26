@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { List, PlusSquare, Edit, Trash2, X } from "lucide-react";
+import { List, PlusSquare, Edit, Trash2, X, ChevronLeft, ChevronRight } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
 import Select from "react-select";
@@ -354,37 +354,83 @@ const FeeDetailsPage = () => {
                     <tbody>
                       <tr style={{ height: "30px" }}>
                         <td className="pagination-links">
-                          {totalPages > 1 && (<div style={{ display: "inline-flex", gap: "3px" }}>
-                              <button disabled={page <= 1} onClick={() => setPage(page - 1)} style={{
-                padding: "2px 8px",
-                fontSize: "11px",
-                border: "1px solid #ccc",
-                background: "#f9f9f9",
-                cursor: page <= 1 ? "not-allowed" : "pointer",
-            }}>
-                                Previous
+                          {totalPages > 1 && (
+                            <div style={{ display: "inline-flex", gap: "5px", alignItems: "center" }}>
+                              <button
+                                disabled={page <= 1}
+                                onClick={() => setPage(page - 1)}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  height: "32px",
+                                  minWidth: "32px",
+                                  padding: "0 8px",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                  border: "1px solid #e2e8f0",
+                                  borderRadius: "7px",
+                                  background: "#ffffff",
+                                  color: "#334155",
+                                  cursor: page <= 1 ? "not-allowed" : "pointer",
+                                  opacity: page <= 1 ? 0.4 : 1,
+                                  transition: "all 0.15s ease",
+                                }}
+                                title="Previous page"
+                              >
+                                <ChevronLeft size={15} />
                               </button>
-                              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => i + 1).map((p) => (<button key={p} onClick={() => setPage(p)} style={{
-                    padding: "2px 8px",
-                    fontSize: "11px",
-                    border: "1px solid #ccc",
-                    background: page === p ? "#3c8dbc" : "#f9f9f9",
-                    color: page === p ? "#fff" : "#333",
-                    fontWeight: page === p ? "bold" : "normal",
-                    cursor: "pointer",
-                }}>
+                              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => i + 1).map((p) => (
+                                <button
+                                  key={p}
+                                  onClick={() => setPage(p)}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    height: "32px",
+                                    minWidth: "32px",
+                                    padding: "0 10px",
+                                    fontSize: "12.5px",
+                                    fontWeight: page === p ? 700 : 600,
+                                    border: page === p ? "1px solid #2563eb" : "1px solid #e2e8f0",
+                                    borderRadius: "7px",
+                                    background: page === p ? "linear-gradient(135deg, #2563eb, #4f46e5)" : "#ffffff",
+                                    color: page === p ? "#ffffff" : "#334155",
+                                    boxShadow: page === p ? "0 2px 6px rgba(37, 99, 235, 0.3)" : "none",
+                                    cursor: "pointer",
+                                    transition: "all 0.15s ease",
+                                  }}
+                                >
                                   {p}
-                                </button>))}
-                              <button disabled={page >= totalPages} onClick={() => setPage(page + 1)} style={{
-                padding: "2px 8px",
-                fontSize: "11px",
-                border: "1px solid #ccc",
-                background: "#f9f9f9",
-                cursor: page >= totalPages ? "not-allowed" : "pointer",
-            }}>
-                                Next
+                                </button>
+                              ))}
+                              <button
+                                disabled={page >= totalPages}
+                                onClick={() => setPage(page + 1)}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  height: "32px",
+                                  minWidth: "32px",
+                                  padding: "0 8px",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                  border: "1px solid #e2e8f0",
+                                  borderRadius: "7px",
+                                  background: "#ffffff",
+                                  color: "#334155",
+                                  cursor: page >= totalPages ? "not-allowed" : "pointer",
+                                  opacity: page >= totalPages ? 0.4 : 1,
+                                  transition: "all 0.15s ease",
+                                }}
+                                title="Next page"
+                              >
+                                <ChevronRight size={15} />
                               </button>
-                            </div>)}
+                            </div>
+                          )}
                         </td>
                         <td className="record-count-text">
                           Record = {total}

@@ -54,9 +54,9 @@ export const getUserMainLandingRoute = (user, isImpersonating) => {
     if (perms.includes("8") || perms.includes("9") || perms.includes("63")) {
         return "/students";
     }
-    // 5. Admissions
+    // 5. Admissions (Fallback to Students)
     if (perms.includes("4") || perms.includes("5")) {
-        return "/admissions";
+        return "/students";
     }
     // 6. Fees
     if (perms.includes("11") || perms.includes("12")) {

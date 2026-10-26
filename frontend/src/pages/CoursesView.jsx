@@ -246,7 +246,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   // Format currency
   const formatFee = (fees) => {
     if (!fees || fees === "0" || fees === 0) return null;
-    const num = parseFloat(fees);
+    const cleanStr = String(fees).replace(/,/g, "").trim();
+    const num = parseFloat(cleanStr);
     if (isNaN(num)) return fees;
     return new Intl.NumberFormat("en-IN", {
       style: "currency",

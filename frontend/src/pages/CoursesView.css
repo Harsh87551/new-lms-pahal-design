@@ -468,6 +468,18 @@
   color: #2563eb;
 }
 
+.cv-lead-teal {
+  color: #0d9488;
+}
+
+.cv-lead-amber {
+  color: #d97706;
+}
+
+.cv-lead-indigo {
+  color: #4f46e5;
+}
+
 .cv-native-select {
   height: 40px;
   padding: 0 28px 0 12px;
@@ -1100,80 +1112,154 @@
 /* --------------------------------------------------------------------------
    Table Footer & Pagination
    -------------------------------------------------------------------------- */
-.cv-table-footer {
-  padding: 12px 20px;
+/* --------------------------------------------------------------------------
+   Table Footer & Pagination (Universal Modern Design System)
+   -------------------------------------------------------------------------- */
+.cv-table-footer,
+.cv-pagination-footer {
+  padding: 14px 20px;
   border-top: 1px solid #e2e8f0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12.5px;
+  font-size: 13px;
   color: #64748b;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 14px;
   background: #ffffff;
+  box-sizing: border-box;
+  width: 100%;
 }
 
-.cv-footer-left {
+.cv-footer-left,
+.cv-pagination-left {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #475569;
+}
+
+.cv-footer-left b,
+.cv-footer-left strong,
+.cv-pagination-left b,
+.cv-pagination-left strong {
+  color: #0f172a;
+  font-weight: 700;
 }
 
 .cv-page-size-selector {
   display: flex;
   align-items: center;
   gap: 6px;
+  font-size: 12.5px;
+  color: #64748b;
 }
 
-.cv-page-select {
-  height: 30px;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  font-size: 12px;
-  padding: 0 8px;
-  color: #334155;
-  background: #f8fafc;
-  cursor: pointer;
-}
-
-.cv-pagination-nav {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.cv-page-btn {
+.cv-page-select,
+.cv-page-size-select,
+.cv-pagination-size-select {
   height: 32px;
-  min-width: 32px;
-  padding: 0 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   border-radius: 7px;
-  background: #ffffff;
-  color: #334155;
   font-size: 12.5px;
   font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  padding: 0 10px;
+  color: #1e293b;
+  background: #f8fafc;
   cursor: pointer;
+  outline: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   transition: all 0.15s ease;
 }
 
-.cv-page-btn:hover:not(:disabled) {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
+.cv-page-select:hover,
+.cv-pagination-size-select:hover {
+  background: #ffffff;
+  border-color: #94a3b8;
 }
 
-.cv-page-btn:disabled {
-  opacity: 0.4;
+.cv-page-select:focus,
+.cv-pagination-size-select:focus {
+  background: #ffffff;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.cv-pagination-nav,
+.cv-pagination-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cv-page-btn,
+.cv-page-nav-btn,
+.cv-page-number-btn {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-sizing: border-box;
+}
+
+.cv-page-btn:hover:not(:disabled),
+.cv-page-nav-btn:hover:not(:disabled),
+.cv-page-number-btn:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.15);
+}
+
+.cv-page-btn:active:not(:disabled),
+.cv-page-nav-btn:active:not(:disabled),
+.cv-page-number-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.cv-page-btn:disabled,
+.cv-page-nav-btn:disabled,
+.cv-page-number-btn:disabled {
+  opacity: 0.35;
   cursor: not-allowed;
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #94a3b8;
+  transform: none;
+  box-shadow: none;
 }
 
-.cv-page-btn-active {
-  background: linear-gradient(135deg, #2563eb, #4f46e5) !important;
+.cv-page-btn-active,
+.cv-page-number-active {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
   color: #ffffff !important;
   border-color: #2563eb !important;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
+  font-weight: 700 !important;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.35) !important;
+  transform: translateY(-1px);
+}
+
+.cv-page-ellipsis {
+  padding: 0 4px;
+  color: #94a3b8;
+  font-weight: 700;
+  user-select: none;
 }
 
 .cv-page-ellipsis {

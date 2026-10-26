@@ -723,7 +723,7 @@ const OperationalSettingsPage = ({ defaultTab }) => {
             {activeTab === "courses" ? (
               <CoursesView onRefresh={fetchSettings} embedded={true} />
             ) : activeTab === "batches" || activeTab === "batch-details" ? (
-              <BatchDetailsView onRefresh={fetchSettings} />
+              <BatchDetailsView onRefresh={fetchSettings} embedded={true} />
             ) : activeTab === "settings" || activeTab === "website-settings" ? (
               <WebsiteSettingsView />
             ) : activeTab === "branches" || activeTab === "centre-details" ? (

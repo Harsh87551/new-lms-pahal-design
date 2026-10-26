@@ -335,25 +335,24 @@ export const BreadcrumbsHeader = ({
 
   return (
     <section className="lead-top-header">
-      {/* Left: Title & Subtitle */}
-      <div className="lead-header-text-col">
-        <h1 className="lead-page-title">
-          {IconComponent &&
-            (React.isValidElement(IconComponent) ? (
-              IconComponent
-            ) : (
-              React.createElement(IconComponent, {
-                size: 22,
-                className: "lead-page-title-icon",
-              })
-            ))}
-          <span>{activeTitle}</span>
-        </h1>
-        <p className="lead-page-subtitle">{activeSubtitle}</p>
-      </div>
+      {/* Top Row: Title/Subtitle on Left, Breadcrumbs on Right */}
+      <div className="lead-header-top-row">
+        <div className="lead-header-text-col">
+          <h1 className="lead-page-title">
+            {IconComponent &&
+              (React.isValidElement(IconComponent) ? (
+                IconComponent
+              ) : (
+                React.createElement(IconComponent, {
+                  size: 22,
+                  className: "lead-page-title-icon",
+                })
+              ))}
+            <span>{activeTitle}</span>
+          </h1>
+          <p className="lead-page-subtitle">{activeSubtitle}</p>
+        </div>
 
-      {/* Right: Breadcrumbs (Row 1) & Actions (Row 2) */}
-      <div className="lead-top-header-right">
         <ol className="breadcrumb lead-breadcrumb-list">
           <li>
             <Link to="/dashboard" className="lead-bc-brand">
@@ -414,9 +413,10 @@ export const BreadcrumbsHeader = ({
             <span className="lead-bc-active">{activeTitle}</span>
           </li>
         </ol>
-
-        {actions && <div className="lead-header-actions">{actions}</div>}
       </div>
+
+      {/* Row 2: Structured Actions Bar */}
+      {actions && <div className="lead-header-actions-row">{actions}</div>}
     </section>
   );
 };

@@ -153,75 +153,117 @@ const getMenuIcon = (iconClass, name) => {
 // Route resolver: maps page_url to clean React Router paths
 export const resolveRoute = (url, name) => {
   if (!url || url === "#") return "#";
-  const clean = url.trim().toLowerCase();
+  const rawClean = url.trim().toLowerCase();
+  const clean = rawClean.replace(/^\/+/, "");
   const lowerName = (name || "").trim().toLowerCase();
 
   if (clean === "logout" || lowerName === "logout") return "logout";
-  if (clean === "admin-dashboard" || clean === "dashboard" || lowerName.includes("dashboard")) return "/dashboard";
-  if (clean === "user-dashboard") return "/user-dashboard";
+  if (clean === "admin-dashboard" || clean === "dashboard" || lowerName === "dashboard" || lowerName === "admin dashboard") return "/dashboard";
+  if (clean === "user-dashboard" || lowerName === "user dashboard" || lowerName.includes("faculty / user dashboard")) return "/user-dashboard";
 
-  // Academics & Courses
-  if (clean === "courses" || clean === "course" || lowerName.includes("course")) return "/courses";
-  if (clean === "subjects" || lowerName.includes("subject") || lowerName.includes("module")) return "/subjects";
-  if (clean === "batches" || clean === "batch" || lowerName.includes("batch")) return "/batches";
-  if (clean === "classes" || clean === "online-classes" || lowerName.includes("class") || lowerName.includes("lecture")) return "/classes";
-  if (clean === "lessons" || lowerName.includes("lesson") || lowerName.includes("video")) return "/lessons";
-  if (clean === "materials" || lowerName.includes("material") || lowerName.includes("notes") || lowerName.includes("syllabus")) return "/materials";
-
-  // Assignments & Exams
-  if (clean === "assignments" || lowerName.includes("homework") || lowerName === "assignments") return "/assignments";
-  if (clean === "submissions" || lowerName.includes("submission") || lowerName.includes("grading")) return "/submissions";
-  if (clean === "test-series" || clean === "testseries" || clean === "tests" || lowerName.includes("test series") || lowerName.includes("mock test")) return "/test-series";
-  if (clean === "question-bank" || clean === "questionbank" || clean === "questionbank_testseries" || lowerName.includes("question bank")) return "/question-bank";
-  if (clean === "quizzes" || lowerName.includes("quiz")) return "/quizzes";
-  if (clean === "test-reports" || clean === "testreport" || clean === "test-results" || clean === "results" || lowerName.includes("test result") || lowerName.includes("ranking") || lowerName.includes("report")) return "/test-reports";
-  if (clean.includes("scholarship") || lowerName.includes("scholarship")) return "/scholarship-test";
-
-  // Students & Enrolment
+  // 1. Direct/clean path matching takes priority
   if (
+    clean === "add-student" ||
     clean === "addstudents" ||
     clean === "addstudent" ||
-    clean === "add-student" ||
+    clean === "new-student" ||
     clean === "general-admission" ||
     clean === "coursewise-admission" ||
-    clean === "new-admission" ||
-    lowerName.includes("enroll") ||
-    lowerName.includes("add student")
+    clean === "new-admission"
   ) {
     return "/add-student";
   }
-  if (clean === "students" || lowerName.includes("student")) return "/students";
-  if (clean === "admissions" || lowerName.includes("admission")) return "/admissions";
-  if (clean === "attendance" || lowerName.includes("attendance")) return "/attendance";
+  if (clean === "students" || clean === "student-directory") return "/students";
+  if (clean === "admissions" || clean === "admission") return "/students";
+  if (clean === "attendance") return "/attendance";
+  if (clean === "courses" || clean === "course" || clean === "course-details") return "/courses";
+  if (clean === "subjects") return "/subjects";
+  if (clean === "batches" || clean === "batch" || clean === "batch-details" || clean === "batchdetails") return "/batches";
+  if (clean === "classes" || clean === "online-classes") return "/classes";
+  if (clean === "lessons") return "/lessons";
+  if (clean === "materials") return "/materials";
+  if (clean === "assignments") return "/assignments";
+  if (clean === "submissions") return "/submissions";
+  if (
+    clean === "test-series" ||
+    clean === "testseries" ||
+    clean === "tests" ||
+    clean === "online-test-series" ||
+    clean === "mock-tests" ||
+    clean === "test-frontend"
+  ) {
+    return "/test-series";
+  }
+  if (clean === "question-bank" || clean === "questionbank" || clean === "questionbank_testseries") return "/question-bank";
+  if (clean === "quizzes") return "/quizzes";
+  if (clean === "scholarship-test" || clean === "scholarship_test" || clean === "scholarshiptest") return "/scholarship-test";
+  if (clean === "test-reports" || clean === "testreport" || clean === "test-results" || clean === "results") return "/test-reports";
+  if (clean === "received-fee" || clean === "received-fees") return "/received-fee";
+  if (clean === "outstanding-fee" || clean === "outstanding-fees") return "/outstanding-fee";
+  if (clean === "fees") return "/fees";
+  if (clean === "announcements" || clean === "notice-board") return "/announcements";
+  if (clean === "performance-report" || clean === "performance_report" || clean === "performancereport") return "/performance-report";
+  if (clean === "centre-details" || clean === "college-details" || clean === "branches") return "/centre-details";
+  if (clean === "page-structure-lms" || clean === "page-structure" || clean === "page_structure") return "/page-structure-lms";
+  if (clean === "icon-menu" || clean === "icon_menu" || clean === "menu-icon") return "/icon-menu";
+  if (clean === "user-access" || clean === "hrmembers") return "/user-access";
+  if (clean === "website-settings") return "/website-settings";
+  if (clean === "settings") return "/settings";
+  if (clean === "user-log-file" || clean === "logfiles") return "/user-log-file";
+  if (clean === "profile" || clean === "institute") return "/profile";
+  if (clean === "change-password") return "/change-password";
 
-  // Fee Management
-  if (clean === "received-fee" || clean === "received-fees" || lowerName.includes("received")) return "/received-fee";
-  if (clean === "outstanding-fee" || clean === "outstanding-fees" || lowerName.includes("outstanding")) return "/outstanding-fee";
-  if (clean === "fees" || lowerName.includes("fee")) return "/fees";
+  // 2. Semantic name & keyword fallback matching
+  // Students & Enrolment
+  if (
+    lowerName.includes("new student") ||
+    lowerName.includes("add student") ||
+    lowerName.includes("enrol")
+  ) {
+    return "/add-student";
+  }
+  if (lowerName.includes("admission")) return "/students";
+  if (lowerName.includes("attendance")) return "/attendance";
+  if (lowerName.includes("student")) return "/students";
+
+  // Fees
+  if (lowerName.includes("received")) return "/received-fee";
+  if (lowerName.includes("outstanding")) return "/outstanding-fee";
+  if (lowerName.includes("fee")) return "/fees";
+
+  // Academics & Courses
+  if (lowerName.includes("subject") || lowerName.includes("module")) return "/subjects";
+  if (lowerName.includes("batch")) return "/batches";
+  if (lowerName.includes("course")) return "/courses";
+  if (lowerName.includes("class") || lowerName.includes("lecture")) return "/classes";
+  if (lowerName.includes("lesson") || lowerName.includes("video")) return "/lessons";
+  if (lowerName.includes("material") || lowerName.includes("notes") || lowerName.includes("syllabus")) return "/materials";
+
+  // Exams & Tests
+  if (lowerName.includes("homework") || lowerName === "assignments") return "/assignments";
+  if (lowerName.includes("submission") || lowerName.includes("grading")) return "/submissions";
+  if (lowerName.includes("scholarship")) return "/scholarship-test";
+  if (lowerName.includes("question bank")) return "/question-bank";
+  if (lowerName.includes("test series") || lowerName.includes("mock test")) return "/test-series";
+  if (lowerName.includes("quiz")) return "/quizzes";
+  if (lowerName.includes("test result") || lowerName.includes("ranking") || lowerName.includes("report") && !lowerName.includes("performance")) return "/test-reports";
 
   // Communication & Reports
-  if (clean === "announcements" || lowerName.includes("notice") || lowerName.includes("announcement")) return "/announcements";
-  if (clean === "performance-report" || clean.includes("performance") || lowerName.includes("performance")) return "/performance-report";
-  if (clean === "centre-details" || clean === "college-details" || clean === "branches" || lowerName.includes("centre") || lowerName.includes("campus") || lowerName.includes("branch")) return "/centre-details";
+  if (lowerName.includes("notice") || lowerName.includes("announcement")) return "/announcements";
+  if (lowerName.includes("performance")) return "/performance-report";
+  if (lowerName.includes("centre") || lowerName.includes("campus") || lowerName.includes("branch")) return "/centre-details";
 
   // Administration
-  if (
-    clean === "page-structure-lms" ||
-    clean === "page-structure" ||
-    clean === "page_structure" ||
-    lowerName.includes("page structure")
-  ) {
-    return "/page-structure-lms";
-  }
-  if (clean === "icon-menu" || clean === "icon_menu" || clean === "menu-icon" || lowerName.includes("menu icon")) return "/icon-menu";
-  if (clean === "user-access" || clean === "hrmembers" || lowerName.includes("user access") || lowerName.includes("roles")) return "/user-access";
-  if (clean === "website-settings" || lowerName.includes("website")) return "/website-settings";
-  if (clean === "settings" || lowerName.includes("operational")) return "/settings";
-  if (clean === "user-log-file" || clean === "logfiles" || lowerName.includes("log")) return "/user-log-file";
-  if (clean === "profile" || lowerName.includes("profile")) return "/profile";
-  if (clean === "change-password" || lowerName.includes("password")) return "/change-password";
+  if (lowerName.includes("page structure")) return "/page-structure-lms";
+  if (lowerName.includes("menu icon")) return "/icon-menu";
+  if (lowerName.includes("user access") || lowerName.includes("roles")) return "/user-access";
+  if (lowerName.includes("website")) return "/website-settings";
+  if (lowerName.includes("operational") || lowerName === "settings") return "/settings";
+  if (lowerName.includes("log")) return "/user-log-file";
+  if (lowerName.includes("profile")) return "/profile";
+  if (lowerName.includes("password")) return "/change-password";
 
-  return clean.startsWith("/") ? clean : `/${clean}`;
+  return `/${clean}`;
 };
 
 export const DEFAULT_LMS_SIDEBAR_MENU = [
@@ -336,7 +378,6 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
     submenus: [
       { id: 411, name: "Student Directory", url: "/students", icon: "fa fa-address-book-o", sort: "4.11" },
       { id: 412, name: "New Student Enrolment", url: "/add-student", icon: "fa fa-plus-circle", sort: "4.12" },
-      { id: 413, name: "Course Admissions", url: "/admissions", icon: "fa fa-id-card-o", sort: "4.13" },
       { id: 414, name: "Daily Attendance", url: "/attendance", icon: "fa fa-calendar-check-o", sort: "4.14" },
     ],
   },
@@ -481,26 +522,41 @@ const Sidebar = ({
       }
 
 
-      // 3. Filter out legacy CRM entries (leads, enquiries, ad-hoc tracking forms)
+      // 3. Filter out legacy CRM entries and removed admission pages
       if (Array.isArray(menuList)) {
-        menuList = menuList.filter((m) => {
-          const lowerName = (m.name || "").toLowerCase();
-          const lowerUrl = (m.url || "").toLowerCase();
-          return (
-            !lowerName.includes("lead") &&
-            !lowerName.includes("enquiry") &&
-            !lowerName.includes("work with us") &&
-            !lowerName.includes("partner with us") &&
-            !lowerName.includes("interested in form") &&
-            !lowerName.includes("contact form") &&
-            !lowerName.includes("tracking") &&
-            !lowerName.includes("automation") &&
-            !lowerUrl.includes("lead") &&
-            !lowerUrl.includes("enquiry") &&
-            !lowerUrl.includes("tracking") &&
-            !lowerUrl.includes("utm_campaign")
-          );
-        });
+        menuList = menuList
+          .filter((m) => {
+            const lowerName = (m.name || "").toLowerCase();
+            const lowerUrl = (m.url || "").toLowerCase();
+            return (
+              !lowerName.includes("lead") &&
+              !lowerName.includes("enquiry") &&
+              !lowerName.includes("work with us") &&
+              !lowerName.includes("partner with us") &&
+              !lowerName.includes("interested in form") &&
+              !lowerName.includes("contact form") &&
+              !lowerName.includes("tracking") &&
+              !lowerName.includes("automation") &&
+              !lowerUrl.includes("lead") &&
+              !lowerUrl.includes("enquiry") &&
+              !lowerUrl.includes("tracking") &&
+              !lowerUrl.includes("utm_campaign")
+            );
+          })
+          .map((m) => {
+            if (!m.submenus) return m;
+            return {
+              ...m,
+              submenus: m.submenus.filter((sub) => {
+                const lowerName = (sub.name || "").toLowerCase();
+                const lowerUrl = (sub.url || "").toLowerCase();
+                return (
+                  !lowerName.includes("admission") &&
+                  !lowerUrl.includes("admission")
+                );
+              }),
+            };
+          });
       }
 
       // 4. Check if we have authentic LMS items; if not, use DEFAULT_LMS_SIDEBAR_MENU
@@ -762,6 +818,22 @@ const Sidebar = ({
         if (main.submenus && main.submenus.length > 0) {
           visibleSubs = main.submenus.filter((sub) => {
             const subRoute = resolveRoute(sub.url, sub.name);
+            const lowerRoute = (subRoute || "").toLowerCase();
+            const lowerUrl = (sub.url || "").toLowerCase();
+            const lowerId = (sub.id || "").toLowerCase();
+            const lowerSubName = (sub.name || "").toLowerCase();
+            if (
+              lowerRoute === "/admissions" ||
+              lowerRoute === "/admission" ||
+              lowerUrl === "/admissions" ||
+              lowerUrl === "/admission" ||
+              lowerId === "/admissions" ||
+              lowerId === "/admission" ||
+              lowerSubName.includes("course admission") ||
+              lowerSubName.includes("general admission")
+            ) {
+              return false;
+            }
             if (
               inactiveSet.has(subRoute) ||
               inactiveSet.has(sub.url) ||

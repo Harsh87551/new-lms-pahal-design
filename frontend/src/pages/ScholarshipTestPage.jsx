@@ -1283,32 +1283,35 @@ export const ScholarshipTestPage = () => {
 
               {/* Pagination Controls */}
               {!loading && filteredApplicants.length > 0 && (
-                <div className="cv-pagination-footer">
-                  <div className="cv-pagination-left">
-                    <span>Showing</span>
-                    <select
-                      className="cv-pagination-size-select"
-                      value={pageSize}
-                      onChange={(e) => {
-                        setPageSize(Number(e.target.value));
-                        setCurrentPage(1);
-                      }}
-                    >
-                      <option value={10}>10</option>
-                      <option value={15}>15</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                    </select>
+                <div className="cv-table-footer">
+                  <div className="cv-footer-left">
                     <span>
-                      of <strong>{filteredApplicants.length}</strong> records (Page {currentPage} of{" "}
-                      {totalPages})
+                      Showing <b>{(currentPage - 1) * pageSize + 1}</b> to{" "}
+                      <b>{Math.min(currentPage * pageSize, filteredApplicants.length)}</b> of{" "}
+                      <b>{filteredApplicants.length}</b> records
                     </span>
+                    <div className="cv-page-size-selector">
+                      <span>Per page:</span>
+                      <select
+                        className="cv-page-select"
+                        value={pageSize}
+                        onChange={(e) => {
+                          setPageSize(Number(e.target.value));
+                          setCurrentPage(1);
+                        }}
+                      >
+                        <option value={10}>10</option>
+                        <option value={15}>15</option>
+                        <option value={25}>25</option>
+                        <option value={50}>50</option>
+                      </select>
+                    </div>
                   </div>
 
-                  <div className="cv-pagination-right">
+                  <div className="cv-pagination-nav">
                     <button
                       type="button"
-                      className="cv-page-nav-btn"
+                      className="cv-page-btn"
                       disabled={currentPage === 1}
                       onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                       title="Previous page"
@@ -1325,8 +1328,8 @@ export const ScholarshipTestPage = () => {
                             {showEllipsis && <span className="cv-page-ellipsis">...</span>}
                             <button
                               type="button"
-                              className={`cv-page-number-btn ${
-                                currentPage === pageNum ? "cv-page-number-active" : ""
+                              className={`cv-page-btn ${
+                                currentPage === pageNum ? "cv-page-btn-active" : ""
                               }`}
                               onClick={() => setCurrentPage(pageNum)}
                             >
@@ -1338,7 +1341,7 @@ export const ScholarshipTestPage = () => {
 
                     <button
                       type="button"
-                      className="cv-page-nav-btn"
+                      className="cv-page-btn"
                       disabled={currentPage === totalPages}
                       onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                       title="Next page"

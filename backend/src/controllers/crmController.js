@@ -1736,9 +1736,12 @@ export const getOperationalSettings = async (req, res) => {
       "SELECT ID, leadstatus, remarks, status, sortorder, substage, leadstatusid, createdon, sessionid FROM leadstatus ORDER BY sortorder DESC, ID DESC",
     );
     const [batches] = await pool.query(
-      `SELECT ID, batchname, course, package, fees, faculty, center_name, batch_type, year, sortorder, status, createdon, sessionid 
-       FROM batches 
-       ORDER BY ID DESC`,
+      `SELECT b.ID, b.batchname, b.course, b.package, b.fees, b.faculty, b.center_name, b.batch_type, b.year, b.sortorder, b.status, b.createdon, b.sessionid,
+              COUNT(DISTINCT s.ID) as student_count 
+       FROM batches b
+       LEFT JOIN students s ON (s.batchid = b.ID OR s.batchname = b.batchname) AND (s.status = 1 OR s.status IS NULL)
+       GROUP BY b.ID
+       ORDER BY b.ID DESC`,
     );
 
     return res.json({
@@ -3575,13 +3578,14 @@ export const createBatch = async (req, res) => {
   try {
     const {
       batchname,
+      batches,
       package: packageName = "",
       course = 0,
       fees = "0",
       faculty = "",
       center_name = "",
       batch_type = "Online Batch",
-      year = "2025-26",
+      year = "2026-27",
       sortorder = 1,
       status = 1,
     } = req.body;
@@ -3594,36 +3598,63 @@ export const createBatch = async (req, res) => {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
-      hour12: true,
     });
     const createdon = `${dd}/${mm}/${yyyy}, ${timeStr}`;
-    const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
 
-    const [result] = await pool.query(
-      `INSERT INTO batches (
-        batchname, package, course, fees, faculty, center_name, batch_type,
-        year, sortorder, status, createdon, sessionid, adminid, batch_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-      [
-        batchname || "",
-        packageName || "",
-        Number(course) || 0,
-        fees || "0",
-        faculty || "",
-        center_name || "",
-        batch_type || "Online Batch",
-        year || "2025-26",
-        Number(sortorder) || 1,
-        Number(status),
-        createdon,
-        sessionid,
-        batchname || "",
-      ],
-    );
+    // Support bulk creation if batches array or multiline batchname is provided
+    let namesToInsert = [];
+    if (Array.isArray(batches) && batches.length > 0) {
+      namesToInsert = batches
+        .map((b) => (typeof b === "string" ? b.trim() : b?.batchname?.trim()))
+        .filter(Boolean);
+    } else if (typeof batchname === "string" && batchname.includes("\n")) {
+      namesToInsert = batchname
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    } else if (batchname && batchname.trim()) {
+      namesToInsert = [batchname.trim()];
+    }
+
+    if (namesToInsert.length === 0) {
+      return res.status(400).json({ success: false, message: "Batch name is required" });
+    }
+
+    let lastInsertId = null;
+    for (let i = 0; i < namesToInsert.length; i++) {
+      const bName = namesToInsert[i];
+      const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
+      const order = Number(sortorder) + i;
+
+      const [result] = await pool.query(
+        `INSERT INTO batches (
+          batchname, package, course, fees, faculty, center_name, batch_type,
+          year, sortorder, status, createdon, sessionid, adminid, batch_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        [
+          bName,
+          packageName || "",
+          Number(course) || 0,
+          fees || "0",
+          faculty || "",
+          center_name || "",
+          batch_type || "Online Batch",
+          year || "2026-27",
+          order,
+          Number(status),
+          createdon,
+          sessionid,
+          bName,
+        ],
+      );
+      lastInsertId = result.insertId;
+    }
+
     return res.json({
       success: true,
-      message: "Batch created successfully",
-      id: result.insertId,
+      message: `${namesToInsert.length} batch(es) created successfully`,
+      id: lastInsertId,
+      count: namesToInsert.length,
     });
   } catch (err) {
     console.error("createBatch error:", err);
@@ -3688,6 +3719,29 @@ export const deleteBatch = async (req, res) => {
     return res.json({ success: true, message: "Batch deleted successfully" });
   } catch (err) {
     console.error("deleteBatch error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const bulkBatchesAction = async (req, res) => {
+  try {
+    const { ids, action } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No batches selected" });
+    }
+    if (action === "Delete") {
+      await pool.query("DELETE FROM batches WHERE ID IN (?)", [ids]);
+      return res.json({ success: true, message: `${ids.length} batch(es) deleted successfully` });
+    } else if (action === "Active" || action === 1) {
+      await pool.query("UPDATE batches SET status = 1 WHERE ID IN (?)", [ids]);
+      return res.json({ success: true, message: `${ids.length} batch(es) set to Active` });
+    } else if (action === "Inactive" || action === 0) {
+      await pool.query("UPDATE batches SET status = 0 WHERE ID IN (?)", [ids]);
+      return res.json({ success: true, message: `${ids.length} batch(es) set to Inactive` });
+    }
+    return res.status(400).json({ success: false, message: "Invalid action" });
+  } catch (err) {
+    console.error("bulkBatchesAction error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };

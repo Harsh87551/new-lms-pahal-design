@@ -610,11 +610,11 @@ html, body, #root {
 }
 
 .sidebar-section-title {
-  font-size: 12px;
+  font-size: 10.5px;
   font-weight: 400 !important; /* Non-bold, clean, legible label */
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #7a93a1;
+  color: #4e6470; /* Darker muted tone on dark sidebar */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -622,7 +622,7 @@ html, body, #root {
 }
 
 .sidebar-section-header:hover .sidebar-section-title {
-  color: #a4bcc9;
+  color: #728c9a;
 }
 
 .sidebar-section-right {
@@ -1938,6 +1938,31 @@ svg.menu-icon {
 
 /* 5. Mobile Handhelds (< 768px) */
 @media (max-width: 767px) {
+  .topbar {
+    padding: 0 8px 0 0;
+  }
+  .topbar-logo-area.expanded {
+    width: auto;
+    max-width: 155px;
+    padding: 0 8px;
+  }
+  .logo-main-text {
+    font-size: 12.5px;
+  }
+  .logo-sub-text {
+    display: none;
+  }
+  .topbar-right-user-box {
+    padding: 0 4px;
+    gap: 4px;
+  }
+  .topbar-menu-btn {
+    padding: 6px 8px;
+    margin-left: 2px;
+  }
+  .topbar-welcome {
+    display: none !important;
+  }
   .admin-dash-view {
     gap: 16px;
     padding-bottom: 24px;
@@ -2009,6 +2034,17 @@ svg.menu-icon {
 
 /* 6. Extra Small Screens (< 480px) */
 @media (max-width: 479px) {
+  .topbar-logo-area.expanded {
+    max-width: 125px;
+    padding: 0 6px;
+  }
+  .logo-main-text {
+    font-size: 11px;
+    letter-spacing: 0.1px;
+  }
+  .main-content {
+    padding: 10px 8px 0 8px !important;
+  }
   .admin-stat-quad-grid {
     grid-template-columns: 1fr;
     gap: 10px;
@@ -2038,6 +2074,23 @@ svg.menu-icon {
 }
 
 @media (max-width: 1023px) {
+  .topbar-logo-area.expanded {
+    width: auto;
+    max-width: 180px;
+    padding: 0 10px;
+  }
+  .logo-main-text {
+    font-size: 13.5px;
+  }
+  .logo-sub-text {
+    font-size: 8.5px;
+  }
+  .topbar-right {
+    gap: 8px;
+  }
+  .topbar-right-user-box {
+    padding: 0 8px;
+  }
   .sidebar {
     top: 0 !important;
     bottom: 0 !important;

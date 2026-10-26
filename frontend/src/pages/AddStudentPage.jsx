@@ -124,18 +124,93 @@ const AddStudentPage = () => {
 
     const addStudentActions = (
       <div className="lead-header-actions">
-        <button
-          type="button"
-          className="btn-dash-refresh"
-          onClick={() => navigate("/students")}
-        >
-          <ArrowLeft size={13} />
-          <span>Student Directory</span>
-        </button>
       </div>
     );
 
-    return (<AdminLayout actions={addStudentActions}>
+    // Custom 46px Select Styles matching the custom-form-control inputs
+  const studentFormSelectStyles = {
+    container: (base) => ({
+      ...base,
+      width: "100%",
+    }),
+    control: (base, state) => ({
+      ...base,
+      minHeight: "46px",
+      height: "46px",
+      borderRadius: "10px",
+      backgroundColor: state.isFocused ? "#ffffff" : "#f8fafc",
+      borderColor: state.isFocused ? "#6366f1" : "#e2e8f0",
+      boxShadow: state.isFocused ? "0 0 0 4px rgba(99, 102, 241, 0.15)" : "none",
+      fontSize: "14px",
+      fontWeight: 600,
+      cursor: "pointer",
+      transition: "all 0.2s ease",
+      "&:hover": {
+        borderColor: state.isFocused ? "#6366f1" : "#cbd5e1",
+      },
+    }),
+    valueContainer: (base) => ({
+      ...base,
+      height: "46px",
+      padding: "0 14px",
+      display: "flex",
+      alignItems: "center",
+    }),
+    input: (base) => ({
+      ...base,
+      margin: 0,
+      padding: 0,
+      fontSize: "14px",
+      color: "#0f172a",
+      fontWeight: 600,
+    }),
+    singleValue: (base) => ({
+      ...base,
+      fontSize: "14px",
+      color: "#0f172a",
+      fontWeight: 600,
+    }),
+    placeholder: (base) => ({
+      ...base,
+      fontSize: "14px",
+      color: "#94a3b8",
+      fontWeight: 500,
+    }),
+    indicatorsContainer: (base) => ({
+      ...base,
+      height: "46px",
+    }),
+    dropdownIndicator: (base) => ({
+      ...base,
+      padding: "0 12px",
+      color: "#64748b",
+      "&:hover": { color: "#1e293b" },
+    }),
+    menuPortal: (base) => ({
+      ...base,
+      zIndex: 99999,
+    }),
+    menu: (base) => ({
+      ...base,
+      fontSize: "13.5px",
+      zIndex: 99999,
+      borderRadius: "10px",
+      overflow: "hidden",
+      boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)",
+      border: "1px solid #e2e8f0",
+    }),
+    option: (base, state) => ({
+      ...base,
+      fontSize: "13.5px",
+      padding: "10px 14px",
+      backgroundColor: state.isSelected ? "#6366f1" : state.isFocused ? "#eef2ff" : "transparent",
+      color: state.isSelected ? "#ffffff" : "#1e293b",
+      cursor: "pointer",
+      fontWeight: state.isSelected ? 700 : 500,
+    }),
+  };
+
+  return (<AdminLayout actions={addStudentActions}>
       <div className="students-page-container">
         {/* MAIN FORM CARD - Exact single full width panel with NO extra side boxes */}
         <div className="form-panel-card">
@@ -145,8 +220,8 @@ const AddStudentPage = () => {
               <User size={16}/> Student Personal & Contact Information
             </div>
 
-            <div className="row" style={{ display: "flex", flexWrap: "wrap", margin: "0 -10px" }}>
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+            <div className="student-form-row">
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">
                     Student Full Name <span style={{ color: "#ef4444" }}>*</span>
@@ -158,7 +233,7 @@ const AddStudentPage = () => {
                 </div>
               </div>
 
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">
                     Contact / Mobile Number <span style={{ color: "#ef4444" }}>*</span>
@@ -171,8 +246,8 @@ const AddStudentPage = () => {
               </div>
             </div>
 
-            <div className="row" style={{ display: "flex", flexWrap: "wrap", margin: "0 -10px" }}>
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+            <div className="student-form-row">
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">Email Address</label>
                   <div className="custom-input-wrap">
@@ -182,7 +257,7 @@ const AddStudentPage = () => {
                 </div>
               </div>
 
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">Address</label>
                   <div className="custom-input-wrap">
@@ -198,36 +273,47 @@ const AddStudentPage = () => {
               <GraduationCap size={16}/> Batch Allocation & Date
             </div>
 
-            <div className="row" style={{ display: "flex", flexWrap: "wrap", margin: "0 -10px" }}>
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+            <div className="student-form-row">
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">
                     Batch Selection <span style={{ color: "#ef4444" }}>*</span>
                   </label>
-                  <div className="custom-input-wrap">
-                    <GraduationCap className="custom-input-icon" size={16}/>
-                    <Select options={[{ value: "", label: "Select Batch" }, ...batchOptions]} value={batchOptions.find((opt) => opt.value === String(batchid)) || { value: "", label: "Select Batch" }} onChange={(opt) => {
-            const selectedId = opt ? opt.value : "";
-            setBatchid(selectedId);
-            if (!selectedId) {
-                setBatchname("");
-                return;
-            }
-            const foundBatch = batchesList.find((b) => String(b.ID) === String(selectedId));
-            if (foundBatch) {
-                setBatchname(foundBatch.batchname);
-                if (foundBatch.fees !== undefined &&
-                    foundBatch.fees !== null &&
-                    foundBatch.fees !== "") {
-                    setAmount(String(foundBatch.fees));
-                }
-            }
-        }} isSearchable styles={standard38SelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-                  </div>
+                  <Select
+                    options={[{ value: "", label: "Select Batch" }, ...batchOptions]}
+                    value={
+                      batchOptions.find((opt) => opt.value === String(batchid)) || {
+                        value: "",
+                        label: "Select Batch",
+                      }
+                    }
+                    onChange={(opt) => {
+                      const selectedId = opt ? opt.value : "";
+                      setBatchid(selectedId);
+                      if (!selectedId) {
+                        setBatchname("");
+                        return;
+                      }
+                      const foundBatch = batchesList.find((b) => String(b.ID) === String(selectedId));
+                      if (foundBatch) {
+                        setBatchname(foundBatch.batchname);
+                        if (
+                          foundBatch.fees !== undefined &&
+                          foundBatch.fees !== null &&
+                          foundBatch.fees !== ""
+                        ) {
+                          setAmount(String(foundBatch.fees));
+                        }
+                      }
+                    }}
+                    isSearchable
+                    styles={studentFormSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                  />
                 </div>
               </div>
 
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">
                     Registration Date <span style={{ color: "#ef4444" }}>*</span>
@@ -242,8 +328,8 @@ const AddStudentPage = () => {
               <CreditCard size={16}/> Fee & Payment Breakdown
             </div>
 
-            <div className="row" style={{ display: "flex", flexWrap: "wrap", margin: "0 -10px" }}>
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+            <div className="student-form-row">
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">
                     Total Amount (₹) <span style={{ color: "#ef4444" }}>*</span>
@@ -255,7 +341,7 @@ const AddStudentPage = () => {
                 </div>
               </div>
 
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">
                     Paid Amount (₹) <span style={{ color: "#ef4444" }}>*</span>
@@ -268,8 +354,8 @@ const AddStudentPage = () => {
               </div>
             </div>
 
-            <div className="row" style={{ display: "flex", flexWrap: "wrap", margin: "0 -10px" }}>
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+            <div className="student-form-row">
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">Discount Concession (₹)</label>
                   <div className="custom-input-wrap">
@@ -279,7 +365,7 @@ const AddStudentPage = () => {
                 </div>
               </div>
 
-              <div style={{ flex: "1 1 50%", padding: "0 10px", minWidth: "280px" }}>
+              <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">Discount Reason / Note</label>
                   <div className="custom-input-wrap">
