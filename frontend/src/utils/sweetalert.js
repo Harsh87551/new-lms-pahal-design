@@ -86,14 +86,17 @@ export const showConfirm = async (message, options) => {
  * schedules, and related critical data will be permanently deleted.
  */
 export const showCascadeDeleteConfirm = async ({
-  entityType = "course", // "course" | "batch"
+  entityType = "course", // "course" | "batch" | "student"
   entityName = "",
   count = 1,
   isBulk = false,
 }) => {
   const isCourse = entityType === "course";
-  const typeLabel = isCourse ? "Course" : "Batch";
-  const pluralLabel = isCourse ? "Courses" : "Batches";
+  const isBatch = entityType === "batch";
+  const isStudent = entityType === "student";
+
+  const typeLabel = isCourse ? "Course" : isBatch ? "Batch" : "Student";
+  const pluralLabel = isCourse ? "Courses" : isBatch ? "Batches" : "Students";
 
   const targetTitle = isBulk
     ? `Delete ${count} Selected ${pluralLabel}?`
@@ -113,12 +116,21 @@ export const showCascadeDeleteConfirm = async ({
         <li>All <strong>class schedules &amp; attendance history</strong></li>
       </ul>
     `
-    : `
+    : isBatch
+    ? `
       <ul style="margin: 6px 0 0 0; padding-left: 20px; color: #991b1b; font-size: 13px; line-height: 1.65; text-align: left;">
         <li>All <strong>students enrolled</strong> in this batch</li>
         <li>All <strong>class attendance rosters &amp; student presence logs</strong></li>
         <li>All <strong>scheduled lectures, faculty assignments &amp; meeting links</strong></li>
         <li>All <strong>batch-specific fee ledgers, installments &amp; outstanding dues</strong></li>
+      </ul>
+    `
+    : `
+      <ul style="margin: 6px 0 0 0; padding-left: 20px; color: #991b1b; font-size: 13px; line-height: 1.65; text-align: left;">
+        <li>All <strong>academic records, enrolled batches &amp; assigned courses</strong></li>
+        <li>All <strong>class attendance rosters &amp; session participation logs</strong></li>
+        <li>All <strong>fee ledger records, receipts &amp; transaction history</strong></li>
+        <li>All <strong>login credentials &amp; student profile information</strong></li>
       </ul>
     `;
 

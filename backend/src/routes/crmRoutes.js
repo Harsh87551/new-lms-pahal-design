@@ -47,6 +47,7 @@ import {
   updateCourse,
   deleteCourse,
   getCourseReport,
+  getStudentReport,
   createBatch,
   updateBatch,
   deleteBatch,
@@ -103,6 +104,7 @@ router.post("/institutes/bulk", bulkInstitutesAction);
 
 // Students Routes
 router.get("/students", getStudents);
+router.get("/students/:id/report", getStudentReport);
 router.post("/students", createStudent);
 router.put("/students/:id", updateStudent);
 router.delete("/students/:id", deleteStudent);

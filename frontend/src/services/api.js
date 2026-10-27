@@ -69,6 +69,7 @@ export const dashboardAPI = {
 export const crmAPI = {
     // Students
     getStudents: (params) => api.get("/students", { params }),
+    getStudentReport: (id) => api.get(`/students/${id}/report`),
     createStudent: (data) => api.post("/students", data),
     updateStudent: (id, data) => api.put(`/students/${id}`, data),
     deleteStudent: (id) => api.delete(`/students/${id}`),
