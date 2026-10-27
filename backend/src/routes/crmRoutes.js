@@ -46,10 +46,13 @@ import {
   createCourse,
   updateCourse,
   deleteCourse,
+  getCourseReport,
   createBatch,
   updateBatch,
   deleteBatch,
   bulkBatchesAction,
+  getBatchStudentsReport,
+  saveBatchClassAttendance,
   createLeadSource,
   updateLeadSource,
   deleteLeadSource,
@@ -165,9 +168,15 @@ router.delete("/settings/branches/:id", deleteBranch);
 router.post("/settings/courses", createCourse);
 router.put("/settings/courses/:id", updateCourse);
 router.delete("/settings/courses/:id", deleteCourse);
+router.get("/settings/courses/:id/report", getCourseReport);
+router.get("/courses/:id/report", getCourseReport);
 
 router.post("/settings/batches", createBatch);
 router.post("/settings/batches/bulk", bulkBatchesAction);
+router.get("/settings/batches/:id/report", getBatchStudentsReport);
+router.get("/batches/:id/report", getBatchStudentsReport);
+router.post("/settings/batches/:id/attendance", saveBatchClassAttendance);
+router.post("/batches/:id/attendance", saveBatchClassAttendance);
 router.put("/settings/batches/:id", updateBatch);
 router.delete("/settings/batches/:id", deleteBatch);
 

@@ -791,6 +791,39 @@ svg.menu-icon {
 
 .submenu-caret i {
   font-family: 'FontAwesome', 'Font Awesome 6 Free', sans-serif !important;
+  display: inline-block;
+  transition: transform 0.28s cubic-bezier(0.2, 0, 0, 1) !important;
+  transform: rotate(0deg);
+}
+
+.submenu-caret.open i {
+  transform: rotate(-90deg) !important;
+  color: #3c8dbc;
+}
+
+/* Smooth Accordion Slide-Down for Sidebar Submenus */
+.submenu-accordion-wrapper {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.2, 0, 0, 1);
+  overflow: hidden;
+}
+
+.submenu-accordion-wrapper.is-open {
+  grid-template-rows: 1fr;
+}
+
+.submenu-accordion-inner {
+  min-height: 0;
+  overflow: hidden;
+  transition: opacity 0.25s cubic-bezier(0.2, 0, 0, 1), transform 0.25s cubic-bezier(0.2, 0, 0, 1);
+  opacity: 0;
+  transform: translateY(-5px);
+}
+
+.submenu-accordion-wrapper.is-open .submenu-accordion-inner {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 /* Submenu */
@@ -798,9 +831,9 @@ svg.menu-icon {
   display: flex;
   flex-direction: column;
   background-color: rgba(0, 0, 0, 0.15);
-  padding: 2px 0;
-  margin: 1px 4px 2px;
-  border-radius: 4px;
+  padding: 3px 0;
+  margin: 1px 4px 3px;
+  border-radius: 5px;
 }
 
 .submenu-item {

@@ -1737,12 +1737,47 @@ export const getOperationalSettings = async (req, res) => {
     );
     const [batches] = await pool.query(
       `SELECT b.ID, b.batchname, b.course, b.package, b.fees, b.faculty, b.center_name, b.batch_type, b.year, b.sortorder, b.status, b.createdon, b.sessionid,
-              COUNT(DISTINCT s.ID) as student_count 
+              COUNT(DISTINCT s.ID) as student_count,
+              COALESCE(SUM(CAST(NULLIF(s.net_fee, '') AS DECIMAL(10,2))), SUM(CAST(NULLIF(s.total_fee, '') AS DECIMAL(10,2))), 0) as total_expected,
+              COALESCE(SUM(CAST(NULLIF(s.paid_amount, '') AS DECIMAL(10,2))), 0) as total_received
        FROM batches b
        LEFT JOIN students s ON (s.batchid = b.ID OR s.batchname = b.batchname) AND (s.status = 1 OR s.status IS NULL)
        GROUP BY b.ID
        ORDER BY b.ID DESC`,
     );
+
+    // Attach classes taken count to each batch
+    let allOnlineClasses = [];
+    try {
+      const [cls] = await pool.query(
+        "SELECT ID, classname, batchlist, startdate, classstatus FROM online_classes"
+      );
+      allOnlineClasses = cls || [];
+    } catch (_cErr) {
+      allOnlineClasses = [];
+    }
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    const enrichedBatches = batches.map((b) => {
+      const bNameLower = (b.batchname || "").toLowerCase().trim();
+      const bIdStr = String(b.ID);
+      const matched = allOnlineClasses.filter((c) => {
+        const listStr = (c.batchlist || "").toLowerCase();
+        return listStr === bNameLower || listStr.includes(bNameLower) || listStr === bIdStr;
+      });
+      const taken = matched.filter((c) => {
+        const isCompleted = (c.classstatus || "").toLowerCase() === "completed";
+        const isLive = (c.classstatus || "").toLowerCase() === "live";
+        const cDate = c.startdate ? (typeof c.startdate === "string" ? c.startdate.split("T")[0] : new Date(c.startdate).toISOString().split("T")[0]) : "";
+        const datePassed = cDate && cDate <= todayStr;
+        return isCompleted || isLive || datePassed;
+      });
+      return {
+        ...b,
+        classes_count: matched.length,
+        classes_taken: taken.length,
+      };
+    });
 
     return res.json({
       success: true,
@@ -1750,7 +1785,7 @@ export const getOperationalSettings = async (req, res) => {
       courses,
       sources,
       statuses,
-      batches,
+      batches: enrichedBatches,
     });
   } catch (err) {
     console.error("getOperationalSettings error:", err);
@@ -3742,6 +3777,628 @@ export const bulkBatchesAction = async (req, res) => {
     return res.status(400).json({ success: false, message: "Invalid action" });
   } catch (err) {
     console.error("bulkBatchesAction error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// GET /api/settings/batches/:id/report - Detailed Enrolled Students & Fee Report
+export const getBatchStudentsReport = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Fetch batch details
+    const [batches] = await pool.query(
+      `SELECT b.*, c.coursename 
+       FROM batches b 
+       LEFT JOIN course c ON (b.course = c.ID OR b.package = c.coursename)
+       WHERE b.ID = ?`,
+      [id]
+    );
+
+    if (batches.length === 0) {
+      return res.status(404).json({ success: false, message: "Batch not found" });
+    }
+
+    const batch = batches[0];
+
+    // Fetch all students enrolled in this batch
+    const [students] = await pool.query(
+      `SELECT 
+         s.ID, s.student_id, s.name, s.email, s.contact, s.acontact,
+         s.gender, s.city, s.state, s.course, s.batchid, s.batchname,
+         s.admission_date, s.createdon, s.paymentstatus, s.payment_mode,
+         s.transaction_id, s.status, s.remarks,
+         COALESCE(NULLIF(s.total_fee, ''), '0') as total_fee,
+         COALESCE(NULLIF(s.discount, ''), '0') as discount,
+         COALESCE(NULLIF(s.net_fee, ''), NULLIF(s.total_fee, ''), '0') as net_fee,
+         COALESCE(NULLIF(s.paid_amount, ''), '0') as paid_amount,
+         b.branchname
+       FROM students s
+       LEFT JOIN branches b ON s.branchid = b.ID
+       WHERE (s.batchid = ? OR s.batchname = ?) AND (s.status = 1 OR s.status IS NULL)
+       ORDER BY s.ID DESC`,
+      [id, batch.batchname]
+    );
+
+    let totalExpected = 0;
+    let totalReceived = 0;
+    let totalOutstanding = 0;
+    let paidCount = 0;
+    let partialCount = 0;
+    let unpaidCount = 0;
+
+    const studentRows = students.map((s) => {
+      const net = parseFloat(s.net_fee) || parseFloat(s.total_fee) || 0;
+      const paid = parseFloat(s.paid_amount) || 0;
+      const outstanding = Math.max(0, net - paid);
+
+      totalExpected += net;
+      totalReceived += paid;
+      totalOutstanding += outstanding;
+
+      let computedStatus = s.paymentstatus;
+      if (!computedStatus || computedStatus === "0") {
+        if (outstanding === 0 && paid > 0) computedStatus = "Paid";
+        else if (paid > 0 && outstanding > 0) computedStatus = "Partial";
+        else computedStatus = "Unpaid";
+      }
+
+      if (computedStatus === "Paid" || outstanding === 0) paidCount++;
+      else if (computedStatus === "Partial" || (paid > 0 && outstanding > 0)) partialCount++;
+      else unpaidCount++;
+
+      return {
+        ...s,
+        net_fee: net,
+        paid_amount: paid,
+        outstanding,
+        computedStatus,
+      };
+    });
+
+    const totalStudents = studentRows.length;
+    const collectionRate = totalExpected > 0 
+      ? Math.round((totalReceived / totalExpected) * 100) 
+      : 0;
+
+    // Fetch payments log for students in this batch
+    let recentPayments = [];
+    try {
+      const [payments] = await pool.query(
+        `SELECT p.id, p.student_id, p.payment_amount, p.payment_mode, p.transaction_id, p.payment_date, p.status,
+                s.name as student_name, s.email as student_email
+         FROM student_payments p
+         JOIN students s ON (p.student_id = s.ID OR p.student_id = s.student_id)
+         WHERE (s.batchid = ? OR s.batchname = ?)
+         ORDER BY p.id DESC LIMIT 25`,
+        [id, batch.batchname]
+      );
+      recentPayments = payments || [];
+    } catch (_pErr) {
+      recentPayments = [];
+    }
+
+    // Fetch classes and attendance for this batch
+    let batchClasses = [];
+    try {
+      const [allOnlineClasses] = await pool.query(
+        "SELECT * FROM online_classes ORDER BY startdate DESC, ID DESC"
+      );
+      const bNameLower = (batch.batchname || "").toLowerCase().trim();
+      const bIdStr = String(batch.ID);
+      batchClasses = (allOnlineClasses || []).filter((c) => {
+        const listStr = (c.batchlist || "").toLowerCase();
+        return listStr === bNameLower || listStr.includes(bNameLower) || listStr === bIdStr;
+      });
+    } catch (_cErr) {
+      console.warn("Error fetching online_classes:", _cErr.message);
+      batchClasses = [];
+    }
+
+    // Fetch attendance records from lms_attendance for this batch
+    let batchAttendance = [];
+    try {
+      const [att] = await pool.query(
+        `SELECT a.*, s.name as student_full_name, s.student_id as student_code
+         FROM lms_attendance a
+         LEFT JOIN students s ON (a.student_id = s.ID OR a.student_id = s.student_id)
+         WHERE a.batch_id = ? OR a.batch_id = ?
+         ORDER BY a.class_date DESC, a.id DESC`,
+        [id, batch.ID]
+      );
+      batchAttendance = att || [];
+    } catch (_aErr) {
+      console.warn("Error fetching lms_attendance:", _aErr.message);
+      batchAttendance = [];
+    }
+
+    const todayStr = new Date().toISOString().split("T")[0];
+
+    // Process each class with attendance statistics
+    const processedClasses = batchClasses.map((oc) => {
+      const cDate = oc.startdate
+        ? typeof oc.startdate === "string"
+          ? oc.startdate.split("T")[0]
+          : new Date(oc.startdate).toISOString().split("T")[0]
+        : "";
+
+      // Match attendance rows by class_id OR matching class_date
+      const classAtt = batchAttendance.filter((a) => {
+        if (a.class_id && Number(a.class_id) === Number(oc.ID)) return true;
+        if (!a.class_id && a.class_date) {
+          const aDate =
+            typeof a.class_date === "string"
+              ? a.class_date.split("T")[0]
+              : new Date(a.class_date).toISOString().split("T")[0];
+          return aDate === cDate;
+        }
+        return false;
+      });
+
+      const isCompleted = (oc.classstatus || "").toLowerCase() === "completed";
+      const isLive = (oc.classstatus || "").toLowerCase() === "live";
+      const datePassed = cDate && cDate <= todayStr;
+      const hasAttendance = classAtt.length > 0;
+      const isTaken = isCompleted || isLive || datePassed || hasAttendance;
+
+      const presentStudents = classAtt.filter((a) => a.status === "Present");
+      const absentStudents = classAtt.filter((a) => a.status === "Absent");
+      const lateStudents = classAtt.filter((a) => a.status === "Late");
+
+      // Build full student roster for this class
+      const roster = studentRows.map((st) => {
+        const attRec = classAtt.find(
+          (a) =>
+            Number(a.student_id) === Number(st.ID) ||
+            String(a.student_id) === String(st.student_id)
+        );
+        return {
+          student_id: st.ID,
+          student_code: st.student_id || `#${st.ID}`,
+          name: st.name,
+          email: st.email,
+          contact: st.contact,
+          status: attRec ? attRec.status : (isTaken ? "Unmarked" : "Pending"),
+          remarks: attRec?.remarks || "",
+          marked_by: attRec?.marked_by || oc.faculty || batch.faculty || "Faculty Assigned",
+        };
+      });
+
+      const presentCount = presentStudents.length;
+      const absentCount = absentStudents.length;
+      const lateCount = lateStudents.length;
+      const totalEnrolled = studentRows.length;
+      const attendanceRate =
+        totalEnrolled > 0
+          ? Math.round((presentCount / totalEnrolled) * 100)
+          : 0;
+
+      return {
+        ...oc,
+        class_date: cDate,
+        is_taken: isTaken,
+        present_count: presentCount,
+        absent_count: absentCount,
+        late_count: lateCount,
+        total_enrolled: totalEnrolled,
+        attendance_rate: attendanceRate,
+        roster,
+      };
+    });
+
+    // Also include any standalone attendance dates that do not correspond to an existing online_class
+    const coveredDates = new Set(processedClasses.map((c) => c.class_date).filter(Boolean));
+    const coveredClassIds = new Set(processedClasses.map((c) => Number(c.ID)));
+
+    const unlinkedAtt = batchAttendance.filter((a) => {
+      if (a.class_id && coveredClassIds.has(Number(a.class_id))) return false;
+      const aDate = a.class_date
+        ? typeof a.class_date === "string"
+          ? a.class_date.split("T")[0]
+          : new Date(a.class_date).toISOString().split("T")[0]
+        : "";
+      if (aDate && coveredDates.has(aDate)) return false;
+      return true;
+    });
+
+    const unlinkedByDate = {};
+    unlinkedAtt.forEach((a) => {
+      const dStr = a.class_date
+        ? typeof a.class_date === "string"
+          ? a.class_date.split("T")[0]
+          : new Date(a.class_date).toISOString().split("T")[0]
+        : todayStr;
+      if (!unlinkedByDate[dStr]) unlinkedByDate[dStr] = [];
+      unlinkedByDate[dStr].push(a);
+    });
+
+    Object.entries(unlinkedByDate).forEach(([dStr, attGroup], uIdx) => {
+      const present = attGroup.filter((a) => a.status === "Present");
+      const absent = attGroup.filter((a) => a.status === "Absent");
+      const late = attGroup.filter((a) => a.status === "Late");
+      const roster = studentRows.map((st) => {
+        const att = attGroup.find(
+          (a) =>
+            Number(a.student_id) === Number(st.ID) ||
+            String(a.student_id) === String(st.student_id)
+        );
+        return {
+          student_id: st.ID,
+          student_code: st.student_id || `#${st.ID}`,
+          name: st.name,
+          email: st.email,
+          contact: st.contact,
+          status: att ? att.status : "Unmarked",
+          remarks: att?.remarks || "",
+          marked_by: att?.marked_by || batch.faculty || "Faculty Assigned",
+        };
+      });
+      processedClasses.push({
+        ID: `session-${dStr}-${uIdx}`,
+        classname: "Classroom Lecture / Session",
+        batchlist: batch.batchname,
+        startdate: dStr,
+        class_date: dStr,
+        starttime: "10:00 AM",
+        endtime: "12:00 PM",
+        faculty: batch.faculty || "Faculty Assigned",
+        classstatus: "Completed",
+        is_taken: true,
+        present_count: present.length,
+        absent_count: absent.length,
+        late_count: late.length,
+        total_enrolled: studentRows.length,
+        attendance_rate:
+          studentRows.length > 0
+            ? Math.round((present.length / studentRows.length) * 100)
+            : 100,
+        roster,
+      });
+    });
+
+    // Sort classes chronologically descending (latest class first)
+    processedClasses.sort((a, b) => {
+      const dateA = a.class_date || a.startdate || "";
+      const dateB = b.class_date || b.startdate || "";
+      return dateB.localeCompare(dateA);
+    });
+
+    // Compute classes metrics
+    const totalClasses = processedClasses.length;
+    const classesTakenList = processedClasses.filter((c) => c.is_taken);
+    const classesTaken = classesTakenList.length;
+    const upcomingClasses = processedClasses.filter((c) => !c.is_taken).length;
+
+    let totalPresentSum = 0;
+    classesTakenList.forEach((c) => {
+      totalPresentSum += c.present_count || 0;
+    });
+
+    const avgAttendancePerClass =
+      classesTaken > 0 ? (totalPresentSum / classesTaken).toFixed(1) : 0;
+    const possibleAttendances = classesTaken * totalStudents;
+    const overallAttendanceRate =
+      possibleAttendances > 0
+        ? Math.round((totalPresentSum / possibleAttendances) * 100)
+        : 0;
+
+    const classesStats = {
+      totalClasses,
+      classesTaken,
+      upcomingClasses,
+      avgAttendancePerClass: Number(avgAttendancePerClass),
+      overallAttendanceRate,
+      totalPresentSum,
+    };
+
+    // Attach student attendance breakdown to each student row
+    const enrichedStudentRows = studentRows.map((st) => {
+      let attendedCount = 0;
+      let absentCount = 0;
+      let lateCount = 0;
+
+      classesTakenList.forEach((c) => {
+        const rec = c.roster?.find(
+          (r) =>
+            Number(r.student_id) === Number(st.ID) ||
+            String(r.student_code) === String(st.student_id)
+        );
+        if (rec?.status === "Present") attendedCount++;
+        else if (rec?.status === "Absent") absentCount++;
+        else if (rec?.status === "Late") {
+          attendedCount++;
+          lateCount++;
+        }
+      });
+
+      const attRate =
+        classesTaken > 0
+          ? Math.round((attendedCount / classesTaken) * 100)
+          : 100;
+
+      return {
+        ...st,
+        classes_attended: attendedCount,
+        classes_absent: absentCount,
+        classes_late: lateCount,
+        total_classes_taken: classesTaken,
+        attendance_rate: attRate,
+      };
+    });
+
+    return res.json({
+      success: true,
+      batch,
+      stats: {
+        totalStudents,
+        totalExpected,
+        totalReceived,
+        totalOutstanding,
+        collectionRate,
+        paidCount,
+        partialCount,
+        unpaidCount,
+        classesTaken,
+        totalClasses,
+        overallAttendanceRate,
+        avgAttendancePerClass: Number(avgAttendancePerClass),
+      },
+      classesStats,
+      classes: processedClasses,
+      students: enrichedStudentRows,
+      recentPayments,
+    });
+  } catch (err) {
+    console.error("getBatchStudentsReport error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// GET /api/settings/courses/:id/report - Detailed Course Analytics, Associated Batches, Enrolled Students & Curriculum
+export const getCourseReport = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // 1. Fetch course details
+    const [courses] = await pool.query(
+      `SELECT * FROM course WHERE ID = ?`,
+      [id]
+    );
+
+    if (courses.length === 0) {
+      return res.status(404).json({ success: false, message: "Course not found" });
+    }
+
+    const course = courses[0];
+    const courseName = course.coursename || "";
+
+    // 2. Fetch all batches under this course
+    const [batches] = await pool.query(
+      `SELECT b.*,
+         (SELECT COUNT(*) FROM students s WHERE (s.batchid = b.ID OR s.batchname = b.batchname) AND (s.status = 1 OR s.status IS NULL)) as student_count,
+         COALESCE((SELECT SUM(COALESCE(NULLIF(s.paid_amount, ''), '0')) FROM students s WHERE (s.batchid = b.ID OR s.batchname = b.batchname) AND (s.status = 1 OR s.status IS NULL)), 0) as total_received,
+         COALESCE((SELECT SUM(COALESCE(NULLIF(s.net_fee, ''), NULLIF(s.total_fee, ''), '0')) FROM students s WHERE (s.batchid = b.ID OR s.batchname = b.batchname) AND (s.status = 1 OR s.status IS NULL)), 0) as total_expected
+       FROM batches b
+       WHERE b.course = ? OR b.package = ? OR b.package LIKE ? OR b.course = ?
+       ORDER BY b.ID DESC`,
+      [id, courseName, `%${courseName}%`, courseName]
+    );
+
+    // 3. Fetch all students enrolled in this course (either direct course match or via its batches)
+    const batchIds = batches.map((b) => b.ID);
+    const batchNames = batches.map((b) => b.batchname).filter(Boolean);
+
+    let students = [];
+    if (batchIds.length > 0) {
+      const [stuRows] = await pool.query(
+        `SELECT 
+           s.ID, s.student_id, s.name, s.email, s.contact, s.acontact,
+           s.gender, s.city, s.state, s.course, s.batchid, s.batchname,
+           s.admission_date, s.createdon, s.paymentstatus, s.payment_mode,
+           s.transaction_id, s.status, s.remarks,
+           COALESCE(NULLIF(s.total_fee, ''), '0') as total_fee,
+           COALESCE(NULLIF(s.discount, ''), '0') as discount,
+           COALESCE(NULLIF(s.net_fee, ''), NULLIF(s.total_fee, ''), '0') as net_fee,
+           COALESCE(NULLIF(s.paid_amount, ''), '0') as paid_amount,
+           br.branchname
+         FROM students s
+         LEFT JOIN branches br ON s.branchid = br.ID
+         WHERE (s.course = ? OR s.course = ? OR s.batchid IN (?) OR s.batchname IN (?))
+           AND (s.status = 1 OR s.status IS NULL)
+         ORDER BY s.ID DESC`,
+        [id, courseName, batchIds, batchNames]
+      );
+      students = stuRows || [];
+    } else {
+      const [stuRows] = await pool.query(
+        `SELECT 
+           s.ID, s.student_id, s.name, s.email, s.contact, s.acontact,
+           s.gender, s.city, s.state, s.course, s.batchid, s.batchname,
+           s.admission_date, s.createdon, s.paymentstatus, s.payment_mode,
+           s.transaction_id, s.status, s.remarks,
+           COALESCE(NULLIF(s.total_fee, ''), '0') as total_fee,
+           COALESCE(NULLIF(s.discount, ''), '0') as discount,
+           COALESCE(NULLIF(s.net_fee, ''), NULLIF(s.total_fee, ''), '0') as net_fee,
+           COALESCE(NULLIF(s.paid_amount, ''), '0') as paid_amount,
+           br.branchname
+         FROM students s
+         LEFT JOIN branches br ON s.branchid = br.ID
+         WHERE (s.course = ? OR s.course = ?)
+           AND (s.status = 1 OR s.status IS NULL)
+         ORDER BY s.ID DESC`,
+        [id, courseName]
+      );
+      students = stuRows || [];
+    }
+
+    let totalExpected = 0;
+    let totalReceived = 0;
+    let totalOutstanding = 0;
+    let paidCount = 0;
+    let partialCount = 0;
+    let unpaidCount = 0;
+
+    const studentRows = students.map((s) => {
+      const net = parseFloat(s.net_fee) || parseFloat(s.total_fee) || parseFloat(course.fees) || 0;
+      const paid = parseFloat(s.paid_amount) || 0;
+      const outstanding = Math.max(0, net - paid);
+
+      totalExpected += net;
+      totalReceived += paid;
+      totalOutstanding += outstanding;
+
+      let computedStatus = s.paymentstatus;
+      if (!computedStatus || computedStatus === "0") {
+        if (outstanding === 0 && paid > 0) computedStatus = "Paid";
+        else if (paid > 0 && outstanding > 0) computedStatus = "Partial";
+        else computedStatus = "Unpaid";
+      }
+
+      if (computedStatus === "Paid" || outstanding === 0) paidCount++;
+      else if (computedStatus === "Partial" || (paid > 0 && outstanding > 0)) partialCount++;
+      else unpaidCount++;
+
+      return {
+        ...s,
+        net_fee: net,
+        paid_amount: paid,
+        outstanding,
+        computedStatus,
+      };
+    });
+
+    const totalStudents = studentRows.length;
+    const collectionRate =
+      totalExpected > 0 ? Math.round((totalReceived / totalExpected) * 100) : 0;
+
+    const activeBatchesCount = batches.filter((b) => Number(b.status) === 1).length;
+
+    // 4. Curriculum Modules logic tailored for coaching programs
+    const modules = [
+      {
+        code: "MOD-01",
+        title: "Freehand Sketching & Perspective Drawing",
+        duration: "30 Hours",
+        topics_count: 8,
+        description: "1-Point, 2-Point & 3-Point perspective, human figures, light and shade, drapery rendering.",
+        status: "Active",
+      },
+      {
+        code: "MOD-02",
+        title: "Design Aptitude Test (DAT) & Creative Thinking",
+        duration: "45 Hours",
+        topics_count: 12,
+        description: "Lateral thinking, visual perception, futuristic problem solving, visual puns and storytelling.",
+        status: "Active",
+      },
+      {
+        code: "MOD-03",
+        title: "General Ability Test (GAT) & Reasoning",
+        duration: "40 Hours",
+        topics_count: 10,
+        description: "Quantitative aptitude, analytical reasoning, English communication & general awareness.",
+        status: "Active",
+      },
+      {
+        code: "MOD-04",
+        title: "Material Handling & 3D Prototyping",
+        duration: "25 Hours",
+        topics_count: 6,
+        description: "Clay, wire, paper origami, thermocol, composite craft model making with time limits.",
+        status: "Upcoming",
+      },
+      {
+        code: "MOD-05",
+        title: "Portfolio Development & Studio Test",
+        duration: "35 Hours",
+        topics_count: 8,
+        description: "Original artworks compilation, personal design style, interview simulation & mock panel viva.",
+        status: "Upcoming",
+      },
+    ];
+
+    // 5. Recent Payments
+    let recentPayments = [];
+    if (studentRows.length > 0) {
+      try {
+        const studentIds = studentRows.map((s) => s.ID);
+        const [payments] = await pool.query(
+          `SELECT p.id, p.student_id, p.payment_amount, p.payment_mode, p.transaction_id, p.payment_date, p.status,
+                  s.name as student_name, s.email as student_email
+           FROM student_payments p
+           JOIN students s ON (p.student_id = s.ID OR p.student_id = s.student_id)
+           WHERE s.ID IN (?)
+           ORDER BY p.id DESC LIMIT 25`,
+          [studentIds]
+        );
+        recentPayments = payments || [];
+      } catch (_pErr) {
+        recentPayments = [];
+      }
+    }
+
+    return res.json({
+      success: true,
+      course,
+      batches,
+      students: studentRows,
+      modules,
+      recentPayments,
+      stats: {
+        totalStudents,
+        totalBatches: batches.length,
+        activeBatchesCount,
+        totalExpected,
+        totalReceived,
+        totalOutstanding,
+        collectionRate,
+        paidCount,
+        partialCount,
+        unpaidCount,
+      },
+    });
+  } catch (err) {
+    console.error("getCourseReport error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/settings/batches/:id/attendance - Save or update attendance for a class session
+export const saveBatchClassAttendance = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { class_id, class_date, records, marked_by } = req.body;
+
+    if (!records || !Array.isArray(records)) {
+      return res.status(400).json({ success: false, message: "Records array is required" });
+    }
+
+    const dateStr = class_date || new Date().toISOString().split("T")[0];
+
+    for (const rec of records) {
+      await pool.query(
+        `INSERT INTO lms_attendance (batch_id, class_id, class_date, student_id, student_name, status, remarks, marked_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), status = VALUES(status), remarks = VALUES(remarks), marked_by = VALUES(marked_by)`,
+        [
+          id,
+          class_id || null,
+          dateStr,
+          rec.student_id,
+          rec.student_name || rec.name || null,
+          rec.status || "Present",
+          rec.remarks || null,
+          marked_by || "Faculty Assigned",
+        ]
+      );
+    }
+
+    return res.json({
+      success: true,
+      message: `Attendance for ${records.length} students recorded successfully.`,
+    });
+  } catch (err) {
+    console.error("saveBatchClassAttendance error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };

@@ -781,3 +781,34 @@
   color: #0f172a;
   transform: translateY(-1px);
 }
+
+@media (max-width: 640px) {
+  .profile-details-card {
+    padding: 18px 16px !important;
+  }
+  .profile-details-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 12px !important;
+  }
+  .btn-profile-edit {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .profile-form-footer {
+    flex-direction: column-reverse !important;
+    gap: 10px !important;
+  }
+  .profile-form-footer button {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .profile-bottom-actions {
+    flex-direction: column-reverse !important;
+    gap: 10px !important;
+  }
+  .profile-bottom-actions button {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+}

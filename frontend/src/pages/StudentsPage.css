@@ -886,6 +886,20 @@
   }
 }
 
+@media (max-width: 480px) {
+  .students-filter-card-modern {
+    padding: 14px 10px !important;
+  }
+  .students-filter-btn-group {
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+  .students-filter-btn-group button {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+}
+
 /* Responsive Student Form Grid */
 .student-form-row {
   display: flex;
@@ -1551,5 +1565,39 @@ input[type="number"] {
   color: #94a3b8;
   font-weight: 700;
 }
+
+/* ========================================================================= */
+/* Students Table Custom Scroll Effect & Sticky Header                       */
+/* ========================================================================= */
+.students-page-container .cv-table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #f1f5f9;
+}
+
+.students-page-container .cv-table-responsive::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.students-page-container .cv-table-responsive::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 4px;
+}
+
+.students-page-container .cv-table-responsive::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.students-page-container .cv-table-responsive::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.students-page-container .cv-modern-table th {
+  white-space: nowrap !important;
+}
+
 
 

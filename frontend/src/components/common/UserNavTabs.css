@@ -77,3 +77,23 @@
   border-bottom-left-radius: 3px;
   border-bottom-right-radius: 3px;
 }
+
+@media (max-width: 767px) {
+  .hrm-tabs-header {
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    flex-wrap: nowrap !important;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .hrm-tab-link {
+    padding: 9px 12px !important;
+    font-size: 12.5px !important;
+    white-space: nowrap !important;
+  }
+
+  .hrm-tab-body {
+    padding: 12px 10px 18px !important;
+  }
+}

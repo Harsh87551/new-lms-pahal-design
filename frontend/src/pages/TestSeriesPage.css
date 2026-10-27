@@ -1002,6 +1002,24 @@
     width: 100% !important;
     justify-content: flex-start !important;
   }
+  .cv-modal-dialog-large {
+    max-width: 95vw !important;
+    margin: 10px !important;
+    border-radius: 12px !important;
+  }
+  .cv-modal-body-scroll {
+    padding: 16px 14px !important;
+    max-height: calc(90vh - 120px) !important;
+  }
+  .ts-qb-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+  .ts-qb-card-actions {
+    width: 100% !important;
+    justify-content: flex-end !important;
+  }
 }
 
 

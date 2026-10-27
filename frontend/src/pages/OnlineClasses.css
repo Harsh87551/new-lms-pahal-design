@@ -670,3 +670,18 @@
     flex: 1 1 100%;
   }
 }
+
+@media (max-width: 640px) {
+  .class-modal-dialog {
+    max-width: 95vw !important;
+    margin: 10px !important;
+  }
+  .filter-select {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+  .btn-create-class {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+}

@@ -118,7 +118,13 @@ export default function LmsAttendancePage() {
         date: selectedDate,
         status: attendanceRecords[s.ID] || "Present",
       }));
-      await lmsAPI.markAttendance({ records: payload, date: selectedDate });
+      const bId = selectedBatch !== "all" ? selectedBatch : (filteredStudents[0]?.batchid || filteredStudents[0]?.batch || 1);
+      await lmsAPI.markAttendance({
+        batch_id: bId,
+        class_date: selectedDate,
+        date: selectedDate,
+        records: payload,
+      });
       showSuccess(`Attendance for ${filteredStudents.length} students recorded successfully.`);
     } catch (err) {
       console.error("Save attendance error:", err);

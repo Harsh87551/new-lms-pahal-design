@@ -327,3 +327,30 @@
   border: 1px solid #fca5a5;
   color: #991b1b;
 }
+
+@media (max-width: 640px) {
+  .ws-table-form,
+  .ws-table-form tbody,
+  .ws-table-form tr,
+  .ws-table-form td {
+    display: block;
+    width: 100% !important;
+  }
+  .ws-table-form td.ws-label-col {
+    width: 100% !important;
+    padding-bottom: 2px;
+    font-weight: 700;
+  }
+  .ws-input,
+  .ws-textarea {
+    width: 100% !important;
+  }
+  .ws-modal-box {
+    max-width: 95vw !important;
+    margin: 10px !important;
+  }
+  .ws-btn-save {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+}

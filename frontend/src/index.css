@@ -612,3 +612,116 @@ ul.breadcrumb > li + li::before {
   padding: 8px 20px !important;
   font-size: 13px !important;
 }
+
+.crm-swal-cascade-popup {
+  max-width: 560px !important;
+  padding: 1.6rem !important;
+  border-radius: 12px !important;
+}
+
+/* Ensure modal report tables always render full height and scroll via modal body */
+.batch-report-body .batch-table-wrap,
+.batch-report-tab-pane .batch-table-wrap {
+  overflow-x: auto !important;
+  overflow-y: visible !important;
+  flex-shrink: 0 !important;
+  max-height: none !important;
+  height: auto !important;
+  width: 100% !important;
+}
+
+/* ========================================================================= */
+/* GLOBAL PROJECT-WIDE TABLE TEXT WRAPPING & HYPHENATION PROTECTION          */
+/* Ensure that in any table anywhere in the project, single words, codes,    */
+/* dates, badges, labels, and cells never split into multiple lines          */
+/* ========================================================================= */
+table,
+.cv-modern-table,
+.classes-table,
+.batch-inner-table,
+.exact-php-table,
+.admin-table,
+.hrm-table,
+.audit-log-table {
+  word-break: keep-all !important;
+  overflow-wrap: normal !important;
+  hyphens: none !important;
+  -webkit-hyphens: none !important;
+}
+
+table th,
+table td,
+.cv-modern-table th,
+.cv-modern-table td,
+.classes-table th,
+.classes-table td,
+.batch-inner-table th,
+.batch-inner-table td,
+.exact-php-table th,
+.exact-php-table td,
+.admin-table th,
+.admin-table td,
+.hrm-table th,
+.hrm-table td,
+.audit-log-table th,
+.audit-log-table td {
+  word-break: keep-all !important;
+  overflow-wrap: normal !important;
+  hyphens: none !important;
+  -webkit-hyphens: none !important;
+}
+
+/* Ensure all table badges, pills, tags, chips, buttons, IDs, metadata spans, and dates stay on a single line */
+table span,
+table a,
+table button,
+table .cv-meta-pill,
+table .cv-meta-text,
+table .cv-meta-classes-pill,
+table .cv-meta-separator,
+table .cv-course-pill,
+table .cv-status-pill,
+table .cv-fee-badge-paid,
+table .cv-fee-badge-free,
+table .batch-status-badge,
+table .batch-class-status-pill,
+table .batch-present-pill-badge,
+table .batch-att-rate-badge,
+table .badge-live,
+table .badge-completed,
+table .badge-upcoming,
+table .status-active-pill,
+table .status-inactive-pill,
+table .order-dashed-box,
+table .course-link,
+table .class-name-text,
+table .academic-year-text,
+table .cv-course-name {
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  hyphens: none !important;
+  -webkit-hyphens: none !important;
+}
+
+/* Ensure table cells with badges, action buttons, or metadata do not wrap */
+.cv-th-batch-info,
+.cv-td-batch-info,
+.cv-th-select,
+.cv-td-select,
+.cv-th-status,
+.cv-td-status,
+.cv-th-actions,
+.cv-td-actions,
+.cv-th-fees,
+.cv-td-fees,
+.cv-th-mentor-campus,
+.cv-td-mentor-campus,
+.cv-th-package,
+.cv-td-package,
+.cv-faculty-row,
+.cv-campus-row,
+.cv-course-meta,
+.cv-course-info-wrap {
+  white-space: nowrap !important;
+}
+

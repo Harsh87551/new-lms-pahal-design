@@ -544,3 +544,31 @@
 .icon-menu-btn-submit:hover {
   background: #286090;
 }
+
+/* Responsive Breakpoints */
+@media (max-width: 767px) {
+  .icon-menu-top-toolbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+  .icon-menu-btn-add {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .icon-menu-search-wrapper {
+    width: 100% !important;
+  }
+  .icon-menu-search-input {
+    width: 100% !important;
+  }
+  .icon-menu-tabs-row {
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    padding-bottom: 6px !important;
+  }
+  .icon-menu-modal-dialog {
+    max-width: 95vw !important;
+    margin: 10px !important;
+  }
+}

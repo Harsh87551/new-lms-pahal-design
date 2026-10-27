@@ -24,12 +24,30 @@ import {
   Sparkles,
   Hash,
   User,
+  Users,
   Building,
   Calendar,
+  Receipt,
+  Printer,
+  Download,
+  Phone,
+  Mail,
+  FileSpreadsheet,
+  Wallet,
+  Percent,
+  ArrowUpRight,
+  Check,
+  Video,
+  CalendarCheck,
+  Eye,
+  UserCheck,
+  UserX,
+  ExternalLink,
+  FileBarChart2,
 } from "lucide-react";
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
-import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
+import { showConfirm, showCascadeDeleteConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
 import "./CoursesView.css";
 import "./BatchDetailsView.css";
@@ -84,6 +102,23 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
   const [createMode, setCreateMode] = useState("single"); // 'single' | 'bulk'
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+
+  // Detailed Batch Student, Classes & Financial Report Modal State
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportBatch, setReportBatch] = useState(null);
+  const [reportData, setReportData] = useState(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportTab, setReportTab] = useState("students"); // 'students' | 'classes' | 'fees' | 'payments'
+  const [reportSearch, setReportSearch] = useState("");
+  const [reportFeeFilter, setReportFeeFilter] = useState("all"); // 'all' | 'paid' | 'partial' | 'unpaid'
+  const [classFilter, setClassFilter] = useState("all"); // 'all' | 'taken' | 'upcoming'
+
+  // Class Attendance Roster View / Edit Modal inside Report
+  const [selectedClassAttendance, setSelectedClassAttendance] = useState(null);
+  const [classAttendanceRoster, setClassAttendanceRoster] = useState([]);
+  const [isEditingClassAttendance, setIsEditingClassAttendance] = useState(false);
+  const [savingClassAttendance, setSavingClassAttendance] = useState(false);
+  const [rosterSearch, setRosterSearch] = useState("");
 
   // Single Batch Form states
   const [formName, setFormName] = useState("");
@@ -308,6 +343,282 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     }).format(num);
   };
 
+  // Format currency numbers without INR symbol for concise display
+  const formatCurrency = (val) => {
+    const num = Number(val) || 0;
+    return num.toLocaleString("en-IN");
+  };
+
+  // Open Batch Report & Students Modal
+  const handleOpenBatchReport = async (batchItem, initialTab = "students") => {
+    setReportBatch(batchItem);
+    setReportTab(initialTab);
+    setShowReportModal(true);
+    setReportLoading(true);
+    setReportSearch("");
+    setReportFeeFilter("all");
+    setClassFilter("all");
+    setSelectedClassAttendance(null);
+    setIsEditingClassAttendance(false);
+    try {
+      const res = await crmAPI.getBatchReport(batchItem.ID);
+      if (res.data?.success) {
+        setReportData(res.data);
+      } else {
+        showToast("error", res.data?.message || "Failed to load batch report");
+      }
+    } catch (err) {
+      console.error("Failed to load batch report:", err);
+      showToast("error", "Error loading batch report details");
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
+  // Export batch data as CSV (Supports students fee ledger or classes attendance)
+  const handleExportCSV = () => {
+    if (reportTab === "classes") {
+      if (!reportData?.classes || reportData.classes.length === 0) {
+        showToast("error", "No class data to export");
+        return;
+      }
+      const headers = [
+        "Class ID",
+        "Class Topic / Title",
+        "Conducted Status",
+        "Class Date",
+        "Timings",
+        "Faculty Mentor",
+        "Delivery Status",
+        "Total Enrolled",
+        "Students Present",
+        "Students Absent",
+        "Attendance Rate %",
+      ];
+      const rows = reportData.classes.map((c) => [
+        `"${c.ID}"`,
+        `"${c.classname || ""}"`,
+        c.is_taken ? "Conducted / Taken" : "Upcoming Scheduled",
+        `"${c.class_date || c.startdate || ""}"`,
+        `"${c.starttime || ""} - ${c.endtime || ""}"`,
+        `"${c.faculty || ""}"`,
+        `"${c.classstatus || ""}"`,
+        c.total_enrolled || reportData?.stats?.totalStudents || 0,
+        c.present_count || 0,
+        c.absent_count || 0,
+        `"${c.attendance_rate || 0}%"`,
+      ]);
+      const csvContent =
+        "data:text/csv;charset=utf-8," +
+        [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute(
+        "download",
+        `Batch_${reportBatch?.ID}_${(reportBatch?.batchname || "report").replace(/\s+/g, "_")}_Classes_Attendance.csv`
+      );
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("success", "Exported batch classes & attendance report CSV");
+      return;
+    }
+
+    if (!reportData?.students || reportData.students.length === 0) {
+      showToast("error", "No student data to export");
+      return;
+    }
+    const headers = [
+      "Student ID",
+      "Student Name",
+      "Email",
+      "Phone",
+      "Classes Attended",
+      "Total Classes Taken",
+      "Attendance Rate %",
+      "Admission Date",
+      "Total Fee",
+      "Discount",
+      "Paid Amount",
+      "Outstanding Balance",
+      "Payment Status",
+    ];
+    const rows = reportData.students.map((s) => [
+      `"${s.student_id || s.ID}"`,
+      `"${s.name || ""}"`,
+      `"${s.email || ""}"`,
+      `"${s.contact || ""}"`,
+      s.classes_attended ?? 0,
+      s.total_classes_taken ?? (reportData?.classesStats?.classesTaken || 0),
+      `"${s.attendance_rate ?? 0}%"`,
+      `"${s.admission_date || ""}"`,
+      s.total_fee || 0,
+      s.discount || 0,
+      s.paid_amount || 0,
+      s.outstanding || 0,
+      `"${s.computedStatus || s.paymentstatus || "Unpaid"}"`,
+    ]);
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute(
+      "download",
+      `Batch_${reportBatch?.ID}_${(reportBatch?.batchname || "report").replace(/\s+/g, "_")}_Students_Fees.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast("success", "Exported batch fee & attendance report CSV");
+  };
+
+  // Print Report Handler
+  const handlePrintReport = () => {
+    window.print();
+  };
+
+  // Filter students within the report modal
+  const modalFilteredStudents = useMemo(() => {
+    if (!reportData?.students) return [];
+    return reportData.students.filter((st) => {
+      // Fee Status Filter
+      if (reportFeeFilter === "paid" && st.computedStatus !== "Paid") return false;
+      if (reportFeeFilter === "partial" && st.computedStatus !== "Partial")
+        return false;
+      if (reportFeeFilter === "unpaid" && st.computedStatus !== "Unpaid")
+        return false;
+
+      // Search Query
+      if (reportSearch.trim()) {
+        const q = reportSearch.toLowerCase();
+        const matchName = (st.name || "").toLowerCase().includes(q);
+        const matchEmail = (st.email || "").toLowerCase().includes(q);
+        const matchPhone = (st.contact || "").toLowerCase().includes(q);
+        const matchId = (st.student_id || String(st.ID)).toLowerCase().includes(q);
+        const matchCity = (st.city || "").toLowerCase().includes(q);
+        if (!matchName && !matchEmail && !matchPhone && !matchId && !matchCity) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [reportData, reportFeeFilter, reportSearch]);
+
+  // Filter classes within the report modal
+  const modalFilteredClasses = useMemo(() => {
+    if (!reportData?.classes) return [];
+    return reportData.classes.filter((c) => {
+      if (classFilter === "taken" && !c.is_taken) return false;
+      if (classFilter === "upcoming" && c.is_taken) return false;
+
+      if (reportSearch.trim()) {
+        const q = reportSearch.toLowerCase().trim();
+        const matchTitle = (c.classname || "").toLowerCase().includes(q);
+        const matchFaculty = (c.faculty || "").toLowerCase().includes(q);
+        const matchDate = (c.class_date || c.startdate || "").toLowerCase().includes(q);
+        const matchStatus = (c.classstatus || "").toLowerCase().includes(q);
+        return matchTitle || matchFaculty || matchDate || matchStatus;
+      }
+      return true;
+    });
+  }, [reportData?.classes, classFilter, reportSearch]);
+
+  // Open class attendance roster modal
+  const handleOpenClassAttendance = (classItem) => {
+    setSelectedClassAttendance(classItem);
+    const initialRoster =
+      classItem.roster && classItem.roster.length > 0
+        ? classItem.roster.map((r) => ({ ...r }))
+        : (reportData?.students || []).map((st) => ({
+            student_id: st.ID,
+            student_code: st.student_id || `#${st.ID}`,
+            name: st.name,
+            email: st.email,
+            contact: st.contact,
+            status: classItem.is_taken ? "Present" : "Unmarked",
+            remarks: "",
+            marked_by: classItem.faculty || reportBatch?.faculty || "Faculty Lead",
+          }));
+    setClassAttendanceRoster(initialRoster);
+    setIsEditingClassAttendance(false);
+    setRosterSearch("");
+  };
+
+  const handleUpdateStudentStatus = (studentId, status) => {
+    setClassAttendanceRoster((prev) =>
+      prev.map((st) => (st.student_id === studentId ? { ...st, status } : st))
+    );
+  };
+
+  const handleUpdateStudentRemarks = (studentId, remarks) => {
+    setClassAttendanceRoster((prev) =>
+      prev.map((st) => (st.student_id === studentId ? { ...st, remarks } : st))
+    );
+  };
+
+  const handleMarkAllClassStatus = (status) => {
+    setClassAttendanceRoster((prev) =>
+      prev.map((st) => ({ ...st, status }))
+    );
+  };
+
+  const handleSaveClassAttendance = async () => {
+    if (!selectedClassAttendance || !reportBatch) return;
+    setSavingClassAttendance(true);
+    try {
+      const payload = {
+        class_id: selectedClassAttendance.ID,
+        class_date: selectedClassAttendance.class_date || selectedClassAttendance.startdate,
+        records: classAttendanceRoster.map((r) => ({
+          student_id: r.student_id,
+          name: r.name,
+          status: r.status,
+          remarks: r.remarks,
+        })),
+        marked_by: reportBatch.faculty || "Faculty Lead",
+      };
+      const res = await crmAPI.saveBatchAttendance(reportBatch.ID, payload);
+      if (res.data?.success) {
+        showToast("success", "Class attendance recorded successfully!");
+        setIsEditingClassAttendance(false);
+        // Refresh batch report to recompute stats
+        const refreshRes = await crmAPI.getBatchReport(reportBatch.ID);
+        if (refreshRes.data?.success) {
+          setReportData(refreshRes.data);
+          const updatedClass = refreshRes.data.classes?.find(
+            (c) => String(c.ID) === String(selectedClassAttendance.ID)
+          );
+          if (updatedClass) {
+            setSelectedClassAttendance(updatedClass);
+            setClassAttendanceRoster(updatedClass.roster || []);
+          }
+        }
+      } else {
+        showToast("error", res.data?.message || "Failed to save attendance");
+      }
+    } catch (err) {
+      console.error("Save class attendance error:", err);
+      showToast("error", "Error saving attendance");
+    } finally {
+      setSavingClassAttendance(false);
+    }
+  };
+
+  const modalFilteredRoster = useMemo(() => {
+    if (!classAttendanceRoster) return [];
+    if (!rosterSearch.trim()) return classAttendanceRoster;
+    const q = rosterSearch.toLowerCase().trim();
+    return classAttendanceRoster.filter(
+      (r) =>
+        (r.name || "").toLowerCase().includes(q) ||
+        (r.student_code || String(r.student_id)).toLowerCase().includes(q) ||
+        (r.status || "").toLowerCase().includes(q)
+    );
+  }, [classAttendanceRoster, rosterSearch]);
+
   // Open Create Modal
   const openCreateModal = (mode = "single") => {
     setCreateMode(mode);
@@ -480,14 +791,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
   // Quick delete single batch
   const handleDeleteSingle = async (item) => {
-    const confirmed = await showConfirm(
-      `Are you sure you want to delete batch "${item.batchname}"?`,
-      {
-        title: "Delete Batch",
-        confirmButtonText: "Yes, Delete",
-        isDanger: true,
-      }
-    );
+    const confirmed = await showCascadeDeleteConfirm({
+      entityType: "batch",
+      entityName: item.batchname,
+    });
     if (!confirmed) return;
 
     try {
@@ -546,14 +853,11 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
   const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
-    const confirmed = await showConfirm(
-      `Are you sure you want to delete ${selectedIds.length} selected batch(es)?`,
-      {
-        title: "Confirm Delete",
-        confirmButtonText: "Yes, Delete",
-        isDanger: true,
-      }
-    );
+    const confirmed = await showCascadeDeleteConfirm({
+      entityType: "batch",
+      count: selectedIds.length,
+      isBulk: true,
+    });
     if (!confirmed) return;
 
     try {
@@ -727,7 +1031,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           title="Click to filter online cohorts"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">ONLINE COHORTS</span>
+            <span className="cv-kpi-label">ONLINE</span>
             <span className="cv-kpi-chip cv-chip-purple">
               <Sparkles size={11} /> {onlineCount} Live Video
             </span>
@@ -865,13 +1169,6 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             </button>
             <button
               type="button"
-              className="cv-btn-bulk cv-btn-bulk-delete"
-              onClick={handleBulkDelete}
-            >
-              <Trash2 size={14} /> Delete Selected
-            </button>
-            <button
-              type="button"
               className="cv-btn-bulk-clear"
               onClick={() => setSelectedIds([])}
             >
@@ -883,6 +1180,22 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
       {/* Main Table Card matching CoursesView */}
       <div className="cv-table-card">
+        {/* Status Legend Bar (Green = Active, Red = Disabled) */}
+        <div className="cv-status-legend-bar">
+          <div className="cv-legend-container">
+            <span className="cv-legend-title">STATUS:</span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot cv-legend-dot-active" /> Active
+            </span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot cv-legend-dot-disabled" /> Disabled
+            </span>
+          </div>
+          <div className="cv-table-total-count">
+            Total: <b>{filteredBatches.length}</b> batches
+          </div>
+        </div>
+
         <div className="cv-table-responsive">
           <table className="cv-modern-table">
             <thead>
@@ -902,7 +1215,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 <th className="cv-th-batch-info">
                   <span className="cv-th-content">
                     <BookOpen size={13} className="cv-th-icon cv-icon-blue" />
-                    BATCH INFO / COHORT
+                    BATCH INFO
                   </span>
                 </th>
                 <th className="cv-th-package">
@@ -917,28 +1230,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     FACULTY &amp; CAMPUS
                   </span>
                 </th>
-                <th className="cv-th-year-mode">
-                  <span className="cv-th-content">
-                    <Calendar size={13} className="cv-th-icon cv-icon-indigo" />
-                    ACADEMIC YEAR &amp; MODE
-                  </span>
-                </th>
                 <th className="cv-th-fees">
                   <span className="cv-th-content">
                     <Banknote size={13} className="cv-th-icon cv-icon-teal" />
                     BATCH FEE
-                  </span>
-                </th>
-                <th className="cv-th-order">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                    <ArrowUpDown size={13} className="cv-th-icon cv-icon-amber" />
-                    ORDER
-                  </span>
-                </th>
-                <th className="cv-th-status">
-                  <span className="cv-th-content">
-                    <CheckCircle2 size={13} className="cv-th-icon cv-icon-teal" />
-                    STATUS
                   </span>
                 </th>
                 <th className="cv-th-actions">
@@ -952,7 +1247,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="cv-loading-cell">
+                  <td colSpan={6} className="cv-loading-cell">
                     <div className="cv-skeleton-loader">
                       <div className="cv-skeleton-row" />
                       <div className="cv-skeleton-row" />
@@ -964,7 +1259,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 </tr>
               ) : filteredBatches.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="cv-empty-cell">
+                  <td colSpan={6} className="cv-empty-cell">
                     <div className="cv-empty-state">
                       <div className="cv-empty-icon-wrapper">
                         <Layers size={36} className="cv-empty-icon" />
@@ -1012,8 +1307,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       key={item.ID}
                       className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
                     >
-                      {/* Checkbox */}
-                      <td className="cv-td-select">
+                      {/* Checkbox with Status Color Strip */}
+                      <td className="cv-td-select" style={{ position: "relative" }}>
+                        <span
+                          className="cv-row-status-strip"
+                          style={{
+                            backgroundColor: isActive ? "#10b981" : "#ef4444",
+                          }}
+                          title={isActive ? "Status: Active" : "Status: Disabled"}
+                        />
                         <input
                           type="checkbox"
                           className="cv-checkbox"
@@ -1023,7 +1325,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         />
                       </td>
 
-                      {/* Batch Info with Avatar Badge */}
+                      {/* Batch Info with Avatar Badge & Inline Edit Icon */}
                       <td className="cv-td-batch-info">
                         <div className="cv-course-info-wrap">
                           <div
@@ -1041,21 +1343,52 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                             <span className="cv-course-name" title={item.batchname}>
                               {item.batchname}
                             </span>
-                            <div className="cv-course-meta">
+                            <div className="cv-course-meta" style={{ whiteSpace: "nowrap", flexWrap: "nowrap" }}>
                               <span
                                 className="cv-meta-pill"
                                 style={{
                                   backgroundColor: avatarStyle.bg,
                                   color: avatarStyle.color,
                                   borderColor: avatarStyle.border,
+                                  whiteSpace: "nowrap",
+                                  flexShrink: 0,
                                 }}
                               >
                                 <Hash size={10} /> ID {item.ID}
                               </span>
-                              <span className="cv-meta-separator">•</span>
-                              <span className="cv-meta-text">
+                              <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
+                              <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
                                 SN: #{snNumber}
                               </span>
+                              {item.year && (
+                                <>
+                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
+                                  <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{item.year}</span>
+                                </>
+                              )}
+                              {item.batch_type && (
+                                <>
+                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
+                                  <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{item.batch_type}</span>
+                                </>
+                              )}
+                              {item.classes_taken !== undefined && (
+                                <>
+                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
+                                  <span
+                                    className="cv-meta-classes-pill"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenBatchReport(item, "classes");
+                                    }}
+                                    title="Click to view classes taken and student attendance"
+                                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                                  >
+                                    <Video size={10} style={{ display: "inline", marginRight: 3 }} />
+                                    {item.classes_taken} Classes Taken
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1089,31 +1422,6 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         </div>
                       </td>
 
-                      {/* Academic Year & Mode */}
-                      <td className="cv-td-year-mode">
-                        <div className="cv-year-mode-cell">
-                          <span
-                            className={`cv-mode-pill ${
-                              isOnline
-                                ? "cv-mode-online"
-                                : isHybrid
-                                ? "cv-mode-hybrid"
-                                : "cv-mode-offline"
-                            }`}
-                          >
-                            {isOnline ? (
-                              <Calendar size={11} />
-                            ) : (
-                              <Building size={11} />
-                            )}
-                            {item.batch_type || "Classroom"}
-                          </span>
-                          <span className="cv-year-text">
-                            Year: {item.year || "2026-27"}
-                          </span>
-                        </div>
-                      </td>
-
                       {/* Fees & Pricing */}
                       <td className="cv-td-fees">
                         {formattedFee ? (
@@ -1129,61 +1437,17 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         )}
                       </td>
 
-                      {/* Order Input */}
-                      <td className="cv-td-order">
-                        <div
-                          className="cv-order-wrapper"
-                          title="Click to edit display sort order (Enter to save)"
-                        >
-                          <span className="cv-order-icon-badge">
-                            <ArrowUpDown size={11} />
-                          </span>
-                          <input
-                            type="number"
-                            className="cv-order-control"
-                            defaultValue={item.sortorder ?? 1}
-                            onBlur={(e) =>
-                              handleOrderBlur(
-                                item.ID,
-                                item.sortorder ?? 1,
-                                e.target.value
-                              )
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.target.blur();
-                              }
-                            }}
-                          />
-                        </div>
-                      </td>
-
-                      {/* Status (Glowing Dot Pill) */}
-                      <td className="cv-td-status">
-                        {isActive ? (
-                          <span
-                            className="cv-status-pill cv-status-pill-active"
-                            title="Click to toggle status"
-                            onClick={() => handleToggleStatus(item)}
-                          >
-                            <span className="cv-status-dot-active" />
-                            <span>Active</span>
-                          </span>
-                        ) : (
-                          <span
-                            className="cv-status-pill cv-status-pill-inactive"
-                            title="Click to toggle status"
-                            onClick={() => handleToggleStatus(item)}
-                          >
-                            <span className="cv-status-dot-inactive" />
-                            <span>Disabled</span>
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Actions Buttons with Micro-Interactions */}
+                      {/* Actions Buttons */}
                       <td className="cv-td-actions">
                         <div className="cv-actions-row">
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-report"
+                            onClick={() => handleOpenBatchReport(item, "students")}
+                            title="Batch Report"
+                          >
+                            <FileBarChart2 size={15} />
+                          </button>
                           <button
                             type="button"
                             className="cv-action-btn cv-action-edit"
@@ -1191,18 +1455,6 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                             title="Edit batch"
                           >
                             <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className={`cv-action-btn ${
-                              isActive
-                                ? "cv-action-power-active"
-                                : "cv-action-power-inactive"
-                            }`}
-                            onClick={() => handleToggleStatus(item)}
-                            title={isActive ? "Disable batch" : "Activate batch"}
-                          >
-                            <Power size={15} />
                           </button>
                           <button
                             type="button"
@@ -1298,6 +1550,1503 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           </div>
         )}
       </div>
+
+      {/* ================================================================ */}
+      {/* Batch Students Directory & Financial Audit Modal                 */}
+      {/* ================================================================ */}
+      {showReportModal && (
+        <div
+          className="batch-report-overlay"
+          onClick={() => setShowReportModal(false)}
+        >
+          <div
+            className="batch-report-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            {/* Modal Header */}
+            <div className="batch-report-header">
+              <div className="batch-report-header-left">
+                <div className="batch-report-header-icon">
+                  <Layers size={22} />
+                </div>
+                <div>
+                  <h3 className="batch-report-header-title">
+                    <span>{reportBatch?.batchname || "Batch Report"}</span>
+                    <span className="batch-report-header-tag">
+                      ID #{reportBatch?.ID}
+                    </span>
+                  </h3>
+                  <div className="batch-report-header-meta">
+                    <span>
+                      {reportBatch?.package ||
+                        reportData?.batch?.coursename ||
+                        "Design Foundation"}
+                    </span>
+                    <span>•</span>
+                    <span>{reportBatch?.center_name || "All Campuses"}</span>
+                    <span>•</span>
+                    <span>Mentor: {reportBatch?.faculty || "Faculty Assigned"}</span>
+                    <span>•</span>
+                    <span className="batch-report-header-tag">
+                      {reportBatch?.year || "2026-27"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="batch-report-close-btn"
+                onClick={() => setShowReportModal(false)}
+                title="Close report"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="batch-report-body">
+              {/* Executive KPI Cards Grid */}
+              <div className="batch-report-kpi-grid">
+                {/* 1. Enrolled Students */}
+                <div
+                  className={`batch-report-kpi-card ${
+                    reportTab === "students" ? "batch-report-kpi-card-active" : ""
+                  }`}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => {
+                    setReportTab("students");
+                    setReportFeeFilter("all");
+                  }}
+                  title="Click to view enrolled students list"
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div className="batch-kpi-top">
+                    <span className="batch-kpi-label">Enrolled Students</span>
+                    <div className="batch-kpi-icon-wrap batch-kpi-icon-blue">
+                      <Users size={16} />
+                    </div>
+                  </div>
+                  <div className="batch-kpi-value">
+                    {reportLoading
+                      ? "..."
+                      : reportData?.stats?.totalStudents ??
+                        (reportBatch?.student_count || 0)}
+                  </div>
+                  <div className="batch-kpi-sub">
+                    {reportData?.stats ? (
+                      <span>
+                        <b>{reportData.stats.paidCount}</b> cleared,{" "}
+                        <b>{reportData.stats.partialCount}</b> partial,{" "}
+                        <b>{reportData.stats.unpaidCount}</b> unpaid
+                      </span>
+                    ) : (
+                      "Active batch enrollment"
+                    )}
+                  </div>
+                </div>
+
+                {/* 2. Classes Conducted & Student Attendance */}
+                <div
+                  className={`batch-report-kpi-card ${
+                    reportTab === "classes" ? "batch-report-kpi-card-active" : ""
+                  }`}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => {
+                    setReportTab("classes");
+                    setClassFilter("all");
+                  }}
+                  title="Click to view classes conducted and student attendance"
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div className="batch-kpi-top">
+                    <span className="batch-kpi-label">Classes Conducted</span>
+                    <div className="batch-kpi-icon-wrap batch-kpi-icon-indigo">
+                      <Video size={16} />
+                    </div>
+                  </div>
+                  <div className="batch-kpi-value" style={{ color: "#4f46e5" }}>
+                    {reportLoading
+                      ? "..."
+                      : (reportData?.classesStats?.classesTaken ?? 0)}
+                    <span
+                      style={{
+                        fontSize: "14px",
+                        fontWeight: 500,
+                        color: "#64748b",
+                        marginLeft: "5px",
+                      }}
+                    >
+                      / {reportData?.classesStats?.totalClasses ?? 0}
+                    </span>
+                  </div>
+                  <div className="batch-kpi-sub">
+                    {reportLoading ? (
+                      "Loading class data..."
+                    ) : (
+                      <span>
+                        Avg. <b>{reportData?.classesStats?.avgAttendancePerClass ?? 0}</b> present (
+                        <b>{reportData?.classesStats?.overallAttendanceRate ?? 0}%</b> rate)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 3. Total Expected Fees */}
+                <div
+                  className={`batch-report-kpi-card ${
+                    reportTab === "fees" ? "batch-report-kpi-card-active" : ""
+                  }`}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => {
+                    setReportTab("fees");
+                    setReportFeeFilter("all");
+                  }}
+                  title="Click to view fee & dues ledger"
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div className="batch-kpi-top">
+                    <span className="batch-kpi-label">Total Expected Fee</span>
+                    <div className="batch-kpi-icon-wrap batch-kpi-icon-purple">
+                      <Banknote size={16} />
+                    </div>
+                  </div>
+                  <div className="batch-kpi-value">
+                    ₹
+                    {reportLoading
+                      ? "..."
+                      : formatCurrency(
+                          reportData?.stats?.totalExpected ??
+                            reportBatch?.total_expected ??
+                            0
+                        )}
+                  </div>
+                  <div className="batch-kpi-sub">Cumulative fees billed</div>
+                </div>
+
+                {/* 4. Total Fees Received */}
+                <div
+                  className={`batch-report-kpi-card ${
+                    reportTab === "payments" ? "batch-report-kpi-card-active" : ""
+                  }`}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => {
+                    setReportTab("payments");
+                  }}
+                  title="Click to view payment receipts & transactions"
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div className="batch-kpi-top">
+                    <span className="batch-kpi-label">Fees Received</span>
+                    <div className="batch-kpi-icon-wrap batch-kpi-icon-green">
+                      <CheckCircle2 size={16} />
+                    </div>
+                  </div>
+                  <div className="batch-kpi-value" style={{ color: "#059669" }}>
+                    ₹
+                    {reportLoading
+                      ? "..."
+                      : formatCurrency(
+                          reportData?.stats?.totalReceived ??
+                            reportBatch?.total_received ??
+                            0
+                        )}
+                  </div>
+                  <div className="batch-kpi-sub">
+                    {reportData?.stats?.collectionRate ?? 0}% collection rate
+                  </div>
+                </div>
+
+                {/* 5. Total Outstanding Balance */}
+                <div
+                  className={`batch-report-kpi-card ${
+                    reportTab === "fees" && reportFeeFilter !== "all"
+                      ? "batch-report-kpi-card-active"
+                      : ""
+                  }`}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => {
+                    setReportTab("fees");
+                    if ((reportData?.stats?.partialCount || 0) > 0) {
+                      setReportFeeFilter("partial");
+                    } else if ((reportData?.stats?.unpaidCount || 0) > 0) {
+                      setReportFeeFilter("unpaid");
+                    } else {
+                      setReportFeeFilter("all");
+                    }
+                  }}
+                  title="Click to filter students with outstanding dues"
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div className="batch-kpi-top">
+                    <span className="batch-kpi-label">Outstanding Dues</span>
+                    <div className="batch-kpi-icon-wrap batch-kpi-icon-red">
+                      <AlertCircle size={16} />
+                    </div>
+                  </div>
+                  <div
+                    className="batch-kpi-value"
+                    style={{
+                      color:
+                        (reportData?.stats?.totalOutstanding ?? 0) > 0
+                          ? "#e11d48"
+                          : "#059669",
+                    }}
+                  >
+                    ₹
+                    {reportLoading
+                      ? "..."
+                      : formatCurrency(
+                          reportData?.stats?.totalOutstanding ?? 0
+                        )}
+                  </div>
+                  <div className="batch-kpi-sub">
+                    {(reportData?.stats?.totalOutstanding ?? 0) > 0
+                      ? `Pending from ${
+                          (reportData?.stats?.partialCount || 0) +
+                          (reportData?.stats?.unpaidCount || 0)
+                        } student(s)`
+                      : "All dues fully cleared ✓"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Collection Progress Card */}
+              {reportData?.stats && (
+                <div
+                  className="batch-report-progress-card"
+                  style={{ cursor: "pointer" }}
+                  onClick={() => setReportTab("payments")}
+                  title="Click to view payment receipts"
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div className="batch-progress-header">
+                    <span>Fee Recovery &amp; Collection Progress</span>
+                    <span>
+                      <b>₹{formatCurrency(reportData.stats.totalReceived)}</b> of
+                      ₹{formatCurrency(reportData.stats.totalExpected)} (
+                      {reportData.stats.collectionRate}%)
+                    </span>
+                  </div>
+                  <div className="batch-progress-track">
+                    <div
+                      className="batch-progress-fill"
+                      style={{
+                        width: `${Math.min(100, reportData.stats.collectionRate)}%`,
+                        background:
+                          reportData.stats.collectionRate >= 75
+                            ? "linear-gradient(90deg, #10b981 0%, #059669 100%)"
+                            : reportData.stats.collectionRate >= 40
+                            ? "linear-gradient(90deg, #f59e0b 0%, #d97706 100%)"
+                            : "linear-gradient(90deg, #ef4444 0%, #dc2626 100%)",
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Tabs & Search Toolbar */}
+              <div className="batch-report-controls">
+                <div className="batch-report-tabs">
+                  <button
+                    type="button"
+                    className={`batch-tab-btn ${
+                      reportTab === "students" ? "batch-tab-btn-active" : ""
+                    }`}
+                    onClick={() => setReportTab("students")}
+                  >
+                    <Users size={14} />
+                    <span>Enrolled Students</span>
+                    <span className="batch-tab-count-badge">
+                      {reportData?.students?.length || 0}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`batch-tab-btn ${
+                      reportTab === "classes" ? "batch-tab-btn-active" : ""
+                    }`}
+                    onClick={() => setReportTab("classes")}
+                  >
+                    <Video size={14} />
+                    <span>Classes &amp; Attendance</span>
+                    <span
+                      className="batch-tab-count-badge"
+                      style={{ background: "#e0e7ff", color: "#3730a3" }}
+                    >
+                      {reportData?.classesStats?.classesTaken ??
+                        (reportData?.classes?.length || 0)}{" "}
+                      Taken
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`batch-tab-btn ${
+                      reportTab === "fees" ? "batch-tab-btn-active" : ""
+                    }`}
+                    onClick={() => setReportTab("fees")}
+                  >
+                    <Receipt size={14} />
+                    <span>Fee &amp; Dues Ledger</span>
+                    {(reportData?.stats?.totalOutstanding || 0) > 0 && (
+                      <span
+                        className="batch-tab-count-badge"
+                        style={{ background: "#fee2e2", color: "#b91c1c" }}
+                      >
+                        {(reportData?.stats?.partialCount || 0) +
+                          (reportData?.stats?.unpaidCount || 0)}{" "}
+                        Dues
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className={`batch-tab-btn ${
+                      reportTab === "payments" ? "batch-tab-btn-active" : ""
+                    }`}
+                    onClick={() => setReportTab("payments")}
+                  >
+                    <Wallet size={14} />
+                    <span>Payment Receipts</span>
+                    <span className="batch-tab-count-badge">
+                      {reportData?.recentPayments?.length || 0}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="batch-report-actions-right">
+                  <div className="batch-search-box">
+                    <Search size={14} className="batch-search-icon" />
+                    <input
+                      type="text"
+                      className="batch-search-input"
+                      placeholder={
+                        reportTab === "classes"
+                          ? "Search class topic, mentor, date, status..."
+                          : "Search student, email, phone..."
+                      }
+                      value={reportSearch}
+                      onChange={(e) => setReportSearch(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="batch-btn-tool"
+                    onClick={handleExportCSV}
+                    title={
+                      reportTab === "classes"
+                        ? "Export classes & attendance list as CSV"
+                        : "Export student fee ledger as CSV"
+                    }
+                  >
+                    <FileSpreadsheet size={13} style={{ color: "#16a34a" }} />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="batch-btn-tool"
+                    onClick={handlePrintReport}
+                    title="Print report"
+                  >
+                    <Printer size={13} />
+                    <span>Print</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Status Filter Chips */}
+              {reportTab === "classes" ? (
+                <div className="batch-status-filters">
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      color: "#64748b",
+                      fontWeight: 600,
+                    }}
+                  >
+                    Filter:
+                  </span>
+                  <button
+                    type="button"
+                    className={`batch-filter-chip ${
+                      classFilter === "all" ? "batch-filter-chip-active" : ""
+                    }`}
+                    onClick={() => setClassFilter("all")}
+                  >
+                    All Classes ({reportData?.classes?.length || 0})
+                  </button>
+                  <button
+                    type="button"
+                    className={`batch-filter-chip ${
+                      classFilter === "taken" ? "batch-filter-chip-active" : ""
+                    }`}
+                    onClick={() => setClassFilter("taken")}
+                  >
+                    Classes Taken / Conducted (
+                    {reportData?.classesStats?.classesTaken ??
+                      (reportData?.classes?.filter((c) => c.is_taken).length || 0)}
+                    )
+                  </button>
+                  <button
+                    type="button"
+                    className={`batch-filter-chip ${
+                      classFilter === "upcoming" ? "batch-filter-chip-active" : ""
+                    }`}
+                    onClick={() => setClassFilter("upcoming")}
+                  >
+                    Upcoming Scheduled (
+                    {reportData?.classes?.filter((c) => !c.is_taken).length || 0}
+                    )
+                  </button>
+                </div>
+              ) : reportTab !== "payments" ? (
+                <div className="batch-status-filters">
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      color: "#64748b",
+                      fontWeight: 600,
+                    }}
+                  >
+                    Filter:
+                  </span>
+                  <button
+                    type="button"
+                    className={`batch-filter-chip ${
+                      reportFeeFilter === "all" ? "batch-filter-chip-active" : ""
+                    }`}
+                    onClick={() => setReportFeeFilter("all")}
+                  >
+                    All Students ({reportData?.students?.length || 0})
+                  </button>
+                  <button
+                    type="button"
+                    className={`batch-filter-chip ${
+                      reportFeeFilter === "paid" ? "batch-filter-chip-active" : ""
+                    }`}
+                    onClick={() => setReportFeeFilter("paid")}
+                  >
+                    Fully Paid ({reportData?.stats?.paidCount || 0})
+                  </button>
+                  <button
+                    type="button"
+                    className={`batch-filter-chip ${
+                      reportFeeFilter === "partial"
+                        ? "batch-filter-chip-active"
+                        : ""
+                    }`}
+                    onClick={() => setReportFeeFilter("partial")}
+                  >
+                    Partial Dues ({reportData?.stats?.partialCount || 0})
+                  </button>
+                  <button
+                    type="button"
+                    className={`batch-filter-chip ${
+                      reportFeeFilter === "unpaid"
+                        ? "batch-filter-chip-active"
+                        : ""
+                    }`}
+                    onClick={() => setReportFeeFilter("unpaid")}
+                  >
+                    Pending / Unpaid ({reportData?.stats?.unpaidCount || 0})
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Main Content Area */}
+              {reportLoading ? (
+                <div
+                  style={{
+                    padding: "40px 20px",
+                    textAlign: "center",
+                    color: "#64748b",
+                  }}
+                >
+                  <RotateCw
+                    size={24}
+                    className="cv-spinning"
+                    style={{ margin: "0 auto 10px" }}
+                  />
+                  <p>Loading batch report and student fee ledger...</p>
+                </div>
+              ) : reportTab === "classes" ? (
+                /* Tab: Classes & Student Attendance */
+                <div>
+                  {/* Classes Summary Ribbon */}
+                  <div className="batch-classes-summary-bar">
+                    <div
+                      className={`batch-class-stat-item ${classFilter === "all" ? "batch-class-stat-item-active" : ""}`}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setClassFilter("all")}
+                      title="Click to view all classes"
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="batch-class-stat-icon">
+                        <Video size={16} />
+                      </div>
+                      <div>
+                        <div className="batch-class-stat-label">Classes Conducted</div>
+                        <div className="batch-class-stat-val">
+                          {reportData?.classesStats?.classesTaken || 0}{" "}
+                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                            of {reportData?.classesStats?.totalClasses || reportData?.classes?.length || 0} Total
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`batch-class-stat-item ${classFilter === "taken" ? "batch-class-stat-item-active" : ""}`}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setClassFilter("taken")}
+                      title="Click to filter conducted classes with attendance"
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="batch-class-stat-icon" style={{ color: "#059669" }}>
+                        <UserCheck size={16} />
+                      </div>
+                      <div>
+                        <div className="batch-class-stat-label">Avg. Present Per Class</div>
+                        <div className="batch-class-stat-val" style={{ color: "#059669" }}>
+                          {reportData?.classesStats?.avgAttendancePerClass ?? 0}{" "}
+                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                            / {reportData?.classesStats?.totalEnrolledStudents || reportData?.students?.length || 0} Students
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`batch-class-stat-item ${classFilter === "taken" ? "batch-class-stat-item-active" : ""}`}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setClassFilter("taken")}
+                      title="Click to view overall attendance rate"
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="batch-class-stat-icon" style={{ color: "#7c3aed" }}>
+                        <CalendarCheck size={16} />
+                      </div>
+                      <div>
+                        <div className="batch-class-stat-label">Overall Attendance Rate</div>
+                        <div className="batch-class-stat-val" style={{ color: "#7c3aed" }}>
+                          {reportData?.classesStats?.overallAttendanceRate ?? 0}%
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className="batch-class-stat-item"
+                      style={{ cursor: "pointer" }}
+                      onClick={() => {
+                        setReportTab("students");
+                        setReportFeeFilter("all");
+                      }}
+                      title="Click to switch to enrolled students list"
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="batch-class-stat-icon" style={{ color: "#0284c7" }}>
+                        <Users size={16} />
+                      </div>
+                      <div>
+                        <div className="batch-class-stat-label">Total Enrolled in Batch</div>
+                        <div className="batch-class-stat-val" style={{ color: "#0284c7" }}>
+                          {reportData?.classesStats?.totalEnrolledStudents || reportData?.students?.length || 0} Students
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Classes & Attendance Table */}
+                  <div className="batch-table-wrap">
+                    <table className="batch-inner-table">
+                      <thead>
+                        <tr>
+                          <th>Class / Topic</th>
+                          <th>Schedule &amp; Date</th>
+                          <th>Faculty / Mentor</th>
+                          <th>Status</th>
+                          <th style={{ minWidth: "170px" }}>Students Present</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {modalFilteredClasses.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              style={{
+                                textAlign: "center",
+                                padding: "35px",
+                                color: "#94a3b8",
+                              }}
+                            >
+                              <Video
+                                size={32}
+                                style={{ margin: "0 auto 10px", opacity: 0.4 }}
+                              />
+                              <p style={{ margin: 0, fontWeight: 600 }}>
+                                No classes found for this batch under current filter.
+                              </p>
+                            </td>
+                          </tr>
+                        ) : (
+                          modalFilteredClasses.map((c) => {
+                            const isLive = String(c.classstatus || "").toLowerCase() === "live";
+                            const isCompleted = c.is_taken || String(c.classstatus || "").toLowerCase() === "completed";
+                            const totalEnrolled = c.total_enrolled || reportData?.students?.length || 0;
+                            const presentCount = c.present_count || 0;
+                            const rate = c.attendance_rate ?? (totalEnrolled > 0 ? Math.round((presentCount / totalEnrolled) * 100) : 0);
+
+                            const badgeClass =
+                              rate >= 75
+                                ? "batch-present-high"
+                                : rate >= 50
+                                ? "batch-present-mid"
+                                : rate > 0
+                                ? "batch-present-low"
+                                : "batch-present-zero";
+
+                            return (
+                              <tr key={c.ID}>
+                                <td>
+                                  <div className="batch-class-title-col">
+                                    <div className="batch-class-name">
+                                      {c.classname || `Class #${c.ID}`}
+                                    </div>
+                                    <div className="batch-class-meta-sub">
+                                      <span style={{ fontFamily: "monospace", color: "#64748b" }}>
+                                        ID: {c.ID}
+                                      </span>
+                                      {c.topic && <span>• Topic: {c.topic}</span>}
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td>
+                                  <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                                    <span style={{ fontSize: "12.5px", fontWeight: 600, color: "#1e293b" }}>
+                                      {c.class_date || (c.startdate ? String(c.startdate).split("T")[0] : "—")}
+                                    </span>
+                                    {(c.sessiontime || c.time) && (
+                                      <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                        {c.sessiontime || c.time}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+
+                                <td>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                    <div
+                                      style={{
+                                        width: "24px",
+                                        height: "24px",
+                                        borderRadius: "50%",
+                                        background: "#f1f5f9",
+                                        color: "#475569",
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        fontSize: "10.5px",
+                                        fontWeight: 700,
+                                      }}
+                                    >
+                                      {getInitials(c.faculty || "Faculty")}
+                                    </div>
+                                    <span style={{ fontSize: "12.5px", fontWeight: 500, color: "#334155" }}>
+                                      {c.faculty || "Not Assigned"}
+                                    </span>
+                                  </div>
+                                </td>
+
+                                <td>
+                                  {isLive ? (
+                                    <span className="batch-class-status-pill batch-class-live">
+                                      <span
+                                        style={{
+                                          width: "6px",
+                                          height: "6px",
+                                          borderRadius: "50%",
+                                          backgroundColor: "#e11d48",
+                                          display: "inline-block",
+                                        }}
+                                      />
+                                      Live Now
+                                    </span>
+                                  ) : isCompleted ? (
+                                    <span className="batch-class-status-pill batch-class-completed">
+                                      <Check size={11} /> Conducted / Taken
+                                    </span>
+                                  ) : (
+                                    <span className="batch-class-status-pill batch-class-upcoming">
+                                      <Clock size={11} /> Scheduled
+                                    </span>
+                                  )}
+                                </td>
+
+                                <td>
+                                  {isCompleted ? (
+                                    <div className="batch-present-chip">
+                                      <div className={`batch-present-pill-badge ${badgeClass}`}>
+                                        <UserCheck size={12} />
+                                        <span>
+                                          <strong>{presentCount}</strong> / {totalEnrolled} Present
+                                        </span>
+                                      </div>
+                                      <div className="batch-present-subtext">
+                                        <span>{rate}% attendance</span>
+                                        {c.absent_count > 0 && (
+                                          <span style={{ color: "#ef4444" }}>
+                                            {" "}• {c.absent_count} absent
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="batch-att-bar-track" style={{ width: "100%", maxWidth: "140px" }}>
+                                        <div
+                                          className="batch-att-bar-fill"
+                                          style={{
+                                            width: `${rate}%`,
+                                            backgroundColor:
+                                              rate >= 75
+                                                ? "#10b981"
+                                                : rate >= 50
+                                                ? "#f59e0b"
+                                                : "#ef4444",
+                                          }}
+                                        />
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <span style={{ color: "#94a3b8", fontSize: "12px", fontStyle: "italic" }}>
+                                      Not conducted yet
+                                    </span>
+                                  )}
+                                </td>
+
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="batch-btn-roster"
+                                    onClick={() => handleOpenClassAttendance(c)}
+                                    title="View student attendance list for this class"
+                                  >
+                                    <Eye size={12} />
+                                    <span>
+                                      Attendance Roster ({presentCount})
+                                    </span>
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : reportTab === "payments" ? (
+                /* Tab 3: Payment Receipts Table */
+                <div>
+                  <div className="batch-table-wrap">
+                    <table className="batch-inner-table">
+                      <thead>
+                        <tr>
+                          <th style={{ minWidth: "140px" }}>Receipt ID</th>
+                          <th style={{ minWidth: "200px" }}>Student Name</th>
+                          <th style={{ minWidth: "120px" }}>Payment Date</th>
+                          <th style={{ minWidth: "110px" }}>Mode</th>
+                          <th style={{ minWidth: "120px" }}>Amount Paid</th>
+                          <th style={{ minWidth: "110px" }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {!reportData?.recentPayments ||
+                        reportData.recentPayments.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              style={{
+                                textAlign: "center",
+                                padding: "30px",
+                                color: "#94a3b8",
+                              }}
+                            >
+                              No individual payment transactions logged for this batch yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          reportData.recentPayments.map((p) => (
+                            <tr key={p.id}>
+                              <td>
+                                <span
+                                  style={{
+                                    fontWeight: 700,
+                                    color: "#2563eb",
+                                    fontFamily: "monospace",
+                                  }}
+                                >
+                                  {p.transaction_id || `REC-${p.id}`}
+                                </span>
+                              </td>
+                              <td>
+                                <div
+                                  style={{ fontWeight: 600, color: "#1e293b" }}
+                                >
+                                  {p.student_name}
+                                </div>
+                                <div
+                                  style={{ fontSize: "11px", color: "#64748b" }}
+                                >
+                                  {p.student_email}
+                                </div>
+                              </td>
+                              <td>
+                                {p.payment_date
+                                  ? String(p.payment_date).split("T")[0]
+                                  : "—"}
+                              </td>
+                              <td>
+                                <span
+                                  className="cv-meta-pill"
+                                  style={{
+                                    background: "#f1f5f9",
+                                    color: "#475569",
+                                  }}
+                                >
+                                  {p.payment_mode || "Online"}
+                                </span>
+                              </td>
+                              <td>
+                                <span className="batch-amount-paid">
+                                  ₹{formatCurrency(p.payment_amount)}
+                                </span>
+                              </td>
+                              <td>
+                                <span className="batch-status-badge batch-status-paid">
+                                  <Check size={11} /> {p.status || "Success"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                /* Tab 1 & 2: Students & Fee Breakdown Table */
+                <div>
+                  {/* Students Summary Ribbon (matching Classes Summary Ribbon) */}
+                  <div className="batch-classes-summary-bar">
+                    <div
+                      className={`batch-class-stat-item ${reportFeeFilter === "all" ? "batch-class-stat-item-active" : ""}`}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setReportFeeFilter("all")}
+                      title="Click to view all enrolled students"
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="batch-class-stat-icon" style={{ color: "#2563eb" }}>
+                        <Users size={16} />
+                      </div>
+                      <div>
+                        <div className="batch-class-stat-label">Total Enrolled</div>
+                        <div className="batch-class-stat-val">
+                          {reportData?.students?.length || 0}{" "}
+                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                            Students
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`batch-class-stat-item ${reportFeeFilter === "paid" ? "batch-class-stat-item-active" : ""}`}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setReportFeeFilter("paid")}
+                      title="Click to filter fully paid students"
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="batch-class-stat-icon" style={{ color: "#059669" }}>
+                        <UserCheck size={16} />
+                      </div>
+                      <div>
+                        <div className="batch-class-stat-label">Fully Paid</div>
+                        <div className="batch-class-stat-val" style={{ color: "#059669" }}>
+                          {reportData?.stats?.paidCount || 0}{" "}
+                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                            Students
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`batch-class-stat-item ${reportFeeFilter === "partial" ? "batch-class-stat-item-active" : ""}`}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setReportFeeFilter("partial")}
+                      title="Click to filter students with partial dues"
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="batch-class-stat-icon" style={{ color: "#f59e0b" }}>
+                        <Clock size={16} />
+                      </div>
+                      <div>
+                        <div className="batch-class-stat-label">Partial Dues</div>
+                        <div className="batch-class-stat-val" style={{ color: "#f59e0b" }}>
+                          {reportData?.stats?.partialCount || 0}{" "}
+                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                            Students
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`batch-class-stat-item ${reportFeeFilter === "unpaid" ? "batch-class-stat-item-active" : ""}`}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setReportFeeFilter("unpaid")}
+                      title="Click to filter students with pending/unpaid dues"
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="batch-class-stat-icon" style={{ color: "#e11d48" }}>
+                        <AlertCircle size={16} />
+                      </div>
+                      <div>
+                        <div className="batch-class-stat-label">Pending / Unpaid</div>
+                        <div className="batch-class-stat-val" style={{ color: "#e11d48" }}>
+                          {reportData?.stats?.unpaidCount || 0}{" "}
+                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                            Students
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Enrolled Students Table */}
+                  <div className="batch-table-wrap">
+                    <table className="batch-inner-table">
+                      <thead>
+                        <tr>
+                          <th style={{ minWidth: "210px" }}>Student Information</th>
+                          <th style={{ minWidth: "170px" }}>Contact &amp; Location</th>
+                          <th style={{ minWidth: "160px" }}>Classes Attended</th>
+                          <th style={{ minWidth: "120px" }}>Admission Date</th>
+                          <th style={{ minWidth: "120px" }}>Total Net Fee</th>
+                          <th style={{ minWidth: "120px" }}>Fees Paid</th>
+                          <th style={{ minWidth: "130px" }}>Outstanding Due</th>
+                          <th style={{ minWidth: "110px" }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {modalFilteredStudents.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={8}
+                              style={{
+                                textAlign: "center",
+                                padding: "35px",
+                                color: "#94a3b8",
+                              }}
+                            >
+                              <Users
+                                size={32}
+                                style={{ margin: "0 auto 10px", opacity: 0.4 }}
+                              />
+                              <p style={{ margin: 0, fontWeight: 600 }}>
+                                No students found matching your filter criteria.
+                              </p>
+                            </td>
+                          </tr>
+                        ) : (
+                          modalFilteredStudents.map((st) => {
+                            const initials = getInitials(st.name);
+                            const avStyle = getAvatarStyle(st.name, st.ID);
+                            const isPaid = st.computedStatus === "Paid";
+                            const isPartial = st.computedStatus === "Partial";
+
+                            return (
+                              <tr key={st.ID}>
+                                <td>
+                                  <div className="batch-student-col">
+                                    <div
+                                      className="batch-student-avatar"
+                                      style={{
+                                        backgroundColor: avStyle.bg,
+                                        color: avStyle.color,
+                                        borderColor: avStyle.border,
+                                      }}
+                                    >
+                                      {initials}
+                                    </div>
+                                    <div>
+                                      <div className="batch-student-name">
+                                        {st.name}
+                                      </div>
+                                      <div className="batch-student-id-sub">
+                                        ID: {st.student_id || `#${st.ID}`}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td>
+                                  <div className="batch-contact-stack">
+                                    {st.contact && (
+                                      <div
+                                        className="batch-contact-row"
+                                        title="Phone number"
+                                      >
+                                        <Phone
+                                          size={11}
+                                          style={{ color: "#3b82f6" }}
+                                        />
+                                        <span>{st.contact}</span>
+                                      </div>
+                                    )}
+                                    {st.email && (
+                                      <div
+                                        className="batch-contact-row"
+                                        title="Email address"
+                                      >
+                                        <Mail
+                                          size={11}
+                                          style={{ color: "#8b5cf6" }}
+                                        />
+                                        <span>{st.email}</span>
+                                      </div>
+                                    )}
+                                    {(st.city || st.branchname) && (
+                                      <div
+                                        className="batch-contact-row"
+                                        title="Campus / City"
+                                        style={{
+                                          fontSize: "11px",
+                                          color: "#94a3b8",
+                                        }}
+                                      >
+                                        <span>
+                                          {st.branchname
+                                            ? `${st.branchname} Campus`
+                                            : st.city}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+
+                                <td>
+                                  <div className="batch-attendance-cell">
+                                    <div className="batch-att-numbers">
+                                      <span className="batch-att-count">
+                                        <strong>{st.classes_attended ?? 0}</strong> /{" "}
+                                        {st.total_classes_taken ??
+                                          (reportData?.classesStats?.classesTaken || 0)}
+                                      </span>
+                                      <span
+                                        className={`batch-att-rate-badge ${
+                                          (st.attendance_rate ?? 0) >= 75
+                                            ? "batch-att-green"
+                                            : (st.attendance_rate ?? 0) >= 50
+                                            ? "batch-att-amber"
+                                            : "batch-att-red"
+                                        }`}
+                                      >
+                                        {st.attendance_rate ?? 0}%
+                                      </span>
+                                    </div>
+                                    <div className="batch-att-bar-track">
+                                      <div
+                                        className="batch-att-bar-fill"
+                                        style={{
+                                          width: `${st.attendance_rate ?? 0}%`,
+                                          backgroundColor:
+                                            (st.attendance_rate ?? 0) >= 75
+                                              ? "#10b981"
+                                              : (st.attendance_rate ?? 0) >= 50
+                                              ? "#f59e0b"
+                                              : "#ef4444",
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td>
+                                  <span
+                                    style={{
+                                      fontSize: "12px",
+                                      color: "#64748b",
+                                    }}
+                                  >
+                                    {st.admission_date
+                                      ? String(st.admission_date).split("T")[0]
+                                      : "—"}
+                                  </span>
+                                </td>
+
+                                <td>
+                                  <span
+                                    style={{
+                                      fontWeight: 600,
+                                      color: "#1e293b",
+                                    }}
+                                  >
+                                    ₹{formatCurrency(st.net_fee || st.total_fee)}
+                                  </span>
+                                </td>
+
+                                <td>
+                                  <span className="batch-amount-paid">
+                                    ₹{formatCurrency(st.paid_amount)}
+                                  </span>
+                                </td>
+
+                                <td>
+                                  {st.outstanding > 0 ? (
+                                    <span className="batch-amount-due">
+                                      ₹{formatCurrency(st.outstanding)}
+                                    </span>
+                                  ) : (
+                                    <span className="batch-amount-cleared">
+                                      ₹0 (Nil)
+                                    </span>
+                                  )}
+                                </td>
+
+                                <td>
+                                  {isPaid ? (
+                                    <span className="batch-status-badge batch-status-paid">
+                                      <Check size={11} /> Fully Paid
+                                    </span>
+                                  ) : isPartial ? (
+                                    <span className="batch-status-badge batch-status-partial">
+                                      <Clock size={11} /> Partial
+                                    </span>
+                                  ) : (
+                                    <span className="batch-status-badge batch-status-unpaid">
+                                      <AlertCircle size={11} /> Pending
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="batch-report-footer">
+              <div className="batch-report-footer-info">
+                {reportTab === "classes" ? (
+                  <>
+                    Showing {modalFilteredClasses.length} of {reportData?.classes?.length || 0} classes •{" "}
+                    <strong>{reportData?.classesStats?.classesTaken || 0}</strong> classes conducted/taken with{" "}
+                    <strong>{reportData?.classesStats?.avgAttendancePerClass || 0}</strong> avg. students present per class
+                  </>
+                ) : (
+                  <>
+                    Showing {modalFilteredStudents.length} of{" "}
+                    {reportData?.students?.length || 0} students enrolled in this batch
+                  </>
+                )}
+              </div>
+              <div className="batch-report-footer-actions">
+                <button
+                  type="button"
+                  className="cv-btn-modal-cancel"
+                  onClick={() => setShowReportModal(false)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Class Attendance Roster Modal */}
+      {selectedClassAttendance && (
+        <div
+          className="batch-roster-backdrop"
+          onClick={() => {
+            if (!savingClassAttendance) setSelectedClassAttendance(null);
+          }}
+        >
+          <div
+            className="batch-roster-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="batch-roster-header">
+              <div>
+                <h4 className="batch-roster-header-title">
+                  <Video size={16} style={{ color: "#4f46e5" }} />
+                  <span>
+                    Class Attendance: {selectedClassAttendance.classname || `Class #${selectedClassAttendance.ID}`}
+                  </span>
+                </h4>
+                <div className="batch-roster-header-meta">
+                  <span>
+                    <strong>Date:</strong>{" "}
+                    {selectedClassAttendance.class_date ||
+                      (selectedClassAttendance.startdate
+                        ? String(selectedClassAttendance.startdate).split("T")[0]
+                        : "—")}
+                  </span>
+                  <span>•</span>
+                  <span>
+                    <strong>Faculty:</strong>{" "}
+                    {selectedClassAttendance.faculty || reportBatch?.faculty || "Faculty Lead"}
+                  </span>
+                  <span>•</span>
+                  <span>
+                    <strong>Batch:</strong> {reportBatch?.batchname}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="cv-modal-close"
+                onClick={() => setSelectedClassAttendance(null)}
+                title="Close roster"
+                disabled={savingClassAttendance}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="batch-roster-body">
+              {/* Toolbar */}
+              <div className="batch-roster-toolbar">
+                <div className="batch-search-box" style={{ maxWidth: "260px" }}>
+                  <Search size={13} className="batch-search-icon" />
+                  <input
+                    type="text"
+                    className="batch-search-input"
+                    placeholder="Search enrolled student..."
+                    value={rosterSearch}
+                    onChange={(e) => setRosterSearch(e.target.value)}
+                  />
+                </div>
+
+                <div className="batch-roster-btn-group">
+                  {isEditingClassAttendance ? (
+                    <>
+                      <button
+                        type="button"
+                        className="batch-roster-btn-toggle"
+                        onClick={() => handleMarkAllClassStatus("Present")}
+                        title="Mark all students as Present"
+                      >
+                        <UserCheck size={12} style={{ color: "#16a34a" }} />
+                        <span>All Present</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="batch-roster-btn-toggle"
+                        onClick={() => handleMarkAllClassStatus("Absent")}
+                        title="Mark all students as Absent"
+                      >
+                        <UserX size={12} style={{ color: "#dc2626" }} />
+                        <span>All Absent</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="batch-roster-btn-toggle batch-roster-btn-save"
+                        onClick={handleSaveClassAttendance}
+                        disabled={savingClassAttendance}
+                      >
+                        {savingClassAttendance ? (
+                          <>
+                            <RotateCw size={12} className="cv-spinning" />
+                            <span>Saving...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check size={12} />
+                            <span>Save Attendance</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="cv-btn-modal-cancel"
+                        style={{ padding: "6px 10px", fontSize: "12px" }}
+                        onClick={() => setIsEditingClassAttendance(false)}
+                        disabled={savingClassAttendance}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="batch-roster-btn-toggle batch-roster-btn-edit"
+                      onClick={() => setIsEditingClassAttendance(true)}
+                    >
+                      <Pencil size={12} />
+                      <span>Edit Attendance</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Roster Table */}
+              <div className="batch-table-wrap">
+                <table className="batch-inner-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Student</th>
+                      <th>Contact</th>
+                      <th style={{ width: "180px" }}>Attendance Status</th>
+                      <th>Remarks</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {modalFilteredRoster.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          style={{
+                            textAlign: "center",
+                            padding: "25px",
+                            color: "#94a3b8",
+                          }}
+                        >
+                          No students in roster match query.
+                        </td>
+                      </tr>
+                    ) : (
+                      modalFilteredRoster.map((r, idx) => {
+                        const statusLower = (r.status || "unmarked").toLowerCase();
+                        const isPresent = statusLower === "present";
+                        const isLate = statusLower === "late";
+                        const isAbsent = statusLower === "absent";
+
+                        return (
+                          <tr key={r.student_id || idx}>
+                            <td style={{ color: "#94a3b8", fontSize: "12px" }}>
+                              {idx + 1}
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 600, color: "#0f172a", fontSize: "13px" }}>
+                                {r.name}
+                              </div>
+                              <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                {r.student_code || `#${r.student_id}`}
+                              </div>
+                            </td>
+                            <td>
+                              <div style={{ fontSize: "12px", color: "#475569" }}>
+                                {r.contact || "—"}
+                              </div>
+                              <div style={{ fontSize: "11px", color: "#94a3b8" }}>
+                                {r.email || ""}
+                              </div>
+                            </td>
+                            <td>
+                              {isEditingClassAttendance ? (
+                                <div className="batch-roster-status-selector">
+                                  <button
+                                    type="button"
+                                    className={`batch-roster-choice-btn batch-roster-choice-present ${
+                                      isPresent ? "active" : ""
+                                    }`}
+                                    onClick={() => handleUpdateStudentStatus(r.student_id, "Present")}
+                                  >
+                                    Present
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`batch-roster-choice-btn batch-roster-choice-late ${
+                                      isLate ? "active" : ""
+                                    }`}
+                                    onClick={() => handleUpdateStudentStatus(r.student_id, "Late")}
+                                  >
+                                    Late
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`batch-roster-choice-btn batch-roster-choice-absent ${
+                                      isAbsent ? "active" : ""
+                                    }`}
+                                    onClick={() => handleUpdateStudentStatus(r.student_id, "Absent")}
+                                  >
+                                    Absent
+                                  </button>
+                                </div>
+                              ) : isPresent ? (
+                                <span className="batch-status-badge batch-status-paid">
+                                  <Check size={11} /> Present
+                                </span>
+                              ) : isLate ? (
+                                <span className="batch-status-badge batch-status-partial">
+                                  <Clock size={11} /> Late
+                                </span>
+                              ) : isAbsent ? (
+                                <span className="batch-status-badge batch-status-unpaid">
+                                  <AlertCircle size={11} /> Absent
+                                </span>
+                              ) : (
+                                <span
+                                  className="batch-status-badge"
+                                  style={{ background: "#f1f5f9", color: "#64748b" }}
+                                >
+                                  Unmarked
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              {isEditingClassAttendance ? (
+                                <input
+                                  type="text"
+                                  className="batch-roster-remarks-input"
+                                  placeholder="Add notes..."
+                                  value={r.remarks || ""}
+                                  onChange={(e) =>
+                                    handleUpdateStudentRemarks(r.student_id, e.target.value)
+                                  }
+                                />
+                              ) : (
+                                <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                  {r.remarks || "—"}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create / Bulk Add Batch Modal */}
       {showCreateModal && (
@@ -1756,8 +3505,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
   return (
     <AdminLayout
-      title="Batches & Cohorts"
-      pageName="Batches & Cohorts"
+      title="Batches"
+      pageName="Batches"
       icon={<Layers size={24} className="lead-page-title-icon" />}
       subtitle="Organize academic batches, assign faculty mentors, and configure classroom schedules."
       actions={batchActions}

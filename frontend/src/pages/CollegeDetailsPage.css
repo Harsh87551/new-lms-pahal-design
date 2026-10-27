@@ -551,3 +551,53 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+/* Responsive Breakpoints */
+@media (max-width: 1024px) {
+  .cd-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .cd-page-container {
+    padding: 10px 10px 25px;
+  }
+  .cd-header-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 16px 18px;
+  }
+  .cd-banner-title-area {
+    width: 100%;
+  }
+  .btn-cd-add-partner {
+    width: 100%;
+    justify-content: center;
+  }
+  .cd-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .cd-status-select {
+    width: 100% !important;
+  }
+  .btn-cd-search,
+  .btn-cd-reset {
+    width: 100%;
+    justify-content: center;
+  }
+  .cd-modal-dialog {
+    max-width: 95vw !important;
+    margin: 10px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .cd-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}

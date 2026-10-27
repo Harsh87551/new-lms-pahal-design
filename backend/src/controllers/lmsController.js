@@ -688,17 +688,20 @@ export const getBatchAttendance = async (req, res) => {
 
 export const markAttendance = async (req, res) => {
   try {
-    const { batch_id, class_date, records, marked_by } = req.body;
-    if (!batch_id || !class_date || !Array.isArray(records)) {
-      return res.status(400).json({ success: false, message: "Batch ID, class date, and records array are required." });
+    const { batch_id, class_id, class_date, date, records, marked_by } = req.body;
+    const finalDate = class_date || date || new Date().toISOString().split("T")[0];
+    const finalBatch = batch_id || (records && records[0]?.batch_id) || null;
+
+    if (!finalBatch || !Array.isArray(records)) {
+      return res.status(400).json({ success: false, message: "Batch ID and records array are required." });
     }
 
     for (const rec of records) {
       await pool.query(
-        `INSERT INTO lms_attendance (batch_id, class_date, student_id, student_name, status, remarks, marked_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE status = VALUES(status), remarks = VALUES(remarks), marked_by = VALUES(marked_by)`,
-        [batch_id, class_date, rec.student_id, rec.student_name || null, rec.status || 'Present', rec.remarks || null, marked_by || 'Faculty']
+        `INSERT INTO lms_attendance (batch_id, class_id, class_date, student_id, student_name, status, remarks, marked_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), status = VALUES(status), remarks = VALUES(remarks), marked_by = VALUES(marked_by)`,
+        [finalBatch, class_id || rec.class_id || null, finalDate, rec.student_id, rec.student_name || null, rec.status || 'Present', rec.remarks || null, marked_by || 'Faculty']
       );
     }
 

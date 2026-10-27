@@ -462,3 +462,10 @@
     align-items: flex-start;
   }
 }
+
+@media (max-width: 640px) {
+  .audit-banner-action-btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+}

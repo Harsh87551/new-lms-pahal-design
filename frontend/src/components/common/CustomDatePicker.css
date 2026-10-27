@@ -71,6 +71,13 @@
   animation: datepickerFadeIn 0.15s ease-out;
 }
 
+@media (max-width: 640px) {
+  .custom-datepicker-popup {
+    left: 0 !important;
+    right: auto !important;
+  }
+}
+
 @keyframes datepickerFadeIn {
   from {
     opacity: 0;

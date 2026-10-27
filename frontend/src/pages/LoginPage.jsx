@@ -15,7 +15,7 @@ const LoginPage = () => {
     e.preventDefault();
     setError("");
     if (!contact || !password) {
-      setError("Please enter contact number and password.");
+      setError("Please enter your mobile number, email, or username, and password.");
       return;
     }
     setLoading(true);
@@ -49,11 +49,11 @@ const LoginPage = () => {
           {error && <div className="login-error">{error}</div>}
 
           <div className="login-field">
-            <span className="field-icon">📱</span>
+            <span className="field-icon">👤</span>
             <input
               id="contact"
               type="text"
-              placeholder="Contact number"
+              placeholder="Mobile, Email or Username"
               value={contact}
               onChange={(e) => setContact(e.target.value)}
               autoComplete="username"

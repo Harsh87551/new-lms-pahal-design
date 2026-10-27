@@ -6,6 +6,9 @@ import Select from "react-select";
 import { standard38SelectStyles, } from "../components/common/ReactSelectStyles";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweetalert";
+import "./PageStructure.css";
+import "./ReceivedFeePage.css";
+
 const FeeDetailsPage = () => {
     const [fees, setFees] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -260,7 +263,7 @@ const FeeDetailsPage = () => {
                 fontWeight: "bold",
             }}>
                       No fee transactions found in MySQL database.
-                    </div>) : (<table className="exact-php-table" id="tblData" cellPadding={1} cellSpacing={1}>
+                    </div>) : (<div className="table-responsive" style={{ overflowX: "auto", width: "100%", WebkitOverflowScrolling: "touch" }}><table className="exact-php-table" id="tblData" cellPadding={1} cellSpacing={1}>
                       <thead>
                         <tr className="header-row">
                           <th style={{ width: "40px" }}>ID</th>
@@ -347,7 +350,7 @@ const FeeDetailsPage = () => {
                             </td>
                           </tr>))}
                       </tbody>
-                    </table>)}
+                    </table></div>)}
 
                   {/* Footer / Pagination Table */}
                   <table className="exact-footer-table">
@@ -456,7 +459,7 @@ const FeeDetailsPage = () => {
 
               <form onSubmit={handleSaveFee}>
                 <div className="exact-modal-body">
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                  <div className="exact-form-grid-2">
                     <div className="exact-form-group">
                       <label>Student ID *</label>
                       <input type="text" className="exact-form-control" value={formStudentId} onChange={(e) => setFormStudentId(e.target.value)} required placeholder="e.g. 260309101"/>
@@ -467,7 +470,7 @@ const FeeDetailsPage = () => {
                     </div>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                  <div className="exact-form-grid-2">
                     <div className="exact-form-group">
                       <label>Course Name</label>
                       <input type="text" className="exact-form-control" value={formCourse} onChange={(e) => setFormCourse(e.target.value)}/>
@@ -478,7 +481,7 @@ const FeeDetailsPage = () => {
                     </div>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                  <div className="exact-form-grid-2">
                     <div className="exact-form-group">
                       <label>Total / Net Fee (₹)</label>
                       <input type="number" className="exact-form-control" value={formTotalFee} onChange={(e) => setFormTotalFee(e.target.value)}/>

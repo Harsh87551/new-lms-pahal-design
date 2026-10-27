@@ -571,3 +571,35 @@
     opacity: 1;
   }
 }
+
+@media (max-width: 767px) {
+  .hrm-toolbar-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .hrm-filter-pills {
+    width: 100% !important;
+    overflow-x: auto !important;
+    padding-bottom: 4px !important;
+  }
+  .hrm-search-wrapper {
+    width: 100% !important;
+  }
+  .hrm-search-input {
+    width: 100% !important;
+  }
+  .hrm-action-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+  .hrm-bulk-buttons {
+    width: 100% !important;
+    display: flex !important;
+  }
+  .hrm-bulk-buttons button {
+    flex: 1 !important;
+    justify-content: center !important;
+  }
+}

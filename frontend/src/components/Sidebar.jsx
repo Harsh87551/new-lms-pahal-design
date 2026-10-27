@@ -959,39 +959,43 @@ const Sidebar = ({
               {open && <span className="menu-label">{menu.name}</span>}
             </div>
             {open && (
-              <span className="submenu-caret">
+              <span className={`submenu-caret ${isSubOpen ? "open" : ""}`}>
                 <i
-                  className={`fa ${isSubOpen ? "fa-angle-down" : "fa-angle-left"}`}
+                  className="fa fa-angle-left"
                   aria-hidden="true"
                 />
               </span>
             )}
           </div>
 
-          {open && isSubOpen && (
-            <div className="submenu-list">
-              {menu.submenus.map((sub) => {
-                const subRoute = resolveRoute(sub.url, sub.name);
-                const isSubActive =
-                  location.pathname === subRoute ||
-                  (subRoute.includes("?") &&
-                    location.pathname + location.search === subRoute);
-                return (
-                  <Link
-                    key={sub.id || sub.url}
-                    to={subRoute}
-                    className={`submenu-item ${isSubActive ? "active" : ""}`}
-                    onClick={() => onClose && onClose()}
-                    title={sub.name}
-                  >
-                    <i
-                      className="fa fa-circle-o sub-bullet"
-                      aria-hidden="true"
-                    />
-                    <span>{sub.name}</span>
-                  </Link>
-                );
-              })}
+          {open && (
+            <div className={`submenu-accordion-wrapper ${isSubOpen ? "is-open" : ""}`}>
+              <div className="submenu-accordion-inner">
+                <div className="submenu-list">
+                  {menu.submenus.map((sub) => {
+                    const subRoute = resolveRoute(sub.url, sub.name);
+                    const isSubActive =
+                      location.pathname === subRoute ||
+                      (subRoute.includes("?") &&
+                        location.pathname + location.search === subRoute);
+                    return (
+                      <Link
+                        key={sub.id || sub.url}
+                        to={subRoute}
+                        className={`submenu-item ${isSubActive ? "active" : ""}`}
+                        onClick={() => onClose && onClose()}
+                        title={sub.name}
+                      >
+                        <i
+                          className="fa fa-circle-o sub-bullet"
+                          aria-hidden="true"
+                        />
+                        <span>{sub.name}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
         </div>

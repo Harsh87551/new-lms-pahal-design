@@ -4,7 +4,7 @@ import { List, Search, PlusSquare, Edit, Trash2, X, ChevronDown, ChevronUp, Chec
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
-import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
+import { showConfirm, showCascadeDeleteConfirm, showSuccess, showError } from "../utils/sweetalert";
 import { WebsiteSettingsView } from "./WebsiteSettingsPage";
 import CentreDetailsView from "./CentreDetailsView";
 import CoursesView from "./CoursesView";
@@ -494,11 +494,26 @@ const OperationalSettingsPage = ({ defaultTab }) => {
         return v ? v.replace(/[^\d.]/g, "") : "0";
     };
     const handleDeleteItem = async (id) => {
-        const confirmed = await showConfirm("Are you sure you want to delete this setting record?", {
-            title: "Confirm Delete",
-            confirmButtonText: "Yes, Delete",
-            isDanger: true,
-        });
+        let confirmed = false;
+        if (activeTab === "courses") {
+            const courseItem = courses.find((c) => (c.ID || c.id) === id);
+            confirmed = await showCascadeDeleteConfirm({
+                entityType: "course",
+                entityName: courseItem?.coursename || courseItem?.name || `ID #${id}`,
+            });
+        } else if (activeTab === "batches") {
+            const batchItem = batches.find((b) => (b.ID || b.id) === id);
+            confirmed = await showCascadeDeleteConfirm({
+                entityType: "batch",
+                entityName: batchItem?.batchname || batchItem?.name || `ID #${id}`,
+            });
+        } else {
+            confirmed = await showConfirm("Are you sure you want to delete this setting record?", {
+                title: "Confirm Delete",
+                confirmButtonText: "Yes, Delete",
+                isDanger: true,
+            });
+        }
         if (!confirmed)
             return;
         try {
@@ -575,11 +590,26 @@ const OperationalSettingsPage = ({ defaultTab }) => {
     const handleBulkDelete = async () => {
         if (selectedIds.length === 0)
             return;
-        const confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} selected item(s)?`, {
-            title: "Confirm Delete",
-            confirmButtonText: "Yes, Delete",
-            isDanger: true,
-        });
+        let confirmed = false;
+        if (activeTab === "courses") {
+            confirmed = await showCascadeDeleteConfirm({
+                entityType: "course",
+                count: selectedIds.length,
+                isBulk: true,
+            });
+        } else if (activeTab === "batches") {
+            confirmed = await showCascadeDeleteConfirm({
+                entityType: "batch",
+                count: selectedIds.length,
+                isBulk: true,
+            });
+        } else {
+            confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} selected item(s)?`, {
+                title: "Confirm Delete",
+                confirmButtonText: "Yes, Delete",
+                isDanger: true,
+            });
+        }
         if (confirmed) {
             try {
                 await Promise.all(selectedIds.map(async (id) => {

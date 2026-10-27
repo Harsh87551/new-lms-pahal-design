@@ -580,3 +580,36 @@
 .inst-btn-submit:hover {
   background: #008d4c;
 }
+
+/* Responsive Breakpoints */
+@media (max-width: 767px) {
+  .inst-top-toolbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+  .inst-btn-create {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .inst-search-wrapper {
+    width: 100% !important;
+  }
+  .inst-search-input {
+    width: 100% !important;
+  }
+  .inst-status-cards-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+  .inst-card-btn {
+    max-width: 100% !important;
+    min-width: 100% !important;
+    width: 100% !important;
+  }
+  .inst-modal-dialog {
+    max-width: 95vw !important;
+    margin: 10px !important;
+  }
+}

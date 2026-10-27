@@ -422,3 +422,32 @@
   position: sticky;
   bottom: 0;
 }
+
+/* Responsive Breakpoints */
+@media (max-width: 767px) {
+  .cd-toolbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .cd-filter-pills {
+    width: 100% !important;
+    overflow-x: auto !important;
+    padding-bottom: 4px !important;
+  }
+  .cd-search-wrapper {
+    width: 100% !important;
+  }
+  .cd-search-input {
+    width: 100% !important;
+  }
+  .cd-action-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+  .cd-drawer-container {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+}

@@ -2283,3 +2283,77 @@
   justify-content: flex-end;
   gap: 10px;
 }
+
+/* Mobile Breakpoints */
+@media (max-width: 640px) {
+  .console-top-action-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .console-top-action-btns {
+    width: 100% !important;
+    display: flex !important;
+  }
+  .console-top-action-btns button {
+    flex: 1 !important;
+    justify-content: center !important;
+  }
+  .console-item-row {
+    flex-wrap: wrap !important;
+  }
+  .console-item-actions {
+    width: 100% !important;
+    justify-content: flex-end !important;
+    padding-top: 4px !important;
+    border-top: 1px dashed #f1f5f9 !important;
+  }
+  .nav-add-nested-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .nav-edit-modal-dialog {
+    max-width: 95vw !important;
+    margin: 10px !important;
+  }
+  .box-header-toolbar table,
+  .box-header-toolbar tbody,
+  .box-header-toolbar tr,
+  .box-header-toolbar td {
+    display: block !important;
+    width: 100% !important;
+    text-align: left !important;
+  }
+  .box-header-toolbar td:last-child {
+    margin-top: 8px !important;
+  }
+  .toolbar-search-input {
+    width: 100% !important;
+  }
+  .btn-add-page {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .small-boxes-row {
+    flex-direction: column !important;
+  }
+  .small-box-col {
+    width: 100% !important;
+    margin-bottom: 8px !important;
+  }
+  .exact-modal-box {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  .exact-modal-backdrop {
+    padding: 0 !important;
+  }
+  .exact-form-grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.exact-form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}

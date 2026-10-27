@@ -584,3 +584,33 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+/* Responsive Breakpoints */
+@media (max-width: 767px) {
+  .pr-action-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .btn-pr-present {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .pr-search-box {
+    width: 100% !important;
+  }
+  .pr-filter-box {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+    padding: 12px 14px !important;
+  }
+  .btn-pr-search {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .pr-modal-dialog {
+    max-width: 95vw !important;
+    margin: 10px !important;
+  }
+}
