@@ -17,11 +17,6 @@ const AddStudentPage = () => {
         if (row_batch.course) {
             batchLabel += ` (${row_batch.course})`;
         }
-        if (row_batch.fees !== undefined &&
-            row_batch.fees !== null &&
-            row_batch.fees !== "") {
-            batchLabel += ` - ₹${Number(row_batch.fees).toLocaleString()}`;
-        }
         return {
             value: String(row_batch.ID),
             label: batchLabel,
@@ -63,7 +58,7 @@ const AddStudentPage = () => {
                 const mappedBatches = res.data.batches.map((b) => ({
                     ID: b.ID,
                     batchname: b.batchname || b.name || `Batch #${b.ID}`,
-                    course: b.course || "",
+                    course: b.coursename || b.package || b.course || "",
                     fees: b.fees !== undefined ? b.fees : "",
                 }));
                 setBatchesList(mappedBatches);
@@ -92,6 +87,7 @@ const AddStudentPage = () => {
             return;
         }
         setSubmitting(true);
+        const selectedBatchObj = batchesList.find((b) => String(b.ID) === String(batchid));
         const payload = {
             student_id: studentId,
             name: name.trim(),
@@ -100,6 +96,7 @@ const AddStudentPage = () => {
             address: address.trim(),
             batchid: batchid,
             batchname: batchname,
+            course: selectedBatchObj ? selectedBatchObj.course : "",
             date: date,
             amount: amount || "0",
             paid_amount: paidAmount || "0",

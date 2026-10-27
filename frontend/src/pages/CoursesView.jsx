@@ -36,7 +36,12 @@ import {
 } from "lucide-react";
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
-import { showConfirm, showCascadeDeleteConfirm, showSuccess, showError } from "../utils/sweetalert";
+import {
+  showConfirm,
+  showCascadeDeleteConfirm,
+  showSuccess,
+  showError,
+} from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
 import "./CoursesView.css";
 
@@ -148,15 +153,28 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   const totalCount = courses.length;
   const activeCount = useMemo(
     () => courses.filter((s) => Number(s.status) === 1).length,
-    [courses]
+    [courses],
   );
   const inactiveCount = useMemo(
     () => courses.filter((s) => Number(s.status) === 0).length,
-    [courses]
+    [courses],
   );
   const paidCount = useMemo(
     () => courses.filter((s) => s.fees && parseFloat(s.fees) > 0).length,
-    [courses]
+    [courses],
+  );
+  const totalBatches = useMemo(
+    () => courses.reduce((acc, c) => acc + (Number(c.batch_count) || 0), 0),
+    [courses],
+  );
+  const totalStudents = useMemo(
+    () => courses.reduce((acc, c) => acc + (Number(c.student_count) || 0), 0),
+    [courses],
+  );
+  const totalRevenue = useMemo(
+    () =>
+      courses.reduce((acc, c) => acc + (parseFloat(c.total_received) || 0), 0),
+    [courses],
   );
 
   // Filtered & Sorted list
@@ -164,8 +182,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     return courses
       .filter((item) => {
         // Status filter
-        if (statusFilter === "active" && Number(item.status) !== 1) return false;
-        if (statusFilter === "inactive" && Number(item.status) !== 0) return false;
+        if (statusFilter === "active" && Number(item.status) !== 1)
+          return false;
+        if (statusFilter === "inactive" && Number(item.status) !== 0)
+          return false;
 
         // Pricing filter
         const hasFee = item.fees && parseFloat(item.fees) > 0;
@@ -175,7 +195,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         // Search query
         if (debouncedSearch.trim() !== "") {
           const query = debouncedSearch.toLowerCase().trim();
-          const matchesName = (item.coursename || "").toLowerCase().includes(query);
+          const matchesName = (item.coursename || "")
+            .toLowerCase()
+            .includes(query);
           const matchesId = String(item.ID).includes(query);
           const matchesFee = String(item.fees || "").includes(query);
           return matchesName || matchesId || matchesFee;
@@ -221,7 +243,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
   const handleSelectOne = (id) => {
     setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
     );
   };
 
@@ -239,7 +261,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       const bracketChar = insideClean ? insideClean[0].toUpperCase() : "";
 
       // First letter of the main name outside brackets
-      const outsideText = trimmed.replace(/[\(\[\{][^\)\]\}]*[\)\]\}]/g, "").trim();
+      const outsideText = trimmed
+        .replace(/[\(\[\{][^\)\]\}]*[\)\]\}]/g, "")
+        .trim();
       const outsideClean = outsideText.replace(/[^a-zA-Z0-9\s]/g, " ").trim();
       const outsideWords = outsideClean.split(/\s+/).filter(Boolean);
       const mainChar =
@@ -281,6 +305,22 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     return num.toLocaleString("en-IN");
   };
 
+  // Format real timestamp or date
+  const formatDateTime = (val) => {
+    if (!val) return "—";
+    try {
+      const d = new Date(val);
+      if (isNaN(d.getTime())) return String(val);
+      return d.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    } catch (e) {
+      return String(val);
+    }
+  };
+
   // Build client-side fallback course report if endpoint is missing/empty
   const buildFallbackCourseReport = async (courseItem) => {
     try {
@@ -296,7 +336,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       });
 
       const activeBatchesCount = matchingBatches.filter(
-        (b) => Number(b.status) === 1
+        (b) => Number(b.status) === 1,
       ).length;
 
       const modules = [
@@ -394,7 +434,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     } catch (err) {
       console.warn(
         "Backend course report endpoint failed, using client-side aggregation:",
-        err
+        err,
       );
       await buildFallbackCourseReport(courseItem);
     } finally {
@@ -437,7 +477,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       link.setAttribute("href", encodedUri);
       link.setAttribute(
         "download",
-        `Course_${reportCourse?.ID}_${(reportCourse?.coursename || "report").replace(/\s+/g, "_")}_Batches.csv`
+        `Course_${reportCourse?.ID}_${(reportCourse?.coursename || "report").replace(/\s+/g, "_")}_Batches.csv`,
       );
       document.body.appendChild(link);
       link.click();
@@ -484,7 +524,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     link.setAttribute("href", encodedUri);
     link.setAttribute(
       "download",
-      `Course_${reportCourse?.ID}_${(reportCourse?.coursename || "report").replace(/\s+/g, "_")}_Students.csv`
+      `Course_${reportCourse?.ID}_${(reportCourse?.coursename || "report").replace(/\s+/g, "_")}_Students.csv`,
     );
     document.body.appendChild(link);
     link.click();
@@ -512,7 +552,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           (b.batchname || "").toLowerCase().includes(q) ||
           (b.faculty || "").toLowerCase().includes(q) ||
           (b.center_name || "").toLowerCase().includes(q) ||
-          String(b.ID).includes(q)
+          String(b.ID).includes(q),
       );
     }
     return list;
@@ -524,19 +564,19 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     let list = reportData.students;
     if (reportFeeFilter === "paid") {
       list = list.filter(
-        (s) => s.computedStatus === "Paid" || s.outstanding === 0
+        (s) => s.computedStatus === "Paid" || s.outstanding === 0,
       );
     } else if (reportFeeFilter === "partial") {
       list = list.filter(
         (s) =>
           s.computedStatus === "Partial" ||
-          (s.paid_amount > 0 && s.outstanding > 0)
+          (s.paid_amount > 0 && s.outstanding > 0),
       );
     } else if (reportFeeFilter === "unpaid") {
       list = list.filter(
         (s) =>
           s.computedStatus === "Unpaid" ||
-          (s.paid_amount === 0 && s.outstanding > 0)
+          (s.paid_amount === 0 && s.outstanding > 0),
       );
     }
     if (reportSearch.trim()) {
@@ -547,7 +587,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           (s.email || "").toLowerCase().includes(q) ||
           (s.contact || "").toLowerCase().includes(q) ||
           (s.batchname || "").toLowerCase().includes(q) ||
-          String(s.student_id || s.ID).includes(q)
+          String(s.student_id || s.ID).includes(q),
       );
     }
     return list;
@@ -563,7 +603,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         (p.student_name || "").toLowerCase().includes(q) ||
         (p.student_email || "").toLowerCase().includes(q) ||
         (p.payment_mode || "").toLowerCase().includes(q) ||
-        (p.transaction_id || "").toLowerCase().includes(q)
+        (p.transaction_id || "").toLowerCase().includes(q),
     );
   }, [reportData, reportSearch]);
 
@@ -615,7 +655,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       }
     } catch (err) {
       console.error("Create course error:", err);
-      showToast("error", err.response?.data?.message || "Error creating course");
+      showToast(
+        "error",
+        err.response?.data?.message || "Error creating course",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -645,7 +688,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       });
 
       if (res.data?.success) {
-        showToast("success", `${rawLines.length} Course(s) added successfully!`);
+        showToast(
+          "success",
+          `${rawLines.length} Course(s) added successfully!`,
+        );
         setBulkCoursesText("");
         setShowCreateModal(false);
         await fetchCourses();
@@ -655,7 +701,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       }
     } catch (err) {
       console.error("Bulk create course error:", err);
-      showToast("error", err.response?.data?.message || "Error adding course(s)");
+      showToast(
+        "error",
+        err.response?.data?.message || "Error adding course(s)",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -702,7 +751,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     try {
       await crmAPI.updateCourse(item.ID, { status: newStatus });
       setCourses((prev) =>
-        prev.map((c) => (c.ID === item.ID ? { ...c, status: newStatus } : c))
+        prev.map((c) => (c.ID === item.ID ? { ...c, status: newStatus } : c)),
       );
       showToast("success", `Course status set to ${actionText}`);
       if (onRefresh) onRefresh();
@@ -740,7 +789,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     try {
       await crmAPI.updateCourse(id, { sortorder: newOrder });
       setCourses((prev) =>
-        prev.map((s) => (s.ID === id ? { ...s, sortorder: newOrder } : s))
+        prev.map((s) => (s.ID === id ? { ...s, sortorder: newOrder } : s)),
       );
       showToast("success", "Sort order updated");
     } catch (err) {
@@ -759,15 +808,17 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         title: `Confirm ${actionText}`,
         confirmButtonText: `Yes, Set ${actionText}`,
         isDanger: newStatus === 0,
-      }
+      },
     );
     if (!confirmed) return;
 
     try {
       await Promise.all(
-        selectedIds.map((id) => crmAPI.updateCourse(id, { status: newStatus }))
+        selectedIds.map((id) => crmAPI.updateCourse(id, { status: newStatus })),
       );
-      showSuccess(`Updated status to ${actionText} for ${selectedIds.length} course(s)`);
+      showSuccess(
+        `Updated status to ${actionText} for ${selectedIds.length} course(s)`,
+      );
       setSelectedIds([]);
       await fetchCourses();
       if (onRefresh) onRefresh();
@@ -872,7 +923,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         {/* Card 1: TOTAL COURSES */}
         <div
           className={`cv-kpi-card cv-card-blue ${
-            statusFilter === "all" && pricingFilter === "all" ? "cv-card-selected" : ""
+            statusFilter === "all" && pricingFilter === "all"
+              ? "cv-card-selected"
+              : ""
           }`}
           onClick={() => handleCardFilterClick("all")}
           role="button"
@@ -907,7 +960,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
             <span className="cv-kpi-label">ACTIVE COURSES</span>
             <span className="cv-kpi-chip cv-chip-green">
               <TrendingUp size={11} />{" "}
-              {totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 100}% Active
+              {totalCount > 0
+                ? Math.round((activeCount / totalCount) * 100)
+                : 100}
+              % Active
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
@@ -918,50 +974,44 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           </div>
         </div>
 
-        {/* Card 3: DISABLED COURSES */}
+        {/* Card 3: TOTAL BATCHES */}
         <div
-          className={`cv-kpi-card cv-card-red ${
-            statusFilter === "inactive" ? "cv-card-selected-red" : ""
-          }`}
-          onClick={() => handleCardFilterClick("inactive")}
+          className="cv-kpi-card cv-card-purple"
           role="button"
           tabIndex={0}
-          title="Click to filter disabled courses"
+          title="Total academic batches created across all courses"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">DISABLED COURSES</span>
-            <span className="cv-kpi-chip cv-chip-red">
-              <AlertCircle size={11} /> {inactiveCount} Inactive
+            <span className="cv-kpi-label">TOTAL BATCHES</span>
+            <span className="cv-kpi-chip cv-chip-purple">
+              <Layers size={11} /> Running Cohorts
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
-            <div className="cv-kpi-icon-box cv-box-red">
-              <XCircle size={20} />
+            <div className="cv-kpi-value cv-val-purple">{totalBatches}</div>
+            <div className="cv-kpi-icon-box cv-box-purple">
+              <Layers size={20} />
             </div>
           </div>
         </div>
 
-        {/* Card 4: PAID COURSES */}
+        {/* Card 4: ENROLLED STUDENTS */}
         <div
-          className={`cv-kpi-card cv-card-purple ${
-            pricingFilter === "paid" ? "cv-card-selected-purple" : ""
-          }`}
-          onClick={() => handleCardFilterClick("paid")}
+          className="cv-kpi-card cv-card-teal"
           role="button"
           tabIndex={0}
-          title="Click to filter paid courses"
+          title="Total active students enrolled across all courses"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">PAID COURSES</span>
-            <span className="cv-kpi-chip cv-chip-purple">
-              <Sparkles size={11} /> {paidCount} Monetized
+            <span className="cv-kpi-label">ENROLLED STUDENTS</span>
+            <span className="cv-kpi-chip cv-chip-teal">
+              <Users size={11} /> Active Roster
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{paidCount}</div>
-            <div className="cv-kpi-icon-box cv-box-purple">
-              <Banknote size={20} />
+            <div className="cv-kpi-value cv-val-teal">{totalStudents}</div>
+            <div className="cv-kpi-icon-box cv-box-teal">
+              <Users size={20} />
             </div>
           </div>
         </div>
@@ -1025,7 +1075,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
           {/* Sort By Dropdown */}
           <div className="cv-select-wrap">
-            <ArrowUpDown size={13} className="cv-select-lead-icon cv-lead-blue" />
+            <ArrowUpDown
+              size={13}
+              className="cv-select-lead-icon cv-lead-blue"
+            />
             <select
               className="cv-native-select cv-select-with-lead"
               value={sortBy}
@@ -1123,15 +1176,33 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     COURSE INFO
                   </span>
                 </th>
+                <th className="cv-th-batches">
+                  <span className="cv-th-content">
+                    <Layers size={13} className="cv-th-icon cv-icon-indigo" />
+                    BATCHES
+                  </span>
+                </th>
+                <th className="cv-th-students">
+                  <span className="cv-th-content">
+                    <Users size={13} className="cv-th-icon cv-icon-purple" />
+                    ENROLLED
+                  </span>
+                </th>
                 <th className="cv-th-fees">
                   <span className="cv-th-content">
                     <Banknote size={13} className="cv-th-icon cv-icon-green" />
-                    FEES &amp; PRICING
+                    FEES &amp; COLLECTIONS
                   </span>
                 </th>
                 <th className="cv-th-order">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                    <ArrowUpDown size={13} className="cv-th-icon cv-icon-amber" />
+                  <span
+                    className="cv-th-content"
+                    style={{ justifyContent: "center" }}
+                  >
+                    <ArrowUpDown
+                      size={13}
+                      className="cv-th-icon cv-icon-amber"
+                    />
                     ORDER
                   </span>
                 </th>
@@ -1142,7 +1213,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   </span>
                 </th>
                 <th className="cv-th-actions">
-                  <span className="cv-th-content" style={{ justifyContent: "flex-end" }}>
+                  <span
+                    className="cv-th-content"
+                    style={{ justifyContent: "flex-end" }}
+                  >
                     <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
                     ACTIONS
                   </span>
@@ -1152,7 +1226,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="cv-loading-cell">
+                  <td colSpan={8} className="cv-loading-cell">
                     <div className="cv-skeleton-loader">
                       <div className="cv-skeleton-row" />
                       <div className="cv-skeleton-row" />
@@ -1163,14 +1237,18 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 </tr>
               ) : filteredCourses.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="cv-empty-cell">
+                  <td colSpan={8} className="cv-empty-cell">
                     <div className="cv-empty-state">
                       <div className="cv-empty-icon-wrapper">
                         <BookOpen size={36} className="cv-empty-icon" />
                       </div>
                       <h4>No Courses Found</h4>
-                      <p>Try adjusting your search keywords or filter criteria.</p>
-                      {(search || statusFilter !== "all" || pricingFilter !== "all") && (
+                      <p>
+                        Try adjusting your search keywords or filter criteria.
+                      </p>
+                      {(search ||
+                        statusFilter !== "all" ||
+                        pricingFilter !== "all") && (
                         <button
                           type="button"
                           className="cv-btn-reset-filters"
@@ -1202,13 +1280,18 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
                     >
                       {/* Checkbox with Status Color Strip */}
-                      <td className="cv-td-select" style={{ position: "relative" }}>
+                      <td
+                        className="cv-td-select"
+                        style={{ position: "relative" }}
+                      >
                         <span
                           className="cv-row-status-strip"
                           style={{
                             backgroundColor: isActive ? "#10b981" : "#ef4444",
                           }}
-                          title={isActive ? "Status: Active" : "Status: Disabled"}
+                          title={
+                            isActive ? "Status: Active" : "Status: Disabled"
+                          }
                         />
                         <input
                           type="checkbox"
@@ -1234,10 +1317,19 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                             {initials}
                           </div>
                           <div className="cv-course-details">
-                            <span className="cv-course-name" title={item.coursename}>
+                            <span
+                              className="cv-course-name"
+                              title={item.coursename}
+                            >
                               {item.coursename}
                             </span>
-                            <div className="cv-course-meta" style={{ whiteSpace: "nowrap", flexWrap: "nowrap" }}>
+                            <div
+                              className="cv-course-meta"
+                              style={{
+                                whiteSpace: "nowrap",
+                                flexWrap: "nowrap",
+                              }}
+                            >
                               <span
                                 className="cv-meta-pill"
                                 style={{
@@ -1250,8 +1342,16 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                               >
                                 <Hash size={10} /> ID {item.ID}
                               </span>
-                              <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
-                              <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                              <span
+                                className="cv-meta-separator"
+                                style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                              >
+                                •
+                              </span>
+                              <span
+                                className="cv-meta-text"
+                                style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                              >
                                 SN: #{snNumber}
                               </span>
                             </div>
@@ -1259,24 +1359,93 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                         </div>
                       </td>
 
-                      {/* Fees & Pricing */}
+                      {/* Batches Count Pill */}
+                      <td className="cv-td-batches">
+                        <button
+                          type="button"
+                          className="cv-batch-students-pill"
+                          onClick={() =>
+                            handleOpenCourseReport(item, "batches")
+                          }
+                          title={`View ${item.batch_count || 0} batches for ${item.coursename}`}
+                          style={{
+                            background: "#eef2ff",
+                            color: "#4338ca",
+                            borderColor: "#c7d2fe",
+                          }}
+                        >
+                          <Layers size={12} style={{ color: "#4f46e5" }} />
+                          <span>{item.batch_count || 0} Batches</span>
+                        </button>
+                      </td>
+
+                      {/* Enrolled Students Pill */}
+                      <td className="cv-td-students">
+                        <button
+                          type="button"
+                          className="cv-batch-students-pill"
+                          onClick={() =>
+                            handleOpenCourseReport(item, "students")
+                          }
+                          title={`View ${item.student_count || 0} enrolled students in ${item.coursename}`}
+                        >
+                          <Users size={12} className="cv-batch-pill-icon" />
+                          <span>{item.student_count || 0} Students</span>
+                        </button>
+                      </td>
+
+                      {/* Fees & Collections */}
                       <td className="cv-td-fees">
-                        {formattedFee ? (
-                          <div className="cv-fee-badge-paid" style={{ whiteSpace: "nowrap" }}>
-                            <Banknote size={13} className="cv-fee-icon-paid" />
-                            <span>{formattedFee}</span>
-                          </div>
-                        ) : (
-                          <div className="cv-fee-badge-free" style={{ whiteSpace: "nowrap" }}>
-                            <Tag size={12} className="cv-fee-icon-free" />
-                            <span>Free / Not Set</span>
-                          </div>
-                        )}
+                        <div
+                          className="cv-fee-block"
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "4px",
+                          }}
+                        >
+                          {formattedFee ? (
+                            <div
+                              className="cv-fee-badge-paid"
+                              style={{ whiteSpace: "nowrap" }}
+                            >
+                              <Banknote
+                                size={13}
+                                className="cv-fee-icon-paid"
+                              />
+                              <span>{formattedFee}</span>
+                            </div>
+                          ) : (
+                            <div
+                              className="cv-fee-badge-free"
+                              style={{ whiteSpace: "nowrap" }}
+                            >
+                              <Tag size={12} className="cv-fee-icon-free" />
+                              <span>Free / Not Set</span>
+                            </div>
+                          )}
+                          {Number(item.total_received) > 0 && (
+                            <div className="cv-batch-finance-stack">
+                              <span
+                                className="cv-batch-tag-received"
+                                onClick={() =>
+                                  handleOpenCourseReport(item, "fees")
+                                }
+                                title="Click to view course fee breakdown"
+                              >
+                                Recv: ₹{formatCurrency(item.total_received)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {/* Order Input */}
                       <td className="cv-td-order">
-                        <div className="cv-order-wrapper" title="Click to edit display sort order (Enter to save)">
+                        <div
+                          className="cv-order-wrapper"
+                          title="Click to edit display sort order (Enter to save)"
+                        >
                           <span className="cv-order-icon-badge">
                             <ArrowUpDown size={11} />
                           </span>
@@ -1288,7 +1457,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                               handleOrderBlur(
                                 item.ID,
                                 item.sortorder ?? 50,
-                                e.target.value
+                                e.target.value,
                               )
                             }
                             onKeyDown={(e) => {
@@ -1302,19 +1471,42 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                       {/* Created Date */}
                       <td className="cv-td-created">
-                        <div className="cv-date-badge" style={{ whiteSpace: "nowrap" }}>
-                          <Clock size={13} className="cv-date-icon cv-date-icon-colored" />
-                          <span>{item.createdon || "14/10/2026, 01:06 PM"}</span>
+                        <div
+                          className="cv-date-badge"
+                          style={{ whiteSpace: "nowrap" }}
+                        >
+                          <Clock
+                            size={13}
+                            className="cv-date-icon cv-date-icon-colored"
+                          />
+                          <span>{formatDateTime(item.createdon)}</span>
                         </div>
                       </td>
 
-                      {/* Actions Buttons: Report Modal, Edit, Delete */}
+                      {/* Actions Buttons: Toggle, Report Modal, Edit, Delete */}
                       <td className="cv-td-actions">
                         <div className="cv-actions-row">
                           <button
                             type="button"
+                            className={`cv-action-btn ${isActive ? "cv-action-active" : "cv-action-disabled"}`}
+                            onClick={() => handleToggleStatus(item)}
+                            title={
+                              isActive ? "Deactivate course" : "Activate course"
+                            }
+                            style={{
+                              color: isActive ? "#16a34a" : "#dc2626",
+                              backgroundColor: isActive ? "#f0fdf4" : "#fef2f2",
+                              borderColor: isActive ? "#bbf7d0" : "#fecaca",
+                            }}
+                          >
+                            <Power size={14} />
+                          </button>
+                          <button
+                            type="button"
                             className="cv-action-btn cv-action-report"
-                            onClick={() => handleOpenCourseReport(item, "batches")}
+                            onClick={() =>
+                              handleOpenCourseReport(item, "batches")
+                            }
                             title="Course Report"
                           >
                             <FileBarChart2 size={15} />
@@ -1388,12 +1580,15 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   (p) =>
                     p === 1 ||
                     p === totalPages ||
-                    Math.abs(p - currentPage) <= 1
+                    Math.abs(p - currentPage) <= 1,
                 )
                 .map((p, idx, arr) => {
                   const prev = arr[idx - 1];
                   return (
-                    <div key={p} style={{ display: "inline-flex", alignItems: "center" }}>
+                    <div
+                      key={p}
+                      style={{ display: "inline-flex", alignItems: "center" }}
+                    >
                       {prev && p - prev > 1 && (
                         <span className="cv-page-ellipsis">...</span>
                       )}
@@ -1413,7 +1608,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 type="button"
                 className="cv-page-btn"
                 disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                onClick={() =>
+                  setCurrentPage((p) => Math.min(p + 1, totalPages))
+                }
               >
                 <ChevronRight size={16} />
               </button>
@@ -1424,7 +1621,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
       {/* Create / Bulk Add Course Modal */}
       {showCreateModal && (
-        <div className="cv-modal-backdrop" onClick={() => setShowCreateModal(false)}>
+        <div
+          className="cv-modal-backdrop"
+          onClick={() => setShowCreateModal(false)}
+        >
           <div
             className="cv-modal-dialog"
             onClick={(e) => e.stopPropagation()}
@@ -1438,7 +1638,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 </div>
                 <div>
                   <h3 className="cv-modal-title">
-                    {createMode === "single" ? "Create New Course" : "Bulk Upload Courses"}
+                    {createMode === "single"
+                      ? "Create New Course"
+                      : "Bulk Upload Courses"}
                   </h3>
                   <p className="cv-modal-subtitle">
                     {createMode === "single"
@@ -1552,10 +1754,12 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 <div className="cv-modal-body">
                   <div className="cv-form-group">
                     <label className="cv-form-label">
-                      Course Names (One per line) <span className="cv-required">*</span>
+                      Course Names (One per line){" "}
+                      <span className="cv-required">*</span>
                     </label>
                     <p className="cv-form-hint">
-                      Paste or type each course title on a new line. They will be added with standard defaults.
+                      Paste or type each course title on a new line. They will
+                      be added with standard defaults.
                     </p>
                     <textarea
                       required
@@ -1596,7 +1800,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
       {/* Edit Course Modal */}
       {showEditModal && editingItem && (
-        <div className="cv-modal-backdrop" onClick={() => setShowEditModal(false)}>
+        <div
+          className="cv-modal-backdrop"
+          onClick={() => setShowEditModal(false)}
+        >
           <div
             className="cv-modal-dialog"
             onClick={(e) => e.stopPropagation()}
@@ -1611,7 +1818,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 <div>
                   <h3 className="cv-modal-title">Edit Course Details</h3>
                   <p className="cv-modal-subtitle">
-                    Update course metadata, fee structure, and publishing status.
+                    Update course metadata, fee structure, and publishing
+                    status.
                   </p>
                 </div>
               </div>
@@ -1737,7 +1945,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     <span>Order: #{reportCourse?.sortorder ?? 50}</span>
                     <span>•</span>
                     <span className="batch-report-header-tag">
-                      {Number(reportCourse?.status) === 1 ? "Active" : "Disabled"}
+                      {Number(reportCourse?.status) === 1
+                        ? "Active"
+                        : "Disabled"}
                     </span>
                     {reportCourse?.createdon && (
                       <>
@@ -1765,7 +1975,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 {/* 1. Enrolled Students */}
                 <div
                   className={`batch-report-kpi-card ${
-                    reportTab === "students" ? "batch-report-kpi-card-active" : ""
+                    reportTab === "students"
+                      ? "batch-report-kpi-card-active"
+                      : ""
                   }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
@@ -1785,7 +1997,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <div className="batch-kpi-value">
                     {reportLoading
                       ? "..."
-                      : reportData?.stats?.totalStudents ?? 0}
+                      : (reportData?.stats?.totalStudents ?? 0)}
                   </div>
                   <div className="batch-kpi-sub">
                     {reportData?.stats ? (
@@ -1803,7 +2015,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 {/* 2. Active Batches Running */}
                 <div
                   className={`batch-report-kpi-card ${
-                    reportTab === "batches" ? "batch-report-kpi-card-active" : ""
+                    reportTab === "batches"
+                      ? "batch-report-kpi-card-active"
+                      : ""
                   }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
@@ -1823,7 +2037,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <div className="batch-kpi-value" style={{ color: "#4f46e5" }}>
                     {reportLoading
                       ? "..."
-                      : reportData?.stats?.activeBatchesCount ?? 0}
+                      : (reportData?.stats?.activeBatchesCount ?? 0)}
                     <span
                       style={{
                         fontSize: "14px",
@@ -1868,13 +2082,17 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       ? "..."
                       : formatCurrency(reportData?.stats?.totalExpected ?? 0)}
                   </div>
-                  <div className="batch-kpi-sub">Cumulative course revenue potential</div>
+                  <div className="batch-kpi-sub">
+                    Cumulative course revenue potential
+                  </div>
                 </div>
 
                 {/* 4. Total Fees Received */}
                 <div
                   className={`batch-report-kpi-card ${
-                    reportTab === "payments" ? "batch-report-kpi-card-active" : ""
+                    reportTab === "payments"
+                      ? "batch-report-kpi-card-active"
+                      : ""
                   }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
@@ -1942,7 +2160,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     {reportLoading
                       ? "..."
                       : formatCurrency(
-                          reportData?.stats?.totalOutstanding ?? 0
+                          reportData?.stats?.totalOutstanding ?? 0,
                         )}
                   </div>
                   <div className="batch-kpi-sub">
@@ -1969,8 +2187,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <div className="batch-progress-header">
                     <span>Fee Recovery &amp; Collection Progress</span>
                     <span>
-                      <b>₹{formatCurrency(reportData.stats.totalReceived)}</b> of
-                      ₹{formatCurrency(reportData.stats.totalExpected)} (
+                      <b>₹{formatCurrency(reportData.stats.totalReceived)}</b>{" "}
+                      of ₹{formatCurrency(reportData.stats.totalExpected)} (
                       {reportData.stats.collectionRate}%)
                     </span>
                   </div>
@@ -1983,8 +2201,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                           reportData.stats.collectionRate >= 75
                             ? "linear-gradient(90deg, #10b981 0%, #059669 100%)"
                             : reportData.stats.collectionRate >= 40
-                            ? "linear-gradient(90deg, #f59e0b 0%, #d97706 100%)"
-                            : "linear-gradient(90deg, #ef4444 0%, #dc2626 100%)",
+                              ? "linear-gradient(90deg, #f59e0b 0%, #d97706 100%)"
+                              : "linear-gradient(90deg, #ef4444 0%, #dc2626 100%)",
                       }}
                     />
                   </div>
@@ -2153,7 +2371,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <button
                     type="button"
                     className={`batch-filter-chip ${
-                      reportFeeFilter === "all" ? "batch-filter-chip-active" : ""
+                      reportFeeFilter === "all"
+                        ? "batch-filter-chip-active"
+                        : ""
                     }`}
                     onClick={() => setReportFeeFilter("all")}
                   >
@@ -2162,7 +2382,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <button
                     type="button"
                     className={`batch-filter-chip ${
-                      reportFeeFilter === "paid" ? "batch-filter-chip-active" : ""
+                      reportFeeFilter === "paid"
+                        ? "batch-filter-chip-active"
+                        : ""
                     }`}
                     onClick={() => setReportFeeFilter("paid")}
                   >
@@ -2215,7 +2437,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <div className="batch-classes-summary-bar">
                     <div
                       className={`batch-class-stat-item ${
-                        batchFilter === "all" ? "batch-class-stat-item-active" : ""
+                        batchFilter === "all"
+                          ? "batch-class-stat-item-active"
+                          : ""
                       }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setBatchFilter("all")}
@@ -2225,7 +2449,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                         <Layers size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Total Batches</div>
+                        <div className="batch-class-stat-label">
+                          Total Batches
+                        </div>
                         <div className="batch-class-stat-val">
                           {reportData?.batches?.length || 0}
                         </div>
@@ -2234,18 +2460,28 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                     <div
                       className={`batch-class-stat-item ${
-                        batchFilter === "active" ? "batch-class-stat-item-active" : ""
+                        batchFilter === "active"
+                          ? "batch-class-stat-item-active"
+                          : ""
                       }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setBatchFilter("active")}
                       title="Click to view active running cohorts"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#059669" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#059669" }}
+                      >
                         <CheckCircle2 size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Active Cohorts</div>
-                        <div className="batch-class-stat-val" style={{ color: "#059669" }}>
+                        <div className="batch-class-stat-label">
+                          Active Cohorts
+                        </div>
+                        <div
+                          className="batch-class-stat-val"
+                          style={{ color: "#059669" }}
+                        >
                           {reportData?.stats?.activeBatchesCount || 0} Running
                         </div>
                       </div>
@@ -2260,12 +2496,20 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       }}
                       title="Click to switch to enrolled students"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#0284c7" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#0284c7" }}
+                      >
                         <Users size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Total Enrolled</div>
-                        <div className="batch-class-stat-val" style={{ color: "#0284c7" }}>
+                        <div className="batch-class-stat-label">
+                          Total Enrolled
+                        </div>
+                        <div
+                          className="batch-class-stat-val"
+                          style={{ color: "#0284c7" }}
+                        >
                           {reportData?.stats?.totalStudents || 0} Students
                         </div>
                       </div>
@@ -2296,7 +2540,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 color: "#64748b",
                               }}
                             >
-                              No batches found under this course with current filters.
+                              No batches found under this course with current
+                              filters.
                             </td>
                           </tr>
                         ) : (
@@ -2330,18 +2575,33 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 </td>
                                 <td>
                                   <div className="batch-contact-row">
-                                    <User size={13} style={{ color: "#6366f1" }} />
-                                    <span>{b.faculty || "Faculty Assigned"}</span>
+                                    <User
+                                      size={13}
+                                      style={{ color: "#6366f1" }}
+                                    />
+                                    <span>
+                                      {b.faculty || "Faculty Assigned"}
+                                    </span>
                                   </div>
                                 </td>
                                 <td>
                                   <div className="batch-contact-row">
-                                    <Building size={13} style={{ color: "#0284c7" }} />
-                                    <span>{b.center_name || "Head Office / Center"}</span>
+                                    <Building
+                                      size={13}
+                                      style={{ color: "#0284c7" }}
+                                    />
+                                    <span>
+                                      {b.center_name || "Head Office / Center"}
+                                    </span>
                                   </div>
                                 </td>
                                 <td>
-                                  <span style={{ fontWeight: 600, color: "#475569" }}>
+                                  <span
+                                    style={{
+                                      fontWeight: 600,
+                                      color: "#475569",
+                                    }}
+                                  >
                                     {b.year || "2026-27"}
                                   </span>
                                 </td>
@@ -2350,7 +2610,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                     style={{
                                       fontSize: "12px",
                                       fontWeight: 600,
-                                      color: (b.batch_type || "").toLowerCase().includes("online")
+                                      color: (b.batch_type || "")
+                                        .toLowerCase()
+                                        .includes("online")
                                         ? "#2563eb"
                                         : "#059669",
                                     }}
@@ -2368,17 +2630,20 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                       borderRadius: "6px",
                                     }}
                                   >
-                                    {b.student_count || b.enrolled_count || 0} Students
+                                    {b.student_count || b.enrolled_count || 0}{" "}
+                                    Students
                                   </span>
                                 </td>
                                 <td>
                                   {isBActive ? (
                                     <span className="batch-status-badge batch-badge-active">
-                                      <span className="cv-status-dot-active" /> Active
+                                      <span className="cv-status-dot-active" />{" "}
+                                      Active
                                     </span>
                                   ) : (
                                     <span className="batch-status-badge batch-badge-disabled">
-                                      <span className="cv-status-dot-inactive" /> Disabled
+                                      <span className="cv-status-dot-inactive" />{" "}
+                                      Disabled
                                     </span>
                                   )}
                                 </td>
@@ -2397,20 +2662,33 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <div className="batch-classes-summary-bar">
                     <div
                       className={`batch-class-stat-item ${
-                        reportFeeFilter === "all" ? "batch-class-stat-item-active" : ""
+                        reportFeeFilter === "all"
+                          ? "batch-class-stat-item-active"
+                          : ""
                       }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("all")}
                       title="Click to view all enrolled students"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#2563eb" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#2563eb" }}
+                      >
                         <Users size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Total Enrolled</div>
+                        <div className="batch-class-stat-label">
+                          Total Enrolled
+                        </div>
                         <div className="batch-class-stat-val">
                           {reportData?.students?.length || 0}{" "}
-                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              color: "#64748b",
+                              fontWeight: 500,
+                            }}
+                          >
                             Students
                           </span>
                         </div>
@@ -2419,20 +2697,34 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                     <div
                       className={`batch-class-stat-item ${
-                        reportFeeFilter === "paid" ? "batch-class-stat-item-active" : ""
+                        reportFeeFilter === "paid"
+                          ? "batch-class-stat-item-active"
+                          : ""
                       }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("paid")}
                       title="Click to filter fully paid students"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#059669" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#059669" }}
+                      >
                         <CheckCircle2 size={16} />
                       </div>
                       <div>
                         <div className="batch-class-stat-label">Fully Paid</div>
-                        <div className="batch-class-stat-val" style={{ color: "#059669" }}>
+                        <div
+                          className="batch-class-stat-val"
+                          style={{ color: "#059669" }}
+                        >
                           {reportData?.stats?.paidCount || 0}{" "}
-                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              color: "#64748b",
+                              fontWeight: 500,
+                            }}
+                          >
                             Cleared
                           </span>
                         </div>
@@ -2441,20 +2733,36 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                     <div
                       className={`batch-class-stat-item ${
-                        reportFeeFilter === "partial" ? "batch-class-stat-item-active" : ""
+                        reportFeeFilter === "partial"
+                          ? "batch-class-stat-item-active"
+                          : ""
                       }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("partial")}
                       title="Click to filter students with partial dues"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#f59e0b" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#f59e0b" }}
+                      >
                         <Clock size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Partial Dues</div>
-                        <div className="batch-class-stat-val" style={{ color: "#f59e0b" }}>
+                        <div className="batch-class-stat-label">
+                          Partial Dues
+                        </div>
+                        <div
+                          className="batch-class-stat-val"
+                          style={{ color: "#f59e0b" }}
+                        >
                           {reportData?.stats?.partialCount || 0}{" "}
-                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              color: "#64748b",
+                              fontWeight: 500,
+                            }}
+                          >
                             Students
                           </span>
                         </div>
@@ -2463,20 +2771,36 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                     <div
                       className={`batch-class-stat-item ${
-                        reportFeeFilter === "unpaid" ? "batch-class-stat-item-active" : ""
+                        reportFeeFilter === "unpaid"
+                          ? "batch-class-stat-item-active"
+                          : ""
                       }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("unpaid")}
                       title="Click to filter students with pending dues"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#e11d48" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#e11d48" }}
+                      >
                         <AlertCircle size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Pending Unpaid</div>
-                        <div className="batch-class-stat-val" style={{ color: "#e11d48" }}>
+                        <div className="batch-class-stat-label">
+                          Pending Unpaid
+                        </div>
+                        <div
+                          className="batch-class-stat-val"
+                          style={{ color: "#e11d48" }}
+                        >
                           {reportData?.stats?.unpaidCount || 0}{" "}
-                          <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              color: "#64748b",
+                              fontWeight: 500,
+                            }}
+                          >
                             Students
                           </span>
                         </div>
@@ -2510,7 +2834,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 color: "#64748b",
                               }}
                             >
-                              No students found for this course matching current filter.
+                              No students found for this course matching current
+                              filter.
                             </td>
                           </tr>
                         ) : (
@@ -2536,7 +2861,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                         {st.name}
                                       </div>
                                       <div className="batch-student-id-sub">
-                                        {st.student_id ? `ID: ${st.student_id}` : `#${st.ID}`}
+                                        {st.student_id
+                                          ? `ID: ${st.student_id}`
+                                          : `#${st.ID}`}
                                       </div>
                                     </div>
                                   </div>
@@ -2556,21 +2883,36 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                   </div>
                                 </td>
                                 <td>
-                                  <span style={{ fontWeight: 600, color: "#1e40af" }}>
+                                  <span
+                                    style={{
+                                      fontWeight: 600,
+                                      color: "#1e40af",
+                                    }}
+                                  >
                                     {st.batchname || "Batch Unassigned"}
                                   </span>
                                 </td>
                                 <td>
-                                  <span style={{ color: "#64748b", fontSize: "12px" }}>
+                                  <span
+                                    style={{
+                                      color: "#64748b",
+                                      fontSize: "12px",
+                                    }}
+                                  >
                                     {st.admission_date
                                       ? typeof st.admission_date === "string"
-                                      ? st.admission_date.split("T")[0]
-                                      : new Date(st.admission_date).toLocaleDateString()
+                                        ? st.admission_date.split("T")[0]
+                                        : new Date(
+                                            st.admission_date,
+                                          ).toLocaleDateString()
                                       : "—"}
                                   </span>
                                 </td>
                                 <td style={{ fontWeight: 600 }}>
-                                  ₹{formatCurrency(st.net_fee || st.total_fee || 0)}
+                                  ₹
+                                  {formatCurrency(
+                                    st.net_fee || st.total_fee || 0,
+                                  )}
                                 </td>
                                 <td className="batch-amount-paid">
                                   ₹{formatCurrency(st.paid_amount || 0)}
@@ -2587,12 +2929,14 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                   )}
                                 </td>
                                 <td>
-                                  {st.computedStatus === "Paid" || st.outstanding === 0 ? (
+                                  {st.computedStatus === "Paid" ||
+                                  st.outstanding === 0 ? (
                                     <span className="batch-status-badge batch-badge-paid">
                                       Fully Paid
                                     </span>
                                   ) : st.computedStatus === "Partial" ||
-                                    (st.paid_amount > 0 && st.outstanding > 0) ? (
+                                    (st.paid_amount > 0 &&
+                                      st.outstanding > 0) ? (
                                     <span className="batch-status-badge batch-badge-partial">
                                       Partial Due
                                     </span>
@@ -2621,13 +2965,21 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       onClick={() => setReportFeeFilter("all")}
                       title="Total Expected Fees"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#9333ea" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#9333ea" }}
+                      >
                         <Banknote size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Total Expected Fee</div>
+                        <div className="batch-class-stat-label">
+                          Total Expected Fee
+                        </div>
                         <div className="batch-class-stat-val">
-                          ₹{formatCurrency(reportData?.stats?.totalExpected ?? 0)}
+                          ₹
+                          {formatCurrency(
+                            reportData?.stats?.totalExpected ?? 0,
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2638,13 +2990,24 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       onClick={() => setReportTab("payments")}
                       title="Click to view payment receipts"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#059669" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#059669" }}
+                      >
                         <CheckCircle2 size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Fees Received</div>
-                        <div className="batch-class-stat-val" style={{ color: "#059669" }}>
-                          ₹{formatCurrency(reportData?.stats?.totalReceived ?? 0)}
+                        <div className="batch-class-stat-label">
+                          Fees Received
+                        </div>
+                        <div
+                          className="batch-class-stat-val"
+                          style={{ color: "#059669" }}
+                        >
+                          ₹
+                          {formatCurrency(
+                            reportData?.stats?.totalReceived ?? 0,
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2661,11 +3024,16 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       }}
                       title="Click to filter students with dues"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#e11d48" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#e11d48" }}
+                      >
                         <AlertCircle size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Total Outstanding</div>
+                        <div className="batch-class-stat-label">
+                          Total Outstanding
+                        </div>
                         <div
                           className="batch-class-stat-val"
                           style={{
@@ -2675,7 +3043,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 : "#059669",
                           }}
                         >
-                          ₹{formatCurrency(reportData?.stats?.totalOutstanding ?? 0)}
+                          ₹
+                          {formatCurrency(
+                            reportData?.stats?.totalOutstanding ?? 0,
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2686,12 +3057,20 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       onClick={() => setReportFeeFilter("all")}
                       title="Collection rate"
                     >
-                      <div className="batch-class-stat-icon" style={{ color: "#2563eb" }}>
+                      <div
+                        className="batch-class-stat-icon"
+                        style={{ color: "#2563eb" }}
+                      >
                         <Receipt size={16} />
                       </div>
                       <div>
-                        <div className="batch-class-stat-label">Fee Recovery Rate</div>
-                        <div className="batch-class-stat-val" style={{ color: "#2563eb" }}>
+                        <div className="batch-class-stat-label">
+                          Fee Recovery Rate
+                        </div>
+                        <div
+                          className="batch-class-stat-val"
+                          style={{ color: "#2563eb" }}
+                        >
                           {reportData?.stats?.collectionRate ?? 0}%
                         </div>
                       </div>
@@ -2731,22 +3110,34 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                           modalFilteredStudents.map((st) => (
                             <tr key={st.ID}>
                               <td>
-                                <div style={{ fontWeight: 700, color: "#0f172a" }}>
+                                <div
+                                  style={{ fontWeight: 700, color: "#0f172a" }}
+                                >
                                   {st.name}
                                 </div>
-                                <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                <div
+                                  style={{ fontSize: "11px", color: "#64748b" }}
+                                >
                                   {st.student_id || `#${st.ID}`}
                                 </div>
                               </td>
                               <td>{st.batchname || "General"}</td>
-                              <td>₹{formatCurrency(st.total_fee || reportCourse?.fees || 0)}</td>
+                              <td>
+                                ₹
+                                {formatCurrency(
+                                  st.total_fee || reportCourse?.fees || 0,
+                                )}
+                              </td>
                               <td style={{ color: "#d97706" }}>
                                 {st.discount && Number(st.discount) > 0
                                   ? `₹${formatCurrency(st.discount)}`
                                   : "—"}
                               </td>
                               <td style={{ fontWeight: 700 }}>
-                                ₹{formatCurrency(st.net_fee || st.total_fee || 0)}
+                                ₹
+                                {formatCurrency(
+                                  st.net_fee || st.total_fee || 0,
+                                )}
                               </td>
                               <td className="batch-amount-paid">
                                 ₹{formatCurrency(st.paid_amount || 0)}
@@ -2763,7 +3154,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 )}
                               </td>
                               <td>
-                                {st.computedStatus === "Paid" || st.outstanding === 0 ? (
+                                {st.computedStatus === "Paid" ||
+                                st.outstanding === 0 ? (
                                   <span className="batch-status-badge batch-badge-paid">
                                     Paid in Full
                                   </span>
@@ -2822,10 +3214,14 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 RCP-{p.id || idx + 101}
                               </td>
                               <td>
-                                <div style={{ fontWeight: 600, color: "#0f172a" }}>
+                                <div
+                                  style={{ fontWeight: 600, color: "#0f172a" }}
+                                >
                                   {p.student_name}
                                 </div>
-                                <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                <div
+                                  style={{ fontSize: "11px", color: "#64748b" }}
+                                >
                                   {p.student_email || "—"}
                                 </div>
                               </td>
@@ -2833,11 +3229,15 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 {p.payment_date
                                   ? typeof p.payment_date === "string"
                                     ? p.payment_date.split("T")[0]
-                                    : new Date(p.payment_date).toLocaleDateString()
+                                    : new Date(
+                                        p.payment_date,
+                                      ).toLocaleDateString()
                                   : "Recent"}
                               </td>
                               <td>
-                                <span style={{ fontWeight: 600, color: "#475569" }}>
+                                <span
+                                  style={{ fontWeight: 600, color: "#475569" }}
+                                >
                                   {p.payment_mode || "UPI / Online"}
                                 </span>
                               </td>
@@ -2845,8 +3245,14 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 ₹{formatCurrency(p.payment_amount || 0)}
                               </td>
                               <td>
-                                <span style={{ fontFamily: "monospace", fontSize: "11px" }}>
-                                  {p.transaction_id || `TXN-${Math.floor(100000 + Math.random() * 900000)}`}
+                                <span
+                                  style={{
+                                    fontFamily: "monospace",
+                                    fontSize: "11px",
+                                  }}
+                                >
+                                  {p.transaction_id ||
+                                    `TXN-${Math.floor(100000 + Math.random() * 900000)}`}
                                 </span>
                               </td>
                               <td>

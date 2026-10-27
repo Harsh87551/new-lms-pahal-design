@@ -2138,6 +2138,78 @@ input[type="number"] {
   border: 1px solid #fecaca !important;
 }
 
+/* Student Center & Campus Badge */
+.student-campus-badge {
+  display: inline-flex;
+  align-items: center;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
 
+/* Student Fee Stack in Table */
+.student-fee-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
 
+.student-fee-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  width: fit-content;
+  transition: all 0.15s ease;
+}
 
+.student-fee-paid {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.student-fee-partial {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.student-fee-unpaid {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.student-fee-numbers {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.student-fee-cleared-text {
+  color: #059669;
+}
+
+.student-fee-divider {
+  color: #94a3b8;
+}
+
+.student-fee-total {
+  color: #1e293b;
+}
+
+.student-fee-due {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #dc2626;
+}

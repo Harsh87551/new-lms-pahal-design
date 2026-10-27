@@ -79,6 +79,7 @@ const getAvatarStyle = (name, id) => {
 
 export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
   const [batches, setBatches] = useState([]);
+  const [coursesRawList, setCoursesRawList] = useState([]);
   const [courseOptions, setCourseOptions] = useState([]);
   const [branchOptions, setBranchOptions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -154,6 +155,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       const res = await crmAPI.getOperationalSettings();
       if (res.data?.success) {
         if (res.data.courses) {
+          setCoursesRawList(res.data.courses);
           const cNames = res.data.courses
             .map((c) => c.coursename?.trim())
             .filter(Boolean);
@@ -205,6 +207,14 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       ).length,
     [batches]
   );
+  const totalStudents = useMemo(
+    () => batches.reduce((acc, b) => acc + (Number(b.student_count) || 0), 0),
+    [batches]
+  );
+  const totalRevenue = useMemo(
+    () => batches.reduce((acc, b) => acc + (parseFloat(b.total_received) || 0), 0),
+    [batches]
+  );
 
   // Filtered & Sorted list
   const filteredBatches = useMemo(() => {
@@ -229,14 +239,18 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         }
 
         // Associated Course filter
-        if (courseFilter !== "all" && item.package !== courseFilter) {
-          return false;
+        if (courseFilter !== "all") {
+          const bCourse = (item.coursename || item.package || "").trim().toLowerCase();
+          if (bCourse !== courseFilter.toLowerCase()) {
+            return false;
+          }
         }
 
         // Search query
         if (debouncedSearch.trim() !== "") {
           const query = debouncedSearch.toLowerCase().trim();
           const matchesName = (item.batchname || "").toLowerCase().includes(query);
+          const matchesCourse = (item.coursename || "").toLowerCase().includes(query);
           const matchesPackage = (item.package || "").toLowerCase().includes(query);
           const matchesFaculty = (item.faculty || "").toLowerCase().includes(query);
           const matchesCenter = (item.center_name || "").toLowerCase().includes(query);
@@ -244,6 +258,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           const matchesFee = String(item.fees || "").includes(query);
           return (
             matchesName ||
+            matchesCourse ||
             matchesPackage ||
             matchesFaculty ||
             matchesCenter ||
@@ -642,7 +657,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
   const openEditModal = (item) => {
     setEditingItem(item);
     setFormName(item.batchname || "");
-    setFormPackage(item.package || "");
+    setFormPackage(item.coursename || item.package || "");
     setFormFees(item.fees || "");
     setFormFaculty(item.faculty || "");
     setFormCenter(item.center_name || "");
@@ -663,9 +678,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
     setSubmitting(true);
     try {
+      const matchedCourse = coursesRawList.find(
+        (c) => c.coursename?.toLowerCase() === formPackage.trim().toLowerCase()
+      );
+      const courseId = matchedCourse ? matchedCourse.ID : 0;
+
       const res = await crmAPI.createBatch({
         batchname: formName.trim(),
         package: formPackage.trim(),
+        course: courseId,
         fees: formFees.trim() || "0",
         faculty: formFaculty.trim(),
         center_name: formCenter.trim(),
@@ -706,9 +727,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
     setSubmitting(true);
     try {
+      const matchedCourse = coursesRawList.find(
+        (c) => c.coursename?.toLowerCase() === bulkPackage.trim().toLowerCase()
+      );
+      const courseId = matchedCourse ? matchedCourse.ID : 0;
+
       const res = await crmAPI.createBatch({
         batches: rawLines,
         package: bulkPackage.trim(),
+        course: courseId,
         batch_type: bulkBatchType.trim(),
         year: bulkYear.trim(),
         fees: "0",
@@ -744,9 +771,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
     setSubmitting(true);
     try {
+      const matchedCourse = coursesRawList.find(
+        (c) => c.coursename?.toLowerCase() === formPackage.trim().toLowerCase()
+      );
+      const courseId = matchedCourse ? matchedCourse.ID : (editingItem.course || 0);
+
       const res = await crmAPI.updateBatch(editingItem.ID, {
         batchname: formName.trim(),
         package: formPackage.trim(),
+        course: courseId,
         fees: formFees.trim() || "0",
         faculty: formFaculty.trim(),
         center_name: formCenter.trim(),
@@ -759,6 +792,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       if (res.data?.success) {
         showToast("success", "Batch updated successfully!");
         setShowEditModal(false);
+        setEditingItem(null);
         await fetchBatches();
         if (onRefresh) onRefresh();
       } else {
@@ -996,50 +1030,46 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           </div>
         </div>
 
-        {/* Card 3: DISABLED BATCHES */}
+        {/* Card 3: ENROLLED STUDENTS */}
         <div
-          className={`cv-kpi-card cv-card-red ${
-            statusFilter === "inactive" ? "cv-card-selected-red" : ""
-          }`}
-          onClick={() => handleCardFilterClick("inactive")}
+          className="cv-kpi-card cv-card-purple"
           role="button"
           tabIndex={0}
-          title="Click to filter disabled batches"
+          title="Total active students enrolled across all batches"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">DISABLED BATCHES</span>
-            <span className="cv-kpi-chip cv-chip-red">
-              <AlertCircle size={11} /> {inactiveCount} Inactive
+            <span className="cv-kpi-label">ENROLLED STUDENTS</span>
+            <span className="cv-kpi-chip cv-chip-purple">
+              <Users size={11} /> Active Roster
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
-            <div className="cv-kpi-icon-box cv-box-red">
-              <XCircle size={20} />
+            <div className="cv-kpi-value cv-val-purple">{totalStudents}</div>
+            <div className="cv-kpi-icon-box cv-box-purple">
+              <Users size={20} />
             </div>
           </div>
         </div>
 
-        {/* Card 4: ONLINE COHORTS */}
+        {/* Card 4: BATCH COLLECTIONS */}
         <div
-          className={`cv-kpi-card cv-card-purple ${
-            typeFilter === "online" ? "cv-card-selected-purple" : ""
-          }`}
-          onClick={() => handleCardFilterClick("online")}
+          className="cv-kpi-card cv-card-teal"
           role="button"
           tabIndex={0}
-          title="Click to filter online cohorts"
+          title="Total fee collections recorded across batches"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">ONLINE</span>
-            <span className="cv-kpi-chip cv-chip-purple">
-              <Sparkles size={11} /> {onlineCount} Live Video
+            <span className="cv-kpi-label">BATCH COLLECTIONS</span>
+            <span className="cv-kpi-chip cv-chip-teal">
+              <Banknote size={11} /> Realized
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{onlineCount}</div>
-            <div className="cv-kpi-icon-box cv-box-purple">
-              <Calendar size={20} />
+            <div className="cv-kpi-value cv-val-teal">
+              ₹{formatCurrency(totalRevenue)}
+            </div>
+            <div className="cv-kpi-icon-box cv-box-teal">
+              <Wallet size={20} />
             </div>
           </div>
         </div>
@@ -1230,10 +1260,16 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     FACULTY &amp; CAMPUS
                   </span>
                 </th>
+                <th className="cv-th-students">
+                  <span className="cv-th-content">
+                    <Users size={13} className="cv-th-icon cv-icon-blue" />
+                    ENROLLED
+                  </span>
+                </th>
                 <th className="cv-th-fees">
                   <span className="cv-th-content">
                     <Banknote size={13} className="cv-th-icon cv-icon-teal" />
-                    BATCH FEE
+                    BATCH FEE &amp; COLLECTIONS
                   </span>
                 </th>
                 <th className="cv-th-actions">
@@ -1247,7 +1283,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="cv-loading-cell">
+                  <td colSpan={7} className="cv-loading-cell">
                     <div className="cv-skeleton-loader">
                       <div className="cv-skeleton-row" />
                       <div className="cv-skeleton-row" />
@@ -1259,7 +1295,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 </tr>
               ) : filteredBatches.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="cv-empty-cell">
+                  <td colSpan={7} className="cv-empty-cell">
                     <div className="cv-empty-state">
                       <div className="cv-empty-icon-wrapper">
                         <Layers size={36} className="cv-empty-icon" />
@@ -1396,10 +1432,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                       {/* Course / Package */}
                       <td className="cv-td-package">
-                        {item.package ? (
-                          <span className="cv-course-pill" title={item.package}>
+                        {item.coursename || item.package ? (
+                          <span
+                            className="cv-course-pill"
+                            title={`Filter batches for ${item.coursename || item.package}`}
+                            style={{ cursor: "pointer" }}
+                            onClick={() => setCourseFilter(item.coursename || item.package)}
+                          >
                             <BookOpen size={12} style={{ color: "#16a34a" }} />
-                            <span>{item.package}</span>
+                            <span>{item.coursename || item.package}</span>
                           </span>
                         ) : (
                           <span className="cv-course-pill cv-course-pill-empty">
@@ -1422,19 +1463,45 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         </div>
                       </td>
 
-                      {/* Fees & Pricing */}
+                      {/* Enrolled Students */}
+                      <td className="cv-td-students">
+                        <button
+                          type="button"
+                          className="cv-batch-students-pill"
+                          onClick={() => handleOpenBatchReport(item, "students")}
+                          title={`View ${item.student_count || 0} enrolled students for this batch`}
+                        >
+                          <Users size={12} className="cv-batch-pill-icon" />
+                          <span>{item.student_count || 0} Students</span>
+                        </button>
+                      </td>
+
+                      {/* Fees & Collections */}
                       <td className="cv-td-fees">
-                        {formattedFee ? (
-                          <div className="cv-fee-badge-paid">
-                            <Banknote size={13} className="cv-fee-icon-paid" />
-                            <span>{formattedFee}</span>
-                          </div>
-                        ) : (
-                          <div className="cv-fee-badge-free">
-                            <Tag size={12} className="cv-fee-icon-free" />
-                            <span>Included / Free</span>
-                          </div>
-                        )}
+                        <div className="cv-fee-block" style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                          {formattedFee ? (
+                            <div className="cv-fee-badge-paid">
+                              <Banknote size={13} className="cv-fee-icon-paid" />
+                              <span>{formattedFee}</span>
+                            </div>
+                          ) : (
+                            <div className="cv-fee-badge-free">
+                              <Tag size={12} className="cv-fee-icon-free" />
+                              <span>Included / Free</span>
+                            </div>
+                          )}
+                          {Number(item.total_received) > 0 && (
+                            <div className="cv-batch-finance-stack">
+                              <span
+                                className="cv-batch-tag-received"
+                                onClick={() => handleOpenBatchReport(item, "fees")}
+                                title="Click to view fee breakdown"
+                              >
+                                Recv: ₹{formatCurrency(item.total_received)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {/* Actions Buttons */}
@@ -3127,7 +3194,16 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       <select
                         className="cv-form-select"
                         value={formPackage}
-                        onChange={(e) => setFormPackage(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFormPackage(val);
+                          const found = coursesRawList.find(
+                            (c) => (c.coursename || "").trim().toLowerCase() === val.trim().toLowerCase()
+                          );
+                          if (found && found.fees && (!formFees || formFees === "0")) {
+                            setFormFees(found.fees);
+                          }
+                        }}
                       >
                         <option value="">Select Course</option>
                         {courseOptions.map((c) => (
@@ -3164,13 +3240,19 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                     <div className="cv-form-group">
                       <label className="cv-form-label">Centre Campus</label>
-                      <input
-                        type="text"
-                        className="cv-form-input"
-                        placeholder="e.g. South Delhi / Online"
+                      <select
+                        className="cv-form-select"
                         value={formCenter}
                         onChange={(e) => setFormCenter(e.target.value)}
-                      />
+                      >
+                        <option value="">Select Campus</option>
+                        {branchOptions.map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
+                        <option value="Online / Remote">Online / Remote</option>
+                      </select>
                     </div>
                   </div>
 
@@ -3376,7 +3458,16 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     <select
                       className="cv-form-select"
                       value={formPackage}
-                      onChange={(e) => setFormPackage(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormPackage(val);
+                        const found = coursesRawList.find(
+                          (c) => (c.coursename || "").trim().toLowerCase() === val.trim().toLowerCase()
+                        );
+                        if (found && found.fees && (!formFees || formFees === "0")) {
+                          setFormFees(found.fees);
+                        }
+                      }}
                     >
                       <option value="">Select Course</option>
                       {courseOptions.map((c) => (
@@ -3413,13 +3504,19 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                   <div className="cv-form-group">
                     <label className="cv-form-label">Centre Campus</label>
-                    <input
-                      type="text"
-                      className="cv-form-input"
-                      placeholder="e.g. South Delhi / Online"
+                    <select
+                      className="cv-form-select"
                       value={formCenter}
                       onChange={(e) => setFormCenter(e.target.value)}
-                    />
+                    >
+                      <option value="">Select Campus</option>
+                      {branchOptions.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                      <option value="Online / Remote">Online / Remote</option>
+                    </select>
                   </div>
                 </div>
 

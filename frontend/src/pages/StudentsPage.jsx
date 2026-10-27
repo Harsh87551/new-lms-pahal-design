@@ -234,6 +234,10 @@ const StudentsPage = () => {
               id: b.ID,
               name: b.batchname || b.name || `Batch #${b.ID}`,
               course: b.course,
+              coursename: b.coursename || b.package || "",
+              package: b.package || "",
+              fees: b.fees !== undefined && b.fees !== null ? b.fees : "",
+              fee: b.fees !== undefined && b.fees !== null ? b.fees : 0,
             }))
           );
         }
@@ -552,19 +556,78 @@ const StudentsPage = () => {
     setFeeModalOpen(false);
   };
 
+  // Filter batches matching currently selected course in enrollment modal
+  const availableBatchesForCourse = useMemo(() => {
+    if (!newCourseName) return batchesList;
+    const q = newCourseName.trim().toLowerCase();
+    const matches = batchesList.filter((b) => {
+      const cName = (b.coursename || b.package || "").toLowerCase();
+      const cId = String(b.course || "");
+      return cName === q || cName.includes(q) || cId === q;
+    });
+    return matches.length > 0 ? matches : batchesList;
+  }, [batchesList, newCourseName]);
+
   // + Course Modal
-  const openCourseModal = (student) => {
+  const openCourseModal = async (student) => {
     const canonicalId =
       getCanonicalStudentId(student) || student.student_id || String(student.ID);
     setCourseStudent({
       ...student,
       student_id: canonicalId,
     });
-    setNewCourseName(coursesList[0]?.name || "");
-    setNewBatchName(batchesList[0]?.name || "");
-    setNewCourseFee(coursesList[0]?.fee ? String(coursesList[0].fee) : "0");
-    setNewPaidAmount("0");
     setCourseModalOpen(true);
+
+    let freshBatches = batchesList;
+    let freshCourses = coursesList;
+
+    try {
+      const sRes = await crmAPI.getOperationalSettings();
+      if (sRes.data?.success) {
+        if (Array.isArray(sRes.data.courses)) {
+          freshCourses = sRes.data.courses.map((c) => ({
+            id: c.ID,
+            name: c.coursename || c.name || `Course #${c.ID}`,
+            fee: c.fees || c.total_fee || 0,
+          }));
+          setCoursesList(freshCourses);
+        }
+        if (Array.isArray(sRes.data.batches)) {
+          freshBatches = sRes.data.batches.map((b) => ({
+            id: b.ID,
+            name: b.batchname || b.name || `Batch #${b.ID}`,
+            course: b.course,
+            coursename: b.coursename || b.package || "",
+            package: b.package || "",
+            fees: b.fees !== undefined && b.fees !== null ? b.fees : "",
+            fee: b.fees !== undefined && b.fees !== null ? b.fees : 0,
+          }));
+          setBatchesList(freshBatches);
+        }
+      }
+    } catch (fetchErr) {
+      console.warn("Could not refresh settings for course modal:", fetchErr);
+    }
+
+    const firstCourse = freshCourses[0]?.name || "";
+    setNewCourseName(firstCourse);
+    const matching = freshBatches.filter((b) => {
+      const c = (b.coursename || b.package || "").toLowerCase();
+      const cId = String(b.course || "");
+      return c === firstCourse.toLowerCase() || c.includes(firstCourse.toLowerCase()) || cId === firstCourse.toLowerCase();
+    });
+    const chosenBatch = matching[0] || freshBatches[0];
+    setNewBatchName(chosenBatch?.name || "");
+
+    const batchFee = chosenBatch?.fees || chosenBatch?.fee;
+    if (batchFee !== undefined && batchFee !== null && String(batchFee).trim() !== "" && Number(batchFee) > 0) {
+      setNewCourseFee(String(batchFee));
+    } else if (freshCourses[0]?.fee) {
+      setNewCourseFee(String(freshCourses[0].fee));
+    } else {
+      setNewCourseFee("0");
+    }
+    setNewPaidAmount("0");
   };
 
   const handleEnrollCourse = async (e) => {
@@ -574,6 +637,7 @@ const StudentsPage = () => {
       getCanonicalStudentId(courseStudent) ||
       courseStudent.student_id ||
       String(courseStudent.ID);
+    const chosenBatch = batchesList.find((b) => b.name === newBatchName);
     const payload = {
       student_id: canonicalId,
       name: courseStudent.name,
@@ -583,6 +647,7 @@ const StudentsPage = () => {
       mother_name: courseStudent.mother_name || "",
       course: newCourseName,
       batchname: newBatchName,
+      batchid: chosenBatch ? chosenBatch.id : undefined,
       branchid: courseStudent.branchid || branches[0]?.ID || "",
       total_fee: newCourseFee,
       paid_amount: newPaidAmount,
@@ -1246,12 +1311,6 @@ const StudentsPage = () => {
                       title="Select all on this page"
                     />
                   </th>
-                  <th style={{ width: "55px", textAlign: "center" }}>
-                    <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                      <Hash size={13} className="cv-th-icon cv-icon-slate" />
-                      SN
-                    </span>
-                  </th>
                   <th style={{ width: "125px", textAlign: "center" }}>
                     <span className="cv-th-content" style={{ justifyContent: "center" }}>
                       <Key size={13} className="cv-th-icon cv-icon-blue" />
@@ -1264,10 +1323,16 @@ const StudentsPage = () => {
                       STUDENT INFO
                     </span>
                   </th>
-                  <th style={{ width: "230px" }}>
+                  <th style={{ width: "210px" }}>
                     <span className="cv-th-content">
                       <GraduationCap size={13} className="cv-th-icon cv-icon-purple" />
                       COURSE &amp; BATCH
+                    </span>
+                  </th>
+                  <th style={{ width: "165px" }}>
+                    <span className="cv-th-content">
+                      <Banknote size={13} className="cv-th-icon cv-icon-teal" />
+                      FEE &amp; STATUS
                     </span>
                   </th>
                   <th style={{ width: "130px", textAlign: "center" }}>
@@ -1336,7 +1401,6 @@ const StudentsPage = () => {
                     const mobileNo = row.contact || "-";
                     const createdDate = formatDateDisplay(row.date || row.register_date || row.admission_date || row.createdon);
                     const isActive = row.status === 1 || row.status === "1" || row.status === undefined;
-                    const snNumber = (currentPage - 1) * (pageSize === "all" ? 0 : pageSize) + idx + 1;
                     const avatarStyle = getAvatarStyle(row.name, row.ID || row.student_id);
                     const initials = getInitials(row.name);
 
@@ -1363,11 +1427,6 @@ const StudentsPage = () => {
                           />
                         </td>
 
-                        {/* SN */}
-                        <td className="center" style={{ fontWeight: 700, color: "#64748b", fontSize: "12px" }}>
-                          #{snNumber}
-                        </td>
-
                         {/* Login ID */}
                         <td className="center">
                           <span className="student-login-id-pill" title="Student Unique Login ID">
@@ -1391,13 +1450,16 @@ const StudentsPage = () => {
                               {initials}
                             </div>
                             <div className="cv-student-details">
-                              <div className="cv-student-name-row">
-                                <span className="student-counselor-tag" title="Assigned Counselor ID">
-                                  [{counselorTag}]
-                                </span>
+                              <div className="cv-student-name-row" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                                 <span className="cv-student-name" title={row.name}>
                                   {row.name}
                                 </span>
+                                {row.branchname && (
+                                  <span className="student-campus-badge" title={`Center Campus: ${row.branchname}`}>
+                                    <Building2 size={10} style={{ display: "inline", marginRight: "3px" }} />
+                                    {row.branchname}
+                                  </span>
+                                )}
                                 {sourceTag && (
                                   <span className="student-source-badge" title="Lead Source">
                                     {sourceTag}
@@ -1432,6 +1494,40 @@ const StudentsPage = () => {
                               <AlertCircle size={11} /> No course selected
                             </span>
                           )}
+                        </td>
+
+                        {/* Fees & Payment Status */}
+                        <td>
+                          <div className="student-fee-stack">
+                            <span
+                              className={`student-fee-badge student-fee-${(row.computed_payment_status || "unpaid").toLowerCase()}`}
+                              onClick={() => openFeeModal(row)}
+                              title="Click to view fee breakdown or record payment"
+                              style={{ cursor: "pointer" }}
+                            >
+                              {row.computed_payment_status === "Paid" ? (
+                                <><Check size={11} /> Paid</>
+                              ) : row.computed_payment_status === "Partial" ? (
+                                <><Clock size={11} /> Partial</>
+                              ) : (
+                                <><AlertCircle size={11} /> Unpaid</>
+                              )}
+                            </span>
+                            <div className="student-fee-numbers">
+                              <span className="student-fee-cleared-text" title="Amount cleared">
+                                ₹{Number(row.paid_amount || 0).toLocaleString("en-IN")}
+                              </span>
+                              <span className="student-fee-divider">/</span>
+                              <span className="student-fee-total" title="Total net fee">
+                                ₹{Number(row.net_fee || row.total_fee || 0).toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                            {Number(row.outstanding) > 0 && (
+                              <span className="student-fee-due" title="Remaining dues">
+                                Due: ₹{Number(row.outstanding).toLocaleString("en-IN")}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         {/* Mobile */}
@@ -1797,8 +1893,35 @@ const StudentsPage = () => {
                         onChange={(opt) => {
                           const chosen = opt ? opt.value : "";
                           setNewCourseName(chosen);
-                          const found = coursesList.find((c) => c.name === chosen);
-                          if (found && found.fee) setNewCourseFee(String(found.fee));
+                          const foundCourse = coursesList.find((c) => c.name === chosen);
+                          const matching = batchesList.filter((b) => {
+                            const cName = (b.coursename || b.package || "").toLowerCase();
+                            const cId = String(b.course || "");
+                            return (
+                              cName === chosen.toLowerCase() ||
+                              cName.includes(chosen.toLowerCase()) ||
+                              cId === chosen.toLowerCase()
+                            );
+                          });
+                          if (matching.length > 0) {
+                            const firstMatchedBatch = matching[0];
+                            setNewBatchName(firstMatchedBatch.name);
+                            const bFee = firstMatchedBatch.fees || firstMatchedBatch.fee;
+                            if (bFee !== undefined && bFee !== null && String(bFee).trim() !== "" && Number(bFee) > 0) {
+                              setNewCourseFee(String(bFee));
+                            } else if (foundCourse && foundCourse.fee) {
+                              setNewCourseFee(String(foundCourse.fee));
+                            } else {
+                              setNewCourseFee("0");
+                            }
+                          } else {
+                            setNewBatchName("");
+                            if (foundCourse && foundCourse.fee) {
+                              setNewCourseFee(String(foundCourse.fee));
+                            } else {
+                              setNewCourseFee("0");
+                            }
+                          }
                         }}
                         isSearchable
                         styles={standard38SelectStyles}
@@ -1811,14 +1934,36 @@ const StudentsPage = () => {
                       <Select
                         options={[
                           { value: "", label: "Select Batch" },
-                          ...batchesList.map((b) => ({ value: b.name, label: b.name })),
+                          ...availableBatchesForCourse.map((b) => ({ value: b.name, label: b.name })),
                         ]}
                         value={
                           newBatchName
                             ? { value: newBatchName, label: newBatchName }
                             : { value: "", label: "Select Batch" }
                         }
-                        onChange={(opt) => setNewBatchName(opt ? opt.value : "")}
+                        onChange={(opt) => {
+                          const bName = opt ? opt.value : "";
+                          setNewBatchName(bName);
+                          if (!bName) return;
+                          const foundBatch = batchesList.find(
+                            (b) => b.name === bName || String(b.id) === bName
+                          );
+                          if (foundBatch) {
+                            const bFee = foundBatch.fees || foundBatch.fee;
+                            if (bFee !== undefined && bFee !== null && String(bFee).trim() !== "" && Number(bFee) > 0) {
+                              setNewCourseFee(String(bFee));
+                            } else {
+                              const matchedCourse = coursesList.find(
+                                (c) =>
+                                  c.name.toLowerCase() ===
+                                  (foundBatch.coursename || foundBatch.package || "").toLowerCase()
+                              );
+                              if (matchedCourse && matchedCourse.fee) {
+                                setNewCourseFee(String(matchedCourse.fee));
+                              }
+                            }
+                          }
+                        }}
                         isSearchable
                         styles={standard38SelectStyles}
                         menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
@@ -1826,7 +1971,14 @@ const StudentsPage = () => {
                     </div>
 
                     <div className="drawer-form-group">
-                      <label className="drawer-form-label">Course Fee (₹)</label>
+                      <label className="drawer-form-label">
+                        Course Fee (₹)
+                        {newBatchName && (
+                          <span style={{ fontSize: "11px", fontWeight: "normal", color: "#16a34a", marginLeft: "6px" }}>
+                            (Dynamic Batch Fee)
+                          </span>
+                        )}
+                      </label>
                       <input
                         type="number"
                         className="drawer-form-control"

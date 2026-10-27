@@ -14,6 +14,8 @@ export const getStudents = async (req, res) => {
     const {
       search,
       course,
+      batchid,
+      batchname,
       branchid,
       status,
       startdate,
@@ -34,41 +36,54 @@ export const getStudents = async (req, res) => {
     }
 
     if (status !== undefined && status !== "" && status !== "all") {
-      whereClauses.push("status = ?");
+      whereClauses.push("s.status = ?");
       params.push(Number(status));
     }
     if (branchid && branchid !== "all" && branchid !== "") {
-      whereClauses.push("branchid = ?");
-      params.push(branchid);
+      whereClauses.push("(s.branchid = ? OR br.ID = ?)");
+      params.push(branchid, branchid);
     }
-    if (course && course.trim() !== "") {
-      whereClauses.push("course = ?");
-      params.push(course);
+    if (batchid && batchid !== "all" && batchid !== "") {
+      whereClauses.push("(s.batchid = ? OR b.ID = ?)");
+      params.push(batchid, batchid);
+    }
+    if (batchname && batchname !== "all" && batchname !== "") {
+      whereClauses.push("(s.batchname = ? OR b.batchname = ?)");
+      params.push(batchname, batchname);
+    }
+    if (course && course.trim() !== "" && course !== "all") {
+      whereClauses.push("(s.course = ? OR b.package = ? OR c.coursename = ?)");
+      params.push(course, course, course);
     }
     if (startdate && startdate.trim() !== "") {
       whereClauses.push(
-        "(date >= ? OR register_date >= ? OR admission_date >= ? OR createdon >= ?)",
+        "(s.date >= ? OR s.register_date >= ? OR s.admission_date >= ? OR s.createdon >= ?)",
       );
       params.push(startdate, startdate, startdate, startdate);
     }
     if (enddate && enddate.trim() !== "") {
       whereClauses.push(
-        "(date <= ? OR register_date <= ? OR admission_date <= ? OR createdon <= ?)",
+        "(s.date <= ? OR s.register_date <= ? OR s.admission_date <= ? OR s.createdon <= ?)",
       );
       params.push(enddate, enddate, enddate, enddate);
     }
     if (search && search.trim() !== "") {
       const s = `%${search.trim()}%`;
       whereClauses.push(
-        "(name LIKE ? OR contact LIKE ? OR email LIKE ? OR student_id LIKE ? OR batchname LIKE ? OR course LIKE ? OR city LIKE ?)",
+        "(s.name LIKE ? OR s.contact LIKE ? OR s.email LIKE ? OR s.student_id LIKE ? OR s.batchname LIKE ? OR s.course LIKE ? OR s.city LIKE ? OR br.branchname LIKE ? OR b.batchname LIKE ?)",
       );
-      params.push(s, s, s, s, s, s, s);
+      params.push(s, s, s, s, s, s, s, s, s);
     }
 
     const whereSql = "WHERE " + whereClauses.join(" AND ");
 
     const [countRows] = await pool.query(
-      `SELECT COUNT(*) as total FROM students ${whereSql}`,
+      `SELECT COUNT(DISTINCT s.ID) as total 
+       FROM students s 
+       LEFT JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname)
+       LEFT JOIN course c ON (b.course = c.ID OR b.package = c.coursename OR s.course = c.coursename)
+       LEFT JOIN branches br ON s.branchid = br.ID
+       ${whereSql}`,
       params,
     );
     const total = Number(countRows[0]?.total || 0);
@@ -77,10 +92,48 @@ export const getStudents = async (req, res) => {
     const pageLimit = Math.max(1, Math.min(500, Number(limit)));
     const offset = (pageNum - 1) * pageLimit;
 
-    const [students] = await pool.query(
-      `SELECT ID, status, adminid, name, email, contact, batchid, branchid, acontact, gender, address, state, city, sessionid, createdon, father_name, mother_name, dob, category, course, total_fee, discount, net_fee, paid_amount, payment_mode, transaction_id, admission_date, remarks, admission_type, pincode, school_college, counselor_id, student_id, register_date, batchname, feetype, paymentstatus, date, amount, discount_reason FROM students ${whereSql} ORDER BY ID DESC LIMIT ? OFFSET ?`,
+    const [rawStudents] = await pool.query(
+      `SELECT s.ID, s.status, s.adminid, s.name, s.email, s.contact, s.batchid, s.branchid, s.acontact, s.gender,
+              s.address, s.state, s.city, s.sessionid, s.createdon, s.father_name, s.mother_name, s.dob, s.category,
+              COALESCE(NULLIF(TRIM(s.course), ''), MAX(c.coursename), NULLIF(TRIM(MAX(b.package)), ''), 'General Design') AS course,
+              s.total_fee, s.discount, s.net_fee, s.paid_amount, s.payment_mode, s.transaction_id,
+              s.admission_date, s.remarks, s.admission_type, s.pincode, s.school_college, s.counselor_id,
+              s.student_id, s.register_date,
+              COALESCE(NULLIF(TRIM(s.batchname), ''), MAX(b.batchname), 'Unassigned Batch') AS batchname,
+              s.feetype, s.paymentstatus, s.date, s.amount, s.discount_reason,
+              MAX(br.branchname) AS branchname,
+              MAX(b.batch_type) AS batch_type,
+              MAX(b.year) AS batch_year,
+              MAX(b.center_name) AS batch_center
+       FROM students s
+       LEFT JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname)
+       LEFT JOIN course c ON (b.course = c.ID OR b.package = c.coursename OR s.course = c.coursename)
+       LEFT JOIN branches br ON s.branchid = br.ID
+       ${whereSql}
+       GROUP BY s.ID
+       ORDER BY s.ID DESC
+       LIMIT ? OFFSET ?`,
       [...params, pageLimit, offset],
     );
+
+    const students = rawStudents.map((st) => {
+      const net = parseFloat(st.net_fee) || parseFloat(st.total_fee) || 0;
+      const paid = parseFloat(st.paid_amount) || 0;
+      const outstanding = Math.max(0, net - paid);
+      let computedStatus = st.paymentstatus;
+      if (!computedStatus || computedStatus === "0" || computedStatus === "Pending") {
+        if (outstanding === 0 && paid > 0) computedStatus = "Paid";
+        else if (paid > 0 && outstanding > 0) computedStatus = "Partial";
+        else computedStatus = "Unpaid";
+      }
+      return {
+        ...st,
+        net_fee: String(net),
+        paid_amount: String(paid),
+        outstanding,
+        computed_payment_status: computedStatus,
+      };
+    });
 
     return res.json({
       success: true,
@@ -202,6 +255,53 @@ export const createStudent = async (req, res) => {
       );
     }
 
+    let finalCourse = (course || "").trim();
+    let finalBatchName = (batchname || "").trim();
+    let finalBatchId = (batchid ? String(batchid).trim() : "");
+
+    if (finalBatchId && !finalBatchName) {
+      const [bRows] = await pool.query(
+        "SELECT b.ID, b.batchname, b.fees, b.package, c.coursename FROM batches b LEFT JOIN course c ON b.course = c.ID WHERE b.ID = ? LIMIT 1",
+        [finalBatchId],
+      );
+      if (bRows.length > 0) {
+        finalBatchName = bRows[0].batchname;
+        if (!finalCourse) {
+          finalCourse = bRows[0].coursename || bRows[0].package || "";
+        }
+      }
+    } else if (finalBatchName && !finalBatchId) {
+      const [bRows] = await pool.query(
+        "SELECT b.ID, b.batchname, b.fees, b.package, c.coursename FROM batches b LEFT JOIN course c ON b.course = c.ID WHERE b.batchname = ? LIMIT 1",
+        [finalBatchName],
+      );
+      if (bRows.length > 0) {
+        finalBatchId = String(bRows[0].ID);
+        if (!finalCourse) {
+          finalCourse = bRows[0].coursename || bRows[0].package || "";
+        }
+      }
+    } else if (finalBatchId && finalBatchName && !finalCourse) {
+      const [bRows] = await pool.query(
+        "SELECT b.package, c.coursename FROM batches b LEFT JOIN course c ON b.course = c.ID WHERE b.ID = ? LIMIT 1",
+        [finalBatchId],
+      );
+      if (bRows.length > 0) {
+        finalCourse = bRows[0].coursename || bRows[0].package || "";
+      }
+    }
+
+    const finalTotal = parseFloat(total_fee) || 0;
+    const finalDiscount = parseFloat(discount) || 0;
+    const finalNet = net_fee ? parseFloat(net_fee) : Math.max(0, finalTotal - finalDiscount);
+    const finalPaid = parseFloat(paid_amount) || 0;
+    let finalPaymentStatus = "Unpaid";
+    if (finalPaid >= finalNet && finalNet > 0) {
+      finalPaymentStatus = "Paid";
+    } else if (finalPaid > 0) {
+      finalPaymentStatus = "Partial";
+    }
+
     const sessionid = crypto.randomBytes(10).toString("hex");
     const createdon = `${dd}/${mm}/${now.getFullYear()}, ${now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
 
@@ -211,8 +311,8 @@ export const createStudent = async (req, res) => {
         batchname, batchid, branchid, city, state, pincode, school_college,
         counselor_id, category, remarks, total_fee, paid_amount, net_fee,
         discount, discount_reason, payment_mode, transaction_id, admission_date,
-        register_date, date, status, sessionid, createdon, adminid
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        register_date, date, status, sessionid, createdon, adminid, paymentstatus
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         generatedId,
         name || "",
@@ -221,9 +321,9 @@ export const createStudent = async (req, res) => {
         father_name || "",
         mother_name || "",
         dob || "",
-        course || "",
-        batchname || "",
-        batchid || "",
+        finalCourse,
+        finalBatchName,
+        finalBatchId,
         branchid || "",
         city || "",
         state || "",
@@ -232,9 +332,9 @@ export const createStudent = async (req, res) => {
         counselor_id || "1",
         category || "Website",
         remarks || "",
-        total_fee || "0",
-        paid_amount || "0",
-        net_fee || total_fee || "0",
+        String(finalTotal),
+        String(finalPaid),
+        String(finalNet),
         discount || "0",
         discount_reason || "",
         payment_mode || "Cash",
@@ -246,6 +346,7 @@ export const createStudent = async (req, res) => {
         sessionid,
         createdon,
         1,
+        finalPaymentStatus,
       ],
     );
 
@@ -290,12 +391,53 @@ export const updateStudent = async (req, res) => {
       discount,
       discount_reason,
       payment_mode,
+      paymentstatus,
       transaction_id,
       admission_date,
       register_date,
       date,
       status,
     } = req.body;
+
+    let finalCourse = course !== undefined ? (course ? String(course).trim() : null) : null;
+    let finalBatchName = batchname !== undefined ? (batchname ? String(batchname).trim() : null) : null;
+    let finalBatchId = batchid !== undefined ? (batchid ? String(batchid).trim() : null) : null;
+
+    if (finalBatchId && !finalBatchName) {
+      const [bRows] = await pool.query(
+        "SELECT b.ID, b.batchname, b.fees, b.package, c.coursename FROM batches b LEFT JOIN course c ON b.course = c.ID WHERE b.ID = ? LIMIT 1",
+        [finalBatchId],
+      );
+      if (bRows.length > 0) {
+        finalBatchName = bRows[0].batchname;
+        if (!finalCourse) {
+          finalCourse = bRows[0].coursename || bRows[0].package || null;
+        }
+      }
+    } else if (finalBatchName && !finalBatchId) {
+      const [bRows] = await pool.query(
+        "SELECT b.ID, b.batchname, b.fees, b.package, c.coursename FROM batches b LEFT JOIN course c ON b.course = c.ID WHERE b.batchname = ? LIMIT 1",
+        [finalBatchName],
+      );
+      if (bRows.length > 0) {
+        finalBatchId = String(bRows[0].ID);
+        if (!finalCourse) {
+          finalCourse = bRows[0].coursename || bRows[0].package || null;
+        }
+      }
+    }
+
+    let resolvedPaymentStatus = paymentstatus !== undefined ? paymentstatus : null;
+    if (resolvedPaymentStatus === null && (paid_amount !== undefined || total_fee !== undefined || net_fee !== undefined)) {
+      const [curr] = await pool.query("SELECT total_fee, net_fee, paid_amount FROM students WHERE ID = ?", [id]);
+      if (curr.length > 0) {
+        const curNet = parseFloat(net_fee !== undefined ? net_fee : (curr[0].net_fee || curr[0].total_fee || 0));
+        const curPaid = parseFloat(paid_amount !== undefined ? paid_amount : (curr[0].paid_amount || 0));
+        if (curPaid >= curNet && curNet > 0) resolvedPaymentStatus = "Paid";
+        else if (curPaid > 0) resolvedPaymentStatus = "Partial";
+        else resolvedPaymentStatus = "Unpaid";
+      }
+    }
 
     await pool.query(
       `UPDATE students SET
@@ -323,6 +465,7 @@ export const updateStudent = async (req, res) => {
         discount = COALESCE(?, discount),
         discount_reason = COALESCE(?, discount_reason),
         payment_mode = COALESCE(?, payment_mode),
+        paymentstatus = COALESCE(?, paymentstatus),
         transaction_id = COALESCE(?, transaction_id),
         admission_date = COALESCE(?, admission_date),
         register_date = COALESCE(?, register_date),
@@ -330,34 +473,35 @@ export const updateStudent = async (req, res) => {
         status = COALESCE(?, status)
       WHERE ID = ?`,
       [
-        student_id,
-        name,
-        email,
-        contact,
-        father_name,
-        mother_name,
-        dob,
-        course,
-        batchname,
-        batchid,
-        branchid,
-        city,
-        state,
-        pincode,
-        school_college,
-        counselor_id,
-        category,
-        remarks,
-        total_fee,
-        paid_amount,
-        net_fee,
-        discount,
-        discount_reason,
-        payment_mode,
-        transaction_id,
-        admission_date,
-        register_date,
-        date,
+        student_id !== undefined ? student_id : null,
+        name !== undefined ? name : null,
+        email !== undefined ? email : null,
+        contact !== undefined ? contact : null,
+        father_name !== undefined ? father_name : null,
+        mother_name !== undefined ? mother_name : null,
+        dob !== undefined ? dob : null,
+        finalCourse !== null ? finalCourse : (course !== undefined ? course : null),
+        finalBatchName !== null ? finalBatchName : (batchname !== undefined ? batchname : null),
+        finalBatchId !== null ? finalBatchId : (batchid !== undefined ? batchid : null),
+        branchid !== undefined ? branchid : null,
+        city !== undefined ? city : null,
+        state !== undefined ? state : null,
+        pincode !== undefined ? pincode : null,
+        school_college !== undefined ? school_college : null,
+        counselor_id !== undefined ? counselor_id : null,
+        category !== undefined ? category : null,
+        remarks !== undefined ? remarks : null,
+        total_fee !== undefined ? total_fee : null,
+        paid_amount !== undefined ? paid_amount : null,
+        net_fee !== undefined ? net_fee : null,
+        discount !== undefined ? discount : null,
+        discount_reason !== undefined ? discount_reason : null,
+        payment_mode !== undefined ? payment_mode : null,
+        resolvedPaymentStatus !== null ? resolvedPaymentStatus : null,
+        transaction_id !== undefined ? transaction_id : null,
+        admission_date !== undefined ? admission_date : null,
+        register_date !== undefined ? register_date : null,
+        date !== undefined ? date : null,
         status !== undefined ? Number(status) : null,
         id,
       ],
@@ -1727,7 +1871,16 @@ export const getOperationalSettings = async (req, res) => {
        ORDER BY b.ID DESC`,
     );
     const [courses] = await pool.query(
-      "SELECT ID, coursename, fees, sortorder, status, createdon, sessionid FROM course ORDER BY ID DESC",
+      `SELECT c.ID, c.coursename, c.fees, c.sortorder, c.status, c.createdon, c.sessionid,
+              COUNT(DISTINCT b.ID) as batch_count,
+              COUNT(DISTINCT s.ID) as student_count,
+              COALESCE(SUM(CAST(NULLIF(s.net_fee, '') AS DECIMAL(10,2))), 0) as total_expected,
+              COALESCE(SUM(CAST(NULLIF(s.paid_amount, '') AS DECIMAL(10,2))), 0) as total_received
+       FROM course c
+       LEFT JOIN batches b ON (b.course = c.ID OR b.package = c.coursename)
+       LEFT JOIN students s ON (s.course = c.coursename OR s.batchid = b.ID OR s.batchname = b.batchname) AND (s.status = 1 OR s.status IS NULL)
+       GROUP BY c.ID
+       ORDER BY c.sortorder ASC, c.ID DESC`,
     );
     const [sources] = await pool.query(
       "SELECT ID, source, status, sortorder, authstatus, createdon FROM leadsource ORDER BY ID DESC",
@@ -1737,10 +1890,13 @@ export const getOperationalSettings = async (req, res) => {
     );
     const [batches] = await pool.query(
       `SELECT b.ID, b.batchname, b.course, b.package, b.fees, b.faculty, b.center_name, b.batch_type, b.year, b.sortorder, b.status, b.createdon, b.sessionid,
+              COALESCE(MAX(c.coursename), NULLIF(b.package, ''), 'General Design') AS coursename,
+              COALESCE(MAX(c.ID), NULLIF(b.course, 0)) AS course_id,
               COUNT(DISTINCT s.ID) as student_count,
               COALESCE(SUM(CAST(NULLIF(s.net_fee, '') AS DECIMAL(10,2))), SUM(CAST(NULLIF(s.total_fee, '') AS DECIMAL(10,2))), 0) as total_expected,
               COALESCE(SUM(CAST(NULLIF(s.paid_amount, '') AS DECIMAL(10,2))), 0) as total_received
        FROM batches b
+       LEFT JOIN course c ON (b.course = c.ID OR b.package = c.coursename)
        LEFT JOIN students s ON (s.batchid = b.ID OR s.batchname = b.batchname) AND (s.status = 1 OR s.status IS NULL)
        GROUP BY b.ID
        ORDER BY b.ID DESC`,
@@ -3614,7 +3770,7 @@ export const createBatch = async (req, res) => {
     const {
       batchname,
       batches,
-      package: packageName = "",
+      package: rawPackage = "",
       course = 0,
       fees = "0",
       faculty = "",
@@ -3624,6 +3780,16 @@ export const createBatch = async (req, res) => {
       sortorder = 1,
       status = 1,
     } = req.body;
+
+    let resolvedCourseId = Number(course) || 0;
+    let resolvedPackage = rawPackage ? String(rawPackage).trim() : "";
+    if (resolvedPackage && !resolvedCourseId) {
+      const [cRows] = await pool.query("SELECT ID, coursename FROM course WHERE coursename = ? LIMIT 1", [resolvedPackage]);
+      if (cRows.length > 0) resolvedCourseId = cRows[0].ID;
+    } else if (resolvedCourseId && !resolvedPackage) {
+      const [cRows] = await pool.query("SELECT ID, coursename FROM course WHERE ID = ? LIMIT 1", [resolvedCourseId]);
+      if (cRows.length > 0) resolvedPackage = cRows[0].coursename;
+    }
 
     const now = new Date();
     const dd = String(now.getDate()).padStart(2, "0");
@@ -3668,8 +3834,8 @@ export const createBatch = async (req, res) => {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
         [
           bName,
-          packageName || "",
-          Number(course) || 0,
+          resolvedPackage,
+          resolvedCourseId,
           fees || "0",
           faculty || "",
           center_name || "",
@@ -3702,7 +3868,7 @@ export const updateBatch = async (req, res) => {
     const { id } = req.params;
     const {
       batchname,
-      package: packageName,
+      package: rawPackage,
       course,
       fees,
       faculty,
@@ -3712,6 +3878,17 @@ export const updateBatch = async (req, res) => {
       sortorder,
       status,
     } = req.body;
+
+    let resolvedCourseId = course !== undefined ? (Number(course) || 0) : null;
+    let resolvedPackage = rawPackage !== undefined ? String(rawPackage).trim() : null;
+
+    if (resolvedPackage && resolvedCourseId === null) {
+      const [cRows] = await pool.query("SELECT ID, coursename FROM course WHERE coursename = ? LIMIT 1", [resolvedPackage]);
+      if (cRows.length > 0) resolvedCourseId = cRows[0].ID;
+    } else if (resolvedCourseId && resolvedPackage === null) {
+      const [cRows] = await pool.query("SELECT ID, coursename FROM course WHERE ID = ? LIMIT 1", [resolvedCourseId]);
+      if (cRows.length > 0) resolvedPackage = cRows[0].coursename;
+    }
 
     await pool.query(
       `UPDATE batches SET
@@ -3728,8 +3905,8 @@ export const updateBatch = async (req, res) => {
       WHERE ID = ?`,
       [
         batchname !== undefined ? batchname : null,
-        packageName !== undefined ? packageName : null,
-        course !== undefined ? Number(course) : null,
+        resolvedPackage !== null ? resolvedPackage : null,
+        resolvedCourseId !== null ? resolvedCourseId : null,
         fees !== undefined ? fees : null,
         faculty !== undefined ? faculty : null,
         center_name !== undefined ? center_name : null,
