@@ -1,10 +1,12 @@
 /* ==========================================================================
-   DIGITAL CLASSROOM & LIVE CLASSES MODERN REDESIGN
-   Built upon CoursesView & BatchDetailsView design system
+   ONLINE CLASSES & DIGITAL CLASSROOM MODERN DESIGN SYSTEM
+   Harmonizes seamlessly with CoursesView & BatchDetailsView (Pahal LMS)
    Clean, structured, responsive, and enterprise-grade
    ========================================================================== */
 
-/* Segmented Hub Tabs Bar */
+/* --------------------------------------------------------------------------
+   Segmented Hub Tabs Bar (Top level navigation between the 3 sections)
+   -------------------------------------------------------------------------- */
 .cv-hub-tabs-row {
   display: flex;
   align-items: center;
@@ -47,7 +49,7 @@
 }
 
 .cv-hub-tab-pill {
-  padding: 1px 8px;
+  padding: 2px 8px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
@@ -61,7 +63,7 @@
   color: #ffffff;
 }
 
-/* Pulsing Live Dot */
+/* Pulsing Live Badge for Title / Headers */
 .cv-live-pulsing-badge {
   display: inline-flex;
   align-items: center;
@@ -86,32 +88,56 @@
 }
 
 @keyframes cvLivePulse {
-  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
-  70% { transform: scale(1.15); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  }
+  70% {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
 }
 
-/* 5 KPI Grid (Extended from 4-card cv-kpi-grid) */
-.cv-kpi-grid-5 {
+/* --------------------------------------------------------------------------
+   KPI Grids & Additional Card Tints (Extending CoursesView KPI cards)
+   -------------------------------------------------------------------------- */
+.cv-kpi-grid.cv-kpi-grid-5,
+.cv-modern-container .cv-kpi-grid-5 {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, 1fr) !important;
   gap: 16px;
   margin-bottom: 20px;
 }
 
-@media (max-width: 1200px) {
-  .cv-kpi-grid-5 {
-    grid-template-columns: repeat(3, 1fr);
+.cv-kpi-grid.cv-kpi-grid-3,
+.cv-modern-container .cv-kpi-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 1280px) {
+  .cv-kpi-grid.cv-kpi-grid-5,
+  .cv-modern-container .cv-kpi-grid-5 {
+    grid-template-columns: repeat(3, 1fr) !important;
   }
 }
 
 @media (max-width: 768px) {
-  .cv-kpi-grid-5 {
-    grid-template-columns: 1fr;
+  .cv-kpi-grid.cv-kpi-grid-5,
+  .cv-modern-container .cv-kpi-grid-5,
+  .cv-kpi-grid.cv-kpi-grid-3,
+  .cv-modern-container .cv-kpi-grid-3 {
+    grid-template-columns: 1fr !important;
   }
 }
 
-/* Amber & Cyan Card Gradients */
+/* Amber / Warning Tint */
 .cv-card-amber {
   background: linear-gradient(145deg, #ffffff 60%, #fffbeb 100%);
 }
@@ -127,12 +153,17 @@
   color: #b45309;
 }
 
+.cv-val-amber {
+  color: #d97706;
+}
+
 .cv-box-amber {
   background: linear-gradient(135deg, #f59e0b, #d97706);
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(245, 158, 11, 0.28);
 }
 
+/* Slate / Neutral Tint */
 .cv-card-slate {
   background: linear-gradient(145deg, #ffffff 60%, #f8fafc 100%);
 }
@@ -148,24 +179,65 @@
   color: #475569;
 }
 
+.cv-val-slate {
+  color: #475569;
+}
+
 .cv-box-slate {
   background: linear-gradient(135deg, #64748b, #475569);
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(100, 116, 139, 0.25);
 }
 
-/* Status Badges in Table */
+/* Teal Tint */
+.cv-card-teal {
+  background: linear-gradient(145deg, #ffffff 60%, #f0fdfa 100%);
+}
+
+.cv-card-selected-teal {
+  border-color: #0d9488 !important;
+  background: linear-gradient(145deg, #ffffff 40%, #f0fdfa 100%) !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.15) !important;
+}
+
+.cv-chip-teal {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
+.cv-val-teal {
+  color: #0d9488;
+}
+
+.cv-box-teal {
+  background: linear-gradient(135deg, #14b8a6, #0d9488);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28);
+}
+
+/* --------------------------------------------------------------------------
+   Table Status Select & Interactive Micro-Badges (Precise & De-congested)
+   -------------------------------------------------------------------------- */
 .cv-live-status-select {
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 11.5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
   font-weight: 700;
+  border-radius: 6px;
   border: 1px solid transparent;
   outline: none;
   cursor: pointer;
   appearance: none;
+  -webkit-appearance: none;
   text-align: center;
   transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  min-width: 84px;
+  max-width: 95px;
+  letter-spacing: 0.2px;
 }
 
 .cv-status-live-now {
@@ -174,10 +246,20 @@
   border-color: #a7f3d0;
 }
 
+.cv-status-live-now:hover {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+}
+
 .cv-status-scheduled-val {
   background: #eff6ff;
   color: #2563eb;
   border-color: #bfdbfe;
+}
+
+.cv-status-scheduled-val:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
 }
 
 .cv-status-completed-val {
@@ -186,14 +268,27 @@
   border-color: #cbd5e1;
 }
 
+.cv-status-completed-val:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
 .cv-status-cancelled-val {
   background: #fef2f2;
   color: #dc2626;
   border-color: #fecaca;
 }
 
-.cv-tag-restricted {
-  display: inline-block;
+.cv-status-cancelled-val:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+/* Inline Restricted Badge (Planted cleanly inside session details) */
+.cv-tag-restricted-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 1px 6px;
   border-radius: 4px;
   font-size: 10px;
@@ -201,97 +296,116 @@
   background: #fffbeb;
   color: #b45309;
   border: 1px solid #fde68a;
-  margin-top: 3px;
   text-transform: uppercase;
+  letter-spacing: 0.3px;
+  line-height: 1.3;
 }
 
-/* Capabilities Row */
+/* --------------------------------------------------------------------------
+   Table Density & Spacing Optimization (De-congested layout)
+   -------------------------------------------------------------------------- */
+.cv-modern-container .cv-modern-table td {
+  padding: 10px 12px;
+  font-size: 12.5px;
+  vertical-align: middle;
+}
+
+.cv-modern-container .cv-modern-table th {
+  padding: 10px 12px;
+  font-size: 10.5px;
+}
+
+/* --------------------------------------------------------------------------
+   TutorArc Plan Capabilities Matrix Row
+   -------------------------------------------------------------------------- */
 .cv-capabilities-row {
   display: flex;
   align-items: center;
-  gap: 5px;
-  margin-top: 5px;
+  gap: 4px;
+  margin-top: 4px;
+  flex-wrap: wrap;
 }
 
 .cv-cap-icon {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 10px;
   transition: all 0.15s ease;
 }
 
 .cv-cap-icon.enabled {
   background: #f0fdf4;
   color: #16a34a;
-  border: 1px solid #dcfce7;
+  border: 1px solid #bbf7d0;
 }
 
 .cv-cap-icon.disabled {
   background: #f8fafc;
   color: #cbd5e1;
-  border: 1px solid #f1f5f9;
+  border: 1px solid #e2e8f0;
+  opacity: 0.55;
 }
 
-/* Whiteboard Board Action Buttons */
+/* --------------------------------------------------------------------------
+   Teacher & Student Live Board Launch Buttons (Streamlined & Compact)
+   -------------------------------------------------------------------------- */
 .cv-board-btn-host {
   background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: #ffffff;
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 12px;
+  color: #ffffff !important;
+  padding: 4px 9px;
+  height: 26px;
+  border-radius: 5px;
+  font-size: 11px;
   font-weight: 700;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: none;
   cursor: pointer;
-  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.2);
   transition: all 0.15s ease;
 }
 
 .cv-board-btn-host:hover {
   background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
-  color: #ffffff;
   transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(37, 99, 235, 0.35);
 }
 
 .cv-board-btn-join {
   background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%);
-  color: #ffffff;
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 12px;
+  color: #ffffff !important;
+  padding: 4px 9px;
+  height: 26px;
+  border-radius: 5px;
+  font-size: 11px;
   font-weight: 700;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: none;
   cursor: pointer;
-  box-shadow: 0 2px 5px rgba(8, 145, 178, 0.25);
+  box-shadow: 0 1px 3px rgba(8, 145, 178, 0.2);
   transition: all 0.15s ease;
 }
 
 .cv-board-btn-join:hover {
   background: linear-gradient(135deg, #0e7490 0%, #155e75 100%);
-  color: #ffffff;
   transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(8, 145, 178, 0.35);
 }
 
 .cv-board-copy-btn {
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   color: #475569;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -308,94 +422,206 @@
 .cv-board-btn-watch {
   background: #fef2f2;
   border: 1px solid #fecaca;
-  color: #dc2626;
-  padding: 5px 11px;
-  border-radius: 6px;
-  font-size: 11.5px;
+  color: #dc2626 !important;
+  padding: 4px 8px;
+  height: 26px;
+  border-radius: 5px;
+  font-size: 11px;
   font-weight: 700;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   transition: all 0.15s ease;
 }
 
 .cv-board-btn-watch:hover {
   background: #fee2e2;
   border-color: #fca5a5;
-  color: #b91c1c;
+  color: #b91c1c !important;
 }
 
-/* Bulk Selection Notice Bar */
-.cv-bulk-notice-bar {
-  background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
-  border: 1px solid #bfdbfe;
-  border-radius: 10px;
-  padding: 10px 16px;
+/* --------------------------------------------------------------------------
+   Drawers / Slide-in Side Panels (Aligned with CoursesView design tokens)
+   -------------------------------------------------------------------------- */
+.cv-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
   display: flex;
-  align-items: center;
+  justify-content: flex-end;
+  animation: cvFadeIn 0.2s ease-out;
+}
+
+.cv-drawer-panel {
+  background: #ffffff;
+  width: 100%;
+  max-width: 580px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  box-shadow: -8px 0 25px rgba(0, 0, 0, 0.15);
+  animation: cvSlideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+}
+
+@keyframes cvSlideInRight {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.cv-drawer-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
   justify-content: space-between;
-  margin-bottom: 16px;
-  animation: cvFadeIn 0.2s ease;
+  align-items: center;
+  background: #f8fafc;
 }
 
-@keyframes cvFadeIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.cv-bulk-notice-info {
-  font-size: 13px;
-  font-weight: 700;
-  color: #1e40af;
+.cv-drawer-title {
+  font-size: 16px;
+  font-weight: 750;
+  color: #0f172a;
+  margin: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
-.cv-bulk-btn-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.cv-bulk-action-btn {
-  padding: 6px 13px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
+.cv-drawer-close {
+  background: none;
   border: none;
+  color: #94a3b8;
   cursor: pointer;
-  display: inline-flex;
+  padding: 6px;
+  display: flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  border-radius: 6px;
   transition: all 0.15s ease;
 }
 
-.cv-bulk-btn-active {
-  background: #059669;
-  color: #ffffff;
+.cv-drawer-close:hover {
+  background: #fee2e2;
+  color: #dc2626;
 }
-.cv-bulk-btn-active:hover { background: #047857; }
 
-.cv-bulk-btn-cancel {
-  background: #f59e0b;
-  color: #ffffff;
+.cv-drawer-body {
+  padding: 22px 24px;
+  flex: 1;
+  overflow-y: auto;
+  box-sizing: border-box;
 }
-.cv-bulk-btn-cancel:hover { background: #d97706; }
 
-.cv-bulk-btn-delete {
-  background: #ef4444;
-  color: #ffffff;
+.cv-drawer-footer {
+  padding: 16px 24px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
 }
-.cv-bulk-btn-delete:hover { background: #dc2626; }
 
-/* AI Whiteboard Generator Box inside Drawer */
+/* Form Controls inside Drawer */
+.cv-form-group {
+  margin-bottom: 16px;
+}
+
+.cv-form-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 6px;
+}
+
+.cv-form-label .cv-req {
+  color: #ef4444;
+  margin-left: 2px;
+}
+
+.cv-form-control {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+  box-sizing: border-box;
+  transition: all 0.15s ease;
+}
+
+.cv-form-control:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.cv-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+@media (max-width: 500px) {
+  .cv-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Capabilities Permission Toggle Checkboxes */
+.cv-perm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.cv-perm-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.cv-perm-card input[type="checkbox"] {
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.cv-perm-card.checked {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+/* --------------------------------------------------------------------------
+   AI Lecture Script Generator Box inside Lecture Drawer
+   -------------------------------------------------------------------------- */
 .cv-ai-panel-box {
   background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
   border: 1.5px solid #c7d2fe;
   border-radius: 12px;
-  padding: 18px;
+  padding: 16px;
   margin-top: 14px;
 }
 
@@ -403,12 +629,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .cv-ai-panel-title {
-  font-size: 13.5px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 750;
   color: #4338ca;
   display: flex;
   align-items: center;
@@ -417,12 +645,12 @@
 
 .cv-ai-textarea {
   width: 100%;
-  height: 250px;
+  height: 220px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 12px;
-  font-family: inherit;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
   font-size: 12.5px;
   color: #0f172a;
   line-height: 1.55;
@@ -442,4 +670,47 @@
   align-items: center;
   justify-content: space-between;
   margin-top: 10px;
+}
+
+/* Custom button styles for Sync & AI actions */
+.cv-btn-emerald {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #ffffff;
+  border: 1px solid #047857;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+  transition: all 0.15s ease;
+}
+
+.cv-btn-emerald:hover {
+  background: linear-gradient(135deg, #047857 0%, #065f46 100%);
+  transform: translateY(-1px);
+}
+
+.cv-btn-indigo {
+  background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+  color: #ffffff;
+  border: 1px solid #4338ca;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+  transition: all 0.15s ease;
+}
+
+.cv-btn-indigo:hover {
+  background: linear-gradient(135deg, #4338ca 0%, #3730a3 100%);
+  transform: translateY(-1px);
 }

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import {
   Video,
-  PlusCircle,
+  Plus,
   Search,
   Pencil,
   X,
@@ -16,6 +16,7 @@ import {
   AlertCircle,
   Trash2,
   RefreshCw,
+  RotateCw,
   Radio,
   PlayCircle,
   FileText,
@@ -27,13 +28,17 @@ import {
   MessageSquare,
   Shield,
   Calendar,
-  ChevronRight,
+  Layers,
+  TrendingUp,
+  Tag,
   Filter,
+  CheckSquare,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
 import { useDebounce } from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweetalert";
+import "./CoursesView.css";
 import "./LiveClassesHub.css";
 
 const LiveClassesHub = () => {
@@ -41,7 +46,7 @@ const LiveClassesHub = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Tab State: 0 = Live Classes, 1 = Live Students, 2 = Lecture Schedules
+  // Tab State: 0 = Live Board Classes, 1 = Live Students Roster, 2 = Curriculum Schedules & AI Plans
   const initialTab = useMemo(() => {
     if (location.pathname.includes("students-live")) return 1;
     if (location.pathname.includes("addclasses") || location.pathname.includes("lectures")) return 2;
@@ -53,13 +58,13 @@ const LiveClassesHub = () => {
 
   const [activeTab, setActiveTab] = useState(initialTab);
 
-  // Common Data: Staff Instructors
+  // Common Data: Staff Instructors & Batches & Courses
   const [instructors, setInstructors] = useState([]);
   const [batches, setBatches] = useState([]);
   const [courses, setCourses] = useState([]);
 
   // =========================================================================
-  // TAB 1: LIVE INTERACTIVE CLASSES (tutorarc_live_class)
+  // TAB 0: LIVE INTERACTIVE CLASSES (tutorarc_live_class)
   // =========================================================================
   const [liveClasses, setLiveClasses] = useState([]);
   const [liveLoading, setLiveLoading] = useState(true);
@@ -101,7 +106,7 @@ const LiveClassesHub = () => {
   const [liveFormData, setLiveFormData] = useState(defaultLiveForm);
 
   // =========================================================================
-  // TAB 2: LIVE STUDENTS (tutorarc_students)
+  // TAB 1: LIVE STUDENTS (tutorarc_students)
   // =========================================================================
   const [liveStudents, setLiveStudents] = useState([]);
   const [studentsLoading, setStudentsLoading] = useState(false);
@@ -129,7 +134,7 @@ const LiveClassesHub = () => {
   const [studentFormData, setStudentFormData] = useState(defaultStudentForm);
 
   // =========================================================================
-  // TAB 3: LECTURE SCHEDULES & AI SCRIPT (classesschedule)
+  // TAB 2: LECTURE SCHEDULES & AI SCRIPT (classesschedule)
   // =========================================================================
   const [lectures, setLectures] = useState([]);
   const [lecturesLoading, setLecturesLoading] = useState(false);
@@ -559,302 +564,353 @@ const LiveClassesHub = () => {
     }
   };
 
+  // Derived counts for Tab 2
+  const lecturesWithAi = useMemo(() => lectures.filter((l) => Boolean(l.ai_script)).length, [lectures]);
+  const lecturesWithAssets = useMemo(() => lectures.filter((l) => Boolean(l.pdffileurl || l.videourl)).length, [lectures]);
+
+  // Top Action Bar passed into AdminLayout actions prop
+  const hubHeaderActions = (
+    <div className="lead-header-actions">
+      {activeTab === 0 && (
+        <>
+          <button
+            type="button"
+            className="btn-dash-refresh"
+            onClick={handleSyncFromTutorArc}
+            disabled={syncingApi}
+            title="Sync live classes directly from TutorArc API"
+          >
+            <RefreshCw size={14} className={syncingApi ? "cv-spinning" : ""} style={{ color: "#059669" }} />
+            <span>{syncingApi ? "Syncing..." : "Sync API"}</span>
+          </button>
+          <button
+            type="button"
+            className="btn-dash-create"
+            onClick={() => {
+              setEditingLiveClass(null);
+              setLiveFormData(defaultLiveForm);
+              setLiveModalOpen(true);
+            }}
+            title="Initialize a new interactive live board class"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+            <span>Create Live Class</span>
+          </button>
+        </>
+      )}
+
+      {activeTab === 1 && (
+        <>
+          <button
+            type="button"
+            className="btn-dash-refresh"
+            onClick={handleSyncFromTutorArc}
+            disabled={syncingApi}
+            title="Sync students from TutorArc API"
+          >
+            <RefreshCw size={14} className={syncingApi ? "cv-spinning" : ""} style={{ color: "#059669" }} />
+            <span>{syncingApi ? "Syncing..." : "Sync Students"}</span>
+          </button>
+          <button
+            type="button"
+            className="btn-dash-create"
+            onClick={() => {
+              setEditingStudent(null);
+              setStudentFormData(defaultStudentForm);
+              setStudentModalOpen(true);
+            }}
+            title="Enroll a new student in live classes"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+            <span>Add Live Student</span>
+          </button>
+        </>
+      )}
+
+      {activeTab === 2 && (
+        <button
+          type="button"
+          className="btn-dash-create"
+          onClick={() => {
+            setEditingLecture(null);
+            setLectureFormData(defaultLectureForm);
+            setLectureModalOpen(true);
+          }}
+          title="Schedule lecture & generate structured pedagogical AI script"
+        >
+          <Sparkles size={16} strokeWidth={2.5} />
+          <span>Schedule Lecture & AI Plan</span>
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <AdminLayout>
-      <div className="live-hub-container">
-        {/* Top Breadcrumb */}
-        <div className="live-hub-topbar">
-          <div className="live-hub-breadcrumb">
-            <b>Pahal Design</b>
-            <ChevronRight size={13} />
-            <span>Digital Classroom</span>
-            <ChevronRight size={13} />
-            <span className="active-link">
-              {activeTab === 0
-                ? "Live Interactive Classes"
-                : activeTab === 1
-                ? "Live Enrolled Students"
-                : "Lecture Schedules & AI Plans"}
-            </span>
-          </div>
+    <AdminLayout
+      title="Online Classes Directory"
+      pageName="Online Classes Directory"
+      icon={<Video size={24} className="lead-page-title-icon" />}
+      subtitle="Broadcast interactive whiteboards, manage live session rosters, and generate AI lesson plans."
+      actions={hubHeaderActions}
+    >
+      <div className="cv-modern-container">
+        {/* ================================================================= */}
+        {/* SEGMENTED HUB TABS (Top navigation between the 3 sections)         */}
+        {/* ================================================================= */}
+        <div className="cv-hub-tabs-row">
+          <button
+            type="button"
+            className={`cv-hub-tab-btn ${activeTab === 0 ? "active" : ""}`}
+            onClick={() => setActiveTab(0)}
+          >
+            <Radio size={16} />
+            <span>Live Interactive Classes</span>
+            <span className="cv-hub-tab-pill">{liveStats.total}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`cv-hub-tab-btn ${activeTab === 1 ? "active" : ""}`}
+            onClick={() => setActiveTab(1)}
+          >
+            <Users size={16} />
+            <span>Live Students Roster</span>
+            <span className="cv-hub-tab-pill">{studentStats.total}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`cv-hub-tab-btn ${activeTab === 2 ? "active" : ""}`}
+            onClick={() => setActiveTab(2)}
+          >
+            <BookOpen size={16} />
+            <span>Curriculum Schedules & AI Plans</span>
+            <span className="cv-hub-tab-pill">{lectures.length}</span>
+          </button>
         </div>
 
-        {/* Main Card */}
-        <div className="live-hub-card">
-          {/* Header */}
-          <div className="live-hub-header">
-            <div className="live-hub-header-left">
-              <div className="live-hub-header-icon">
-                <Video size={24} />
-              </div>
-              <div>
-                <h1 className="live-hub-title">
-                  Digital Classroom & Live Interactive Board
-                  <span className="live-hub-live-badge">
-                    <span className="live-hub-live-dot" /> Live Active
-                  </span>
-                </h1>
-                <p className="live-hub-subtitle">
-                  Broadcast live interactive whiteboards, manage student capacity, record sessions, and generate structured curriculum lesson plans.
-                </p>
-              </div>
-            </div>
-
-            <div className="live-hub-actions">
-              {activeTab === 0 && (
-                <>
-                  <button
-                    type="button"
-                    className="live-btn live-btn-primary"
-                    onClick={() => {
-                      setEditingLiveClass(null);
-                      setLiveFormData(defaultLiveForm);
-                      setLiveModalOpen(true);
-                    }}
-                  >
-                    <PlusCircle size={15} /> Add Live Class
-                  </button>
-                  <button
-                    type="button"
-                    className="live-btn live-btn-emerald"
-                    onClick={handleSyncFromTutorArc}
-                    disabled={syncingApi}
-                    title="Sync classes directly from TutorArc API"
-                  >
-                    <RefreshCw size={15} className={syncingApi ? "animate-spin" : ""} />
-                    {syncingApi ? "Syncing..." : "Sync from TutorArc"}
-                  </button>
-                </>
-              )}
-
-              {activeTab === 1 && (
-                <>
-                  <button
-                    type="button"
-                    className="live-btn live-btn-primary"
-                    onClick={() => {
-                      setEditingStudent(null);
-                      setStudentFormData(defaultStudentForm);
-                      setStudentModalOpen(true);
-                    }}
-                  >
-                    <PlusCircle size={15} /> Add Live Student
-                  </button>
-                  <button
-                    type="button"
-                    className="live-btn live-btn-emerald"
-                    onClick={handleSyncFromTutorArc}
-                    disabled={syncingApi}
-                    title="Sync students from TutorArc API"
-                  >
-                    <RefreshCw size={15} className={syncingApi ? "animate-spin" : ""} />
-                    {syncingApi ? "Syncing..." : "Sync Students"}
-                  </button>
-                </>
-              )}
-
-              {activeTab === 2 && (
-                <button
-                  type="button"
-                  className="live-btn live-btn-indigo"
-                  onClick={() => {
-                    setEditingLecture(null);
-                    setLectureFormData(defaultLectureForm);
-                    setLectureModalOpen(true);
-                  }}
-                >
-                  <PlusCircle size={15} /> Schedule Lecture & AI Plan
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="live-btn live-btn-secondary"
-                onClick={() => {
-                  if (activeTab === 0) fetchLiveClasses();
-                  if (activeTab === 1) fetchLiveStudents();
-                  if (activeTab === 2) fetchLectures();
-                }}
-                title="Refresh Table"
+        {/* ================================================================= */}
+        {/* TAB 0: LIVE INTERACTIVE CLASSES (tutorarc_live_class)             */}
+        {/* ================================================================= */}
+        {activeTab === 0 && (
+          <>
+            {/* 5 KPI Summary Cards Grid matching CoursesView & BatchDetailsView */}
+            <div className="cv-kpi-grid cv-kpi-grid-5">
+              {/* Card 1: TOTAL CLASSES */}
+              <div
+                className={`cv-kpi-card cv-card-blue ${liveStatusFilter === "" ? "cv-card-selected" : ""}`}
+                onClick={() => setLiveStatusFilter("")}
+                role="button"
+                tabIndex={0}
+                title="Click to view all live classes"
               >
-                <RefreshCw size={14} /> Refresh
-              </button>
-            </div>
-          </div>
-
-          {/* Segmented Top Navigation Tabs */}
-          <div className="live-hub-tabs-row">
-            <button
-              type="button"
-              className={`live-hub-tab-btn ${activeTab === 0 ? "active" : ""}`}
-              onClick={() => setActiveTab(0)}
-            >
-              <Radio size={16} />
-              <span>Live Board Classes</span>
-              <span className="live-hub-tab-pill">{liveStats.total}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`live-hub-tab-btn ${activeTab === 1 ? "active" : ""}`}
-              onClick={() => setActiveTab(1)}
-            >
-              <Users size={16} />
-              <span>Live Students Roster</span>
-              <span className="live-hub-tab-pill">{studentStats.total}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`live-hub-tab-btn ${activeTab === 2 ? "active" : ""}`}
-              onClick={() => setActiveTab(2)}
-            >
-              <BookOpen size={16} />
-              <span>Curriculum Lectures & AI Scripts</span>
-              <span className="live-hub-tab-pill">{lectures.length}</span>
-            </button>
-          </div>
-
-          {/* ================================================================= */}
-          {/* TAB 0 CONTENT: LIVE BOARD CLASSES */}
-          {/* ================================================================= */}
-          {activeTab === 0 && (
-            <>
-              {/* Metric Cards Row */}
-              <div className="live-kpi-grid">
-                <div
-                  className={`live-kpi-card kpi-blue ${liveStatusFilter === "" ? "active-kpi" : ""}`}
-                  onClick={() => setLiveStatusFilter("")}
-                >
-                  <div className="live-kpi-info">
-                    <span className="live-kpi-label">Total Classes</span>
-                    <span className="live-kpi-val">{liveStats.total}</span>
-                  </div>
-                  <div className="live-kpi-icon-box">
-                    <Video size={18} />
-                  </div>
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">TOTAL CLASSES</span>
+                  <span className="cv-kpi-chip cv-chip-blue">
+                    <Layers size={11} /> All Sessions
+                  </span>
                 </div>
-
-                <div
-                  className={`live-kpi-card kpi-emerald ${liveStatusFilter === "in_progress" ? "active-kpi" : ""}`}
-                  onClick={() => setLiveStatusFilter(liveStatusFilter === "in_progress" ? "" : "in_progress")}
-                >
-                  <div className="live-kpi-info">
-                    <span className="live-kpi-label">Live Now (Active)</span>
-                    <span className="live-kpi-val">{liveStats.live_now}</span>
-                  </div>
-                  <div className="live-kpi-icon-box">
-                    <Radio size={18} />
-                  </div>
-                </div>
-
-                <div
-                  className={`live-kpi-card kpi-amber ${liveStatusFilter === "scheduled" ? "active-kpi" : ""}`}
-                  onClick={() => setLiveStatusFilter(liveStatusFilter === "scheduled" ? "" : "scheduled")}
-                >
-                  <div className="live-kpi-info">
-                    <span className="live-kpi-label">Scheduled</span>
-                    <span className="live-kpi-val">{liveStats.scheduled}</span>
-                  </div>
-                  <div className="live-kpi-icon-box">
-                    <Clock size={18} />
-                  </div>
-                </div>
-
-                <div
-                  className={`live-kpi-card kpi-slate ${liveStatusFilter === "completed" ? "active-kpi" : ""}`}
-                  onClick={() => setLiveStatusFilter(liveStatusFilter === "completed" ? "" : "completed")}
-                >
-                  <div className="live-kpi-info">
-                    <span className="live-kpi-label">Completed</span>
-                    <span className="live-kpi-val">{liveStats.completed}</span>
-                  </div>
-                  <div className="live-kpi-icon-box">
-                    <CheckCircle2 size={18} />
-                  </div>
-                </div>
-
-                <div
-                  className={`live-kpi-card kpi-rose ${liveStatusFilter === "cancelled" ? "active-kpi" : ""}`}
-                  onClick={() => setLiveStatusFilter(liveStatusFilter === "cancelled" ? "" : "cancelled")}
-                >
-                  <div className="live-kpi-info">
-                    <span className="live-kpi-label">Cancelled</span>
-                    <span className="live-kpi-val">{liveStats.cancelled}</span>
-                  </div>
-                  <div className="live-kpi-icon-box">
-                    <AlertCircle size={18} />
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value">{liveStats.total}</div>
+                  <div className="cv-kpi-icon-box cv-box-blue">
+                    <Video size={20} />
                   </div>
                 </div>
               </div>
 
-              {/* Filter Bar */}
-              <div className="live-filter-bar">
-                <div className="live-search-wrap">
-                  <Search size={15} className="live-search-icon" />
-                  <input
-                    type="text"
-                    className="live-search-input"
-                    placeholder="Search by class title, faculty, session ID..."
-                    value={liveSearch}
-                    onChange={(e) => setLiveSearch(e.target.value)}
-                  />
+              {/* Card 2: LIVE NOW (ACTIVE) */}
+              <div
+                className={`cv-kpi-card cv-card-green ${
+                  liveStatusFilter === "in_progress" ? "cv-card-selected-green" : ""
+                }`}
+                onClick={() => setLiveStatusFilter(liveStatusFilter === "in_progress" ? "" : "in_progress")}
+                role="button"
+                tabIndex={0}
+                title="Click to filter classes currently streaming"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">LIVE NOW</span>
+                  <span className="cv-kpi-chip cv-chip-green">
+                    <span className="cv-live-pulsing-dot" /> Streaming
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-green">{liveStats.live_now}</div>
+                  <div className="cv-kpi-icon-box cv-box-green">
+                    <Radio size={20} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: SCHEDULED */}
+              <div
+                className={`cv-kpi-card cv-card-amber ${
+                  liveStatusFilter === "scheduled" ? "cv-card-selected-amber" : ""
+                }`}
+                onClick={() => setLiveStatusFilter(liveStatusFilter === "scheduled" ? "" : "scheduled")}
+                role="button"
+                tabIndex={0}
+                title="Click to filter scheduled classes"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">SCHEDULED</span>
+                  <span className="cv-kpi-chip cv-chip-amber">
+                    <Clock size={11} /> Upcoming
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-amber">{liveStats.scheduled}</div>
+                  <div className="cv-kpi-icon-box cv-box-amber">
+                    <Clock size={20} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 4: COMPLETED */}
+              <div
+                className={`cv-kpi-card cv-card-slate ${
+                  liveStatusFilter === "completed" ? "cv-card-selected-slate" : ""
+                }`}
+                onClick={() => setLiveStatusFilter(liveStatusFilter === "completed" ? "" : "completed")}
+                role="button"
+                tabIndex={0}
+                title="Click to filter completed classes"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">COMPLETED</span>
+                  <span className="cv-kpi-chip cv-chip-slate">
+                    <CheckCircle2 size={11} /> Concluded
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-slate">{liveStats.completed}</div>
+                  <div className="cv-kpi-icon-box cv-box-slate">
+                    <CheckCircle2 size={20} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 5: CANCELLED */}
+              <div
+                className={`cv-kpi-card cv-card-red ${
+                  liveStatusFilter === "cancelled" ? "cv-card-selected-red" : ""
+                }`}
+                onClick={() => setLiveStatusFilter(liveStatusFilter === "cancelled" ? "" : "cancelled")}
+                role="button"
+                tabIndex={0}
+                title="Click to filter cancelled classes"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">CANCELLED</span>
+                  <span className="cv-kpi-chip cv-chip-red">
+                    <AlertCircle size={11} /> Cancelled
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-red">{liveStats.cancelled}</div>
+                  <div className="cv-kpi-icon-box cv-box-red">
+                    <AlertCircle size={20} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter & Search Toolbar matching CoursesView */}
+            <div className="cv-toolbar-card">
+              {/* Left: Search box */}
+              <div className="cv-search-container">
+                <Search size={16} className="cv-search-magnifier" />
+                <input
+                  type="text"
+                  className="cv-search-control"
+                  placeholder="Search class title, faculty, session ID..."
+                  value={liveSearch}
+                  onChange={(e) => setLiveSearch(e.target.value)}
+                />
+                {liveSearch ? (
+                  <button
+                    type="button"
+                    className="cv-search-clear"
+                    onClick={() => setLiveSearch("")}
+                    title="Clear search"
+                  >
+                    <X size={14} />
+                  </button>
+                ) : (
+                  <span className="cv-search-badge">Search</span>
+                )}
+              </div>
+
+              {/* Right: Controls & Filters */}
+              <div className="cv-controls-group">
+                {/* Staff Instructor Select */}
+                <div className="cv-select-wrap">
+                  <Users size={13} className="cv-select-lead-icon cv-lead-purple" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={liveTeacherFilter}
+                    onChange={(e) => setLiveTeacherFilter(e.target.value)}
+                  >
+                    <option value="">All Staff Instructors</option>
+                    {instructors.map((ins) => (
+                      <option key={ins.id} value={ins.name}>
+                        {ins.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                {/* Staff Instructor Filter */}
-                <select
-                  className="live-filter-select"
-                  value={liveTeacherFilter}
-                  onChange={(e) => setLiveTeacherFilter(e.target.value)}
-                >
-                  <option value="">All Staff Instructors</option>
-                  {instructors.map((ins) => (
-                    <option key={ins.id} value={ins.name}>
-                      {ins.name}
-                    </option>
-                  ))}
-                </select>
-
-                {/* Time Filter */}
-                <select
-                  className="live-filter-select"
-                  value={liveTimeFilter}
-                  onChange={(e) => setLiveTimeFilter(e.target.value)}
-                >
-                  <option value="">All Dates</option>
-                  <option value="today">Today's Classes</option>
-                  <option value="upcoming">Upcoming</option>
-                  <option value="past">Past Classes</option>
-                </select>
+                {/* Date Filter */}
+                <div className="cv-select-wrap">
+                  <Calendar size={13} className="cv-select-lead-icon cv-lead-blue" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={liveTimeFilter}
+                    onChange={(e) => setLiveTimeFilter(e.target.value)}
+                  >
+                    <option value="">All Dates</option>
+                    <option value="today">Today's Classes</option>
+                    <option value="upcoming">Upcoming</option>
+                    <option value="past">Past Classes</option>
+                  </select>
+                </div>
 
                 {/* Status Filter */}
-                <select
-                  className="live-filter-select"
-                  value={liveStatusFilter}
-                  onChange={(e) => setLiveStatusFilter(e.target.value)}
-                >
-                  <option value="">All Statuses</option>
-                  <option value="scheduled">Scheduled</option>
-                  <option value="in_progress">Live Now (In Progress)</option>
-                  <option value="completed">Completed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
+                <div className="cv-select-wrap">
+                  <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={liveStatusFilter}
+                    onChange={(e) => setLiveStatusFilter(e.target.value)}
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="scheduled">Scheduled</option>
+                    <option value="in_progress">Live Now (In Progress)</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
 
                 {/* Access Level Filter */}
-                <select
-                  className="live-filter-select"
-                  value={liveAccessFilter}
-                  onChange={(e) => setLiveAccessFilter(e.target.value)}
-                >
-                  <option value="">All Access Levels</option>
-                  <option value="0">Public (All Students)</option>
-                  <option value="1">Restricted Access</option>
-                </select>
+                <div className="cv-select-wrap">
+                  <Shield size={13} className="cv-select-lead-icon cv-lead-amber" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={liveAccessFilter}
+                    onChange={(e) => setLiveAccessFilter(e.target.value)}
+                  >
+                    <option value="">All Access Levels</option>
+                    <option value="0">Public (All Students)</option>
+                    <option value="1">Restricted Access</option>
+                  </select>
+                </div>
 
+                {/* Reset button if active filters */}
                 {(liveSearch || liveStatusFilter || liveTimeFilter || liveTeacherFilter || liveAccessFilter !== "") && (
                   <button
                     type="button"
-                    className="live-filter-reset"
+                    className="cv-btn-secondary"
+                    style={{ padding: "0 12px", height: "40px", fontSize: "12px" }}
                     onClick={() => {
                       setLiveSearch("");
                       setLiveStatusFilter("");
@@ -866,48 +922,91 @@ const LiveClassesHub = () => {
                     <X size={13} /> Reset
                   </button>
                 )}
+
+                {/* Refresh button */}
+                <button
+                  type="button"
+                  className={`cv-btn-icon-refresh ${liveLoading ? "cv-spinning" : ""}`}
+                  onClick={fetchLiveClasses}
+                  title="Refresh live classes table"
+                >
+                  <RotateCw size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Bulk Action Bar matching CoursesView */}
+            {selectedLiveIds.length > 0 && (
+              <div className="cv-bulk-banner">
+                <div className="cv-bulk-info">
+                  <span className="cv-bulk-pill">{selectedLiveIds.length}</span>
+                  <span>Class(es) selected</span>
+                </div>
+                <div className="cv-bulk-buttons">
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-active"
+                    onClick={() => handleBulkLiveAction("ON")}
+                  >
+                    <Radio size={14} /> Set Live Now
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-inactive"
+                    onClick={() => handleBulkLiveAction("OFF")}
+                  >
+                    <X size={14} /> Cancel Session
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-delete"
+                    onClick={() => handleBulkLiveAction("Delete")}
+                  >
+                    <Trash2 size={14} /> Delete
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk-clear"
+                    onClick={() => setSelectedLiveIds([])}
+                  >
+                    Deselect All
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Main Table Card matching CoursesView */}
+            <div className="cv-table-card">
+              {/* Status Legend Bar */}
+              <div className="cv-status-legend-bar">
+                <div className="cv-legend-container">
+                  <span className="cv-legend-title">STATUS:</span>
+                  <span className="cv-legend-item">
+                    <span className="cv-legend-dot cv-legend-dot-active" /> Live Now
+                  </span>
+                  <span className="cv-legend-item">
+                    <span className="cv-legend-dot" style={{ background: "#2563eb" }} /> Scheduled
+                  </span>
+                  <span className="cv-legend-item">
+                    <span className="cv-legend-dot" style={{ background: "#94a3b8" }} /> Completed
+                  </span>
+                  <span className="cv-legend-item">
+                    <span className="cv-legend-dot cv-legend-dot-disabled" /> Cancelled
+                  </span>
+                </div>
+                <div className="cv-table-total-count">
+                  Total: <b>{liveClasses.length}</b> live classes
+                </div>
               </div>
 
-              {/* Bulk Actions Bar */}
-              {selectedLiveIds.length > 0 && (
-                <div className="live-bulk-bar">
-                  <div className="live-bulk-info">
-                    <CheckCircle2 size={16} /> {selectedLiveIds.length} classes selected
-                  </div>
-                  <div className="live-bulk-actions">
-                    <button
-                      type="button"
-                      className="live-bulk-btn live-bulk-btn-on"
-                      onClick={() => handleBulkLiveAction("ON")}
-                    >
-                      <Radio size={13} /> Set Live Now
-                    </button>
-                    <button
-                      type="button"
-                      className="live-bulk-btn live-bulk-btn-off"
-                      onClick={() => handleBulkLiveAction("OFF")}
-                    >
-                      <X size={13} /> Cancel
-                    </button>
-                    <button
-                      type="button"
-                      className="live-bulk-btn live-bulk-btn-del"
-                      onClick={() => handleBulkLiveAction("Delete")}
-                    >
-                      <Trash2 size={13} /> Delete
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Table */}
-              <div className="live-table-wrap">
-                <table className="live-table">
+              <div className="cv-table-responsive">
+                <table className="cv-modern-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "38px", textAlign: "center" }}>
+                      <th className="cv-th-select" style={{ width: "36px", textAlign: "center" }}>
                         <input
                           type="checkbox"
+                          className="cv-checkbox"
                           checked={liveClasses.length > 0 && selectedLiveIds.length === liveClasses.length}
                           onChange={(e) => {
                             if (e.target.checked) {
@@ -916,30 +1015,77 @@ const LiveClassesHub = () => {
                               setSelectedLiveIds([]);
                             }
                           }}
+                          aria-label="Select all classes"
                         />
                       </th>
-                      <th style={{ width: "120px" }}>Status</th>
-                      <th>Class Details & Capabilities</th>
-                      <th style={{ width: "160px" }}>Staff Instructor</th>
-                      <th style={{ width: "150px" }}>Scheduled Time</th>
-                      <th style={{ width: "110px" }}>Duration & Cap</th>
-                      <th style={{ width: "120px" }}>Teacher Board</th>
-                      <th style={{ width: "120px" }}>Student Board</th>
-                      <th style={{ width: "90px", textAlign: "center" }}>Record</th>
-                      <th style={{ width: "90px", textAlign: "center" }}>Actions</th>
+                      <th style={{ width: "95px" }}>
+                        <span className="cv-th-content">
+                          <Radio size={12} className="cv-th-icon cv-icon-green" />
+                          STATUS
+                        </span>
+                      </th>
+                      <th>
+                        <span className="cv-th-content">
+                          <BookOpen size={12} className="cv-th-icon cv-icon-blue" />
+                          CLASS DETAILS &amp; CAPABILITIES
+                        </span>
+                      </th>
+                      <th style={{ width: "135px" }}>
+                        <span className="cv-th-content">
+                          <Users size={12} className="cv-th-icon cv-icon-purple" />
+                          INSTRUCTOR
+                        </span>
+                      </th>
+                      <th style={{ width: "135px" }}>
+                        <span className="cv-th-content">
+                          <Clock size={12} className="cv-th-icon cv-icon-amber" />
+                          SCHEDULED TIME
+                        </span>
+                      </th>
+                      <th style={{ width: "95px" }}>
+                        <span className="cv-th-content">
+                          <Layers size={12} className="cv-th-icon cv-icon-indigo" />
+                          DURATION &amp; CAP
+                        </span>
+                      </th>
+                      <th style={{ width: "95px" }}>
+                        <span className="cv-th-content">
+                          <Monitor size={12} className="cv-th-icon cv-icon-blue" />
+                          TEACHER
+                        </span>
+                      </th>
+                      <th style={{ width: "95px" }}>
+                        <span className="cv-th-content">
+                          <Users size={12} className="cv-th-icon cv-icon-teal" />
+                          STUDENT
+                        </span>
+                      </th>
+                      <th style={{ width: "75px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          <PlayCircle size={12} className="cv-th-icon cv-icon-red" />
+                          REC
+                        </span>
+                      </th>
+                      <th style={{ width: "70px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          ACTIONS
+                        </span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {liveLoading ? (
                       <tr>
                         <td colSpan={10} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                          Loading live classes...
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                            <RotateCw size={16} className="cv-spinning" /> Loading live classes...
+                          </div>
                         </td>
                       </tr>
                     ) : liveClasses.length === 0 ? (
                       <tr>
                         <td colSpan={10} style={{ textAlign: "center", padding: "45px", color: "#94a3b8" }}>
-                          No live classes found matching the criteria.
+                          No live classes found matching the criteria. Click "+ Create Live Class" to initialize.
                         </td>
                       </tr>
                     ) : (
@@ -947,7 +1093,6 @@ const LiveClassesHub = () => {
                         const isLive = row.status === "in_progress";
                         const isScheduled = row.status === "scheduled";
                         const isCompleted = row.status === "completed";
-                        const isCancelled = row.status === "cancelled";
 
                         const startTimeFormatted = row.start_time
                           ? new Date(row.start_time).toLocaleString("en-IN", {
@@ -961,9 +1106,23 @@ const LiveClassesHub = () => {
 
                         return (
                           <tr key={row.id}>
-                            <td style={{ textAlign: "center" }}>
+                            <td className="cv-th-select" style={{ position: "relative" }}>
+                              <span
+                                className="cv-row-status-strip"
+                                style={{
+                                  backgroundColor: isLive
+                                    ? "#10b981"
+                                    : isScheduled
+                                    ? "#3b82f6"
+                                    : isCompleted
+                                    ? "#94a3b8"
+                                    : "#ef4444",
+                                }}
+                                title={`Status: ${row.status || "scheduled"}`}
+                              />
                               <input
                                 type="checkbox"
+                                className="cv-checkbox"
                                 checked={selectedLiveIds.includes(row.id)}
                                 onChange={(e) => {
                                   if (e.target.checked) {
@@ -975,66 +1134,66 @@ const LiveClassesHub = () => {
                               />
                             </td>
 
-                            {/* Status with quick selector */}
-                            <td>
-                              <div>
-                                <select
-                                  className={`status-pill ${
-                                    isLive
-                                      ? "status-live"
-                                      : isScheduled
-                                      ? "status-scheduled"
-                                      : isCompleted
-                                      ? "status-completed"
-                                      : "status-cancelled"
-                                  }`}
-                                  value={row.status || "scheduled"}
-                                  onChange={(e) => handleStatusChange(row, e.target.value)}
-                                  style={{ cursor: "pointer", border: "none", outline: "none" }}
-                                >
-                                  <option value="scheduled">● Scheduled</option>
-                                  <option value="in_progress">● Live Now</option>
-                                  <option value="completed">● Completed</option>
-                                  <option value="cancelled">● Cancelled</option>
-                                </select>
-                              </div>
-                              {Boolean(row.is_restricted) && (
-                                <span className="restricted-pill">Restricted</span>
-                              )}
+                            {/* Status with precise interactive micro-badge */}
+                            <td style={{ width: "95px" }}>
+                              <select
+                                className={`cv-live-status-select ${
+                                  isLive
+                                    ? "cv-status-live-now"
+                                    : isScheduled
+                                    ? "cv-status-scheduled-val"
+                                    : isCompleted
+                                    ? "cv-status-completed-val"
+                                    : "cv-status-cancelled-val"
+                                }`}
+                                value={row.status || "scheduled"}
+                                onChange={(e) => handleStatusChange(row, e.target.value)}
+                                title="Change class status"
+                              >
+                                <option value="scheduled">● Scheduled</option>
+                                <option value="in_progress">● Live Now</option>
+                                <option value="completed">● Completed</option>
+                                <option value="cancelled">● Cancelled</option>
+                              </select>
                             </td>
 
-                            {/* Class Details & Permissions */}
+                            {/* Class Details & Capabilities */}
                             <td>
-                              <div style={{ fontWeight: 700, fontSize: "13.5px", color: "#0f172a" }}>
+                              <div style={{ fontWeight: 700, fontSize: "13px", color: "#0f172a", lineHeight: 1.3 }}>
                                 {row.title}
                               </div>
-                              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
+                              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "3px", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                                 <span>Session: <b>{row.session_id}</b></span>
                                 {row.crm_class_id && (
                                   <span> | Course: <b>{row.crm_class_id}</b></span>
                                 )}
+                                {Boolean(row.is_restricted) && (
+                                  <span className="cv-tag-restricted-badge">
+                                    <Shield size={9} /> Restricted
+                                  </span>
+                                )}
                               </div>
                               {/* Capabilities icon row */}
-                              <div className="live-perms-row" title="TutorArc Plan Capabilities">
-                                <span className={`perm-icon ${row.allow_audio ? "enabled" : "disabled"}`} title="Audio">
+                              <div className="cv-capabilities-row" title="Active Whiteboard Capabilities">
+                                <span className={`cv-cap-icon ${row.allow_audio ? "enabled" : "disabled"}`} title="Audio">
                                   <Mic size={12} />
                                 </span>
-                                <span className={`perm-icon ${row.allow_video ? "enabled" : "disabled"}`} title="Video">
+                                <span className={`cv-cap-icon ${row.allow_video ? "enabled" : "disabled"}`} title="Video">
                                   <Video size={12} />
                                 </span>
-                                <span className={`perm-icon ${row.allow_recording ? "enabled" : "disabled"}`} title="Recording">
+                                <span className={`cv-cap-icon ${row.allow_recording ? "enabled" : "disabled"}`} title="Recording">
                                   <PlayCircle size={12} />
                                 </span>
-                                <span className={`perm-icon ${row.allow_chats ? "enabled" : "disabled"}`} title="Chat">
+                                <span className={`cv-cap-icon ${row.allow_chats ? "enabled" : "disabled"}`} title="Chat">
                                   <MessageSquare size={12} />
                                 </span>
-                                <span className={`perm-icon ${row.allow_polls ? "enabled" : "disabled"}`} title="Polls">
+                                <span className={`cv-cap-icon ${row.allow_polls ? "enabled" : "disabled"}`} title="Polls">
                                   <BarChart2 size={12} />
                                 </span>
-                                <span className={`perm-icon ${row.allow_quiz ? "enabled" : "disabled"}`} title="Quiz">
+                                <span className={`cv-cap-icon ${row.allow_quiz ? "enabled" : "disabled"}`} title="Quiz">
                                   <HelpCircle size={12} />
                                 </span>
-                                <span className={`perm-icon ${row.allow_screen_sharing ? "enabled" : "disabled"}`} title="Screen Share">
+                                <span className={`cv-cap-icon ${row.allow_screen_sharing ? "enabled" : "disabled"}`} title="Screen Share">
                                   <Monitor size={12} />
                                 </span>
                               </div>
@@ -1042,23 +1201,24 @@ const LiveClassesHub = () => {
 
                             {/* Staff Instructor */}
                             <td>
-                              <span style={{ fontWeight: 600, color: "#1e293b" }}>{row.crm_teacher_id}</span>
+                              <div style={{ fontWeight: 600, color: "#1e293b" }}>{row.crm_teacher_id}</div>
+                              <div style={{ fontSize: "11px", color: "#64748b" }}>Faculty Mentor</div>
                             </td>
 
                             {/* Scheduled Time */}
                             <td>
-                              <div style={{ fontSize: "12px", color: "#334155" }}>
-                                <Clock size={11} style={{ display: "inline", marginRight: "4px" }} />
+                              <div style={{ fontSize: "12px", color: "#334155", fontWeight: 500 }}>
+                                <Clock size={11} style={{ display: "inline", marginRight: "4px", color: "#2563eb" }} />
                                 {startTimeFormatted}
                               </div>
                             </td>
 
                             {/* Duration & Cap */}
                             <td>
-                              <div style={{ fontWeight: 700 }}>{row.duration_minutes || 60} min</div>
+                              <div style={{ fontWeight: 700, color: "#0f172a" }}>{row.duration_minutes || 60} mins</div>
                               <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
                                 <Users size={10} style={{ display: "inline", marginRight: "3px" }} />
-                                Max: {row.max_students || 20}
+                                Cap: {row.max_students || 30}
                               </div>
                             </td>
 
@@ -1070,14 +1230,14 @@ const LiveClassesHub = () => {
                                     href={row.teacher_link}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="btn-board-host"
+                                    className="cv-board-btn-host"
                                     title="Open Teacher Live Whiteboard"
                                   >
                                     <ExternalLink size={12} /> Host
                                   </a>
                                   <button
                                     type="button"
-                                    className="btn-board-copy"
+                                    className="cv-board-copy-btn"
                                     onClick={() => handleCopy(row.teacher_link, "Teacher Link")}
                                     title="Copy Teacher Link"
                                   >
@@ -1085,7 +1245,7 @@ const LiveClassesHub = () => {
                                   </button>
                                 </div>
                               ) : (
-                                "-"
+                                <span style={{ color: "#94a3b8" }}>-</span>
                               )}
                             </td>
 
@@ -1097,14 +1257,14 @@ const LiveClassesHub = () => {
                                     href={row.student_link}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="btn-board-join"
+                                    className="cv-board-btn-join"
                                     title="Open Student Live Whiteboard"
                                   >
                                     <Users size={12} /> Join
                                   </a>
                                   <button
                                     type="button"
-                                    className="btn-board-copy"
+                                    className="cv-board-copy-btn"
                                     onClick={() => handleCopy(row.student_link, "Student Link")}
                                     title="Copy Student Link"
                                   >
@@ -1112,7 +1272,7 @@ const LiveClassesHub = () => {
                                   </button>
                                 </div>
                               ) : (
-                                "-"
+                                <span style={{ color: "#94a3b8" }}>-</span>
                               )}
                             </td>
 
@@ -1123,8 +1283,8 @@ const LiveClassesHub = () => {
                                   href={row.recording_url}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="btn-board-rec"
-                                  title="Watch Recording"
+                                  className="cv-board-btn-watch"
+                                  title="Watch Session Recording"
                                 >
                                   <PlayCircle size={13} /> Watch
                                 </a>
@@ -1135,10 +1295,10 @@ const LiveClassesHub = () => {
 
                             {/* Action Buttons */}
                             <td style={{ textAlign: "center" }}>
-                              <div className="live-action-btn-group" style={{ justifyContent: "center" }}>
+                              <div className="cv-actions-row" style={{ justifyContent: "center" }}>
                                 <button
                                   type="button"
-                                  className="live-action-icon-btn"
+                                  className="cv-action-btn cv-btn-edit"
                                   onClick={() => handleEditLiveClass(row)}
                                   title="Edit Live Class"
                                 >
@@ -1146,7 +1306,7 @@ const LiveClassesHub = () => {
                                 </button>
                                 <button
                                   type="button"
-                                  className="live-action-icon-btn btn-delete"
+                                  className="cv-action-btn cv-btn-delete"
                                   onClick={() => handleDeleteLiveClass(row)}
                                   title="Delete Live Class"
                                 >
@@ -1161,96 +1321,153 @@ const LiveClassesHub = () => {
                   </tbody>
                 </table>
               </div>
-            </>
-          )}
 
-          {/* ================================================================= */}
-          {/* TAB 1 CONTENT: LIVE STUDENTS ROSTER (tutorarc_students) */}
-          {/* ================================================================= */}
-          {activeTab === 1 && (
-            <>
-              {/* Metric Cards Row */}
-              <div className="live-kpi-grid">
-                <div
-                  className={`live-kpi-card kpi-blue ${studentStatusFilter === "" ? "active-kpi" : ""}`}
-                  onClick={() => setStudentStatusFilter("")}
-                >
-                  <div className="live-kpi-info">
-                    <span className="live-kpi-label">Total Live Students</span>
-                    <span className="live-kpi-val">{studentStats.total}</span>
-                  </div>
-                  <div className="live-kpi-icon-box">
-                    <Users size={18} />
-                  </div>
+              {/* Table Footer with Pagination matching CoursesView */}
+              <div className="cv-table-footer">
+                <div className="cv-footer-left">
+                  Showing <b>1</b> to <b>{liveClasses.length}</b> of <b>{liveStats.total}</b> live classes
                 </div>
+              </div>
+            </div>
+          </>
+        )}
 
-                <div
-                  className={`live-kpi-card kpi-emerald ${studentStatusFilter === "1" ? "active-kpi" : ""}`}
-                  onClick={() => setStudentStatusFilter(studentStatusFilter === "1" ? "" : "1")}
-                >
-                  <div className="live-kpi-info">
-                    <span className="live-kpi-label">Active Students</span>
-                    <span className="live-kpi-val">{studentStats.active}</span>
-                  </div>
-                  <div className="live-kpi-icon-box">
-                    <CheckCircle2 size={18} />
-                  </div>
+        {/* ================================================================= */}
+        {/* TAB 1: LIVE STUDENTS ROSTER (tutorarc_students)                   */}
+        {/* ================================================================= */}
+        {activeTab === 1 && (
+          <>
+            {/* 3 KPI Summary Cards Grid matching CoursesView */}
+            <div className="cv-kpi-grid cv-kpi-grid-3">
+              {/* Card 1: TOTAL LIVE STUDENTS */}
+              <div
+                className={`cv-kpi-card cv-card-blue ${studentStatusFilter === "" ? "cv-card-selected" : ""}`}
+                onClick={() => setStudentStatusFilter("")}
+                role="button"
+                tabIndex={0}
+                title="Click to view all live students"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">TOTAL LIVE STUDENTS</span>
+                  <span className="cv-kpi-chip cv-chip-blue">
+                    <Users size={11} /> Registered
+                  </span>
                 </div>
-
-                <div
-                  className={`live-kpi-card kpi-rose ${studentStatusFilter === "0" ? "active-kpi" : ""}`}
-                  onClick={() => setStudentStatusFilter(studentStatusFilter === "0" ? "" : "0")}
-                >
-                  <div className="live-kpi-info">
-                    <span className="live-kpi-label">Inactive Students</span>
-                    <span className="live-kpi-val">{studentStats.inactive}</span>
-                  </div>
-                  <div className="live-kpi-icon-box">
-                    <AlertCircle size={18} />
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value">{studentStats.total}</div>
+                  <div className="cv-kpi-icon-box cv-box-blue">
+                    <Users size={20} />
                   </div>
                 </div>
               </div>
 
-              {/* Filter Bar */}
-              <div className="live-filter-bar">
-                <div className="live-search-wrap">
-                  <Search size={15} className="live-search-icon" />
-                  <input
-                    type="text"
-                    className="live-search-input"
-                    placeholder="Search students by name, email, contact, CRM ID..."
-                    value={studentSearch}
-                    onChange={(e) => setStudentSearch(e.target.value)}
-                  />
+              {/* Card 2: ACTIVE STUDENTS */}
+              <div
+                className={`cv-kpi-card cv-card-green ${studentStatusFilter === "1" ? "cv-card-selected-green" : ""}`}
+                onClick={() => setStudentStatusFilter(studentStatusFilter === "1" ? "" : "1")}
+                role="button"
+                tabIndex={0}
+                title="Click to filter active live students"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">ACTIVE STUDENTS</span>
+                  <span className="cv-kpi-chip cv-chip-green">
+                    <CheckCircle2 size={11} /> Eligible
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-green">{studentStats.active}</div>
+                  <div className="cv-kpi-icon-box cv-box-green">
+                    <CheckCircle2 size={20} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: INACTIVE STUDENTS */}
+              <div
+                className={`cv-kpi-card cv-card-red ${studentStatusFilter === "0" ? "cv-card-selected-red" : ""}`}
+                onClick={() => setStudentStatusFilter(studentStatusFilter === "0" ? "" : "0")}
+                role="button"
+                tabIndex={0}
+                title="Click to filter inactive students"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">INACTIVE STUDENTS</span>
+                  <span className="cv-kpi-chip cv-chip-red">
+                    <AlertCircle size={11} /> Inactive
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-red">{studentStats.inactive}</div>
+                  <div className="cv-kpi-icon-box cv-box-red">
+                    <AlertCircle size={20} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter & Search Toolbar matching CoursesView */}
+            <div className="cv-toolbar-card">
+              {/* Left: Search box */}
+              <div className="cv-search-container">
+                <Search size={16} className="cv-search-magnifier" />
+                <input
+                  type="text"
+                  className="cv-search-control"
+                  placeholder="Search students by name, email, contact, CRM ID..."
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                />
+                {studentSearch ? (
+                  <button
+                    type="button"
+                    className="cv-search-clear"
+                    onClick={() => setStudentSearch("")}
+                    title="Clear search"
+                  >
+                    <X size={14} />
+                  </button>
+                ) : (
+                  <span className="cv-search-badge">Search</span>
+                )}
+              </div>
+
+              {/* Right: Controls & Filters */}
+              <div className="cv-controls-group">
+                <div className="cv-select-wrap">
+                  <Users size={13} className="cv-select-lead-icon cv-lead-purple" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={studentTeacherFilter}
+                    onChange={(e) => setStudentTeacherFilter(e.target.value)}
+                  >
+                    <option value="">All Assigned Teachers</option>
+                    {instructors.map((ins) => (
+                      <option key={ins.id} value={ins.name}>
+                        {ins.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                <select
-                  className="live-filter-select"
-                  value={studentTeacherFilter}
-                  onChange={(e) => setStudentTeacherFilter(e.target.value)}
-                >
-                  <option value="">All Assigned Teachers</option>
-                  {instructors.map((ins) => (
-                    <option key={ins.id} value={ins.name}>
-                      {ins.name}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  className="live-filter-select"
-                  value={studentStatusFilter}
-                  onChange={(e) => setStudentStatusFilter(e.target.value)}
-                >
-                  <option value="">All Statuses</option>
-                  <option value="1">Active</option>
-                  <option value="0">Inactive</option>
-                </select>
+                <div className="cv-select-wrap">
+                  <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={studentStatusFilter}
+                    onChange={(e) => setStudentStatusFilter(e.target.value)}
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="1">Active Only</option>
+                    <option value="0">Inactive Only</option>
+                  </select>
+                </div>
 
                 {(studentSearch || studentTeacherFilter || studentStatusFilter !== "") && (
                   <button
                     type="button"
-                    className="live-filter-reset"
+                    className="cv-btn-secondary"
+                    style={{ padding: "0 12px", height: "40px", fontSize: "12px" }}
                     onClick={() => {
                       setStudentSearch("");
                       setStudentTeacherFilter("");
@@ -1260,48 +1477,83 @@ const LiveClassesHub = () => {
                     <X size={13} /> Reset
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  className={`cv-btn-icon-refresh ${studentsLoading ? "cv-spinning" : ""}`}
+                  onClick={fetchLiveStudents}
+                  title="Refresh students table"
+                >
+                  <RotateCw size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Bulk Student Actions Banner */}
+            {selectedStudentIds.length > 0 && (
+              <div className="cv-bulk-banner">
+                <div className="cv-bulk-info">
+                  <span className="cv-bulk-pill">{selectedStudentIds.length}</span>
+                  <span>Student(s) selected</span>
+                </div>
+                <div className="cv-bulk-buttons">
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-active"
+                    onClick={() => handleBulkStudentAction("ON")}
+                  >
+                    <Check size={14} /> Set Active
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-inactive"
+                    onClick={() => handleBulkStudentAction("OFF")}
+                  >
+                    <X size={14} /> Set Inactive
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-delete"
+                    onClick={() => handleBulkStudentAction("Delete")}
+                  >
+                    <Trash2 size={14} /> Delete
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk-clear"
+                    onClick={() => setSelectedStudentIds([])}
+                  >
+                    Deselect All
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Students Table Card */}
+            <div className="cv-table-card">
+              <div className="cv-status-legend-bar">
+                <div className="cv-legend-container">
+                  <span className="cv-legend-title">STATUS:</span>
+                  <span className="cv-legend-item">
+                    <span className="cv-legend-dot cv-legend-dot-active" /> Active Student
+                  </span>
+                  <span className="cv-legend-item">
+                    <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
+                  </span>
+                </div>
+                <div className="cv-table-total-count">
+                  Total: <b>{liveStudents.length}</b> students
+                </div>
               </div>
 
-              {/* Bulk Student Actions */}
-              {selectedStudentIds.length > 0 && (
-                <div className="live-bulk-bar">
-                  <div className="live-bulk-info">
-                    <Users size={16} /> {selectedStudentIds.length} students selected
-                  </div>
-                  <div className="live-bulk-actions">
-                    <button
-                      type="button"
-                      className="live-bulk-btn live-bulk-btn-on"
-                      onClick={() => handleBulkStudentAction("ON")}
-                    >
-                      <Check size={13} /> Set Active
-                    </button>
-                    <button
-                      type="button"
-                      className="live-bulk-btn live-bulk-btn-off"
-                      onClick={() => handleBulkStudentAction("OFF")}
-                    >
-                      <X size={13} /> Set Inactive
-                    </button>
-                    <button
-                      type="button"
-                      className="live-bulk-btn live-bulk-btn-del"
-                      onClick={() => handleBulkStudentAction("Delete")}
-                    >
-                      <Trash2 size={13} /> Delete
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Table */}
-              <div className="live-table-wrap">
-                <table className="live-table">
+              <div className="cv-table-responsive">
+                <table className="cv-modern-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "38px", textAlign: "center" }}>
+                      <th className="cv-th-select" style={{ width: "36px", textAlign: "center" }}>
                         <input
                           type="checkbox"
+                          className="cv-checkbox"
                           checked={liveStudents.length > 0 && selectedStudentIds.length === liveStudents.length}
                           onChange={(e) => {
                             if (e.target.checked) {
@@ -1310,22 +1562,59 @@ const LiveClassesHub = () => {
                               setSelectedStudentIds([]);
                             }
                           }}
+                          aria-label="Select all students"
                         />
                       </th>
-                      <th style={{ width: "100px" }}>Status</th>
-                      <th>Student Info</th>
-                      <th style={{ width: "160px" }}>Contact & Email</th>
-                      <th style={{ width: "150px" }}>Assigned Instructor</th>
-                      <th style={{ width: "130px" }}>TutorArc ID</th>
-                      <th style={{ width: "130px" }}>CRM Student ID</th>
-                      <th style={{ width: "100px", textAlign: "center" }}>Actions</th>
+                      <th style={{ width: "95px" }}>
+                        <span className="cv-th-content">
+                          <CheckCircle2 size={12} className="cv-th-icon cv-icon-green" />
+                          STATUS
+                        </span>
+                      </th>
+                      <th>
+                        <span className="cv-th-content">
+                          <Users size={12} className="cv-th-icon cv-icon-blue" />
+                          STUDENT INFO
+                        </span>
+                      </th>
+                      <th style={{ width: "160px" }}>
+                        <span className="cv-th-content">
+                          <Tag size={12} className="cv-th-icon cv-icon-indigo" />
+                          CONTACT &amp; EMAIL
+                        </span>
+                      </th>
+                      <th style={{ width: "135px" }}>
+                        <span className="cv-th-content">
+                          <Users size={12} className="cv-th-icon cv-icon-purple" />
+                          INSTRUCTOR
+                        </span>
+                      </th>
+                      <th style={{ width: "105px" }}>
+                        <span className="cv-th-content">
+                          <Shield size={12} className="cv-th-icon cv-icon-teal" />
+                          TUTORARC
+                        </span>
+                      </th>
+                      <th style={{ width: "115px" }}>
+                        <span className="cv-th-content">
+                          <Layers size={12} className="cv-th-icon cv-icon-amber" />
+                          CRM ID
+                        </span>
+                      </th>
+                      <th style={{ width: "70px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          ACTIONS
+                        </span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {studentsLoading ? (
                       <tr>
                         <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                          Loading live students...
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                            <RotateCw size={16} className="cv-spinning" /> Loading live students...
+                          </div>
                         </td>
                       </tr>
                     ) : liveStudents.length === 0 ? (
@@ -1337,9 +1626,17 @@ const LiveClassesHub = () => {
                     ) : (
                       liveStudents.map((std) => (
                         <tr key={std.id}>
-                          <td style={{ textAlign: "center" }}>
+                          <td className="cv-th-select" style={{ position: "relative" }}>
+                            <span
+                              className="cv-row-status-strip"
+                              style={{
+                                backgroundColor: std.status === 1 ? "#10b981" : "#ef4444",
+                              }}
+                              title={std.status === 1 ? "Status: Active" : "Status: Inactive"}
+                            />
                             <input
                               type="checkbox"
+                              className="cv-checkbox"
                               checked={selectedStudentIds.includes(std.id)}
                               onChange={(e) => {
                                 if (e.target.checked) {
@@ -1350,19 +1647,25 @@ const LiveClassesHub = () => {
                               }}
                             />
                           </td>
-                          <td>
+                          <td style={{ width: "95px" }}>
                             <button
                               type="button"
-                              className={`status-pill ${std.status === 1 ? "status-live" : "status-cancelled"}`}
+                              className={`cv-live-status-select ${
+                                std.status === 1 ? "cv-status-live-now" : "cv-status-cancelled-val"
+                              }`}
                               onClick={() => handleToggleStudentStatus(std)}
-                              style={{ cursor: "pointer", border: "none" }}
-                              title="Click to toggle status"
+                              title="Click to toggle active status"
                             >
                               {std.status === 1 ? "● Active" : "● Inactive"}
                             </button>
                           </td>
                           <td>
-                            <div style={{ fontWeight: 700, color: "#0f172a" }}>{std.name}</div>
+                            <div style={{ fontWeight: 700, color: "#0f172a", fontSize: "13.5px" }}>
+                              {std.name}
+                            </div>
+                            <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
+                              Online Classroom Enrolled
+                            </div>
                           </td>
                           <td>
                             <div style={{ fontSize: "12px", color: "#334155" }}>{std.email}</div>
@@ -1373,7 +1676,8 @@ const LiveClassesHub = () => {
                             )}
                           </td>
                           <td>
-                            <span style={{ fontWeight: 600, color: "#1e293b" }}>{std.crm_teacher_id}</span>
+                            <div style={{ fontWeight: 600, color: "#1e293b" }}>{std.crm_teacher_id}</div>
+                            <div style={{ fontSize: "11px", color: "#64748b" }}>Instructor</div>
                           </td>
                           <td>
                             <span style={{ fontFamily: "monospace", color: "#2563eb", fontWeight: 700 }}>
@@ -1386,10 +1690,10 @@ const LiveClassesHub = () => {
                             </span>
                           </td>
                           <td style={{ textAlign: "center" }}>
-                            <div className="live-action-btn-group" style={{ justifyContent: "center" }}>
+                            <div className="cv-actions-row" style={{ justifyContent: "center" }}>
                               <button
                                 type="button"
-                                className="live-action-icon-btn"
+                                className="cv-action-btn cv-btn-edit"
                                 onClick={() => {
                                   setEditingStudent(std);
                                   setStudentFormData({
@@ -1409,7 +1713,7 @@ const LiveClassesHub = () => {
                               </button>
                               <button
                                 type="button"
-                                className="live-action-icon-btn btn-delete"
+                                className="cv-action-btn cv-btn-delete"
                                 onClick={() => handleDeleteLiveStudent(std)}
                                 title="Delete Student"
                               >
@@ -1423,57 +1727,152 @@ const LiveClassesHub = () => {
                   </tbody>
                 </table>
               </div>
-            </>
-          )}
 
-          {/* ================================================================= */}
-          {/* TAB 2 CONTENT: CURRICULUM LECTURES & AI SCRIPTS (classesschedule) */}
-          {/* ================================================================= */}
-          {activeTab === 2 && (
-            <>
-              {/* Filter Bar */}
-              <div className="live-filter-bar">
-                <div className="live-search-wrap">
-                  <Search size={15} className="live-search-icon" />
-                  <input
-                    type="text"
-                    className="live-search-input"
-                    placeholder="Search lectures by headline, subject, batch..."
-                    value={lectureSearch}
-                    onChange={(e) => setLectureSearch(e.target.value)}
-                  />
+              <div className="cv-table-footer">
+                <div className="cv-footer-left">
+                  Showing <b>1</b> to <b>{liveStudents.length}</b> of <b>{studentStats.total}</b> students
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* ================================================================= */}
+        {/* TAB 2: CURRICULUM LECTURES & AI SCRIPTS (classesschedule)        */}
+        {/* ================================================================= */}
+        {activeTab === 2 && (
+          <>
+            {/* 3 KPI Summary Cards Grid matching CoursesView */}
+            <div className="cv-kpi-grid cv-kpi-grid-3">
+              {/* Card 1: TOTAL LECTURES */}
+              <div
+                className="cv-kpi-card cv-card-blue"
+                role="button"
+                tabIndex={0}
+                title="Total scheduled curriculum lectures"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">TOTAL LECTURES</span>
+                  <span className="cv-kpi-chip cv-chip-blue">
+                    <BookOpen size={11} /> Curriculum
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value">{lectures.length}</div>
+                  <div className="cv-kpi-icon-box cv-box-blue">
+                    <BookOpen size={20} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: AI SCRIPTS READY */}
+              <div
+                className="cv-kpi-card cv-card-purple"
+                role="button"
+                tabIndex={0}
+                title="Lectures with synthesized AI Whiteboard Scripts"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">AI LESSON PLANS</span>
+                  <span className="cv-kpi-chip cv-chip-purple">
+                    <Sparkles size={11} /> Ready
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-purple">{lecturesWithAi}</div>
+                  <div className="cv-kpi-icon-box cv-box-purple">
+                    <Sparkles size={20} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: ASSETS ATTACHED */}
+              <div
+                className="cv-kpi-card cv-card-teal"
+                role="button"
+                tabIndex={0}
+                title="Lectures with video or PDF notes attached"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">MEDIA ASSETS</span>
+                  <span className="cv-kpi-chip cv-chip-teal">
+                    <FileText size={11} /> PDF & Video
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-teal">{lecturesWithAssets}</div>
+                  <div className="cv-kpi-icon-box cv-box-teal">
+                    <FileText size={20} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter & Search Toolbar matching CoursesView */}
+            <div className="cv-toolbar-card">
+              {/* Left: Search box */}
+              <div className="cv-search-container">
+                <Search size={16} className="cv-search-magnifier" />
+                <input
+                  type="text"
+                  className="cv-search-control"
+                  placeholder="Search lectures by headline, subject, batch..."
+                  value={lectureSearch}
+                  onChange={(e) => setLectureSearch(e.target.value)}
+                />
+                {lectureSearch ? (
+                  <button
+                    type="button"
+                    className="cv-search-clear"
+                    onClick={() => setLectureSearch("")}
+                    title="Clear search"
+                  >
+                    <X size={14} />
+                  </button>
+                ) : (
+                  <span className="cv-search-badge">Search</span>
+                )}
+              </div>
+
+              {/* Right: Controls & Filters */}
+              <div className="cv-controls-group">
+                <div className="cv-select-wrap">
+                  <BookOpen size={13} className="cv-select-lead-icon cv-lead-blue" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={lectureSubjectFilter}
+                    onChange={(e) => setLectureSubjectFilter(e.target.value)}
+                  >
+                    <option value="">All Subjects</option>
+                    <option value="Design Aptitude">Design Aptitude</option>
+                    <option value="Creative Ability">Creative Ability</option>
+                    <option value="General Awareness">General Awareness</option>
+                    <option value="Fashion Illustration">Fashion Illustration</option>
+                    <option value="Architecture Aptitude">Architecture Aptitude</option>
+                  </select>
                 </div>
 
-                <select
-                  className="live-filter-select"
-                  value={lectureSubjectFilter}
-                  onChange={(e) => setLectureSubjectFilter(e.target.value)}
-                >
-                  <option value="">All Subjects</option>
-                  <option value="Design Aptitude">Design Aptitude</option>
-                  <option value="Creative Ability">Creative Ability</option>
-                  <option value="General Awareness">General Awareness</option>
-                  <option value="Fashion Illustration">Fashion Illustration</option>
-                  <option value="Architecture Aptitude">Architecture Aptitude</option>
-                </select>
-
-                <select
-                  className="live-filter-select"
-                  value={lectureBatchFilter}
-                  onChange={(e) => setLectureBatchFilter(e.target.value)}
-                >
-                  <option value="">All Batches</option>
-                  {batches.map((b) => (
-                    <option key={b.id || b.name} value={b.name}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="cv-select-wrap">
+                  <Layers size={13} className="cv-select-lead-icon cv-lead-indigo" />
+                  <select
+                    className="cv-native-select cv-select-with-lead"
+                    value={lectureBatchFilter}
+                    onChange={(e) => setLectureBatchFilter(e.target.value)}
+                  >
+                    <option value="">All Batches</option>
+                    {batches.map((b) => (
+                      <option key={b.id || b.name} value={b.name}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
                 {(lectureSearch || lectureSubjectFilter || lectureBatchFilter) && (
                   <button
                     type="button"
-                    className="live-filter-reset"
+                    className="cv-btn-secondary"
+                    style={{ padding: "0 12px", height: "40px", fontSize: "12px" }}
                     onClick={() => {
                       setLectureSearch("");
                       setLectureSubjectFilter("");
@@ -1483,28 +1882,90 @@ const LiveClassesHub = () => {
                     <X size={13} /> Reset
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  className={`cv-btn-icon-refresh ${lecturesLoading ? "cv-spinning" : ""}`}
+                  onClick={fetchLectures}
+                  title="Refresh lectures table"
+                >
+                  <RotateCw size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Lectures Table Card */}
+            <div className="cv-table-card">
+              <div className="cv-status-legend-bar">
+                <div className="cv-legend-container">
+                  <span className="cv-legend-title">CURRICULUM:</span>
+                  <span className="cv-legend-item">
+                    <span className="cv-legend-dot cv-legend-dot-active" /> Scheduled Session
+                  </span>
+                  <span className="cv-legend-item">
+                    <span className="cv-legend-dot" style={{ background: "#7c3aed" }} /> AI Lesson Plan Ready
+                  </span>
+                </div>
+                <div className="cv-table-total-count">
+                  Total: <b>{lectures.length}</b> lectures
+                </div>
               </div>
 
-              {/* Lectures Table */}
-              <div className="live-table-wrap">
-                <table className="live-table">
+              <div className="cv-table-responsive">
+                <table className="cv-modern-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "50px" }}>SN</th>
-                      <th>Lecture Headline / Topic</th>
-                      <th style={{ width: "160px" }}>Subject</th>
-                      <th style={{ width: "220px" }}>Assigned Cohorts / Batches</th>
-                      <th style={{ width: "150px" }}>Schedule Time</th>
-                      <th style={{ width: "150px" }}>Learning Assets</th>
-                      <th style={{ width: "130px" }}>AI Lesson Plan</th>
-                      <th style={{ width: "90px", textAlign: "center" }}>Actions</th>
+                      <th style={{ width: "45px" }}>SN</th>
+                      <th>
+                        <span className="cv-th-content">
+                          <BookOpen size={12} className="cv-th-icon cv-icon-blue" />
+                          LECTURE TOPIC / HEADLINE
+                        </span>
+                      </th>
+                      <th style={{ width: "140px" }}>
+                        <span className="cv-th-content">
+                          <Tag size={12} className="cv-th-icon cv-icon-indigo" />
+                          SUBJECT
+                        </span>
+                      </th>
+                      <th style={{ width: "190px" }}>
+                        <span className="cv-th-content">
+                          <Layers size={12} className="cv-th-icon cv-icon-purple" />
+                          ASSIGNED COHORTS
+                        </span>
+                      </th>
+                      <th style={{ width: "145px" }}>
+                        <span className="cv-th-content">
+                          <Calendar size={12} className="cv-th-icon cv-icon-amber" />
+                          SCHEDULE TIME
+                        </span>
+                      </th>
+                      <th style={{ width: "120px" }}>
+                        <span className="cv-th-content">
+                          <FileText size={12} className="cv-th-icon cv-icon-teal" />
+                          ASSETS
+                        </span>
+                      </th>
+                      <th style={{ width: "125px" }}>
+                        <span className="cv-th-content">
+                          <Sparkles size={12} className="cv-th-icon cv-icon-purple" />
+                          AI LESSON PLAN
+                        </span>
+                      </th>
+                      <th style={{ width: "70px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          ACTIONS
+                        </span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {lecturesLoading ? (
                       <tr>
                         <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                          Loading lectures...
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                            <RotateCw size={16} className="cv-spinning" /> Loading lectures...
+                          </div>
                         </td>
                       </tr>
                     ) : lectures.length === 0 ? (
@@ -1518,25 +1979,27 @@ const LiveClassesHub = () => {
                         <tr key={lec.id || lec.sessionid}>
                           <td><b>#{idx + 1}</b></td>
                           <td>
-                            <div style={{ fontWeight: 700, color: "#0f172a" }}>{lec.headline}</div>
+                            <div style={{ fontWeight: 700, color: "#0f172a", fontSize: "13.5px" }}>
+                              {lec.headline}
+                            </div>
                             <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
                               Session: {lec.sessionid}
                             </div>
                           </td>
                           <td>
-                            <span className="live-hub-tab-pill" style={{ background: "#eff6ff", color: "#2563eb", fontWeight: 700 }}>
+                            <span className="cv-hub-tab-pill" style={{ background: "#eff6ff", color: "#2563eb", fontWeight: 700 }}>
                               {lec.subject || "General"}
                             </span>
                           </td>
                           <td>
                             <div style={{ fontSize: "12px", color: "#334155" }}>
-                              <Users size={11} style={{ display: "inline", marginRight: "4px" }} />
+                              <Users size={11} style={{ display: "inline", marginRight: "4px", color: "#64748b" }} />
                               {lec.batch || "All Cohorts"}
                             </div>
                           </td>
                           <td>
                             <div style={{ fontSize: "12px", color: "#334155" }}>
-                              <Calendar size={11} style={{ display: "inline", marginRight: "4px" }} />
+                              <Calendar size={11} style={{ display: "inline", marginRight: "4px", color: "#2563eb" }} />
                               {lec.date
                                 ? new Date(lec.date).toLocaleDateString("en-IN", {
                                     day: "2-digit",
@@ -1557,29 +2020,29 @@ const LiveClassesHub = () => {
                                   href={lec.pdffileurl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="perm-icon enabled"
+                                  className="cv-cap-icon enabled"
                                   title="Download Notes PDF"
                                 >
                                   <FileText size={13} />
                                 </a>
                               ) : (
-                                <span className="perm-icon disabled"><FileText size={13} /></span>
+                                <span className="cv-cap-icon disabled"><FileText size={13} /></span>
                               )}
                               {lec.videourl ? (
                                 <a
                                   href={lec.videourl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="perm-icon enabled"
+                                  className="cv-cap-icon enabled"
                                   title="Watch Video Lecture"
                                 >
                                   <PlayCircle size={13} />
                                 </a>
                               ) : (
-                                <span className="perm-icon disabled"><PlayCircle size={13} /></span>
+                                <span className="cv-cap-icon disabled"><PlayCircle size={13} /></span>
                               )}
                               {lec.noofq > 0 && (
-                                <span className="live-hub-tab-pill" title={`${lec.noofq} Quiz Questions`}>
+                                <span className="cv-hub-tab-pill" title={`${lec.noofq} Practice Questions`}>
                                   {lec.noofq} Qs
                                 </span>
                               )}
@@ -1589,8 +2052,8 @@ const LiveClassesHub = () => {
                             {lec.ai_script ? (
                               <button
                                 type="button"
-                                className="live-btn live-btn-indigo"
-                                style={{ height: "28px", padding: "0 10px", fontSize: "11.5px" }}
+                                className="cv-btn-indigo"
+                                style={{ height: "30px", padding: "0 12px", fontSize: "11.5px" }}
                                 onClick={() => {
                                   setEditingLecture(lec);
                                   setLectureFormData({
@@ -1610,17 +2073,17 @@ const LiveClassesHub = () => {
                                   setLectureModalOpen(true);
                                 }}
                               >
-                                <Sparkles size={12} /> Plan ({lec.script_status || "Ready"})
+                                <Sparkles size={12} /> View Script
                               </button>
                             ) : (
-                              <span style={{ fontSize: "11px", color: "#94a3b8" }}>No Plan</span>
+                              <span style={{ fontSize: "11px", color: "#94a3b8" }}>No AI Plan</span>
                             )}
                           </td>
                           <td style={{ textAlign: "center" }}>
-                            <div className="live-action-btn-group" style={{ justifyContent: "center" }}>
+                            <div className="cv-actions-row" style={{ justifyContent: "center" }}>
                               <button
                                 type="button"
-                                className="live-action-icon-btn"
+                                className="cv-action-btn cv-btn-edit"
                                 onClick={() => {
                                   setEditingLecture(lec);
                                   setLectureFormData({
@@ -1645,7 +2108,7 @@ const LiveClassesHub = () => {
                               </button>
                               <button
                                 type="button"
-                                className="live-action-icon-btn btn-delete"
+                                className="cv-action-btn cv-btn-delete"
                                 onClick={() => handleDeleteLecture(lec)}
                                 title="Delete Lecture"
                               >
@@ -1659,39 +2122,45 @@ const LiveClassesHub = () => {
                   </tbody>
                 </table>
               </div>
-            </>
-          )}
-        </div>
+
+              <div className="cv-table-footer">
+                <div className="cv-footer-left">
+                  Showing <b>1</b> to <b>{lectures.length}</b> of <b>{lectures.length}</b> lectures
+                </div>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* ================================================================= */}
-        {/* DRAWER 1: ADD / EDIT LIVE CLASS (add-live-class.php) */}
+        {/* DRAWER 1: CREATE / EDIT LIVE BOARD CLASS                          */}
         {/* ================================================================= */}
         {liveModalOpen && (
-          <div className="live-drawer-overlay" onClick={() => setLiveModalOpen(false)}>
-            <div className="live-drawer-panel" onClick={(e) => e.stopPropagation()}>
-              <div className="live-drawer-header">
-                <h3 className="live-drawer-title">
+          <div className="cv-drawer-overlay" onClick={() => setLiveModalOpen(false)}>
+            <div className="cv-drawer-panel" onClick={(e) => e.stopPropagation()}>
+              <div className="cv-drawer-header">
+                <h3 className="cv-drawer-title">
                   <Radio size={18} style={{ color: "#2563eb" }} />
                   {editingLiveClass ? "Edit Live Class" : "Create New Live Interactive Class"}
                 </h3>
                 <button
                   type="button"
-                  className="live-drawer-close"
+                  className="cv-drawer-close"
                   onClick={() => setLiveModalOpen(false)}
                 >
-                  &times;
+                  <X size={18} />
                 </button>
               </div>
 
               <form onSubmit={handleSaveLiveClass} style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
-                <div className="live-drawer-body">
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">
-                      Class Title / Topic <span className="req">*</span>
+                <div className="cv-drawer-body">
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">
+                      Class Title / Topic <span className="cv-req">*</span>
                     </label>
                     <input
                       type="text"
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       placeholder="e.g. NID DAT Studio Sketching Masterclass"
                       value={liveFormData.title}
                       onChange={(e) => setLiveFormData({ ...liveFormData, title: e.target.value })}
@@ -1699,11 +2168,11 @@ const LiveClassesHub = () => {
                     />
                   </div>
 
-                  <div className="drawer-form-row">
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">CRM Course / Stream</label>
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">CRM Course / Stream</label>
                       <select
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         value={liveFormData.crm_class_id}
                         onChange={(e) => setLiveFormData({ ...liveFormData, crm_class_id: e.target.value })}
                       >
@@ -1716,12 +2185,12 @@ const LiveClassesHub = () => {
                       </select>
                     </div>
 
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">
-                        Staff Instructor <span className="req">*</span>
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">
+                        Staff Instructor <span className="cv-req">*</span>
                       </label>
                       <select
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         value={liveFormData.crm_teacher_id}
                         onChange={(e) => setLiveFormData({ ...liveFormData, crm_teacher_id: e.target.value })}
                         required
@@ -1736,23 +2205,23 @@ const LiveClassesHub = () => {
                     </div>
                   </div>
 
-                  <div className="drawer-form-row">
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Start Date & Time</label>
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Start Date & Time</label>
                       <input
                         type="datetime-local"
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         value={liveFormData.start_time}
                         onChange={(e) => setLiveFormData({ ...liveFormData, start_time: e.target.value })}
                         required
                       />
                     </div>
 
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Duration (Minutes)</label>
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Duration (Minutes)</label>
                       <input
                         type="number"
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         min="15"
                         max="360"
                         value={liveFormData.duration_minutes}
@@ -1762,12 +2231,12 @@ const LiveClassesHub = () => {
                     </div>
                   </div>
 
-                  <div className="drawer-form-row">
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Max Students Capacity</label>
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Max Students Capacity</label>
                       <input
                         type="number"
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         min="5"
                         max="200"
                         value={liveFormData.max_students}
@@ -1775,10 +2244,10 @@ const LiveClassesHub = () => {
                       />
                     </div>
 
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Access Restriction</label>
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Access Restriction</label>
                       <select
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         value={liveFormData.is_restricted}
                         onChange={(e) => setLiveFormData({ ...liveFormData, is_restricted: Number(e.target.value) })}
                       >
@@ -1788,10 +2257,10 @@ const LiveClassesHub = () => {
                     </div>
                   </div>
 
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">Class Status</label>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Class Status</label>
                     <select
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       value={liveFormData.status}
                       onChange={(e) => setLiveFormData({ ...liveFormData, status: e.target.value })}
                     >
@@ -1803,10 +2272,10 @@ const LiveClassesHub = () => {
                   </div>
 
                   {/* Capabilities Toggles */}
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">Live Whiteboard Capabilities & Student Permissions</label>
-                    <div className="perm-check-grid">
-                      <label className={`perm-check-item ${liveFormData.allow_audio ? "checked" : ""}`}>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Live Whiteboard Capabilities & Student Permissions</label>
+                    <div className="cv-perm-grid">
+                      <label className={`cv-perm-card ${liveFormData.allow_audio ? "checked" : ""}`}>
                         <input
                           type="checkbox"
                           checked={Boolean(liveFormData.allow_audio)}
@@ -1815,7 +2284,7 @@ const LiveClassesHub = () => {
                         <Mic size={14} /> Allow Audio
                       </label>
 
-                      <label className={`perm-check-item ${liveFormData.allow_video ? "checked" : ""}`}>
+                      <label className={`cv-perm-card ${liveFormData.allow_video ? "checked" : ""}`}>
                         <input
                           type="checkbox"
                           checked={Boolean(liveFormData.allow_video)}
@@ -1824,7 +2293,7 @@ const LiveClassesHub = () => {
                         <Video size={14} /> Allow Video
                       </label>
 
-                      <label className={`perm-check-item ${liveFormData.allow_recording ? "checked" : ""}`}>
+                      <label className={`cv-perm-card ${liveFormData.allow_recording ? "checked" : ""}`}>
                         <input
                           type="checkbox"
                           checked={Boolean(liveFormData.allow_recording)}
@@ -1833,49 +2302,49 @@ const LiveClassesHub = () => {
                         <PlayCircle size={14} /> Auto Recording
                       </label>
 
-                      <label className={`perm-check-item ${liveFormData.allow_chats ? "checked" : ""}`}>
+                      <label className={`cv-perm-card ${liveFormData.allow_chats ? "checked" : ""}`}>
                         <input
                           type="checkbox"
                           checked={Boolean(liveFormData.allow_chats)}
                           onChange={(e) => setLiveFormData({ ...liveFormData, allow_chats: e.target.checked ? 1 : 0 })}
                         />
-                        <MessageSquare size={14} /> Live Group Chat
+                        <MessageSquare size={14} /> Group Chat
                       </label>
 
-                      <label className={`perm-check-item ${liveFormData.allow_polls ? "checked" : ""}`}>
+                      <label className={`cv-perm-card ${liveFormData.allow_polls ? "checked" : ""}`}>
                         <input
                           type="checkbox"
                           checked={Boolean(liveFormData.allow_polls)}
                           onChange={(e) => setLiveFormData({ ...liveFormData, allow_polls: e.target.checked ? 1 : 0 })}
                         />
-                        <BarChart2 size={14} /> Interactive Polls
+                        <BarChart2 size={14} /> Polls
                       </label>
 
-                      <label className={`perm-check-item ${liveFormData.allow_quiz ? "checked" : ""}`}>
+                      <label className={`cv-perm-card ${liveFormData.allow_quiz ? "checked" : ""}`}>
                         <input
                           type="checkbox"
                           checked={Boolean(liveFormData.allow_quiz)}
                           onChange={(e) => setLiveFormData({ ...liveFormData, allow_quiz: e.target.checked ? 1 : 0 })}
                         />
-                        <HelpCircle size={14} /> In-Session Quiz
+                        <HelpCircle size={14} /> Quiz
                       </label>
 
-                      <label className={`perm-check-item ${liveFormData.allow_screen_sharing ? "checked" : ""}`}>
+                      <label className={`cv-perm-card ${liveFormData.allow_screen_sharing ? "checked" : ""}`}>
                         <input
                           type="checkbox"
                           checked={Boolean(liveFormData.allow_screen_sharing)}
                           onChange={(e) => setLiveFormData({ ...liveFormData, allow_screen_sharing: e.target.checked ? 1 : 0 })}
                         />
-                        <Monitor size={14} /> Screen Sharing
+                        <Monitor size={14} /> Screen Share
                       </label>
                     </div>
                   </div>
 
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">Session Recording URL (Optional)</label>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Session Recording URL (Optional)</label>
                     <input
                       type="url"
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       placeholder="https://..."
                       value={liveFormData.recording_url}
                       onChange={(e) => setLiveFormData({ ...liveFormData, recording_url: e.target.value })}
@@ -1883,17 +2352,17 @@ const LiveClassesHub = () => {
                   </div>
                 </div>
 
-                <div className="live-drawer-footer">
+                <div className="cv-drawer-footer">
                   <button
                     type="button"
-                    className="live-btn live-btn-secondary"
+                    className="cv-btn-secondary"
                     onClick={() => setLiveModalOpen(false)}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="live-btn live-btn-primary"
+                    className="cv-btn-primary"
                     disabled={liveSaving}
                   >
                     <Radio size={14} />
@@ -1910,34 +2379,34 @@ const LiveClassesHub = () => {
         )}
 
         {/* ================================================================= */}
-        {/* DRAWER 2: ADD / EDIT LIVE STUDENT (add-student-live.php) */}
+        {/* DRAWER 2: ENROLL / EDIT LIVE STUDENT                              */}
         {/* ================================================================= */}
         {studentModalOpen && (
-          <div className="live-drawer-overlay" onClick={() => setStudentModalOpen(false)}>
-            <div className="live-drawer-panel" style={{ maxWidth: "520px" }} onClick={(e) => e.stopPropagation()}>
-              <div className="live-drawer-header">
-                <h3 className="live-drawer-title">
+          <div className="cv-drawer-overlay" onClick={() => setStudentModalOpen(false)}>
+            <div className="cv-drawer-panel" style={{ maxWidth: "520px" }} onClick={(e) => e.stopPropagation()}>
+              <div className="cv-drawer-header">
+                <h3 className="cv-drawer-title">
                   <Users size={18} style={{ color: "#2563eb" }} />
                   {editingStudent ? "Edit Live Student" : "Enroll Student in Live Classroom"}
                 </h3>
                 <button
                   type="button"
-                  className="live-drawer-close"
+                  className="cv-drawer-close"
                   onClick={() => setStudentModalOpen(false)}
                 >
-                  &times;
+                  <X size={18} />
                 </button>
               </div>
 
               <form onSubmit={handleSaveLiveStudent} style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
-                <div className="live-drawer-body">
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">
-                      Full Name <span className="req">*</span>
+                <div className="cv-drawer-body">
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">
+                      Full Name <span className="cv-req">*</span>
                     </label>
                     <input
                       type="text"
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       placeholder="e.g. Devansh Rastogi"
                       value={studentFormData.name}
                       onChange={(e) => setStudentFormData({ ...studentFormData, name: e.target.value })}
@@ -1945,13 +2414,13 @@ const LiveClassesHub = () => {
                     />
                   </div>
 
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">
-                      Email Address <span className="req">*</span>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">
+                      Email Address <span className="cv-req">*</span>
                     </label>
                     <input
                       type="email"
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       placeholder="devansh@example.com"
                       value={studentFormData.email}
                       onChange={(e) => setStudentFormData({ ...studentFormData, email: e.target.value })}
@@ -1959,21 +2428,21 @@ const LiveClassesHub = () => {
                     />
                   </div>
 
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">Contact / Mobile Phone</label>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Contact / Mobile Phone</label>
                     <input
                       type="tel"
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       placeholder="9876543210"
                       value={studentFormData.contact}
                       onChange={(e) => setStudentFormData({ ...studentFormData, contact: e.target.value })}
                     />
                   </div>
 
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">Assigned Staff Instructor</label>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Assigned Staff Instructor</label>
                     <select
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       value={studentFormData.crm_teacher_id}
                       onChange={(e) => setStudentFormData({ ...studentFormData, crm_teacher_id: e.target.value })}
                     >
@@ -1986,21 +2455,21 @@ const LiveClassesHub = () => {
                     </select>
                   </div>
 
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">CRM Student ID (Optional)</label>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">CRM Student ID (Optional)</label>
                     <input
                       type="text"
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       placeholder="PAHAL-2026-1014"
                       value={studentFormData.crm_student_id}
                       onChange={(e) => setStudentFormData({ ...studentFormData, crm_student_id: e.target.value })}
                     />
                   </div>
 
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">Status</label>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Status</label>
                     <select
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       value={studentFormData.status}
                       onChange={(e) => setStudentFormData({ ...studentFormData, status: Number(e.target.value) })}
                     >
@@ -2010,17 +2479,17 @@ const LiveClassesHub = () => {
                   </div>
                 </div>
 
-                <div className="live-drawer-footer">
+                <div className="cv-drawer-footer">
                   <button
                     type="button"
-                    className="live-btn live-btn-secondary"
+                    className="cv-btn-secondary"
                     onClick={() => setStudentModalOpen(false)}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="live-btn live-btn-primary"
+                    className="cv-btn-primary"
                     disabled={studentSaving}
                   >
                     <Users size={14} />
@@ -2033,34 +2502,34 @@ const LiveClassesHub = () => {
         )}
 
         {/* ================================================================= */}
-        {/* DRAWER 3: SCHEDULE LECTURE & AI LESSON PLAN (addclasses.php) */}
+        {/* DRAWER 3: SCHEDULE LECTURE & GENERATE AI SCRIPT                   */}
         {/* ================================================================= */}
         {lectureModalOpen && (
-          <div className="live-drawer-overlay" onClick={() => setLectureModalOpen(false)}>
-            <div className="live-drawer-panel" style={{ maxWidth: "680px" }} onClick={(e) => e.stopPropagation()}>
-              <div className="live-drawer-header">
-                <h3 className="live-drawer-title">
+          <div className="cv-drawer-overlay" onClick={() => setLectureModalOpen(false)}>
+            <div className="cv-drawer-panel" style={{ maxWidth: "680px" }} onClick={(e) => e.stopPropagation()}>
+              <div className="cv-drawer-header">
+                <h3 className="cv-drawer-title">
                   <Sparkles size={18} style={{ color: "#4f46e5" }} />
                   {editingLecture ? "Edit Lecture Schedule & AI Plan" : "Schedule New Lecture & Generate AI Script"}
                 </h3>
                 <button
                   type="button"
-                  className="live-drawer-close"
+                  className="cv-drawer-close"
                   onClick={() => setLectureModalOpen(false)}
                 >
-                  &times;
+                  <X size={18} />
                 </button>
               </div>
 
               <form onSubmit={handleSaveLecture} style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
-                <div className="live-drawer-body">
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">
-                      Lecture Headline / Topic <span className="req">*</span>
+                <div className="cv-drawer-body">
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">
+                      Lecture Headline / Topic <span className="cv-req">*</span>
                     </label>
                     <input
                       type="text"
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       placeholder="e.g. Design Perspective & Vanishing Point Projections"
                       value={lectureFormData.headline}
                       onChange={(e) => setLectureFormData({ ...lectureFormData, headline: e.target.value })}
@@ -2068,45 +2537,45 @@ const LiveClassesHub = () => {
                     />
                   </div>
 
-                  <div className="drawer-form-row">
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Subject / Discipline</label>
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Subject / Discipline</label>
                       <input
                         type="text"
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         placeholder="e.g. Design Aptitude"
                         value={lectureFormData.subject}
                         onChange={(e) => setLectureFormData({ ...lectureFormData, subject: e.target.value })}
                       />
                     </div>
 
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Scheduled Date</label>
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Scheduled Date</label>
                       <input
                         type="date"
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         value={lectureFormData.date}
                         onChange={(e) => setLectureFormData({ ...lectureFormData, date: e.target.value })}
                       />
                     </div>
                   </div>
 
-                  <div className="drawer-form-row">
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Session Timings</label>
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Session Timings</label>
                       <input
                         type="text"
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         placeholder="10:00 AM - 12:00 PM"
                         value={lectureFormData.time}
                         onChange={(e) => setLectureFormData({ ...lectureFormData, time: e.target.value })}
                       />
                     </div>
 
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Target Cohort / Batch</label>
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Target Cohort / Batch</label>
                       <select
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         value={Array.isArray(lectureFormData.batch) ? lectureFormData.batch[0] || "" : lectureFormData.batch}
                         onChange={(e) => setLectureFormData({ ...lectureFormData, batch: [e.target.value] })}
                       >
@@ -2120,23 +2589,23 @@ const LiveClassesHub = () => {
                     </div>
                   </div>
 
-                  <div className="drawer-form-row">
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">PDF Notes / Material URL</label>
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">PDF Notes / Material URL</label>
                       <input
                         type="url"
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         placeholder="https://.../notes.pdf"
                         value={lectureFormData.pdffileurl}
                         onChange={(e) => setLectureFormData({ ...lectureFormData, pdffileurl: e.target.value })}
                       />
                     </div>
 
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Video Lecture URL (YouTube / Embed)</label>
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Video Lecture URL (YouTube / Embed)</label>
                       <input
                         type="url"
-                        className="drawer-form-control"
+                        className="cv-form-control"
                         placeholder="https://..."
                         value={lectureFormData.videourl}
                         onChange={(e) => setLectureFormData({ ...lectureFormData, videourl: e.target.value })}
@@ -2144,11 +2613,11 @@ const LiveClassesHub = () => {
                     </div>
                   </div>
 
-                  <div className="drawer-form-group">
-                    <label className="drawer-form-label">Number of Practice Questions / Quiz</label>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Number of Practice Questions / Quiz</label>
                     <input
                       type="number"
-                      className="drawer-form-control"
+                      className="cv-form-control"
                       min="0"
                       value={lectureFormData.noofq}
                       onChange={(e) => setLectureFormData({ ...lectureFormData, noofq: Number(e.target.value) })}
@@ -2156,38 +2625,38 @@ const LiveClassesHub = () => {
                   </div>
 
                   {/* AI Whiteboard Script Generator */}
-                  <div className="ai-generator-box">
-                    <div className="ai-generator-top">
-                      <div className="ai-generator-badge">
-                        <Sparkles size={16} /> AI Lecture Script & Pedagogical Whiteboard Plan
+                  <div className="cv-ai-panel-box">
+                    <div className="cv-ai-panel-header">
+                      <div className="cv-ai-panel-title">
+                        <Sparkles size={16} /> AI Whiteboard Lecture Script & Pedagogical Plan
                       </div>
                       <button
                         type="button"
-                        className="live-btn live-btn-indigo"
-                        style={{ height: "30px", fontSize: "12px", padding: "0 12px" }}
+                        className="cv-btn-indigo"
+                        style={{ height: "32px", fontSize: "12px", padding: "0 14px" }}
                         onClick={handleGenerateAiScript}
                         disabled={aiGenerating}
                       >
-                        <Sparkles size={13} className={aiGenerating ? "animate-spin" : ""} />
+                        <Sparkles size={13} className={aiGenerating ? "cv-spinning" : ""} />
                         {aiGenerating ? "Synthesizing Plan..." : "Generate AI Plan"}
                       </button>
                     </div>
 
                     <textarea
-                      className="ai-script-textarea"
+                      className="cv-ai-textarea"
                       placeholder="Click 'Generate AI Plan' to automatically formulate structured whiteboard teaching notes, timing breakdown, student studio exercises, and quiz prompts..."
                       value={lectureFormData.ai_script}
                       onChange={(e) => setLectureFormData({ ...lectureFormData, ai_script: e.target.value })}
                     />
 
                     {lectureFormData.ai_script && (
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "8px" }}>
+                      <div className="cv-ai-panel-footer">
                         <span style={{ fontSize: "11px", color: "#4f46e5", fontWeight: 700 }}>
                           Status: {lectureFormData.script_status.toUpperCase()}
                         </span>
                         <button
                           type="button"
-                          className="live-btn live-btn-secondary"
+                          className="cv-btn-secondary"
                           style={{ height: "28px", fontSize: "11px", padding: "0 10px" }}
                           onClick={() => handleCopy(lectureFormData.ai_script, "AI Script")}
                         >
@@ -2198,17 +2667,17 @@ const LiveClassesHub = () => {
                   </div>
                 </div>
 
-                <div className="live-drawer-footer">
+                <div className="cv-drawer-footer">
                   <button
                     type="button"
-                    className="live-btn live-btn-secondary"
+                    className="cv-btn-secondary"
                     onClick={() => setLectureModalOpen(false)}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="live-btn live-btn-indigo"
+                    className="cv-btn-indigo"
                     disabled={lectureSaving}
                   >
                     <BookOpen size={14} />
