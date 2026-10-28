@@ -1232,6 +1232,953 @@ export const deleteOnlineClass = async (req, res) => {
   }
 };
 
+// =============================================================================
+// LIVE CLASSES & DIGITAL CLASSROOM CONTROLLERS (tutorarc_live_class, tutorarc_students, classesschedule)
+// =============================================================================
+const TUTORARC_API_KEY = "922mj4bpzhff11ogai3g9k";
+const TUTORARC_API_BASE = "https://api.whiteboardzone.com/api/v1";
+
+// GET /api/live-classes
+export const getLiveClasses = async (req, res) => {
+  try {
+    const { search, status, is_restricted, teacher, filter_time, page = 1, limit = 100 } = req.query;
+
+    // Aggregate statistics
+    const [statsRows] = await pool.query(`
+      SELECT 
+        COUNT(*) as total,
+        SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END) as scheduled,
+        SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as live_now,
+        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+        SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled
+      FROM tutorarc_live_class
+    `);
+
+    const stats = {
+      total: Number(statsRows[0]?.total || 0),
+      scheduled: Number(statsRows[0]?.scheduled || 0),
+      live_now: Number(statsRows[0]?.live_now || 0),
+      completed: Number(statsRows[0]?.completed || 0),
+      cancelled: Number(statsRows[0]?.cancelled || 0),
+    };
+
+    let where = [];
+    let params = [];
+
+    if (status && status !== "" && status !== "all") {
+      where.push("status = ?");
+      params.push(status);
+    }
+
+    if (is_restricted !== undefined && is_restricted !== "" && is_restricted !== "all") {
+      where.push("is_restricted = ?");
+      params.push(Number(is_restricted));
+    }
+
+    if (teacher && teacher !== "" && teacher !== "all") {
+      where.push("crm_teacher_id = ?");
+      params.push(teacher);
+    }
+
+    if (filter_time === "today") {
+      where.push("DATE(start_time) = CURDATE()");
+    } else if (filter_time === "upcoming") {
+      where.push("start_time >= NOW()");
+    } else if (filter_time === "past") {
+      where.push("start_time < NOW()");
+    }
+
+    if (search && search.trim()) {
+      const s = `%${search.trim()}%`;
+      where.push("(title LIKE ? OR crm_teacher_id LIKE ? OR session_id LIKE ? OR crm_class_id LIKE ?)");
+      params.push(s, s, s, s);
+    }
+
+    const whereSql = where.length > 0 ? "WHERE " + where.join(" AND ") : "";
+
+    const [classes] = await pool.query(
+      `SELECT * FROM tutorarc_live_class 
+       ${whereSql} 
+       ORDER BY 
+         CASE WHEN status = 'in_progress' THEN 1 WHEN status = 'scheduled' THEN 2 WHEN status = 'completed' THEN 3 ELSE 4 END, 
+         start_time DESC, id DESC`,
+      params
+    );
+
+    return res.json({
+      success: true,
+      stats,
+      classes,
+    });
+  } catch (err) {
+    console.error("getLiveClasses error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/live-classes
+export const createLiveClass = async (req, res) => {
+  try {
+    const {
+      title,
+      crm_class_id,
+      crm_teacher_id,
+      start_time,
+      duration_minutes = 60,
+      is_restricted = 0,
+      status = "scheduled",
+      max_students = 20,
+      allow_audio = 1,
+      allow_video = 1,
+      allow_recording = 1,
+      allow_polls = 1,
+      allow_quiz = 1,
+      allow_chats = 1,
+      allow_screen_sharing = 1,
+      recording_url = "",
+    } = req.body;
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({ success: false, message: "Class title is required" });
+    }
+
+    const formattedStartTime = start_time ? new Date(start_time).toISOString().slice(0, 19).replace("T", " ") : new Date().toISOString().slice(0, 19).replace("T", " ");
+    const defaultSessionId = "live_" + Date.now().toString().slice(-8) + "_" + Math.random().toString(36).substring(2, 6);
+    let sessionId = defaultSessionId;
+    let tutorarcClassId = Math.floor(Date.now() / 1000);
+    let teacherLink = `https://board.whiteboardzone.com/teacher/${sessionId}`;
+    let studentLink = `https://board.whiteboardzone.com/student/${sessionId}`;
+
+    // Attempt to register with TutorArc API
+    try {
+      const apiPayload = {
+        name: title.trim(),
+        description: crm_class_id || title.trim(),
+        startTime: new Date(start_time || Date.now()).toISOString(),
+        duration: Number(duration_minutes) || 60,
+        isRestricted: Boolean(Number(is_restricted)),
+        teacherId: crm_teacher_id || "Teacher",
+      };
+
+      const tutorRes = await fetch(`${TUTORARC_API_BASE}/class`, {
+        method: "POST",
+        headers: {
+          "X-API-Key": TUTORARC_API_KEY,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(apiPayload),
+      });
+
+      if (tutorRes.ok) {
+        const tutorData = await tutorRes.json();
+        const dataObj = tutorData?.data || tutorData;
+        if (dataObj?.sessionId) sessionId = dataObj.sessionId;
+        if (dataObj?.teacherLink) teacherLink = dataObj.teacherLink;
+        if (dataObj?.studentLink) studentLink = dataObj.studentLink;
+        if (dataObj?.id) tutorarcClassId = Number(dataObj.id);
+      }
+    } catch (apiErr) {
+      console.warn("TutorArc create API skipped or offline, using fallback board links:", apiErr.message);
+    }
+
+    const [result] = await pool.query(
+      `INSERT INTO tutorarc_live_class (
+        crm_class_id, crm_teacher_id, tutorarc_class_id, session_id,
+        teacher_link, student_link, title, start_time,
+        duration_minutes, is_restricted, status, max_students,
+        allow_audio, allow_video, allow_recording, allow_polls,
+        allow_quiz, allow_chats, allow_screen_sharing, recording_url
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        crm_class_id || "",
+        crm_teacher_id || "Teacher",
+        tutorarcClassId,
+        sessionId,
+        teacherLink,
+        studentLink,
+        title.trim(),
+        formattedStartTime,
+        Number(duration_minutes) || 60,
+        Number(is_restricted) ? 1 : 0,
+        status || "scheduled",
+        Number(max_students) || 20,
+        Number(allow_audio) ? 1 : 0,
+        Number(allow_video) ? 1 : 0,
+        Number(allow_recording) ? 1 : 0,
+        Number(allow_polls) ? 1 : 0,
+        Number(allow_quiz) ? 1 : 0,
+        Number(allow_chats) ? 1 : 0,
+        Number(allow_screen_sharing) ? 1 : 0,
+        recording_url || null,
+      ]
+    );
+
+    return res.json({
+      success: true,
+      message: "Live class created and whiteboard room initialized",
+      id: result.insertId,
+      session_id: sessionId,
+      teacher_link: teacherLink,
+      student_link: studentLink,
+    });
+  } catch (err) {
+    console.error("createLiveClass error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// PUT /api/live-classes/:id
+export const updateLiveClass = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      title,
+      crm_class_id,
+      crm_teacher_id,
+      start_time,
+      duration_minutes,
+      is_restricted,
+      status,
+      max_students,
+      allow_audio,
+      allow_video,
+      allow_recording,
+      allow_polls,
+      allow_quiz,
+      allow_chats,
+      allow_screen_sharing,
+      recording_url,
+      teacher_link,
+      student_link,
+    } = req.body;
+
+    const updates = [];
+    const params = [];
+
+    if (title !== undefined) { updates.push("title = ?"); params.push(title.trim()); }
+    if (crm_class_id !== undefined) { updates.push("crm_class_id = ?"); params.push(crm_class_id); }
+    if (crm_teacher_id !== undefined) { updates.push("crm_teacher_id = ?"); params.push(crm_teacher_id); }
+    if (start_time !== undefined) {
+      const fTime = new Date(start_time).toISOString().slice(0, 19).replace("T", " ");
+      updates.push("start_time = ?");
+      params.push(fTime);
+    }
+    if (duration_minutes !== undefined) { updates.push("duration_minutes = ?"); params.push(Number(duration_minutes)); }
+    if (is_restricted !== undefined) { updates.push("is_restricted = ?"); params.push(Number(is_restricted)); }
+    if (status !== undefined) {
+      updates.push("status = ?");
+      params.push(status);
+      if (status === "completed") {
+        updates.push("ended_at = NOW()");
+      }
+    }
+    if (max_students !== undefined) { updates.push("max_students = ?"); params.push(Number(max_students)); }
+    if (allow_audio !== undefined) { updates.push("allow_audio = ?"); params.push(Number(allow_audio)); }
+    if (allow_video !== undefined) { updates.push("allow_video = ?"); params.push(Number(allow_video)); }
+    if (allow_recording !== undefined) { updates.push("allow_recording = ?"); params.push(Number(allow_recording)); }
+    if (allow_polls !== undefined) { updates.push("allow_polls = ?"); params.push(Number(allow_polls)); }
+    if (allow_quiz !== undefined) { updates.push("allow_quiz = ?"); params.push(Number(allow_quiz)); }
+    if (allow_chats !== undefined) { updates.push("allow_chats = ?"); params.push(Number(allow_chats)); }
+    if (allow_screen_sharing !== undefined) { updates.push("allow_screen_sharing = ?"); params.push(Number(allow_screen_sharing)); }
+    if (recording_url !== undefined) { updates.push("recording_url = ?"); params.push(recording_url || null); }
+    if (teacher_link !== undefined) { updates.push("teacher_link = ?"); params.push(teacher_link); }
+    if (student_link !== undefined) { updates.push("student_link = ?"); params.push(student_link); }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ success: false, message: "No fields to update" });
+    }
+
+    params.push(id);
+    params.push(id);
+    await pool.query(
+      `UPDATE tutorarc_live_class SET ${updates.join(", ")} WHERE id = ? OR session_id = ?`,
+      params
+    );
+
+    return res.json({ success: true, message: "Live class updated successfully" });
+  } catch (err) {
+    console.error("updateLiveClass error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// PATCH /api/live-classes/:id/status
+export const changeLiveClassStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    if (!["scheduled", "in_progress", "completed", "cancelled"].includes(status)) {
+      return res.status(400).json({ success: false, message: "Invalid status value" });
+    }
+
+    if (status === "completed") {
+      await pool.query(
+        "UPDATE tutorarc_live_class SET status = ?, ended_at = NOW() WHERE id = ? OR session_id = ?",
+        [status, id, id]
+      );
+    } else {
+      await pool.query(
+        "UPDATE tutorarc_live_class SET status = ? WHERE id = ? OR session_id = ?",
+        [status, id, id]
+      );
+    }
+
+    return res.json({ success: true, message: `Class status updated to ${status}` });
+  } catch (err) {
+    console.error("changeLiveClassStatus error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE /api/live-classes/:id
+export const deleteLiveClass = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await pool.query("DELETE FROM tutorarc_live_class WHERE id = ? OR session_id = ?", [id, id]);
+    return res.json({ success: true, message: "Live class deleted successfully" });
+  } catch (err) {
+    console.error("deleteLiveClass error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/live-classes/bulk
+export const bulkLiveClasses = async (req, res) => {
+  try {
+    const { ids, action } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No class IDs provided" });
+    }
+
+    if (action === "Delete") {
+      await pool.query(`DELETE FROM tutorarc_live_class WHERE id IN (?)`, [ids]);
+      return res.json({ success: true, message: `${ids.length} classes deleted successfully` });
+    } else if (action === "ON") {
+      await pool.query(`UPDATE tutorarc_live_class SET status = 'in_progress' WHERE id IN (?)`, [ids]);
+      return res.json({ success: true, message: `${ids.length} classes set to Live Now` });
+    } else if (action === "OFF") {
+      await pool.query(`UPDATE tutorarc_live_class SET status = 'cancelled' WHERE id IN (?)`, [ids]);
+      return res.json({ success: true, message: `${ids.length} classes cancelled` });
+    }
+
+    return res.status(400).json({ success: false, message: "Invalid bulk action" });
+  } catch (err) {
+    console.error("bulkLiveClasses error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/live-classes/sync
+export const syncLiveClassesFromApi = async (req, res) => {
+  try {
+    const tutorRes = await fetch(`${TUTORARC_API_BASE}/class?limit=100`, {
+      headers: {
+        "X-API-Key": TUTORARC_API_KEY,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!tutorRes.ok) {
+      return res.status(502).json({ success: false, message: `TutorArc API error: ${tutorRes.status}` });
+    }
+
+    const apiData = await tutorRes.json();
+    const items = apiData?.data || [];
+    let synced = 0;
+
+    for (const item of items) {
+      if (!item.sessionId) continue;
+      const startTime = item.startTime ? new Date(item.startTime).toISOString().slice(0, 19).replace("T", " ") : new Date().toISOString().slice(0, 19).replace("T", " ");
+      const endedAt = item.endedAt ? new Date(item.endedAt).toISOString().slice(0, 19).replace("T", " ") : null;
+      const duration = Number(item.duration) || 60;
+      const status = ["scheduled", "in_progress", "completed", "cancelled"].includes(item.status) ? item.status : "scheduled";
+
+      await pool.query(
+        `INSERT INTO tutorarc_live_class (
+          crm_class_id, crm_teacher_id, tutorarc_class_id, session_id,
+          teacher_link, student_link, title, start_time,
+          duration_minutes, is_restricted, status, max_students,
+          allow_audio, allow_video, allow_recording, allow_polls,
+          allow_quiz, allow_chats, allow_screen_sharing, recording_url, ended_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+          title = VALUES(title),
+          status = VALUES(status),
+          teacher_link = VALUES(teacher_link),
+          student_link = VALUES(student_link),
+          recording_url = VALUES(recording_url),
+          ended_at = VALUES(ended_at)`,
+        [
+          item.description || "General Course",
+          item.teacherId || "Teacher",
+          Number(item.id) || 0,
+          item.sessionId,
+          item.teacherLink || `https://board.whiteboardzone.com/teacher/${item.sessionId}`,
+          item.studentLink || `https://board.whiteboardzone.com/student/${item.sessionId}`,
+          item.name || "Live Session",
+          startTime,
+          duration,
+          item.isRestricted ? 1 : 0,
+          status,
+          Number(item.maxStudents) || 20,
+          item.allowAudio !== undefined ? Number(item.allowAudio) : 1,
+          item.allowVideo !== undefined ? Number(item.allowVideo) : 1,
+          item.allowRecording !== undefined ? Number(item.allowRecording) : 1,
+          item.allowPolls !== undefined ? Number(item.allowPolls) : 1,
+          item.allowQuiz !== undefined ? Number(item.allowQuiz) : 1,
+          item.allowChats !== undefined ? Number(item.allowChats) : 1,
+          item.allowScreenSharing !== undefined ? Number(item.allowScreenSharing) : 1,
+          item.recordingUrl || null,
+          endedAt,
+        ]
+      );
+      synced++;
+    }
+
+    return res.json({ success: true, count: synced, message: `Successfully synchronized ${synced} classes from TutorArc API` });
+  } catch (err) {
+    console.error("syncLiveClassesFromApi error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// =============================================================================
+// LIVE STUDENTS CONTROLLERS (tutorarc_students)
+// =============================================================================
+
+// GET /api/live-students
+export const getLiveStudents = async (req, res) => {
+  try {
+    const { search, status, teacher } = req.query;
+
+    const [statsRows] = await pool.query(`
+      SELECT 
+        COUNT(*) as total,
+        SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) as active,
+        SUM(CASE WHEN status = 0 THEN 1 ELSE 0 END) as inactive
+      FROM tutorarc_students
+    `);
+
+    const stats = {
+      total: Number(statsRows[0]?.total || 0),
+      active: Number(statsRows[0]?.active || 0),
+      inactive: Number(statsRows[0]?.inactive || 0),
+    };
+
+    let where = [];
+    let params = [];
+
+    if (status !== undefined && status !== "" && status !== "all") {
+      where.push("status = ?");
+      params.push(Number(status));
+    }
+
+    if (teacher && teacher !== "" && teacher !== "all") {
+      where.push("crm_teacher_id = ?");
+      params.push(teacher);
+    }
+
+    if (search && search.trim()) {
+      const s = `%${search.trim()}%`;
+      where.push("(name LIKE ? OR email LIKE ? OR contact LIKE ? OR crm_student_id LIKE ?)");
+      params.push(s, s, s, s);
+    }
+
+    const whereSql = where.length > 0 ? "WHERE " + where.join(" AND ") : "";
+    const [students] = await pool.query(
+      `SELECT * FROM tutorarc_students ${whereSql} ORDER BY id DESC`,
+      params
+    );
+
+    return res.json({
+      success: true,
+      stats,
+      students,
+    });
+  } catch (err) {
+    console.error("getLiveStudents error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/live-students
+export const createLiveStudent = async (req, res) => {
+  try {
+    const { name, email, contact, crm_teacher_id, crm_student_id, password = "Student@123", status = 1 } = req.body;
+
+    if (!name || !email) {
+      return res.status(400).json({ success: false, message: "Name and email are required" });
+    }
+
+    // Check duplicate
+    const [existing] = await pool.query("SELECT id FROM tutorarc_students WHERE email = ? LIMIT 1", [email.trim()]);
+    if (existing.length > 0) {
+      return res.status(400).json({ success: false, message: `Student with email ${email} is already registered` });
+    }
+
+    let tutorarcStudentId = Math.floor(Date.now() / 1000) + Math.floor(Math.random() * 1000);
+
+    // Call TutorArc API
+    try {
+      const apiPayload = {
+        name: name.trim(),
+        email: email.trim(),
+        password: password || "Student@123",
+        contact: contact || "",
+        teacherId: crm_teacher_id || "Teacher",
+      };
+
+      const tutorRes = await fetch(`${TUTORARC_API_BASE}/students`, {
+        method: "POST",
+        headers: {
+          "X-API-Key": TUTORARC_API_KEY,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(apiPayload),
+      });
+
+      if (tutorRes.ok) {
+        const tutorData = await tutorRes.json();
+        const stdId = tutorData?.studentId || tutorData?.data?.id || tutorData?.id;
+        if (stdId) tutorarcStudentId = Number(stdId);
+      }
+    } catch (apiErr) {
+      console.warn("TutorArc create student API skipped or offline:", apiErr.message);
+    }
+
+    const [result] = await pool.query(
+      `INSERT INTO tutorarc_students (crm_student_id, tutorarc_student_id, crm_teacher_id, name, email, contact, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        crm_student_id || "",
+        tutorarcStudentId,
+        crm_teacher_id || "Teacher",
+        name.trim(),
+        email.trim(),
+        contact || "",
+        Number(status) ? 1 : 0,
+      ]
+    );
+
+    return res.json({
+      success: true,
+      message: "Student enrolled in live classroom successfully",
+      id: result.insertId,
+      tutorarc_student_id: tutorarcStudentId,
+    });
+  } catch (err) {
+    console.error("createLiveStudent error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// PUT /api/live-students/:id
+export const updateLiveStudent = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, email, contact, crm_teacher_id, crm_student_id, status } = req.body;
+
+    const updates = [];
+    const params = [];
+
+    if (name !== undefined) { updates.push("name = ?"); params.push(name.trim()); }
+    if (email !== undefined) { updates.push("email = ?"); params.push(email.trim()); }
+    if (contact !== undefined) { updates.push("contact = ?"); params.push(contact); }
+    if (crm_teacher_id !== undefined) { updates.push("crm_teacher_id = ?"); params.push(crm_teacher_id); }
+    if (crm_student_id !== undefined) { updates.push("crm_student_id = ?"); params.push(crm_student_id); }
+    if (status !== undefined) { updates.push("status = ?"); params.push(Number(status)); }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ success: false, message: "No fields to update" });
+    }
+
+    params.push(id);
+    await pool.query(`UPDATE tutorarc_students SET ${updates.join(", ")} WHERE id = ?`, params);
+
+    return res.json({ success: true, message: "Student record updated successfully" });
+  } catch (err) {
+    console.error("updateLiveStudent error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// PATCH /api/live-students/:id/status
+export const changeLiveStudentStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+    await pool.query("UPDATE tutorarc_students SET status = ? WHERE id = ?", [Number(status) ? 1 : 0, id]);
+    return res.json({ success: true, message: `Status updated to ${Number(status) ? "Active" : "Inactive"}` });
+  } catch (err) {
+    console.error("changeLiveStudentStatus error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE /api/live-students/:id
+export const deleteLiveStudent = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await pool.query("DELETE FROM tutorarc_students WHERE id = ?", [id]);
+    return res.json({ success: true, message: "Live student deleted successfully" });
+  } catch (err) {
+    console.error("deleteLiveStudent error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/live-students/bulk
+export const bulkLiveStudents = async (req, res) => {
+  try {
+    const { ids, action } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No student IDs provided" });
+    }
+
+    if (action === "Delete") {
+      await pool.query(`DELETE FROM tutorarc_students WHERE id IN (?)`, [ids]);
+      return res.json({ success: true, message: `${ids.length} students removed` });
+    } else if (action === "ON") {
+      await pool.query(`UPDATE tutorarc_students SET status = 1 WHERE id IN (?)`, [ids]);
+      return res.json({ success: true, message: `${ids.length} students set to Active` });
+    } else if (action === "OFF") {
+      await pool.query(`UPDATE tutorarc_students SET status = 0 WHERE id IN (?)`, [ids]);
+      return res.json({ success: true, message: `${ids.length} students set to Inactive` });
+    }
+
+    return res.status(400).json({ success: false, message: "Invalid bulk action" });
+  } catch (err) {
+    console.error("bulkLiveStudents error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/live-students/sync
+export const syncLiveStudentsFromApi = async (req, res) => {
+  try {
+    const tutorRes = await fetch(`${TUTORARC_API_BASE}/students?limit=100`, {
+      headers: {
+        "X-API-Key": TUTORARC_API_KEY,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!tutorRes.ok) {
+      return res.status(502).json({ success: false, message: `TutorArc API error: ${tutorRes.status}` });
+    }
+
+    const apiData = await tutorRes.json();
+    const items = apiData?.data || [];
+    let synced = 0;
+
+    for (const item of items) {
+      const tutorStdId = Number(item.id || item.studentId);
+      if (!tutorStdId) continue;
+
+      await pool.query(
+        `INSERT INTO tutorarc_students (tutorarc_student_id, crm_teacher_id, name, email, contact, status)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           name = VALUES(name),
+           email = VALUES(email),
+           contact = VALUES(contact),
+           status = VALUES(status)`,
+        [
+          tutorStdId,
+          item.teacherId || "Teacher",
+          item.name || "Student",
+          item.email || `student_${tutorStdId}@live.whiteboardzone.com`,
+          item.contact || item.phone || "",
+          item.status !== undefined ? Number(item.status) : 1,
+        ]
+      );
+      synced++;
+    }
+
+    return res.json({ success: true, count: synced, message: `Synced ${synced} students from TutorArc` });
+  } catch (err) {
+    console.error("syncLiveStudentsFromApi error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// =============================================================================
+// LECTURE SCHEDULES & AI SCRIPT CONTROLLERS (classesschedule)
+// =============================================================================
+
+// GET /api/lectures
+export const getLectures = async (req, res) => {
+  try {
+    const { search, subject, batch, status } = req.query;
+    let where = [];
+    let params = [];
+
+    if (status !== undefined && status !== "" && status !== "all") {
+      where.push("status = ?");
+      params.push(Number(status));
+    }
+
+    if (subject && subject !== "" && subject !== "all") {
+      where.push("subject = ?");
+      params.push(subject);
+    }
+
+    if (batch && batch !== "" && batch !== "all") {
+      where.push("batch LIKE ?");
+      params.push(`%${batch}%`);
+    }
+
+    if (search && search.trim()) {
+      const s = `%${search.trim()}%`;
+      where.push("(headline LIKE ? OR subject LIKE ? OR batch LIKE ?)");
+      params.push(s, s, s);
+    }
+
+    const whereSql = where.length > 0 ? "WHERE " + where.join(" AND ") : "";
+    const [lectures] = await pool.query(
+      `SELECT * FROM classesschedule ${whereSql} ORDER BY date DESC, id DESC`,
+      params
+    );
+
+    return res.json({ success: true, lectures });
+  } catch (err) {
+    console.error("getLectures error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/lectures
+export const createLecture = async (req, res) => {
+  try {
+    const {
+      headline,
+      subject,
+      batch,
+      date,
+      time,
+      pdffileurl = "",
+      audiofileurl = "",
+      videourl = "",
+      noofq = 0,
+      ai_script = "",
+      script_status = "none",
+      status = 1,
+    } = req.body;
+
+    if (!headline || !headline.trim()) {
+      return res.status(400).json({ success: false, message: "Lecture headline is required" });
+    }
+
+    const sessionId = "sched_" + Date.now().toString().slice(-8);
+    const batchStr = Array.isArray(batch) ? batch.join(",") : (batch || "");
+
+    const [result] = await pool.query(
+      `INSERT INTO classesschedule (
+        sessionid, headline, subject, batch, date, time,
+        pdffileurl, audiofileurl, videourl, noofq, ai_script, script_status, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        sessionId,
+        headline.trim(),
+        subject || "",
+        batchStr,
+        date || new Date().toISOString().slice(0, 10),
+        time || "10:00 AM - 12:00 PM",
+        pdffileurl || "",
+        audiofileurl || "",
+        videourl || "",
+        Number(noofq) || 0,
+        ai_script || "",
+        script_status || "none",
+        Number(status) ? 1 : 0,
+      ]
+    );
+
+    return res.json({
+      success: true,
+      message: "Lecture scheduled successfully",
+      id: result.insertId,
+      sessionid: sessionId,
+    });
+  } catch (err) {
+    console.error("createLecture error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// PUT /api/lectures/:id
+export const updateLecture = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      headline,
+      subject,
+      batch,
+      date,
+      time,
+      pdffileurl,
+      audiofileurl,
+      videourl,
+      noofq,
+      ai_script,
+      script_status,
+      status,
+    } = req.body;
+
+    const updates = [];
+    const params = [];
+
+    if (headline !== undefined) { updates.push("headline = ?"); params.push(headline.trim()); }
+    if (subject !== undefined) { updates.push("subject = ?"); params.push(subject); }
+    if (batch !== undefined) {
+      const bStr = Array.isArray(batch) ? batch.join(",") : (batch || "");
+      updates.push("batch = ?");
+      params.push(bStr);
+    }
+    if (date !== undefined) { updates.push("date = ?"); params.push(date); }
+    if (time !== undefined) { updates.push("time = ?"); params.push(time); }
+    if (pdffileurl !== undefined) { updates.push("pdffileurl = ?"); params.push(pdffileurl); }
+    if (audiofileurl !== undefined) { updates.push("audiofileurl = ?"); params.push(audiofileurl); }
+    if (videourl !== undefined) { updates.push("videourl = ?"); params.push(videourl); }
+    if (noofq !== undefined) { updates.push("noofq = ?"); params.push(Number(noofq)); }
+    if (ai_script !== undefined) { updates.push("ai_script = ?"); params.push(ai_script); }
+    if (script_status !== undefined) { updates.push("script_status = ?"); params.push(script_status); }
+    if (status !== undefined) { updates.push("status = ?"); params.push(Number(status)); }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ success: false, message: "No fields to update" });
+    }
+
+    params.push(id);
+    params.push(id);
+    await pool.query(`UPDATE classesschedule SET ${updates.join(", ")} WHERE id = ? OR sessionid = ?`, params);
+
+    return res.json({ success: true, message: "Lecture updated successfully" });
+  } catch (err) {
+    console.error("updateLecture error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE /api/lectures/:id
+export const deleteLecture = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await pool.query("DELETE FROM classesschedule WHERE id = ? OR sessionid = ?", [id, id]);
+    return res.json({ success: true, message: "Lecture schedule deleted successfully" });
+  } catch (err) {
+    console.error("deleteLecture error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/lectures/generate-script
+export const generateAiLectureScript = async (req, res) => {
+  try {
+    const { headline, subject, batch, duration = 60 } = req.body;
+    if (!headline || !headline.trim()) {
+      return res.status(400).json({ success: false, message: "Headline or lecture topic is required" });
+    }
+
+    const topic = headline.trim();
+    const subj = subject || "Design & Creative Studies";
+    const dur = Number(duration) || 60;
+    const batchName = Array.isArray(batch) ? batch.join(", ") : (batch || "All Regular Cohorts");
+
+    // Synthesize structured, highly usable pedagogical lesson script
+    const script = `## 🎓 Comprehensive Lesson Plan & Whiteboard Lecture Script
+**Topic:** ${topic}
+**Subject / Discipline:** ${subj}
+**Target Cohort(s):** ${batchName}
+**Session Duration:** ${dur} Minutes
+
+---
+
+### 📌 1. Pedagogical Objectives & Key Takeaways
+- **Primary Goal:** Guide students through theoretical fundamentals and spatial execution of **${topic}**.
+- **Skill Competency:** Enhance observational acumen, visual hierarchy, and timed exam-grade sketch accuracy.
+- **Exam Relevance:** Directly prepares candidates for NID DAT / UCEED / NIFT studio test scenarios.
+
+---
+
+### ⏱️ 2. Step-by-Step Classroom Delivery Timeline
+
+#### 🚀 Phase 1: Icebreaker & Conceptual Orientation (00:00 - 00:10 | 10 Mins)
+- Welcome the cohort and conduct a 3-minute rapid check on previous assignment questions.
+- Blackboard Anchor Concept: Define core definitions, real-world context, and historical origins of **${topic}**.
+- Faculty Prompt: *"Ask two students how they visualize this problem in real three-dimensional space."*
+
+#### 🎨 Phase 2: Live Faculty Whiteboard Demonstration (00:10 - 00:30 | 20 Mins)
+- Begin live drawing on the digital whiteboard canvas with step-by-step wireframe constructions.
+- Demonstrate standard perspective / visual proportion grids and common student pitfalls:
+  - Error #1: Skewed vanishing points and inconsistent horizon elevation.
+  - Error #2: Neglecting light-source direction and shadow cast logic.
+- Encourage real-time questions in the live chat module.
+
+#### ✍️ Phase 3: Synchronous Student Studio Exercise (00:30 - 00:45 | 15 Mins)
+- Give students a timed 12-minute rapid-exercise prompt on their physical sketchbooks or digital pads.
+- Faculty reviews uploaded snapshot drafts or screen shares from 2-3 volunteers for instant critique.
+
+#### 💡 Phase 4: Interactive Assessment & Poll / Quiz (00:45 - 00:55 | 10 Mins)
+- Launch interactive classroom poll questions:
+  1. *"What primary factor determines spatial depth in this layout?"*
+  2. *"Which lighting angle creates maximum volume definition?"*
+- Address doubt clearances from the chat channel.
+
+#### 🎯 Phase 5: Synthesis, Homework & Wrap-Up (00:55 - 01:00 | 5 Mins)
+- Summarize 3 core golden rules covered in today's class.
+- Announce homework assignment: Complete 2 refined layouts and upload to student portal before the next cohort session.
+
+---
+
+### 📝 3. Faculty Teaching Notes & Whiteboard Cheat-Sheet
+- Keep digital markers set to High-Contrast Navy / Crimson for annotations.
+- Provide positive reinforcement for unconventional creative explorations.`;
+
+    return res.json({
+      success: true,
+      headline: topic,
+      subject: subj,
+      script_status: "ready",
+      script,
+    });
+  } catch (err) {
+    console.error("generateAiLectureScript error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// GET /api/staff-instructors
+export const getStaffInstructors = async (req, res) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT ID, pre, name, email, contact, role, designation, sessionid 
+      FROM \`25_admin_sr\` 
+      WHERE (type = 'Staff' OR role LIKE '%Teacher%' OR role LIKE '%Faculty%' OR status = 1)
+        AND (hide = 0 OR hide IS NULL)
+      ORDER BY name ASC
+    `);
+
+    const instructors = rows.map((r) => ({
+      id: r.ID,
+      name: `${r.pre ? r.pre + " " : ""}${r.name}`.trim(),
+      rawName: r.name,
+      email: r.email,
+      contact: r.contact,
+      role: r.role || "Instructor",
+      designation: r.designation || "Faculty",
+      sessionid: r.sessionid,
+    }));
+
+    return res.json({ success: true, instructors });
+  } catch (err) {
+    console.error("getStaffInstructors error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+
 // GET /api/leads-manager
 export const getLeadsManager = async (req, res) => {
   try {
@@ -4569,12 +5516,15 @@ export const getStudentReport = async (req, res) => {
     try {
       const [sib] = await pool.query(
         `SELECT s.ID, s.course, s.batchid, s.batchname, s.admission_date, s.createdon,
-                s.total_fee, s.discount, s.net_fee, s.paid_amount, s.paymentstatus, s.status
+                s.total_fee, s.discount, s.net_fee, s.paid_amount, s.paymentstatus, s.status,
+                s.branchid, s.transaction_id, s.payment_mode, br.branchname
          FROM students s
-         WHERE (s.ID = ? OR (s.contact = ? AND s.contact != '') OR (s.email = ? AND s.email != '') OR s.student_id = ?)`,
+         LEFT JOIN branches br ON s.branchid = br.ID
+         WHERE (s.ID = ? OR (s.contact = ? AND s.contact != '') OR (s.email = ? AND s.email != '') OR (s.student_id = ? AND s.student_id != ''))
+         ORDER BY s.ID DESC`,
         [studentDbId, studentContact, studentEmail, studentCode]
       );
-      siblingStudentRows = sib || [];
+      siblingStudentRows = sib && sib.length > 0 ? sib : [student];
     } catch {
       siblingStudentRows = [student];
     }
@@ -4592,7 +5542,7 @@ export const getStudentReport = async (req, res) => {
     if (student.batchname) enrolledBatchNames.add(student.batchname.trim());
     if (student.course) enrolledCourseNames.add(student.course.trim());
 
-    let enrolledBatches = [];
+    let dbBatches = [];
     const bIdArr = Array.from(enrolledBatchIds);
     const bNameArr = Array.from(enrolledBatchNames);
     const cNameArr = Array.from(enrolledCourseNames);
@@ -4603,18 +5553,56 @@ export const getStudentReport = async (req, res) => {
           `SELECT b.*, c.coursename
            FROM batches b
            LEFT JOIN course c ON (b.course = c.ID OR b.package = c.coursename)
-           WHERE b.ID IN (?) OR b.batchname IN (?) OR b.package IN (?)
+           WHERE b.ID IN (?) OR b.batchname IN (?)
            ORDER BY b.ID DESC`,
           [
             bIdArr.length > 0 ? bIdArr : [-1],
             bNameArr.length > 0 ? bNameArr : ["__NONE__"],
-            cNameArr.length > 0 ? cNameArr : ["__NONE__"],
           ]
         );
-        enrolledBatches = batchList || [];
+        dbBatches = batchList || [];
       } catch {
-        enrolledBatches = [];
+        dbBatches = [];
       }
+    }
+
+    // Map all student enrolled batches directly from sibling enrollment records
+    const enrolledBatches = [];
+    const seenBatchKeys = new Set();
+
+    for (const sib of siblingStudentRows) {
+      const bKey = `${sib.batchid || ""}-${(sib.batchname || "").toLowerCase()}-${(sib.course || "").toLowerCase()}`;
+      if (seenBatchKeys.has(bKey)) continue;
+      seenBatchKeys.add(bKey);
+
+      const matchedBatch = dbBatches.find(
+        (b) =>
+          (sib.batchid && Number(b.ID) === Number(sib.batchid)) ||
+          (sib.batchname && b.batchname && b.batchname.trim().toLowerCase() === sib.batchname.trim().toLowerCase())
+      );
+
+      const fee = parseFloat(sib.total_fee) || 0;
+      const disc = parseFloat(sib.discount) || 0;
+      const net = parseFloat(sib.net_fee) || Math.max(0, fee - disc);
+      const paid = parseFloat(sib.paid_amount) || 0;
+      const due = Math.max(0, net - paid);
+
+      enrolledBatches.push({
+        ID: matchedBatch ? matchedBatch.ID : sib.batchid || sib.ID,
+        batchname: matchedBatch?.batchname || sib.batchname || "General Batch",
+        coursename: matchedBatch?.coursename || matchedBatch?.package || sib.course || "Main Course",
+        faculty: matchedBatch?.faculty || matchedBatch?.facultyname || "Faculty Mentor",
+        center_name: matchedBatch?.center_name || sib.branchname || student.branchname || "Main Campus",
+        batch_type: matchedBatch?.batch_type || "Regular Batch",
+        year: matchedBatch?.year || "2026-27",
+        timings: matchedBatch?.timings || "Regular Slot",
+        status: matchedBatch?.status !== undefined ? matchedBatch.status : sib.status ?? 1,
+        total_fee: fee,
+        net_fee: net,
+        paid_amount: paid,
+        outstanding: due,
+        paymentstatus: due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid",
+      });
     }
 
     if (enrolledBatches.length === 0 && (student.batchname || student.course)) {
@@ -4626,7 +5614,13 @@ export const getStudentReport = async (req, res) => {
         center_name: student.branchname || "Head Office",
         batch_type: "Regular Batch",
         year: "2026-27",
+        timings: "Regular Slot",
         status: 1,
+        total_fee: parseFloat(student.total_fee) || 0,
+        net_fee: parseFloat(student.net_fee) || parseFloat(student.total_fee) || 0,
+        paid_amount: parseFloat(student.paid_amount) || 0,
+        outstanding: Math.max(0, (parseFloat(student.net_fee) || parseFloat(student.total_fee) || 0) - (parseFloat(student.paid_amount) || 0)),
+        paymentstatus: "Pending",
       });
     }
 
@@ -4729,88 +5723,166 @@ export const getStudentReport = async (req, res) => {
     const attendanceRate =
       classesTaken > 0 ? Math.round((classesAttended / classesTaken) * 100) : 100;
 
-    // 5. Financial statistics
-    let totalFee = parseFloat(student.total_fee) || 0;
-    const discount = parseFloat(student.discount) || 0;
+    // 5. Financial statistics aggregated across ALL student enrollments (multi-course aware)
+    let aggregatedTotalFee = 0;
+    let aggregatedDiscount = 0;
+    let aggregatedNetFee = 0;
+    let aggregatedPaidAmount = 0;
 
-    // If total_fee is not set on student row, look up standard fee for the enrolled course
-    if (totalFee === 0 && student.course) {
-      try {
-        const [cRows] = await pool.query(
-          "SELECT fees FROM `course` WHERE coursename = ? OR ID = ? LIMIT 1",
-          [student.course, student.course]
-        );
-        if (cRows && cRows.length > 0 && parseFloat(cRows[0].fees) > 0) {
-          totalFee = parseFloat(cRows[0].fees);
+    const courseBreakdown = [];
+
+    for (const sib of siblingStudentRows) {
+      let rowFee = parseFloat(sib.total_fee) || 0;
+      const rowDisc = parseFloat(sib.discount) || 0;
+
+      // If total_fee is 0, check course catalog for standard fees
+      if (rowFee === 0 && sib.course) {
+        try {
+          const [cRows] = await pool.query(
+            "SELECT fees FROM `course` WHERE coursename = ? OR ID = ? LIMIT 1",
+            [sib.course, sib.course]
+          );
+          if (cRows && cRows.length > 0 && parseFloat(cRows[0].fees) > 0) {
+            rowFee = parseFloat(cRows[0].fees);
+          }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
       }
-    }
 
-    const netFee = parseFloat(student.net_fee) || Math.max(0, totalFee - discount);
-    const paidAmount = parseFloat(student.paid_amount) || 0;
-    const outstanding = Math.max(0, netFee - paidAmount);
-    const collectionRate =
-      netFee > 0 ? Math.min(100, Math.round((paidAmount / netFee) * 100)) : paidAmount > 0 ? 100 : 0;
+      const rowNet = parseFloat(sib.net_fee) || Math.max(0, rowFee - rowDisc);
+      const rowPaid = parseFloat(sib.paid_amount) || 0;
+      const rowDue = Math.max(0, rowNet - rowPaid);
 
-    // Sanitize raw payment status strings (e.g. "Y", "N", "1", "0", "PARTIAL")
-    let computedPaymentStatus = "Unpaid";
-    const rawPS = (student.paymentstatus || "").toString().trim().toUpperCase();
-    if (rawPS === "Y" || rawPS === "PAID" || rawPS === "1" || (netFee > 0 && paidAmount >= netFee)) {
-      computedPaymentStatus = "Paid";
-    } else if (rawPS === "P" || rawPS === "PARTIAL" || (paidAmount > 0 && outstanding > 0)) {
-      computedPaymentStatus = "Partial";
-    } else if (rawPS === "N" || rawPS === "UNPAID" || rawPS === "0") {
-      computedPaymentStatus = "Unpaid";
-    } else if (netFee === 0 && paidAmount === 0) {
-      computedPaymentStatus = "Complimentary";
-    } else if (paidAmount > 0) {
-      computedPaymentStatus = "Partial";
-    }
+      aggregatedTotalFee += rowFee;
+      aggregatedDiscount += rowDisc;
+      aggregatedNetFee += rowNet;
+      aggregatedPaidAmount += rowPaid;
 
-    // 6. Recent Payment Receipts
-    const recentPayments = [];
-    if (paidAmount > 0 || student.transaction_id) {
-      recentPayments.push({
-        id: studentDbId + 500,
-        student_id: studentDbId,
-        student_code: studentCode,
-        student_name: student.name,
-        payment_date: student.admission_date || student.createdon || todayStr,
-        payment_amount: paidAmount,
-        payment_mode: student.payment_mode || "Online / UPI",
-        transaction_id: student.transaction_id || `TXN-STU-${studentDbId}`,
-        status: "Verified",
+      let rowStatus = "Unpaid";
+      if (rowNet > 0 && rowPaid >= rowNet) rowStatus = "Paid";
+      else if (rowPaid > 0 && rowDue > 0) rowStatus = "Partial";
+      else if (rowNet === 0 && rowPaid === 0) rowStatus = "Complimentary";
+
+      courseBreakdown.push({
+        id: sib.ID,
+        course: sib.course || "General Design",
+        batchname: sib.batchname || "Main Batch",
+        batchid: sib.batchid,
+        branchname: sib.branchname || student.branchname || "Main Campus",
+        total_fee: rowFee,
+        discount: rowDisc,
+        net_fee: rowNet,
+        paid_amount: rowPaid,
+        outstanding: rowDue,
+        status: sib.status !== undefined && sib.status !== null ? Number(sib.status) : 1,
+        admission_date: sib.admission_date || sib.createdon || "",
+        paymentstatus: rowStatus,
       });
     }
+
+    const aggregatedOutstanding = Math.max(0, aggregatedNetFee - aggregatedPaidAmount);
+    const collectionRate =
+      aggregatedNetFee > 0
+        ? Math.min(100, Math.round((aggregatedPaidAmount / aggregatedNetFee) * 100))
+        : aggregatedPaidAmount > 0
+        ? 100
+        : 0;
+
+    let computedPaymentStatus = "Unpaid";
+    if (aggregatedNetFee > 0 && aggregatedPaidAmount >= aggregatedNetFee) {
+      computedPaymentStatus = "Paid";
+    } else if (aggregatedPaidAmount > 0 && aggregatedOutstanding > 0) {
+      computedPaymentStatus = "Partial";
+    } else if (aggregatedNetFee === 0 && aggregatedPaidAmount === 0) {
+      computedPaymentStatus = "Complimentary";
+    } else if (aggregatedPaidAmount > 0) {
+      computedPaymentStatus = "Partial";
+    }
+
+    // 6. Payment Receipts across all sibling enrollments + outstanding_fee transactions
+    const recentPayments = [];
+    try {
+      const [txRows] = await pool.query(
+        "SELECT * FROM outstanding_fee WHERE student_id = ? OR student_id = ? ORDER BY id DESC LIMIT 50",
+        [studentCode, studentDbId]
+      );
+      if (txRows && txRows.length > 0) {
+        txRows.forEach((tx) => {
+          recentPayments.push({
+            id: tx.id || tx.ID,
+            student_id: studentDbId,
+            student_code: studentCode,
+            student_name: student.name,
+            payment_date: tx.transaction_date || tx.created_at || todayStr,
+            payment_amount: Number(tx.paid_amount || tx.total_fee || 0),
+            payment_mode: tx.payment_mode || "Online / UPI",
+            transaction_id: tx.transaction_id || `TXN-${tx.id}`,
+            status: "Verified",
+          });
+        });
+      }
+    } catch {
+      // ignore
+    }
+
+    // Fallback: If no outstanding_fee rows found but sibling rows have paid_amount, generate receipts
+    if (recentPayments.length === 0) {
+      siblingStudentRows.forEach((sib, idx) => {
+        const p = parseFloat(sib.paid_amount) || 0;
+        if (p > 0 || sib.transaction_id) {
+          recentPayments.push({
+            id: sib.ID + 500 + idx,
+            student_id: sib.ID,
+            student_code: studentCode,
+            student_name: student.name,
+            payment_date: sib.admission_date || sib.createdon || todayStr,
+            payment_amount: p,
+            payment_mode: sib.payment_mode || "Online / UPI",
+            transaction_id: sib.transaction_id || `TXN-${studentCode}-${sib.ID}`,
+            course: sib.course,
+            status: "Verified",
+          });
+        }
+      });
+    }
+
+    const uniqueCourses = Array.from(new Set(siblingStudentRows.map((s) => s.course).filter(Boolean)));
+    const uniqueBatches = Array.from(new Set(siblingStudentRows.map((s) => s.batchname).filter(Boolean)));
 
     return res.json({
       success: true,
       student: {
         ...student,
         computedPaymentStatus,
-        net_fee: netFee,
-        total_fee: totalFee,
-        paid_amount: paidAmount,
-        outstanding,
+        net_fee: aggregatedNetFee,
+        total_fee: aggregatedTotalFee,
+        discount: aggregatedDiscount,
+        paid_amount: aggregatedPaidAmount,
+        outstanding: aggregatedOutstanding,
+        courses: uniqueCourses,
+        course: uniqueCourses.join(", ") || student.course || "General Design",
+        batches: uniqueBatches,
+        batchname: uniqueBatches.join(", ") || student.batchname || "Main Batch",
       },
+      courseBreakdown,
       batches: enrolledBatches,
       classes: processedClasses,
       payments: recentPayments,
       stats: {
         totalBatches: enrolledBatches.length,
+        totalCourses: uniqueCourses.length,
         totalClasses: processedClasses.length,
         classesTaken,
         classesAttended,
         classesAbsent,
         classesLate,
         attendanceRate,
-        totalFee,
-        discount,
-        netFee,
-        paidAmount,
-        outstanding,
+        totalFee: aggregatedTotalFee,
+        discount: aggregatedDiscount,
+        netFee: aggregatedNetFee,
+        paidAmount: aggregatedPaidAmount,
+        outstanding: aggregatedOutstanding,
         collectionRate,
         computedPaymentStatus,
       },

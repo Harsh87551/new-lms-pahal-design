@@ -246,7 +246,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
     );
   };
-
   // Helper to extract 2-letter uppercase initials for avatar
   const getInitials = (name) => {
     if (!name) return "CR";

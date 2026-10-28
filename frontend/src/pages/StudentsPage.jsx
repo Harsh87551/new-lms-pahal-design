@@ -329,39 +329,178 @@ const StudentsPage = () => {
     );
   }, [students, feeStudent, getCanonicalStudentId]);
 
+  // Group raw student enrollment records by student entity so that a student enrolled in multiple courses appears in exactly ONE row
+  const groupedStudents = useMemo(() => {
+    if (!Array.isArray(students) || students.length === 0) return [];
+
+    const studentGroupMap = new Map();
+    const contactToKey = new Map();
+    const emailToKey = new Map();
+    const sidToKey = new Map();
+    const nameToKey = new Map();
+
+    students.forEach((rec) => {
+      const sid = rec.student_id ? String(rec.student_id).trim() : "";
+      const contact = rec.contact ? String(rec.contact).trim() : "";
+      const email = rec.email ? String(rec.email).trim().toLowerCase() : "";
+      const name = rec.name ? String(rec.name).trim().toLowerCase() : "";
+
+      // Determine matching group key
+      let groupKey = null;
+      if (sid && sidToKey.has(sid)) {
+        groupKey = sidToKey.get(sid);
+      } else if (contact && contactToKey.has(contact)) {
+        groupKey = contactToKey.get(contact);
+      } else if (email && emailToKey.has(email)) {
+        groupKey = emailToKey.get(email);
+      } else if (name && nameToKey.has(name) && !contact && !email) {
+        groupKey = nameToKey.get(name);
+      }
+
+      if (!groupKey) {
+        // Create a new key
+        groupKey = sid || (contact ? `contact:${contact}` : (email ? `email:${email}` : `id:${rec.ID}`));
+      }
+
+      // Associate all known identifiers with this groupKey
+      if (sid) sidToKey.set(sid, groupKey);
+      if (contact) contactToKey.set(contact, groupKey);
+      if (email) emailToKey.set(email, groupKey);
+      if (name) nameToKey.set(name, groupKey);
+
+      if (!studentGroupMap.has(groupKey)) {
+        studentGroupMap.set(groupKey, {
+          primary: { ...rec },
+          enrollments: [rec],
+        });
+      } else {
+        const group = studentGroupMap.get(groupKey);
+        group.enrollments.push(rec);
+        // Enrich primary with more complete fields if any were missing
+        if (!group.primary.student_id && rec.student_id) group.primary.student_id = rec.student_id;
+        if (!group.primary.contact && rec.contact) group.primary.contact = rec.contact;
+        if (!group.primary.email && rec.email) group.primary.email = rec.email;
+        if (!group.primary.branchname && rec.branchname) group.primary.branchname = rec.branchname;
+      }
+    });
+
+    return Array.from(studentGroupMap.values()).map(({ primary, enrollments }) => {
+      const courseSet = new Set();
+      const courseList = [];
+      const batchSet = new Set();
+      const batchList = [];
+      const allIds = [];
+
+      let totalFee = 0;
+      let totalDiscount = 0;
+      let totalNetFee = 0;
+      let totalPaid = 0;
+      let hasActive = false;
+
+      enrollments.forEach((e) => {
+        if (e.ID) allIds.push(e.ID);
+        const c = (e.course || "").trim();
+        if (c && !courseSet.has(c.toLowerCase())) {
+          courseSet.add(c.toLowerCase());
+          courseList.push(c);
+        }
+        const b = (e.batchname || "").trim();
+        if (b && !batchSet.has(b.toLowerCase())) {
+          batchSet.add(b.toLowerCase());
+          batchList.push(b);
+        }
+
+        const fee = parseFloat(e.total_fee) || 0;
+        const disc = parseFloat(e.discount) || 0;
+        const net = parseFloat(e.net_fee) || Math.max(0, fee - disc);
+        const paid = parseFloat(e.paid_amount) || 0;
+
+        totalFee += fee;
+        totalDiscount += disc;
+        totalNetFee += net;
+        totalPaid += paid;
+
+        if (e.status === 1 || e.status === "1" || e.status === undefined) {
+          hasActive = true;
+        }
+      });
+
+      const outstanding = Math.max(0, totalNetFee - totalPaid);
+
+      let computedStatus = "Unpaid";
+      if (totalNetFee > 0 && totalPaid >= totalNetFee) {
+        computedStatus = "Paid";
+      } else if (totalPaid > 0 && outstanding > 0) {
+        computedStatus = "Partial";
+      } else if (totalNetFee === 0 && totalPaid === 0) {
+        computedStatus = "Complimentary";
+      } else if (totalPaid > 0) {
+        computedStatus = "Partial";
+      }
+
+      const coursesString = courseList.join(", ");
+      const batchesString = batchList.join(", ");
+
+      return {
+        ...primary,
+        allIds,
+        enrollments,
+        courses: courseList,
+        course: coursesString || primary.course || "General Design",
+        batches: batchList,
+        batchname: batchesString || primary.batchname || "General",
+        total_fee: String(totalFee),
+        discount: String(totalDiscount),
+        net_fee: String(totalNetFee),
+        paid_amount: String(totalPaid),
+        outstanding,
+        computed_payment_status: computedStatus,
+        status: hasActive ? 1 : 0,
+      };
+    });
+  }, [students]);
+
   // KPI Statistics
-  const totalCount = students.length;
+  const totalCount = groupedStudents.length;
   const activeCount = useMemo(
     () =>
-      students.filter(
+      groupedStudents.filter(
         (s) => s.status === 1 || s.status === "1" || s.status === undefined
       ).length,
-    [students]
+    [groupedStudents]
   );
   const inactiveCount = useMemo(
-    () => students.filter((s) => s.status === 0 || s.status === "0").length,
-    [students]
+    () => groupedStudents.filter((s) => s.status === 0 || s.status === "0").length,
+    [groupedStudents]
   );
   const uniqueCoursesCount = useMemo(() => {
     const set = new Set();
-    students.forEach((s) => {
-      if (s.course && s.course.trim()) set.add(s.course.trim());
+    groupedStudents.forEach((s) => {
+      if (Array.isArray(s.courses)) {
+        s.courses.forEach((c) => set.add(c.trim()));
+      } else if (s.course && s.course.trim()) {
+        set.add(s.course.trim());
+      }
     });
     return set.size;
-  }, [students]);
+  }, [groupedStudents]);
 
   const pctActive = totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 100;
 
   // Client-side filtering logic
   const filteredStudents = useMemo(() => {
-    return students.filter((item) => {
+    return groupedStudents.filter((item) => {
       if (debouncedSearchKeyword.trim()) {
         const s = debouncedSearchKeyword.toLowerCase();
         const matchesName = (item.name || "").toLowerCase().includes(s);
         const matchesContact = (item.contact || "").toLowerCase().includes(s);
         const matchesId = (item.student_id || "").toLowerCase().includes(s);
-        const matchesCourse = (item.course || "").toLowerCase().includes(s);
-        const matchesBatch = (item.batchname || "").toLowerCase().includes(s);
+        const matchesCourse =
+          (item.course || "").toLowerCase().includes(s) ||
+          (Array.isArray(item.courses) && item.courses.some((c) => c.toLowerCase().includes(s)));
+        const matchesBatch =
+          (item.batchname || "").toLowerCase().includes(s) ||
+          (Array.isArray(item.batches) && item.batches.some((b) => b.toLowerCase().includes(s)));
         const matchesEmail = (item.email || "").toLowerCase().includes(s);
         if (!matchesName && !matchesContact && !matchesId && !matchesCourse && !matchesBatch && !matchesEmail) {
           return false;
@@ -375,7 +514,11 @@ const StudentsPage = () => {
         if (String(item.branchid || "") !== String(selectedBranch)) return false;
       }
       if (selectedCourse !== "" && selectedCourse !== "all") {
-        if ((item.course || "").toLowerCase() !== selectedCourse.toLowerCase()) return false;
+        const courseMatches =
+          (item.course || "").toLowerCase() === selectedCourse.toLowerCase() ||
+          (Array.isArray(item.courses) &&
+            item.courses.some((c) => c.toLowerCase() === selectedCourse.toLowerCase()));
+        if (!courseMatches) return false;
       }
       if (startDate) {
         const recDate = item.date || item.register_date || item.admission_date || item.createdon || "";
@@ -387,7 +530,7 @@ const StudentsPage = () => {
       }
       return true;
     });
-  }, [students, debouncedSearchKeyword, selectedStatus, selectedBranch, selectedCourse, startDate, endDate]);
+  }, [groupedStudents, debouncedSearchKeyword, selectedStatus, selectedBranch, selectedCourse, startDate, endDate]);
 
   // Reset pagination when filter criteria change
   useEffect(() => {
@@ -412,22 +555,32 @@ const StudentsPage = () => {
   // Checkbox Selection
   const isAllSelected =
     paginatedStudents.length > 0 &&
-    paginatedStudents.every((s) => selectedIds.includes(s.ID));
+    paginatedStudents.every((s) => {
+      const ids = s.allIds || [s.ID];
+      return ids.some((id) => selectedIds.includes(id));
+    });
 
   const handleSelectAll = (e) => {
     if (e.target.checked) {
-      const pageIds = paginatedStudents.map((s) => s.ID);
+      const pageIds = paginatedStudents.flatMap((s) => s.allIds || [s.ID]);
       setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
     } else {
-      const pageIds = new Set(paginatedStudents.map((s) => s.ID));
+      const pageIds = new Set(paginatedStudents.flatMap((s) => s.allIds || [s.ID]));
       setSelectedIds((prev) => prev.filter((id) => !pageIds.has(id)));
     }
   };
 
-  const handleToggleSelect = (id) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
+  const handleToggleSelect = (rowOrId) => {
+    const targetIds =
+      typeof rowOrId === "object" && rowOrId !== null
+        ? rowOrId.allIds || [rowOrId.ID]
+        : [rowOrId];
+    const isSelected = targetIds.some((id) => selectedIds.includes(id));
+    if (isSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !targetIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...targetIds])));
+    }
   };
 
   // Card filter click handler
@@ -679,7 +832,11 @@ const StudentsPage = () => {
     if (!confirmed) return;
 
     try {
-      await crmAPI.bulkStudents([student.ID], "Delete");
+      const idsToDelete =
+        Array.isArray(student.allIds) && student.allIds.length > 0
+          ? student.allIds
+          : [student.ID];
+      await crmAPI.bulkStudents(idsToDelete, "Delete");
       showSuccess(`Student "${student.name}" and all associated academic records deleted successfully.`);
       fetchStudents();
     } catch (err) {
@@ -703,11 +860,102 @@ const StudentsPage = () => {
     const batchTitle = student.batchname || (batchesList[0]?.name || "Batch Alpha 2026-27");
     const branchTitle = branches.find((b) => String(b.ID) === String(student.branchid))?.branchname || "Main Campus";
 
-    const totalFee = parseFloat(student.total_fee) || 45000;
-    const discount = parseFloat(student.discount) || 0;
-    const netFee = parseFloat(student.net_fee) || Math.max(0, totalFee - discount);
-    const paidAmount = parseFloat(student.paid_amount) || 28000;
-    const outstanding = Math.max(0, netFee - paidAmount);
+    let totalFee = parseFloat(student.total_fee) || 45000;
+    let discount = parseFloat(student.discount) || 0;
+    let netFee = parseFloat(student.net_fee) || Math.max(0, totalFee - discount);
+    let paidAmount = parseFloat(student.paid_amount) || 28000;
+    let outstanding = Math.max(0, netFee - paidAmount);
+
+    let enrolledBatches = [];
+    let courseBreakdown = [];
+
+    if (Array.isArray(student.enrollments) && student.enrollments.length > 0) {
+      totalFee = 0;
+      discount = 0;
+      netFee = 0;
+      paidAmount = 0;
+
+      student.enrollments.forEach((e, idx) => {
+        const fee = parseFloat(e.total_fee) || 0;
+        const disc = parseFloat(e.discount) || 0;
+        const net = parseFloat(e.net_fee) || Math.max(0, fee - disc);
+        const paid = parseFloat(e.paid_amount) || 0;
+        const due = Math.max(0, net - paid);
+
+        totalFee += fee;
+        discount += disc;
+        netFee += net;
+        paidAmount += paid;
+
+        enrolledBatches.push({
+          ID: e.batchid || 100 + idx,
+          batchname: e.batchname || `Batch #${idx + 1}`,
+          coursename: e.course || "Design Program",
+          faculty: "Prof. Arvind Sharma",
+          center_name: e.branchname || branchTitle,
+          batch_type: "Regular Program Batch",
+          year: "2026-27",
+          timings: "10:00 AM - 01:00 PM",
+          status: e.status ?? 1,
+          total_fee: fee,
+          net_fee: net,
+          paid_amount: paid,
+          outstanding: due,
+          paymentstatus: due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid",
+        });
+
+        courseBreakdown.push({
+          id: e.ID || idx + 1,
+          course: e.course || "Design Program",
+          batchname: e.batchname || "Main Batch",
+          total_fee: fee,
+          discount: disc,
+          net_fee: net,
+          paid_amount: paid,
+          outstanding: due,
+          status: e.status ?? 1,
+          admission_date: e.admission_date || e.createdon || "",
+          paymentstatus: due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid",
+        });
+      });
+
+      outstanding = Math.max(0, netFee - paidAmount);
+    } else {
+      enrolledBatches = [
+        {
+          ID: 101,
+          batchname: batchTitle,
+          coursename: courseTitle,
+          faculty: "Prof. Arvind Sharma",
+          center_name: branchTitle,
+          batch_type: "Regular Weekday Batch",
+          year: "2026-27",
+          timings: "10:00 AM - 01:00 PM",
+          status: 1,
+          total_fee: totalFee,
+          net_fee: netFee,
+          paid_amount: paidAmount,
+          outstanding: outstanding,
+          paymentstatus: paidAmount >= netFee && netFee > 0 ? "Paid" : paidAmount > 0 ? "Partial" : "Unpaid",
+        },
+      ];
+      courseBreakdown = [
+        {
+          id: studentDbId,
+          course: courseTitle,
+          batchname: batchTitle,
+          total_fee: totalFee,
+          discount: discount,
+          net_fee: netFee,
+          paid_amount: paidAmount,
+          outstanding: outstanding,
+          status: 1,
+          admission_date: student.admission_date || student.createdon || "",
+          paymentstatus: paidAmount >= netFee && netFee > 0 ? "Paid" : paidAmount > 0 ? "Partial" : "Unpaid",
+        },
+      ];
+    }
+
     const collectionRate = netFee > 0 ? Math.min(100, Math.round((paidAmount / netFee) * 100)) : 100;
     const computedPaymentStatus =
       paidAmount >= netFee && netFee > 0
@@ -715,32 +963,6 @@ const StudentsPage = () => {
         : paidAmount > 0 && outstanding > 0
         ? "Partial"
         : "Unpaid";
-
-    // Enrolled Batches List
-    const enrolledBatches = [
-      {
-        ID: 101,
-        batchname: batchTitle,
-        coursename: courseTitle,
-        faculty: "Prof. Arvind Sharma",
-        center_name: branchTitle,
-        batch_type: "Regular Weekday Batch",
-        year: "2026-27",
-        timings: "10:00 AM - 01:00 PM",
-        status: 1,
-      },
-      {
-        ID: 102,
-        batchname: `${batchTitle} - Portfolio & Studio Lab`,
-        coursename: courseTitle,
-        faculty: "Ms. Neha Verma",
-        center_name: branchTitle,
-        batch_type: "Weekend Special Batch",
-        year: "2026-27",
-        timings: "02:00 PM - 05:00 PM",
-        status: 1,
-      },
-    ];
 
     // Scheduled & Conducted Classes Roster
     const mockLectures = [
@@ -822,6 +1044,7 @@ const StudentsPage = () => {
     }
 
     return {
+      success: true,
       student: {
         ...student,
         computedPaymentStatus,
@@ -830,6 +1053,7 @@ const StudentsPage = () => {
         paid_amount: paidAmount,
         outstanding,
       },
+      courseBreakdown,
       batches: enrolledBatches,
       classes: processedClasses,
       payments: recentPayments,
@@ -940,6 +1164,52 @@ const StudentsPage = () => {
         (p.payment_date || "").includes(q)
     );
   }, [reportData, reportSearch]);
+
+  // Modal Course & Batch Fee Breakdown List
+  const breakdownList = useMemo(() => {
+    if (Array.isArray(reportData?.courseBreakdown) && reportData.courseBreakdown.length > 0) {
+      return reportData.courseBreakdown;
+    }
+    if (Array.isArray(reportStudent?.enrollments) && reportStudent.enrollments.length > 0) {
+      return reportStudent.enrollments.map((e, idx) => {
+        const fee = parseFloat(e.total_fee) || 0;
+        const disc = parseFloat(e.discount) || 0;
+        const net = parseFloat(e.net_fee) || Math.max(0, fee - disc);
+        const paid = parseFloat(e.paid_amount) || 0;
+        const due = Math.max(0, net - paid);
+        let ps = "Unpaid";
+        if (net > 0 && paid >= net) ps = "Paid";
+        else if (paid > 0 && due > 0) ps = "Partial";
+        else if (net === 0 && paid === 0) ps = "Complimentary";
+        return {
+          id: e.ID || idx + 1,
+          course: e.course || reportStudent.course || "Main Program",
+          batchname: e.batchname || "Main Batch",
+          total_fee: fee,
+          discount: disc,
+          net_fee: net,
+          paid_amount: paid,
+          outstanding: due,
+          paymentstatus: ps,
+          admission_date: e.admission_date || e.createdon || "",
+        };
+      });
+    }
+    return [
+      {
+        id: 1,
+        course: reportStudent?.course || "Main Course",
+        batchname: reportStudent?.batchname || "Main Batch",
+        total_fee: parseFloat(reportData?.stats?.totalFee ?? reportStudent?.total_fee ?? 0),
+        discount: parseFloat(reportData?.stats?.discount ?? reportStudent?.discount ?? 0),
+        net_fee: parseFloat(reportData?.stats?.netFee ?? reportStudent?.net_fee ?? 0),
+        paid_amount: parseFloat(reportData?.stats?.paidAmount ?? reportStudent?.paid_amount ?? 0),
+        outstanding: parseFloat(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0),
+        paymentstatus: reportData?.stats?.computedPaymentStatus || reportStudent?.computed_payment_status || "Unpaid",
+        admission_date: reportStudent?.admission_date || "",
+      },
+    ];
+  }, [reportData, reportStudent]);
 
   // Export Student Comprehensive Report CSV
   const handleExportStudentCSV = () => {
@@ -1391,7 +1661,8 @@ const StudentsPage = () => {
                   </tr>
                 ) : (
                   paginatedStudents.map((row, idx) => {
-                    const isSelected = selectedIds.includes(row.ID);
+                    const rowIds = row.allIds || [row.ID];
+                    const isSelected = rowIds.some((id) => selectedIds.includes(id));
                     const counselorTag = row.counselor_id || "1";
                     const hasValidCategory = row.category && !row.category.toLowerCase().includes("website");
                     const sourceTag = hasValidCategory ? row.category.toUpperCase() : null;
@@ -1406,7 +1677,7 @@ const StudentsPage = () => {
 
                     return (
                       <tr
-                        key={row.ID || idx}
+                        key={row.student_id || row.ID || idx}
                         className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
                       >
                         {/* Checkbox with Left Edge Status Color Strip */}
@@ -1422,7 +1693,7 @@ const StudentsPage = () => {
                             type="checkbox"
                             className="cv-checkbox"
                             checked={isSelected}
-                            onChange={() => handleToggleSelect(row.ID)}
+                            onChange={() => handleToggleSelect(row)}
                             aria-label={`Select ${row.name}`}
                           />
                         </td>
@@ -1479,13 +1750,27 @@ const StudentsPage = () => {
                         <td>
                           {courseTitle ? (
                             <div className="student-course-wrap">
-                              <div className="student-course-name">
+                              <div className="student-course-name" style={{ flexWrap: "wrap" }}>
                                 <BookOpen size={12} className="student-course-icon" />
-                                <span>{courseTitle}</span>
+                                <span title={courseTitle} style={{ wordBreak: "break-word" }}>
+                                  {courseTitle}
+                                </span>
+                                {row.courses && row.courses.length > 1 && (
+                                  <span
+                                    className="student-courses-count-pill"
+                                    title={`${row.courses.length} Enrolled Courses: ${courseTitle}`}
+                                  >
+                                    {row.courses.length} Courses
+                                  </span>
+                                )}
                               </div>
                               <div className="student-batch-meta">
-                                <span className="student-batch-pill">
-                                  <Users size={10} /> Batch: {batchTitle || "General"}
+                                <span
+                                  className="student-batch-pill"
+                                  title={batchTitle ? `Batches: ${batchTitle}` : "General"}
+                                  style={{ whiteSpace: "normal", wordBreak: "break-word" }}
+                                >
+                                  <Users size={10} style={{ flexShrink: 0 }} /> Batch: {batchTitle || "General"}
                                 </span>
                               </div>
                             </div>
@@ -2075,9 +2360,15 @@ const StudentsPage = () => {
                         {reportStudent?.contact || "No Contact"}
                       </span>
                       <span>•</span>
-                      <span>{reportStudent?.course || "General Course"}</span>
+                      <span title={reportStudent?.courses && reportStudent.courses.length > 0 ? reportStudent.courses.join(", ") : reportStudent?.course || "General Course"}>
+                        <BookOpen size={11} style={{ display: "inline", verticalAlign: "middle", marginRight: "3px" }} />
+                        Courses: {reportStudent?.courses && reportStudent.courses.length > 0 ? reportStudent.courses.join(", ") : reportStudent?.course || "General Course"}
+                      </span>
                       <span>•</span>
-                      <span>Batch: {reportStudent?.batchname || "Main Batch"}</span>
+                      <span title={reportStudent?.batches && reportStudent.batches.length > 0 ? reportStudent.batches.join(", ") : reportStudent?.batchname || "Main Batch"}>
+                        <Users size={11} style={{ display: "inline", verticalAlign: "middle", marginRight: "3px" }} />
+                        Batches: {reportStudent?.batches && reportStudent.batches.length > 0 ? reportStudent.batches.join(", ") : reportStudent?.batchname || "Main Batch"}
+                      </span>
                       <span>•</span>
                       <span className="batch-report-header-tag" style={{ background: "rgba(16, 185, 129, 0.15)", color: "#34d399", borderColor: "rgba(16, 185, 129, 0.3)" }}>
                         {reportStudent?.status === 1 || reportStudent?.status === "1" || reportStudent?.status === undefined
@@ -2170,7 +2461,7 @@ const StudentsPage = () => {
                           </span>
                         </div>
                         <div className="batch-kpi-sub">
-                          {reportStudent?.course || "Active Course Stream"}
+                          {reportStudent?.courses && reportStudent.courses.length > 0 ? reportStudent.courses.join(", ") : reportStudent?.course || "Active Course Stream"}
                         </div>
                       </div>
 
@@ -2200,7 +2491,7 @@ const StudentsPage = () => {
                         </div>
                       </div>
 
-                      {/* 4. Total Paid Amount */}
+                      {/* 4. Total Paid Amount (Fees Received) */}
                       <div
                         className={`batch-report-kpi-card ${
                           reportTab === "payments" ? "batch-report-kpi-card-active" : ""
@@ -2211,7 +2502,7 @@ const StudentsPage = () => {
                         title="Click to view payment receipts and transactions"
                       >
                         <div className="batch-kpi-top">
-                          <span className="batch-kpi-label">Total Paid</span>
+                          <span className="batch-kpi-label">Fees Received</span>
                           <div className="batch-kpi-icon-wrap batch-kpi-icon-green">
                             <Wallet size={16} />
                           </div>
@@ -2226,7 +2517,7 @@ const StudentsPage = () => {
                         </div>
                       </div>
 
-                      {/* 5. Outstanding Dues */}
+                      {/* 5. Outstanding Fees */}
                       <div
                         className={`batch-report-kpi-card ${
                           reportTab === "fees" ? "batch-report-kpi-card-active" : ""
@@ -2237,7 +2528,7 @@ const StudentsPage = () => {
                         title="Click to view balance dues"
                       >
                         <div className="batch-kpi-top">
-                          <span className="batch-kpi-label">Outstanding Dues</span>
+                          <span className="batch-kpi-label">Outstanding Fees</span>
                           <div className="batch-kpi-icon-wrap batch-kpi-icon-red">
                             <AlertCircle size={16} />
                           </div>
@@ -2700,18 +2991,19 @@ const StudentsPage = () => {
                             <thead>
                               <tr>
                                 <th style={{ width: "50px", textAlign: "center" }}>SN</th>
-                                <th style={{ minWidth: "240px" }}>Batch Name &amp; ID</th>
+                                <th style={{ minWidth: "220px" }}>Batch Name &amp; ID</th>
                                 <th style={{ minWidth: "160px" }}>Course / Stream</th>
-                                <th style={{ minWidth: "150px" }}>Campus / Center</th>
-                                <th style={{ minWidth: "170px" }}>Faculty Mentor</th>
-                                <th style={{ width: "150px" }}>Session / Timings</th>
+                                <th style={{ minWidth: "140px" }}>Campus / Center</th>
+                                <th style={{ minWidth: "160px" }}>Faculty Mentor</th>
+                                <th style={{ width: "140px" }}>Session / Timings</th>
+                                <th style={{ width: "160px", textAlign: "right" }}>Fee &amp; Dues</th>
                                 <th style={{ width: "110px", textAlign: "center" }}>Status</th>
                               </tr>
                             </thead>
                             <tbody>
                               {modalFilteredBatches.length === 0 ? (
                                 <tr>
-                                  <td colSpan={7} className="batch-empty-table-cell">
+                                  <td colSpan={8} className="batch-empty-table-cell">
                                     No batches found matching your search.
                                   </td>
                                 </tr>
@@ -2759,6 +3051,14 @@ const StudentsPage = () => {
                                       </div>
                                       <div style={{ fontSize: "11px", color: "#64748b" }}>
                                         {b.timings || "Regular Slot"}
+                                      </div>
+                                    </td>
+                                    <td style={{ textAlign: "right" }}>
+                                      <div style={{ fontWeight: 700, fontSize: "12.5px", color: "#1e293b" }}>
+                                        {formatCurrency(b.net_fee ?? b.total_fee ?? 0)}
+                                      </div>
+                                      <div style={{ fontSize: "11px", color: Number(b.outstanding ?? 0) > 0 ? "#dc2626" : "#059669", fontWeight: 600 }}>
+                                        {Number(b.outstanding ?? 0) > 0 ? `Due: ${formatCurrency(b.outstanding)}` : "Fully Paid"}
                                       </div>
                                     </td>
                                     <td style={{ textAlign: "center" }}>
@@ -2856,8 +3156,8 @@ const StudentsPage = () => {
                               boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
                             }}
                           >
-                            <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
-                              Total Paid to Date
+                            <span style={{ fontSize: "11px", fontWeight: 700, color: "#047857", textTransform: "uppercase" }}>
+                              Fees Received (Paid)
                             </span>
                             <div style={{ fontSize: "20px", fontWeight: 800, color: "#059669", marginTop: "4px" }}>
                               {formatCurrency(reportData?.stats?.paidAmount ?? reportStudent?.paid_amount ?? 0)}
@@ -2876,8 +3176,8 @@ const StudentsPage = () => {
                               boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
                             }}
                           >
-                            <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
-                              Remaining Dues
+                            <span style={{ fontSize: "11px", fontWeight: 700, color: "#b91c1c", textTransform: "uppercase" }}>
+                              Outstanding Fees
                             </span>
                             <div
                               style={{
@@ -2892,6 +3192,149 @@ const StudentsPage = () => {
                             <span style={{ fontSize: "11px", color: "#94a3b8" }}>
                               Status: {reportData?.stats?.computedPaymentStatus || "Pending"}
                             </span>
+                          </div>
+                        </div>
+
+                        {/* Multi-Course Reassurance Banner */}
+                        <div className="student-fee-banner">
+                          <BookOpen size={16} style={{ flexShrink: 0 }} />
+                          <span>
+                            <b>Clear Financial Ledger:</b> Fees received and outstanding dues are fully aggregated across all enrolled courses ({breakdownList.length}) for {reportStudent?.name}. See course-by-course breakdown below to avoid any misunderstanding.
+                          </span>
+                        </div>
+
+                        {/* Course-wise & Batch-wise Fee Ledger Breakdown Card */}
+                        <div className="student-fee-breakdown-card">
+                          <div className="student-fee-breakdown-header">
+                            <div className="student-fee-breakdown-title">
+                              <BookOpen size={16} color="#4f46e5" />
+                              <span>Course-wise &amp; Batch-wise Fee Breakdown</span>
+                              <span className="student-fee-breakdown-badge">
+                                {breakdownList.length} {breakdownList.length === 1 ? "Course Record" : "Enrolled Courses"}
+                              </span>
+                            </div>
+                            <div className="student-fee-breakdown-summary-pills">
+                              <span className="student-fee-pill-received">
+                                Fees Received: <b>{formatCurrency(reportData?.stats?.paidAmount ?? reportStudent?.paid_amount ?? 0)}</b>
+                              </span>
+                              <span className="student-fee-pill-due">
+                                Outstanding Fees: <b>{formatCurrency(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0)}</b>
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="batch-table-wrap">
+                            <table className="batch-inner-table batch-report-table student-fee-ledger-table">
+                              <thead>
+                                <tr>
+                                  <th style={{ width: "45px", textAlign: "center" }}>#</th>
+                                  <th style={{ minWidth: "170px" }}>Course / Stream</th>
+                                  <th style={{ minWidth: "200px" }}>Assigned Batch</th>
+                                  <th style={{ width: "115px", textAlign: "right" }}>Course Fee</th>
+                                  <th style={{ width: "95px", textAlign: "right" }}>Discount</th>
+                                  <th style={{ width: "115px", textAlign: "right" }}>Net Fee</th>
+                                  <th style={{ width: "135px", textAlign: "right", color: "#047857" }}>Fees Received</th>
+                                  <th style={{ width: "135px", textAlign: "right", color: "#b91c1c" }}>Outstanding Fees</th>
+                                  <th style={{ width: "115px", textAlign: "center" }}>Payment Status</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {breakdownList.map((item, idx) => {
+                                  const fee = parseFloat(item.total_fee) || 0;
+                                  const disc = parseFloat(item.discount) || 0;
+                                  const net = parseFloat(item.net_fee) || Math.max(0, fee - disc);
+                                  const paid = parseFloat(item.paid_amount) || 0;
+                                  const due = Math.max(0, net - paid);
+                                  const ps = item.paymentstatus || (due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid");
+
+                                  return (
+                                    <tr key={item.id || idx}>
+                                      <td style={{ textAlign: "center", fontWeight: 700, color: "#64748b" }}>
+                                        #{idx + 1}
+                                      </td>
+                                      <td>
+                                        <div style={{ fontWeight: 700, color: "#1e293b", fontSize: "13px" }}>
+                                          {item.course}
+                                        </div>
+                                        {item.admission_date && (
+                                          <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
+                                            Enrolled: {formatDateDisplay(item.admission_date)}
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td>
+                                        <span className="student-batch-pill" style={{ whiteSpace: "normal" }}>
+                                          <Users size={10} style={{ flexShrink: 0 }} /> {item.batchname || "Main Batch"}
+                                        </span>
+                                      </td>
+                                      <td style={{ textAlign: "right", fontWeight: 600 }}>{formatCurrency(fee)}</td>
+                                      <td style={{ textAlign: "right", color: "#64748b" }}>{formatCurrency(disc)}</td>
+                                      <td style={{ textAlign: "right", fontWeight: 700, color: "#2563eb" }}>{formatCurrency(net)}</td>
+                                      <td style={{ textAlign: "right", fontWeight: 700, color: "#059669", background: "rgba(236, 253, 245, 0.6)" }}>
+                                        {formatCurrency(paid)}
+                                      </td>
+                                      <td
+                                        style={{
+                                          textAlign: "right",
+                                          fontWeight: 700,
+                                          color: due > 0 ? "#dc2626" : "#059669",
+                                          background: due > 0 ? "rgba(254, 242, 242, 0.6)" : "transparent",
+                                        }}
+                                      >
+                                        {formatCurrency(due)}
+                                      </td>
+                                      <td style={{ textAlign: "center" }}>
+                                        <span className={`student-status-badge student-status-${ps.toLowerCase()}`}>
+                                          {ps === "Paid" ? "● Paid" : ps === "Partial" ? "● Partial" : "● Unpaid"}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                              <tfoot>
+                                <tr style={{ background: "#f8fafc", fontWeight: 800, borderTop: "2px solid #cbd5e1" }}>
+                                  <td colSpan={3} style={{ textAlign: "right", color: "#1e293b", fontSize: "13px" }}>
+                                    TOTAL FOR ALL ENROLLED COURSES:
+                                  </td>
+                                  <td style={{ textAlign: "right", fontSize: "13px" }}>
+                                    {formatCurrency(reportData?.stats?.totalFee ?? reportStudent?.total_fee ?? 0)}
+                                  </td>
+                                  <td style={{ textAlign: "right", color: "#64748b", fontSize: "13px" }}>
+                                    {formatCurrency(reportData?.stats?.discount ?? reportStudent?.discount ?? 0)}
+                                  </td>
+                                  <td style={{ textAlign: "right", color: "#2563eb", fontSize: "13.5px" }}>
+                                    {formatCurrency(reportData?.stats?.netFee ?? reportStudent?.net_fee ?? 0)}
+                                  </td>
+                                  <td style={{ textAlign: "right", color: "#059669", fontSize: "13.5px", background: "rgba(236, 253, 245, 0.9)" }}>
+                                    {formatCurrency(reportData?.stats?.paidAmount ?? reportStudent?.paid_amount ?? 0)}
+                                  </td>
+                                  <td
+                                    style={{
+                                      textAlign: "right",
+                                      color: Number(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0) > 0 ? "#dc2626" : "#059669",
+                                      fontSize: "13.5px",
+                                      background: Number(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0) > 0 ? "rgba(254, 242, 242, 0.9)" : "transparent",
+                                    }}
+                                  >
+                                    {formatCurrency(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0)}
+                                  </td>
+                                  <td style={{ textAlign: "center" }}>
+                                    <span
+                                      className={`student-status-badge student-status-${(
+                                        reportData?.stats?.computedPaymentStatus ||
+                                        reportStudent?.computed_payment_status ||
+                                        "unpaid"
+                                      ).toLowerCase()}`}
+                                    >
+                                      {reportData?.stats?.computedPaymentStatus ||
+                                        reportStudent?.computed_payment_status ||
+                                        "Unpaid"}
+                                    </span>
+                                  </td>
+                                </tr>
+                              </tfoot>
+                            </table>
                           </div>
                         </div>
 

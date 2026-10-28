@@ -151,9 +151,17 @@ const AppRoutes = () => {
         <Route path="/batch-details" element={<Navigate to="/batches" replace/>}/>
         <Route path="/batchdetails" element={<Navigate to="/batches" replace/>}/>
 
-        {/* Lectures & Materials */}
+        {/* Digital Classroom, Live Whiteboard Classes & Lectures */}
         <Route path="/classes" element={<ProtectedRoute><OnlineClassesPage /></ProtectedRoute>}/>
         <Route path="/online-classes" element={<Navigate to="/classes" replace/>}/>
+        <Route path="/live-class" element={<ProtectedRoute><OnlineClassesPage /></ProtectedRoute>}/>
+        <Route path="/live-classes" element={<Navigate to="/classes" replace/>}/>
+        <Route path="/add-live-class" element={<ProtectedRoute><OnlineClassesPage /></ProtectedRoute>}/>
+        <Route path="/add-new-class" element={<ProtectedRoute><OnlineClassesPage /></ProtectedRoute>}/>
+        <Route path="/students-live" element={<ProtectedRoute><OnlineClassesPage /></ProtectedRoute>}/>
+        <Route path="/add-student-live" element={<ProtectedRoute><OnlineClassesPage /></ProtectedRoute>}/>
+        <Route path="/addclasses" element={<ProtectedRoute><OnlineClassesPage /></ProtectedRoute>}/>
+        <Route path="/lectures" element={<ProtectedRoute><OnlineClassesPage /></ProtectedRoute>}/>
         <Route path="/lessons" element={<ProtectedRoute><LmsLessonsPage /></ProtectedRoute>}/>
         <Route path="/materials" element={<ProtectedRoute><LmsMaterialsPage /></ProtectedRoute>}/>
 

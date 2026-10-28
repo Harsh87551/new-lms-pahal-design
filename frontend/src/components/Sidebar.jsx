@@ -314,6 +314,8 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
     isSection: false,
     submenus: [
       { id: 221, name: "Live Online Classes", url: "/classes", icon: "fa fa-desktop", sort: "2.21" },
+      { id: 224, name: "Live Class Students", url: "/students-live", icon: "fa fa-users", sort: "2.24" },
+      { id: 225, name: "Classroom Schedules & AI", url: "/addclasses", icon: "fa fa-calendar-check-o", sort: "2.25" },
       { id: 222, name: "Recorded Video Lectures", url: "/lessons", icon: "fa fa-play-circle", sort: "2.22" },
       { id: 223, name: "Study Materials & Notes", url: "/materials", icon: "fa fa-file-text-o", sort: "2.23" },
     ],

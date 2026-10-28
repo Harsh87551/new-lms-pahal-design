@@ -99,6 +99,34 @@ export const crmAPI = {
     createOnlineClass: (data) => api.post("/classes", data),
     updateOnlineClass: (id, data) => api.put(`/classes/${id}`, data),
     deleteOnlineClass: (id) => api.delete(`/classes/${id}`),
+
+    // Live Classes (TutorArc & WhiteboardZone)
+    getLiveClasses: (params) => api.get("/live-classes", { params }),
+    createLiveClass: (data) => api.post("/live-classes", data),
+    updateLiveClass: (id, data) => api.put(`/live-classes/${id}`, data),
+    changeLiveClassStatus: (id, status) => api.patch(`/live-classes/${id}/status`, { status }),
+    deleteLiveClass: (id) => api.delete(`/live-classes/${id}`),
+    bulkLiveClasses: (ids, action) => api.post("/live-classes/bulk", { ids, action }),
+    syncLiveClasses: () => api.post("/live-classes/sync"),
+
+    // Live Students
+    getLiveStudents: (params) => api.get("/live-students", { params }),
+    createLiveStudent: (data) => api.post("/live-students", data),
+    updateLiveStudent: (id, data) => api.put(`/live-students/${id}`, data),
+    changeLiveStudentStatus: (id, status) => api.patch(`/live-students/${id}/status`, { status }),
+    deleteLiveStudent: (id) => api.delete(`/live-students/${id}`),
+    bulkLiveStudents: (ids, action) => api.post("/live-students/bulk", { ids, action }),
+    syncLiveStudents: () => api.post("/live-students/sync"),
+
+    // Lectures & Lesson Plans
+    getLectures: (params) => api.get("/lectures", { params }),
+    createLecture: (data) => api.post("/lectures", data),
+    updateLecture: (id, data) => api.put(`/lectures/${id}`, data),
+    deleteLecture: (id) => api.delete(`/lectures/${id}`),
+    generateLectureScript: (data) => api.post("/lectures/generate-script", data),
+
+    // Staff Instructors
+    getStaffInstructors: () => api.get("/staff-instructors"),
     // Leads
     getLeadsManager: (params) => api.get("/leads-manager", { params }),
     createLead: (data) => api.post("/leads-manager", data),

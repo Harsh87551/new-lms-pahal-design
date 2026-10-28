@@ -24,6 +24,26 @@ import {
   createOnlineClass,
   updateOnlineClass,
   deleteOnlineClass,
+  getLiveClasses,
+  createLiveClass,
+  updateLiveClass,
+  changeLiveClassStatus,
+  deleteLiveClass,
+  bulkLiveClasses,
+  syncLiveClassesFromApi,
+  getLiveStudents,
+  createLiveStudent,
+  updateLiveStudent,
+  changeLiveStudentStatus,
+  deleteLiveStudent,
+  bulkLiveStudents,
+  syncLiveStudentsFromApi,
+  getLectures,
+  createLecture,
+  updateLecture,
+  deleteLecture,
+  generateAiLectureScript,
+  getStaffInstructors,
   getLeadsManager,
   getCollegeLeads,
   allotCollegeLead,
@@ -137,6 +157,34 @@ router.get("/classes", getOnlineClasses);
 router.post("/classes", createOnlineClass);
 router.put("/classes/:id", updateOnlineClass);
 router.delete("/classes/:id", deleteOnlineClass);
+
+// Live Interactive Classes (TutorArc & WhiteboardZone)
+router.get("/live-classes", getLiveClasses);
+router.post("/live-classes", createLiveClass);
+router.put("/live-classes/:id", updateLiveClass);
+router.patch("/live-classes/:id/status", changeLiveClassStatus);
+router.delete("/live-classes/:id", deleteLiveClass);
+router.post("/live-classes/bulk", bulkLiveClasses);
+router.post("/live-classes/sync", syncLiveClassesFromApi);
+
+// Live Students (TutorArc Students)
+router.get("/live-students", getLiveStudents);
+router.post("/live-students", createLiveStudent);
+router.put("/live-students/:id", updateLiveStudent);
+router.patch("/live-students/:id/status", changeLiveStudentStatus);
+router.delete("/live-students/:id", deleteLiveStudent);
+router.post("/live-students/bulk", bulkLiveStudents);
+router.post("/live-students/sync", syncLiveStudentsFromApi);
+
+// Classroom Lectures & AI Lesson Plans
+router.get("/lectures", getLectures);
+router.post("/lectures", createLecture);
+router.put("/lectures/:id", updateLecture);
+router.delete("/lectures/:id", deleteLecture);
+router.post("/lectures/generate-script", generateAiLectureScript);
+
+// Staff Instructors & Teachers
+router.get("/staff-instructors", getStaffInstructors);
 
 // Leads Routes
 router.get("/leads-manager", getLeadsManager);
