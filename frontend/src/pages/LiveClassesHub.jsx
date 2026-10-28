@@ -568,6 +568,35 @@ const LiveClassesHub = () => {
   const lecturesWithAi = useMemo(() => lectures.filter((l) => Boolean(l.ai_script)).length, [lectures]);
   const lecturesWithAssets = useMemo(() => lectures.filter((l) => Boolean(l.pdffileurl || l.videourl)).length, [lectures]);
 
+  // Export Live Students List as CSV
+  const handleExportLiveStudentsCSV = () => {
+    const list = selectedStudentIds.length > 0
+      ? liveStudents.filter((s) => selectedStudentIds.includes(s.id))
+      : liveStudents;
+    if (!list || list.length === 0) {
+      showWarning("No live student records available to export.");
+      return;
+    }
+    const headers = ["Student ID", "Full Name", "Email Address", "Assigned Faculty", "Status", "Joined On"];
+    const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = list.map((s) => [
+      escapeCsv(s.id),
+      escapeCsv(s.name),
+      escapeCsv(s.email),
+      escapeCsv(s.teacher_name || s.teacher || "All Mentors"),
+      escapeCsv(Number(s.status) === 1 ? "Active" : "Inactive"),
+      escapeCsv(s.created_at ? new Date(s.created_at).toLocaleDateString("en-IN") : "-"),
+    ].join(","));
+    const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + encodeURIComponent([headers.join(","), ...rows].join("\n"));
+    const link = document.createElement("a");
+    link.setAttribute("href", csvContent);
+    link.setAttribute("download", `Live_Students_List_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showSuccess(`Exported ${list.length} student record${list.length === 1 ? "" : "s"} successfully!`);
+  };
+
   // Top Action Bar passed into AdminLayout actions prop
   const hubHeaderActions = (
     <div className="lead-header-actions">
@@ -601,6 +630,15 @@ const LiveClassesHub = () => {
 
       {activeTab === 1 && (
         <>
+          <button
+            type="button"
+            className="btn-dash-refresh"
+            onClick={handleExportLiveStudentsCSV}
+            title="Export live students list as CSV spreadsheet"
+          >
+            <Download size={14} style={{ color: "#059669" }} />
+            <span>Export Students List</span>
+          </button>
           <button
             type="button"
             className="btn-dash-refresh"

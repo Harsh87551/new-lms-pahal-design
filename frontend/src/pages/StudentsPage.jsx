@@ -39,6 +39,7 @@ import {
   ExternalLink,
   User,
   Receipt,
+  Download,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI, dashboardAPI } from "../services/api";
@@ -1262,8 +1263,88 @@ const StudentsPage = () => {
     window.print();
   };
 
+  // Export Students Directory List as CSV spreadsheet
+  const handleExportStudentsList = () => {
+    const list =
+      selectedIds.length > 0
+        ? filteredStudents.filter((s) => (s.allIds || [s.ID]).some((id) => selectedIds.includes(id)))
+        : filteredStudents;
+
+    if (!list || list.length === 0) {
+      showWarning("No student records available to export.");
+      return;
+    }
+
+    const headers = [
+      "Login ID",
+      "Student Name",
+      "Mobile Contact",
+      "Email Address",
+      "Centre / Branch",
+      "Enrolled Course(s)",
+      "Batch Cohort(s)",
+      "Total Fee (INR)",
+      "Discount (INR)",
+      "Net Payable Fee (INR)",
+      "Paid Amount (INR)",
+      "Outstanding Dues (INR)",
+      "Payment Status",
+      "Student Status",
+      "Admission / Registration Date",
+    ];
+
+    const escapeCsv = (val) => {
+      if (val === null || val === undefined) return '""';
+      const str = String(val).replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    const rows = list.map((s) => {
+      const loginId = getCanonicalStudentId(s) || s.student_id || s.ID || "";
+      const regDate = formatDateDisplay(s.date || s.register_date || s.admission_date || s.createdon || "");
+      const isActive = s.status === 1 || s.status === "1" || s.status === undefined;
+      return [
+        escapeCsv(loginId),
+        escapeCsv(s.name || ""),
+        escapeCsv(s.contact || ""),
+        escapeCsv(s.email || ""),
+        escapeCsv(s.branchname || ""),
+        escapeCsv(s.course || ""),
+        escapeCsv(s.batchname || ""),
+        Number(s.total_fee || 0),
+        Number(s.discount || 0),
+        Number(s.net_fee || s.total_fee || 0),
+        Number(s.paid_amount || 0),
+        Number(s.outstanding || 0),
+        escapeCsv(s.computed_payment_status || "Unpaid"),
+        escapeCsv(isActive ? "Active" : "Inactive"),
+        escapeCsv(regDate || ""),
+      ].join(",");
+    });
+
+    const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + encodeURIComponent([headers.join(","), ...rows].join("\n"));
+    const link = document.createElement("a");
+    link.setAttribute("href", csvContent);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    link.setAttribute("download", `Students_List_${dateStr}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    showSuccess(`Exported ${list.length} student record${list.length === 1 ? "" : "s"} successfully!`);
+  };
+
   const studentActions = (
     <div className="lead-header-actions">
+      <button
+        type="button"
+        className="btn-dash-refresh"
+        onClick={handleExportStudentsList}
+        title="Export students list as CSV spreadsheet"
+      >
+        <Download size={14} style={{ color: "#059669" }} />
+        <span>Export Students List</span>
+      </button>
       <button
         type="button"
         className="btn-dash-refresh"
@@ -1286,7 +1367,7 @@ const StudentsPage = () => {
   );
 
   return (
-    <AdminLayout actions={studentActions}>
+    <AdminLayout actions={studentActions} onExportData={handleExportStudentsList}>
       <div className="cv-modern-container students-page-container">
         {/* 4 KPI Summary Cards Grid with Vibrant Gradients & Micro-Badges */}
         <div className="cv-kpi-grid">

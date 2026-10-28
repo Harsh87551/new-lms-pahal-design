@@ -322,8 +322,9 @@
   color: #64748b;
 }
 
-/* Status Color Strip on Row Left Edge (matching Image 4) */
-.cv-td-select {
+/* Status Color Strip on Row Left Edge - 94% Full Row Height */
+.cv-td-select,
+.cv-th-select {
   position: relative !important;
 }
 
@@ -333,7 +334,7 @@
   top: 50%;
   transform: translateY(-50%);
   width: 4.5px;
-  height: 28px;
+  height: 94%;
   border-radius: 0 4px 4px 0;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
@@ -341,8 +342,8 @@
 }
 
 .cv-table-row:hover .cv-row-status-strip {
-  height: 34px;
-  width: 5px;
+  height: 94%;
+  width: 5.5px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
 }
 
