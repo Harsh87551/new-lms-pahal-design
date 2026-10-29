@@ -108,6 +108,15 @@ export const crmAPI = {
     deleteLiveClass: (id) => api.delete(`/live-classes/${id}`),
     bulkLiveClasses: (ids, action) => api.post("/live-classes/bulk", { ids, action }),
     syncLiveClasses: () => api.post("/live-classes/sync"),
+    uploadClassDocument: (formData, onProgress) =>
+      api.post("/live-classes/upload-document", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+        onUploadProgress: (progressEvent) => {
+          if (onProgress && progressEvent.total) {
+            onProgress(Math.round((progressEvent.loaded * 100) / progressEvent.total));
+          }
+        },
+      }),
 
     // Live Students
     getLiveStudents: (params) => api.get("/live-students", { params }),

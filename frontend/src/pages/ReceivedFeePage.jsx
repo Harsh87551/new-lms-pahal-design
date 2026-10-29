@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { CheckCircle, AlertTriangle, PlusCircle, Users, Search, Filter, RefreshCw, CreditCard, Phone, Edit2, MessageCircle, X, DollarSign, AlertCircle, PiggyBank, Clock, CheckSquare } from "lucide-react";
+import { CheckCircle, AlertTriangle, PlusCircle, Users, Search, Filter, RefreshCw, CreditCard, Phone, Edit2, MessageCircle, X, DollarSign, AlertCircle, PiggyBank, Clock, CheckSquare, Layers, BookOpen } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
 import Select from "react-select";
@@ -404,7 +404,7 @@ const ReceivedFeePage = () => {
                   <input type="checkbox" title="Select All" checked={fees.length > 0 && selectedIds.length === fees.length} onChange={handleSelectAll} style={{ cursor: "pointer" }}/>
                 </th>
                 <th style={{ textAlign: "left" }}>Student Details</th>
-                <th style={{ width: "200px", textAlign: "left" }}>Course &amp; Batch</th>
+                <th style={{ width: "200px", textAlign: "left" }}>Batch</th>
                 <th style={{ width: "110px", textAlign: "right" }}>Net Fee</th>
                 <th style={{ width: "110px", textAlign: "right" }}>Paid Revenue</th>
                 <th style={{ width: "140px", textAlign: "left" }}>Payment Mode &amp; Ref</th>
@@ -458,11 +458,14 @@ const ReceivedFeePage = () => {
                         </div>
                       </td>
 
-                      {/* Course & Batch */}
-                      <td style={{ fontWeight: "bold", color: "#0073b7", whiteSpace: "nowrap", maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis" }} title={`${crsName} (${btchName})`}>
-                        {crsName}
+                      {/* Batch (Course on Hover) */}
+                      <td style={{ fontWeight: "bold", color: "#1e293b", whiteSpace: "nowrap", maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis", cursor: "default" }} title={`Course: ${crsName}`}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                          <Layers size={12} style={{ color: "#4f46e5", flexShrink: 0 }} />
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{btchName && btchName !== "-" ? btchName : (crsName ? `${crsName} Batch` : "General Batch")}</span>
+                        </div>
                         <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "normal", display: "flex", alignItems: "center", gap: "4px" }}>
-                          <Users size={11}/> Batch: {btchName}
+                          <BookOpen size={11}/> {crsName}
                         </div>
                       </td>
 

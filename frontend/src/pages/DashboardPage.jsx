@@ -720,7 +720,7 @@ export const DashboardPage = () => {
                       />
                     </th>
                     <th>Student Name</th>
-                    <th>Course</th>
+                    <th>Batch</th>
                     <th>Enrollment Date</th>
                     <th>Status</th>
                     <th style={{ textAlign: "right" }}>Actions</th>
@@ -770,8 +770,12 @@ export const DashboardPage = () => {
                             </div>
                           </td>
                           <td>
-                            <span className="course-name-cell">
-                              {student.course}
+                            <span
+                              className="course-name-cell"
+                              title={`Course: ${student.course || "General"}`}
+                              style={{ cursor: "default" }}
+                            >
+                              {student.batch || (student.course ? `${student.course} Batch` : "General Batch")}
                             </span>
                           </td>
                           <td>

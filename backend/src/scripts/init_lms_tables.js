@@ -298,6 +298,11 @@ export async function initializeLmsTables() {
     } catch (e) {
       console.warn("LMS page structure seed notice:", e.message);
     }
+    try {
+      await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `document_url` TEXT NULL AFTER `recording_url`");
+      await pool.query("UPDATE `tutorarc_live_class` SET `allow_polls` = 0, `allow_quiz` = 0");
+    } catch (e) { /* Column already exists or table not yet created */
+    }
   } catch (err) {
     console.error("Error seeding initial data:", err.message);
   }

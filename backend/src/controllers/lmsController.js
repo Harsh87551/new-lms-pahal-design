@@ -12,27 +12,51 @@ export const getLmsDashboardStats = async (req, res) => {
     const [[assignmentsCount]] = await pool.query("SELECT COUNT(*) as total FROM lms_assignments WHERE status = 'Active'");
     const [[quizzesCount]] = await pool.query("SELECT COUNT(*) as total FROM lms_quizzes WHERE status = 'Published'");
 
-    // Today's live / online classes
-    const [onlineClassesRows] = await pool.query(
-      `SELECT oc.ID as id, oc.topic as title, oc.classtime as time, oc.faculty as instructor, oc.classlink as link, oc.status 
-       FROM online_classes oc 
-       ORDER BY oc.ID DESC LIMIT 6`
+    // Today's live / online classes - check tutorarc_live_class first
+    const [liveClassRows] = await pool.query(
+      `SELECT id, title, start_time, crm_teacher_id as instructor, student_link as link, status, document_url, batch_name, crm_class_id as course_name
+       FROM tutorarc_live_class
+       ORDER BY 
+         CASE WHEN status = 'in_progress' THEN 1 WHEN status = 'scheduled' THEN 2 ELSE 3 END,
+         start_time DESC LIMIT 6`
     ).catch(() => [[]]);
 
-    const todaySchedule = (onlineClassesRows && onlineClassesRows.length > 0)
-      ? onlineClassesRows.map(c => ({
-          id: c.id,
-          time: c.time || "10:30 AM",
-          status: c.status === "Live" || c.status === "Ongoing" ? "Live" : (c.status === "Completed" ? "Completed" : "Upcoming"),
-          title: c.title || "Interactive Design Class",
-          instructor: c.instructor || "Ms. Priya Sharma",
-          link: c.link || "",
-        }))
-      : [
-          { id: 1, time: "10:30 AM", status: "Live", title: "NID Studio Test Masterclass", instructor: "Ms. Priya Sharma", link: "https://meet.google.com" },
-          { id: 2, time: "02:00 PM", status: "Upcoming", title: "UCEED Spatial Reasoning & Perspective", instructor: "Ar. Rahul Verma", link: "" },
-          { id: 3, time: "04:30 PM", status: "Upcoming", title: "NIFT Creative Ability Design Workshop", instructor: "Prof. Ananya Sen", link: "" },
-        ];
+    let todaySchedule = [];
+    if (liveClassRows && liveClassRows.length > 0) {
+      todaySchedule = liveClassRows.map(c => ({
+        id: c.id,
+        time: c.start_time ? new Date(c.start_time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "10:30 AM",
+        status: c.status === "in_progress" ? "Live" : (c.status === "completed" ? "Completed" : "Upcoming"),
+        title: c.title || "Interactive Design Class",
+        instructor: c.instructor || "Faculty Mentor",
+        link: c.link || "",
+        document_url: c.document_url || null,
+        batch_name: c.batch_name || (c.course_name ? `${c.course_name} Batch` : "General Batch"),
+        course_name: c.course_name || "",
+      }));
+    } else {
+      const [onlineClassesRows] = await pool.query(
+        `SELECT oc.ID as id, oc.topic as title, oc.classtime as time, oc.faculty as instructor, oc.classlink as link, oc.status 
+         FROM online_classes oc 
+         ORDER BY oc.ID DESC LIMIT 6`
+      ).catch(() => [[]]);
+
+      todaySchedule = (onlineClassesRows && onlineClassesRows.length > 0)
+        ? onlineClassesRows.map(c => ({
+            id: c.id,
+            time: c.time || "10:30 AM",
+            status: c.status === "Live" || c.status === "Ongoing" ? "Live" : (c.status === "Completed" ? "Completed" : "Upcoming"),
+            title: c.title || "Interactive Design Class",
+            instructor: c.instructor || "Ms. Priya Sharma",
+            link: c.link || "",
+            document_url: null,
+          }))
+        : [
+            { id: 1, time: "10:30 AM", status: "Live", title: "NID Studio Test Masterclass", instructor: "Ms. Priya Sharma", link: "https://meet.google.com", document_url: null },
+            { id: 2, time: "02:00 PM", status: "Upcoming", title: "UCEED Spatial Reasoning & Perspective", instructor: "Ar. Rahul Verma", link: "", document_url: null },
+            { id: 3, time: "04:30 PM", status: "Upcoming", title: "NIFT Creative Ability Design Workshop", instructor: "Prof. Ananya Sen", link: "", document_url: null },
+          ];
+    }
 
     // Recent Enrollments from students table
     const [studentsRows] = await pool.query(

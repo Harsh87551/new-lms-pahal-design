@@ -29,6 +29,7 @@ import {
   updateLiveClass,
   changeLiveClassStatus,
   deleteLiveClass,
+  uploadClassDocument,
   bulkLiveClasses,
   syncLiveClassesFromApi,
   getLiveStudents,
@@ -161,6 +162,7 @@ router.delete("/classes/:id", deleteOnlineClass);
 // Live Interactive Classes (TutorArc & WhiteboardZone)
 router.get("/live-classes", getLiveClasses);
 router.post("/live-classes", createLiveClass);
+router.post("/live-classes/upload-document", uploadClassDocument);
 router.put("/live-classes/:id", updateLiveClass);
 router.patch("/live-classes/:id/status", changeLiveClassStatus);
 router.delete("/live-classes/:id", deleteLiveClass);

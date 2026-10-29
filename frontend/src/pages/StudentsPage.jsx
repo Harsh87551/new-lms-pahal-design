@@ -1676,8 +1676,8 @@ const StudentsPage = () => {
                   </th>
                   <th style={{ width: "210px" }}>
                     <span className="cv-th-content">
-                      <GraduationCap size={13} className="cv-th-icon cv-icon-purple" />
-                      COURSE &amp; BATCH
+                      <Layers size={13} className="cv-th-icon cv-icon-purple" />
+                      BATCH
                     </span>
                   </th>
                   <th style={{ width: "165px" }}>
@@ -1827,14 +1827,14 @@ const StudentsPage = () => {
                           </div>
                         </td>
 
-                        {/* Course & Batch */}
+                        {/* Batch (Course on Hover) */}
                         <td>
-                          {courseTitle ? (
-                            <div className="student-course-wrap">
+                          {batchTitle || courseTitle ? (
+                            <div className="student-course-wrap" title={courseTitle ? `Course: ${courseTitle}` : "Batch"} style={{ cursor: "default" }}>
                               <div className="student-course-name" style={{ flexWrap: "wrap" }}>
-                                <BookOpen size={12} className="student-course-icon" />
-                                <span title={courseTitle} style={{ wordBreak: "break-word" }}>
-                                  {courseTitle}
+                                <Layers size={13} className="student-course-icon" style={{ color: "#4f46e5" }} />
+                                <span title={courseTitle ? `Course: ${courseTitle}` : "Batch"} style={{ wordBreak: "break-word", fontWeight: 700, color: "#1e293b" }}>
+                                  {batchTitle || (courseTitle ? `${courseTitle} Batch` : "General Batch")}
                                 </span>
                                 {row.courses && row.courses.length > 1 && (
                                   <span
@@ -1848,16 +1848,16 @@ const StudentsPage = () => {
                               <div className="student-batch-meta">
                                 <span
                                   className="student-batch-pill"
-                                  title={batchTitle ? `Batches: ${batchTitle}` : "General"}
+                                  title={courseTitle ? `Course: ${courseTitle}` : "Course"}
                                   style={{ whiteSpace: "normal", wordBreak: "break-word" }}
                                 >
-                                  <Users size={10} style={{ flexShrink: 0 }} /> Batch: {batchTitle || "General"}
+                                  <BookOpen size={10} style={{ flexShrink: 0 }} /> {courseTitle || "General Course"}
                                 </span>
                               </div>
                             </div>
                           ) : (
                             <span className="student-no-course">
-                              <AlertCircle size={11} /> No course selected
+                              <AlertCircle size={11} /> No batch selected
                             </span>
                           )}
                         </td>

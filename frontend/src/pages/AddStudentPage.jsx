@@ -35,7 +35,16 @@ const AddStudentPage = () => {
     const [paidAmount, setPaidAmount] = useState("");
     const [discount, setDiscount] = useState("");
     const [discountReason, setDiscountReason] = useState("");
+    const [additionalCharges, setAdditionalCharges] = useState("");
     const [submitting, setSubmitting] = useState(false);
+
+    // Dynamic Fee Computations
+    const totalNum = parseFloat(amount) || 0;
+    const additionalNum = parseFloat(additionalCharges) || 0;
+    const discountNum = parseFloat(discount) || 0;
+    const paidNum = parseFloat(paidAmount) || 0;
+    const computedNetFee = Math.max(0, totalNum + additionalNum - discountNum);
+    const computedDue = Math.max(0, computedNetFee - paidNum);
     // Initialize auto date & sessionid timestamp
     useEffect(() => {
         const today = new Date().toISOString().slice(0, 10);
@@ -99,6 +108,9 @@ const AddStudentPage = () => {
             course: selectedBatchObj ? selectedBatchObj.course : "",
             date: date,
             amount: amount || "0",
+            total_fee: amount || "0",
+            additional_charges: additionalCharges || "0",
+            net_fee: String(computedNetFee),
             paid_amount: paidAmount || "0",
             discount: discount || "0",
             discount_reason: discountReason.trim(),
@@ -341,11 +353,11 @@ const AddStudentPage = () => {
               <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">
-                    Paid Amount (₹) <span style={{ color: "#ef4444" }}>*</span>
+                    Additional Charges (₹)
                   </label>
                   <div className="custom-input-wrap">
-                    <CheckCircle2 className="custom-input-icon" size={16}/>
-                    <input type="number" step="0.01" className="custom-form-control" name="paid_amount" placeholder="0.00" required value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)}/>
+                    <PlusCircle className="custom-input-icon" size={16}/>
+                    <input type="number" step="0.01" className="custom-form-control" name="additional_charges" placeholder="0.00" value={additionalCharges} onChange={(e) => setAdditionalCharges(e.target.value)}/>
                   </div>
                 </div>
               </div>
@@ -369,6 +381,50 @@ const AddStudentPage = () => {
                     <MessageSquare className="custom-input-icon" size={16}/>
                     <input type="text" className="custom-form-control" name="discount_reason" placeholder="e.g. Merit concession" value={discountReason} onChange={(e) => setDiscountReason(e.target.value)}/>
                   </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="student-form-row">
+              <div className="student-form-col">
+                <div className="custom-input-group">
+                  <label className="custom-input-label">Net Payable Fee (₹)</label>
+                  <div className="custom-input-wrap">
+                    <CreditCard className="custom-input-icon" size={16}/>
+                    <input
+                      type="text"
+                      className="custom-form-control"
+                      readOnly
+                      style={{ backgroundColor: "#f8fafc", fontWeight: 700, color: "#1e293b", cursor: "default" }}
+                      value={`₹${computedNetFee.toLocaleString("en-IN")}`}
+                    />
+                  </div>
+                  {(totalNum > 0 || additionalNum > 0 || discountNum > 0) && (
+                    <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>
+                      ₹{totalNum.toLocaleString("en-IN")} + ₹{additionalNum.toLocaleString("en-IN")} - ₹{discountNum.toLocaleString("en-IN")}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="student-form-col">
+                <div className="custom-input-group">
+                  <label className="custom-input-label">
+                    Paid Amount (₹) <span style={{ color: "#ef4444" }}>*</span>
+                  </label>
+                  <div className="custom-input-wrap">
+                    <CheckCircle2 className="custom-input-icon" size={16}/>
+                    <input type="number" step="0.01" className="custom-form-control" name="paid_amount" placeholder="0.00" required value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)}/>
+                  </div>
+                  {computedDue > 0 ? (
+                    <div style={{ fontSize: "11px", color: "#b45309", marginTop: "4px", fontWeight: 600 }}>
+                      Remaining Due: ₹{computedDue.toLocaleString("en-IN")}
+                    </div>
+                  ) : computedNetFee > 0 && paidNum >= computedNetFee ? (
+                    <div style={{ fontSize: "11px", color: "#059669", marginTop: "4px", fontWeight: 600 }}>
+                      ✓ Fully Paid
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </div>

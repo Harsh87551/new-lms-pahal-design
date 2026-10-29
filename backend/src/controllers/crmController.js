@@ -1,4 +1,11 @@
 import pool from "../config/db.js";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import { Readable } from "stream";
+
+const __crm_filename = fileURLToPath(import.meta.url);
+const __crm_dirname = path.dirname(__crm_filename);
 import crypto from "crypto";
 import {
   getUserContext,
@@ -172,6 +179,8 @@ export const createStudent = async (req, res) => {
       category,
       remarks,
       total_fee,
+      amount,
+      additional_charges,
       paid_amount,
       net_fee,
       discount,
@@ -291,9 +300,10 @@ export const createStudent = async (req, res) => {
       }
     }
 
-    const finalTotal = parseFloat(total_fee) || 0;
+    const finalTotal = parseFloat(total_fee || amount) || 0;
+    const finalAdditional = parseFloat(additional_charges) || 0;
     const finalDiscount = parseFloat(discount) || 0;
-    const finalNet = net_fee ? parseFloat(net_fee) : Math.max(0, finalTotal - finalDiscount);
+    const finalNet = net_fee ? parseFloat(net_fee) : Math.max(0, finalTotal + finalAdditional - finalDiscount);
     const finalPaid = parseFloat(paid_amount) || 0;
     let finalPaymentStatus = "Unpaid";
     if (finalPaid >= finalNet && finalNet > 0) {
@@ -1047,7 +1057,7 @@ export const getOnlineClasses = async (req, res) => {
         inactive: Number(counts[0]?.inactiveCount || 0),
         total: Number(counts[0]?.totalCount || 0),
       },
-      classes,
+      classes: (classes || []).map((c) => ({ ...c, allow_polls: 0, allow_quiz: 0 })),
     });
   } catch (err) {
     console.error("getOnlineClasses error:", err);
@@ -1308,11 +1318,91 @@ export const getLiveClasses = async (req, res) => {
     return res.json({
       success: true,
       stats,
-      classes,
+      classes: (classes || []).map((c) => ({ ...c, allow_polls: 0, allow_quiz: 0 })),
     });
   } catch (err) {
     console.error("getLiveClasses error:", err);
     return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/live-classes/upload-document
+export const uploadClassDocument = async (req, res) => {
+  try {
+    const uploadsDir = path.join(__crm_dirname, "../../uploads/class_documents");
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+
+    let fileName = "";
+    let fileBuffer = null;
+    let classId = null;
+
+    const contentType = req.headers["content-type"] || "";
+
+    if (contentType.includes("multipart/form-data")) {
+      const webReq = new Request(`http://${req.headers.host || "localhost"}${req.url}`, {
+        method: req.method,
+        headers: req.headers,
+        body: Readable.toWeb(req),
+        duplex: "half",
+      });
+      const formData = await webReq.formData();
+      const file = formData.get("file") || formData.get("document");
+      classId = formData.get("classId") || formData.get("id") || formData.get("sessionId");
+
+      if (!file || typeof file === "string") {
+        return res.status(400).json({ success: false, message: "No document file provided" });
+      }
+
+      fileName = file.name || "document.pdf";
+      fileBuffer = Buffer.from(await file.arrayBuffer());
+    } else if (req.body && (req.body.fileData || req.body.file)) {
+      const base64Str = req.body.fileData || req.body.file;
+      fileName = req.body.fileName || "document.pdf";
+      classId = req.body.classId || req.body.id || req.body.sessionId;
+      const base64Clean = base64Str.replace(/^data:[^;]+;base64,/, "");
+      fileBuffer = Buffer.from(base64Clean, "base64");
+    } else {
+      return res.status(400).json({ success: false, message: "Invalid document upload payload" });
+    }
+
+    const ext = path.extname(fileName) || ".pdf";
+    const baseName = path.basename(fileName, ext).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 50);
+    const uniqueFileName = `${Date.now()}_${baseName}${ext}`;
+    const filePath = path.join(uploadsDir, uniqueFileName);
+
+    fs.writeFileSync(filePath, fileBuffer);
+    const host = req.get("host") || "localhost:3009";
+    const protocol = req.protocol === "https" || req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
+    const relativeUrl = `/api/uploads/class_documents/${uniqueFileName}`;
+    const fullSharableUrl = `${protocol}://${host}${relativeUrl}`;
+    const documentUrl = fullSharableUrl;
+
+    if (classId) {
+      try {
+        await pool.query(
+          "UPDATE tutorarc_live_class SET document_url = ? WHERE id = ? OR session_id = ?",
+          [documentUrl, classId, classId]
+        );
+      } catch (dbErr) {
+        console.warn("Could not auto-link document to live class:", dbErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: "Document uploaded successfully",
+      document_url: documentUrl,
+      fileUrl: documentUrl,
+      sharable_url: fullSharableUrl,
+      relative_url: relativeUrl,
+      fileName: fileName,
+      fileSize: fileBuffer.length,
+    });
+  } catch (err) {
+    console.error("uploadClassDocument error:", err);
+    return res.status(500).json({ success: false, message: err.message || "Upload failed" });
   }
 };
 
@@ -1322,6 +1412,7 @@ export const createLiveClass = async (req, res) => {
     const {
       title,
       crm_class_id,
+      batch_name,
       crm_teacher_id,
       start_time,
       duration_minutes = 60,
@@ -1331,11 +1422,12 @@ export const createLiveClass = async (req, res) => {
       allow_audio = 1,
       allow_video = 1,
       allow_recording = 1,
-      allow_polls = 1,
-      allow_quiz = 1,
+      allow_polls = 0,
+      allow_quiz = 0,
       allow_chats = 1,
       allow_screen_sharing = 1,
       recording_url = "",
+      document_url = "",
     } = req.body;
 
     if (!title || !title.trim()) {
@@ -1383,14 +1475,16 @@ export const createLiveClass = async (req, res) => {
 
     const [result] = await pool.query(
       `INSERT INTO tutorarc_live_class (
-        crm_class_id, crm_teacher_id, tutorarc_class_id, session_id,
+        crm_class_id,
+      batch_name, crm_teacher_id, tutorarc_class_id, session_id,
         teacher_link, student_link, title, start_time,
         duration_minutes, is_restricted, status, max_students,
         allow_audio, allow_video, allow_recording, allow_polls,
-        allow_quiz, allow_chats, allow_screen_sharing, recording_url
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        allow_quiz, allow_chats, allow_screen_sharing, recording_url, document_url
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         crm_class_id || "",
+        batch_name || null,
         crm_teacher_id || "Teacher",
         tutorarcClassId,
         sessionId,
@@ -1410,6 +1504,7 @@ export const createLiveClass = async (req, res) => {
         Number(allow_chats) ? 1 : 0,
         Number(allow_screen_sharing) ? 1 : 0,
         recording_url || null,
+        document_url || null,
       ]
     );
 
@@ -1434,6 +1529,7 @@ export const updateLiveClass = async (req, res) => {
     const {
       title,
       crm_class_id,
+      batch_name,
       crm_teacher_id,
       start_time,
       duration_minutes,
@@ -1450,6 +1546,7 @@ export const updateLiveClass = async (req, res) => {
       recording_url,
       teacher_link,
       student_link,
+      document_url,
     } = req.body;
 
     const updates = [];
@@ -1457,6 +1554,7 @@ export const updateLiveClass = async (req, res) => {
 
     if (title !== undefined) { updates.push("title = ?"); params.push(title.trim()); }
     if (crm_class_id !== undefined) { updates.push("crm_class_id = ?"); params.push(crm_class_id); }
+    if (batch_name !== undefined) { updates.push("batch_name = ?"); params.push(batch_name || null); }
     if (crm_teacher_id !== undefined) { updates.push("crm_teacher_id = ?"); params.push(crm_teacher_id); }
     if (start_time !== undefined) {
       const fTime = new Date(start_time).toISOString().slice(0, 19).replace("T", " ");
@@ -1481,6 +1579,7 @@ export const updateLiveClass = async (req, res) => {
     if (allow_chats !== undefined) { updates.push("allow_chats = ?"); params.push(Number(allow_chats)); }
     if (allow_screen_sharing !== undefined) { updates.push("allow_screen_sharing = ?"); params.push(Number(allow_screen_sharing)); }
     if (recording_url !== undefined) { updates.push("recording_url = ?"); params.push(recording_url || null); }
+    if (document_url !== undefined) { updates.push("document_url = ?"); params.push(document_url || null); }
     if (teacher_link !== undefined) { updates.push("teacher_link = ?"); params.push(teacher_link); }
     if (student_link !== undefined) { updates.push("student_link = ?"); params.push(student_link); }
 
@@ -1596,7 +1695,8 @@ export const syncLiveClassesFromApi = async (req, res) => {
 
       await pool.query(
         `INSERT INTO tutorarc_live_class (
-          crm_class_id, crm_teacher_id, tutorarc_class_id, session_id,
+          crm_class_id,
+      batch_name, crm_teacher_id, tutorarc_class_id, session_id,
           teacher_link, student_link, title, start_time,
           duration_minutes, is_restricted, status, max_students,
           allow_audio, allow_video, allow_recording, allow_polls,

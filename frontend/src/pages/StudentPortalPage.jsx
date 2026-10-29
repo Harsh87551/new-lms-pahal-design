@@ -13,10 +13,11 @@ import {
   Download,
   AlertCircle,
   Sparkles,
+  Layers,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { useAuth } from "../context/AuthContext";
-import { lmsAPI, crmAPI } from "../services/api";
+import { lmsAPI, crmAPI, API_BASE } from "../services/api";
 
 export const StudentPortalPage = () => {
   const { user } = useAuth();
@@ -254,9 +255,64 @@ export const StudentPortalPage = () => {
                     </div>
                     <div className="schedule-middle-details">
                       <h4 className="schedule-title">{item.title}</h4>
-                      <p className="schedule-instructor">{item.instructor}</p>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "3px" }}>
+                        <span className="schedule-instructor">{item.instructor}</span>
+                        {(item.batch_name || item.course_name) && (
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                              fontSize: "11px",
+                              color: "#4f46e5",
+                              background: "#eef2ff",
+                              border: "1px solid #c7d2fe",
+                              padding: "2px 7px",
+                              borderRadius: "4px",
+                              fontWeight: 600,
+                              cursor: "default",
+                            }}
+                            title={item.course_name ? `Course: ${item.course_name}` : "Batch"}
+                          >
+                            <Layers size={10} />
+                            {item.batch_name || item.course_name}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="schedule-right-actions">
+                    <div className="schedule-right-actions" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      {(item.document_url || item.pdffileurl) && (
+                        <a
+                          href={
+                            (item.document_url || item.pdffileurl).startsWith("http")
+                              ? (item.document_url || item.pdffileurl)
+                              : `${API_BASE.replace(/\/api\/?$/, "")}${item.document_url || item.pdffileurl}`
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          className="btn-schedule-action"
+                          style={{
+                            background: "#eff6ff",
+                            color: "#1d4ed8",
+                            border: "1px solid #bfdbfe",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "5px",
+                            padding: "6px 12px",
+                            borderRadius: "6px",
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            textDecoration: "none",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                          }}
+                          title="View or open attached class document / PDF"
+                        >
+                          <FileText size={13} style={{ color: "#2563eb" }} />
+                          <span>View Class Document</span>
+                          <ExternalLink size={11} style={{ opacity: 0.7 }} />
+                        </a>
+                      )}
                       <button
                         className="btn-schedule-action join"
                         onClick={() => {

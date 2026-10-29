@@ -271,7 +271,7 @@ export default function LmsAttendancePage() {
                   <th style={{ padding: "8px 16px" }}>Student Name</th>
                   <th style={{ padding: "8px 16px" }}>Roll No / ID</th>
                   <th style={{ padding: "8px 16px" }}>Contact</th>
-                  <th style={{ padding: "8px 16px" }}>Batch / Course</th>
+                  <th style={{ padding: "8px 16px" }}>Batch</th>
                   <th style={{ padding: "8px 16px", width: "220px", textAlign: "center" }}>Attendance Status</th>
                 </tr>
               </thead>
@@ -308,8 +308,8 @@ export default function LmsAttendancePage() {
                           {stu.contact || "-"}
                         </td>
                         <td style={{ padding: "8px 16px" }}>
-                          <span style={{ background: "#eef2ff", color: "#4338ca", padding: "3px 8px", borderRadius: "12px", fontSize: "12px", fontWeight: "500" }}>
-                            {stu.coursename || "Design Entrance"}
+                          <span title={`Course: ${stu.coursename || "Design Entrance"}`} style={{ background: "#eef2ff", color: "#4338ca", padding: "3px 8px", borderRadius: "12px", fontSize: "12px", fontWeight: "600", cursor: "default" }}>
+                            {stu.batchname || (stu.coursename ? `${stu.coursename} Batch` : "General Batch")}
                           </span>
                         </td>
                         <td style={{ padding: "8px 16px", textAlign: "center" }}>

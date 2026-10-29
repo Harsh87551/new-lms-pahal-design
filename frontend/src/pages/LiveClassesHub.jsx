@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import {
   Video,
@@ -33,9 +33,12 @@ import {
   Tag,
   Filter,
   CheckSquare,
+  Upload,
+  UploadCloud,
+  Link as LinkIcon,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
-import { crmAPI } from "../services/api";
+import { crmAPI, API_BASE } from "../services/api";
 import { useDebounce } from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweetalert";
 import "./CoursesView.css";
@@ -84,9 +87,25 @@ const LiveClassesHub = () => {
   const [editingLiveClass, setEditingLiveClass] = useState(null);
   const [liveSaving, setLiveSaving] = useState(false);
   const [copiedLink, setCopiedLink] = useState("");
+  // Document Attachment & Upload Modal State
+  const [attachModalOpen, setAttachModalOpen] = useState(false);
+  const [attachClass, setAttachClass] = useState(null);
+  const [docUrlInput, setDocUrlInput] = useState("");
+  const [attachTab, setAttachTab] = useState("upload"); // "upload" | "drive"
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadFileName, setUploadFileName] = useState("");
+  const [uploadFileSize, setUploadFileSize] = useState("");
+  const [uploadedSuccessUrl, setUploadedSuccessUrl] = useState("");
+  const modalFileInputRef = useRef(null);
+  const [drawerUploadProgress, setDrawerUploadProgress] = useState(0);
+  const [isDrawerUploading, setIsDrawerUploading] = useState(false);
+
+
 
   const defaultLiveForm = {
     title: "",
+    batch_name: "",
     crm_class_id: "",
     crm_teacher_id: "",
     start_time: new Date(Date.now() + 30 * 60000).toISOString().slice(0, 16),
@@ -97,11 +116,12 @@ const LiveClassesHub = () => {
     allow_audio: 1,
     allow_video: 1,
     allow_recording: 1,
-    allow_polls: 1,
-    allow_quiz: 1,
+    allow_polls: 0,
+    allow_quiz: 0,
     allow_chats: 1,
     allow_screen_sharing: 1,
     recording_url: "",
+    document_url: "",
   };
   const [liveFormData, setLiveFormData] = useState(defaultLiveForm);
 
@@ -208,7 +228,12 @@ const LiveClassesHub = () => {
 
       const res = await crmAPI.getLiveClasses(params);
       if (res.data?.success) {
-        setLiveClasses(res.data.classes || []);
+        const sanitized = (res.data.classes || []).map((c) => ({
+          ...c,
+          allow_polls: 0,
+          allow_quiz: 0,
+        }));
+        setLiveClasses(sanitized);
         if (res.data.stats) setLiveStats(res.data.stats);
       }
     } catch (err) {
@@ -414,14 +439,186 @@ const LiveClassesHub = () => {
       allow_audio: row.allow_audio !== undefined ? Number(row.allow_audio) : 1,
       allow_video: row.allow_video !== undefined ? Number(row.allow_video) : 1,
       allow_recording: row.allow_recording !== undefined ? Number(row.allow_recording) : 1,
-      allow_polls: row.allow_polls !== undefined ? Number(row.allow_polls) : 1,
-      allow_quiz: row.allow_quiz !== undefined ? Number(row.allow_quiz) : 1,
+      allow_polls: 0,
+      allow_quiz: 0,
       allow_chats: row.allow_chats !== undefined ? Number(row.allow_chats) : 1,
       allow_screen_sharing: row.allow_screen_sharing !== undefined ? Number(row.allow_screen_sharing) : 1,
       recording_url: row.recording_url || "",
+      document_url: row.document_url || "",
+      batch_name: row.batch_name || "",
     });
     setLiveModalOpen(true);
   };
+
+  // Document Attachment & Upload Handlers
+  const openAttachModal = (classRow) => {
+    setAttachClass(classRow);
+    const currentUrl = classRow.document_url || "";
+    setDocUrlInput(currentUrl);
+    setUploadedSuccessUrl("");
+    setUploadProgress(0);
+    setIsUploading(false);
+    setAttachTab(currentUrl.startsWith("http") ? "drive" : "upload");
+    setAttachModalOpen(true);
+  };
+
+  const handleModalFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadFileName(file.name);
+    const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+    setUploadFileSize(`${sizeMB} MB`);
+    setIsUploading(true);
+    setUploadProgress(0);
+    setUploadedSuccessUrl("");
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (attachClass?.id) {
+        formData.append("classId", attachClass.id);
+      }
+
+      const res = await crmAPI.uploadClassDocument(formData, (percent) => {
+        setUploadProgress(percent);
+      });
+
+      if (res.data?.success) {
+        setUploadProgress(100);
+        const genUrl = res.data.document_url || res.data.fileUrl || "";
+        setUploadedSuccessUrl(genUrl);
+        setDocUrlInput(genUrl);
+        setIsUploading(false);
+        showSuccess("File uploaded! Document URL generated successfully.");
+      } else {
+        setIsUploading(false);
+        showError(res.data?.message || "Failed to upload document");
+      }
+    } catch (err) {
+      setIsUploading(false);
+      showError(err.response?.data?.message || err.message || "Upload failed");
+    }
+  };
+
+  const handleSaveAttachedDoc = async () => {
+    if (!attachClass) return;
+
+    try {
+      const res = await crmAPI.updateLiveClass(attachClass.id, {
+        ...attachClass,
+        document_url: docUrlInput.trim(),
+      });
+
+      if (res.data?.success) {
+        showSuccess(
+          docUrlInput.trim()
+            ? "Class document updated successfully!"
+            : "Class document detached."
+        );
+        setAttachModalOpen(false);
+        fetchLiveClasses();
+      } else {
+        showError(res.data?.message || "Failed to update document");
+      }
+    } catch (err) {
+      showError(err.response?.data?.message || err.message || "Failed to save document");
+    }
+  };
+
+  const handleRemoveDocument = async (row) => {
+    const confirmed = await showConfirm(
+      "Remove Document",
+      `Are you sure you want to detach the document from "${row.title}"?`
+    );
+    if (!confirmed) return;
+
+    try {
+      const res = await crmAPI.updateLiveClass(row.id, {
+        ...row,
+        document_url: "",
+      });
+      if (res.data?.success) {
+        showSuccess("Document detached successfully.");
+        fetchLiveClasses();
+      } else {
+        showError(res.data?.message || "Failed to remove document");
+      }
+    } catch (err) {
+      showError(err.response?.data?.message || err.message || "Failed to remove document");
+    }
+  };
+
+  const handleDrawerFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsDrawerUploading(true);
+    setDrawerUploadProgress(0);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await crmAPI.uploadClassDocument(formData, (percent) => {
+        setDrawerUploadProgress(percent);
+      });
+
+      if (res.data?.success) {
+        setDrawerUploadProgress(100);
+        const genUrl = res.data.document_url || res.data.fileUrl || "";
+        setLiveFormData((prev) => ({
+          ...prev,
+          document_url: genUrl,
+        }));
+        showSuccess("File uploaded! Document URL generated and inserted.");
+        setTimeout(() => {
+          setIsDrawerUploading(false);
+          setDrawerUploadProgress(0);
+        }, 1500);
+      } else {
+        setIsDrawerUploading(false);
+        showError(res.data?.message || "Failed to upload document");
+      }
+    } catch (err) {
+      setIsDrawerUploading(false);
+      showError(err.response?.data?.message || err.message || "Upload failed");
+    }
+  };
+
+  // Helper to resolve batch name and course name for a live class row
+  const getBatchAndCourse = (row) => {
+    let batchName = row.batch_name || row.batch || "";
+    let courseName = row.crm_class_id || row.course || "";
+
+    if (!batchName && courseName) {
+      const matchedBatch = batches.find(
+        (b) =>
+          b.coursename?.toLowerCase() === courseName.toLowerCase() ||
+          b.package?.toLowerCase() === courseName.toLowerCase() ||
+          b.batchname?.toLowerCase().includes(courseName.toLowerCase())
+      );
+      if (matchedBatch) {
+        batchName = matchedBatch.batchname;
+      } else {
+        batchName = `${courseName} Batch`;
+      }
+    }
+
+    if (!courseName && batchName) {
+      const matchedBatch = batches.find(
+        (b) => b.batchname?.toLowerCase() === batchName.toLowerCase()
+      );
+      if (matchedBatch) {
+        courseName = matchedBatch.coursename || matchedBatch.package || "";
+      }
+    }
+
+    return {
+      batchName: batchName || "General Cohort",
+      courseName: courseName || "General Course",
+    };
+  };
+
 
   // Save Live Student
   const handleSaveLiveStudent = async (e) => {
@@ -1068,6 +1265,12 @@ const LiveClassesHub = () => {
                           CLASS DETAILS &amp; CAPABILITIES
                         </span>
                       </th>
+                      <th style={{ width: "140px" }}>
+                        <span className="cv-th-content">
+                          <Layers size={12} className="cv-th-icon cv-icon-indigo" />
+                          BATCH
+                        </span>
+                      </th>
                       <th style={{ width: "135px" }}>
                         <span className="cv-th-content">
                           <Users size={12} className="cv-th-icon cv-icon-purple" />
@@ -1084,6 +1287,12 @@ const LiveClassesHub = () => {
                         <span className="cv-th-content">
                           <Layers size={12} className="cv-th-icon cv-icon-indigo" />
                           DURATION &amp; CAP
+                        </span>
+                      </th>
+                      <th style={{ width: "135px" }}>
+                        <span className="cv-th-content">
+                          <FileText size={12} className="cv-th-icon cv-icon-amber" />
+                          DOCUMENT / PDF
                         </span>
                       </th>
                       <th style={{ width: "95px" }}>
@@ -1114,7 +1323,7 @@ const LiveClassesHub = () => {
                   <tbody>
                     {liveLoading ? (
                       <tr>
-                        <td colSpan={10} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                        <td colSpan={12} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
                           <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
                             <RotateCw size={16} className="cv-spinning" /> Loading live classes...
                           </div>
@@ -1122,7 +1331,7 @@ const LiveClassesHub = () => {
                       </tr>
                     ) : liveClasses.length === 0 ? (
                       <tr>
-                        <td colSpan={10} style={{ textAlign: "center", padding: "45px", color: "#94a3b8" }}>
+                        <td colSpan={12} style={{ textAlign: "center", padding: "45px", color: "#94a3b8" }}>
                           No live classes found matching the criteria. Click "+ Create Live Class" to initialize.
                         </td>
                       </tr>
@@ -1131,6 +1340,7 @@ const LiveClassesHub = () => {
                         const isLive = row.status === "in_progress";
                         const isScheduled = row.status === "scheduled";
                         const isCompleted = row.status === "completed";
+                        const { batchName, courseName } = getBatchAndCourse(row);
 
                         const startTimeFormatted = row.start_time
                           ? new Date(row.start_time).toLocaleString("en-IN", {
@@ -1202,9 +1412,6 @@ const LiveClassesHub = () => {
                               </div>
                               <div style={{ fontSize: "11px", color: "#64748b", marginTop: "3px", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                                 <span>Session: <b>{row.session_id}</b></span>
-                                {row.crm_class_id && (
-                                  <span> | Course: <b>{row.crm_class_id}</b></span>
-                                )}
                                 {Boolean(row.is_restricted) && (
                                   <span className="cv-tag-restricted-badge">
                                     <Shield size={9} /> Restricted
@@ -1225,14 +1432,21 @@ const LiveClassesHub = () => {
                                 <span className={`cv-cap-icon ${row.allow_chats ? "enabled" : "disabled"}`} title="Chat">
                                   <MessageSquare size={12} />
                                 </span>
-                                <span className={`cv-cap-icon ${row.allow_polls ? "enabled" : "disabled"}`} title="Polls">
-                                  <BarChart2 size={12} />
-                                </span>
-                                <span className={`cv-cap-icon ${row.allow_quiz ? "enabled" : "disabled"}`} title="Quiz">
-                                  <HelpCircle size={12} />
-                                </span>
                                 <span className={`cv-cap-icon ${row.allow_screen_sharing ? "enabled" : "disabled"}`} title="Screen Share">
                                   <Monitor size={12} />
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Batch Column with Course Name on Hover */}
+                            <td style={{ width: "140px" }}>
+                              <div
+                                className="cv-batch-chip"
+                                title={`Course: ${courseName}`}
+                              >
+                                <Users size={11} style={{ color: "#6366f1", flexShrink: 0 }} />
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {batchName}
                                 </span>
                               </div>
                             </td>
@@ -1258,6 +1472,65 @@ const LiveClassesHub = () => {
                                 <Users size={10} style={{ display: "inline", marginRight: "3px" }} />
                                 Cap: {row.max_students || 30}
                               </div>
+                            </td>
+
+                            {/* Attached Document / PDF */}
+                            <td>
+                              {row.document_url ? (
+                                <div style={{ display: "flex", alignItems: "center" }}>
+                                  <a
+                                    href={
+                                      row.document_url.startsWith("http")
+                                        ? row.document_url
+                                        : `${API_BASE.replace(/\/api\/?$/, "")}${row.document_url}`
+                                    }
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="cv-board-btn-doc"
+                                    title="Open / View document in new tab"
+                                  >
+                                    <FileText size={11} /> View Doc
+                                  </a>
+                                  <button
+                                    type="button"
+                                    className="cv-board-copy-btn"
+                                    onClick={() => {
+                                      const fullSharableUrl = row.document_url.startsWith("http")
+                                        ? row.document_url
+                                        : `${API_BASE.replace(/\/api\/?$/, "")}${row.document_url}`;
+                                      handleCopy(fullSharableUrl, "Sharable Document Link");
+                                    }}
+                                    title="Copy Sharable Document URL"
+                                  >
+                                    <Copy size={11} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cv-board-copy-btn"
+                                    onClick={() => openAttachModal(row)}
+                                    title="Change document or Google Drive URL"
+                                  >
+                                    <Upload size={11} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cv-board-copy-btn cv-board-btn-remove"
+                                    onClick={() => handleRemoveDocument(row)}
+                                    title="Remove attached document"
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="cv-board-btn-attach"
+                                  onClick={() => openAttachModal(row)}
+                                  title="Attach Google Drive URL or upload file from PC"
+                                >
+                                  <Upload size={11} /> Attach Doc
+                                </button>
+                              )}
                             </td>
 
                             {/* Teacher Live Board Link */}
@@ -2208,7 +2481,31 @@ const LiveClassesHub = () => {
 
                   <div className="cv-form-row">
                     <div className="cv-form-group">
-                      <label className="cv-form-label">CRM Course / Stream</label>
+                      <label className="cv-form-label">Assigned Batch</label>
+                      <select
+                        className="cv-form-control"
+                        value={liveFormData.batch_name || ""}
+                        onChange={(e) => {
+                          const bName = e.target.value;
+                          const matched = batches.find((b) => b.batchname === bName);
+                          setLiveFormData({
+                            ...liveFormData,
+                            batch_name: bName,
+                            crm_class_id: matched?.coursename || matched?.package || liveFormData.crm_class_id,
+                          });
+                        }}
+                      >
+                        <option value="">Select Batch (Optional)</option>
+                        {batches.map((b) => (
+                          <option key={b.ID || b.batchname} value={b.batchname}>
+                            {b.batchname} {b.coursename ? `(${b.coursename})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Course / Stream</label>
                       <select
                         className="cv-form-control"
                         value={liveFormData.crm_class_id}
@@ -2222,7 +2519,9 @@ const LiveClassesHub = () => {
                         ))}
                       </select>
                     </div>
+                  </div>
 
+                  <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">
                         Staff Instructor <span className="cv-req">*</span>
@@ -2349,23 +2648,6 @@ const LiveClassesHub = () => {
                         <MessageSquare size={14} /> Group Chat
                       </label>
 
-                      <label className={`cv-perm-card ${liveFormData.allow_polls ? "checked" : ""}`}>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(liveFormData.allow_polls)}
-                          onChange={(e) => setLiveFormData({ ...liveFormData, allow_polls: e.target.checked ? 1 : 0 })}
-                        />
-                        <BarChart2 size={14} /> Polls
-                      </label>
-
-                      <label className={`cv-perm-card ${liveFormData.allow_quiz ? "checked" : ""}`}>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(liveFormData.allow_quiz)}
-                          onChange={(e) => setLiveFormData({ ...liveFormData, allow_quiz: e.target.checked ? 1 : 0 })}
-                        />
-                        <HelpCircle size={14} /> Quiz
-                      </label>
 
                       <label className={`cv-perm-card ${liveFormData.allow_screen_sharing ? "checked" : ""}`}>
                         <input
@@ -2387,6 +2669,70 @@ const LiveClassesHub = () => {
                       value={liveFormData.recording_url}
                       onChange={(e) => setLiveFormData({ ...liveFormData, recording_url: e.target.value })}
                     />
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">
+                      <FileText size={12} style={{ display: "inline", marginRight: "4px", color: "#d97706" }} />
+                      Class Document / Notes (Google Drive URL or Upload from PC)
+                    </label>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <input
+                        type="text"
+                        className="cv-form-control"
+                        placeholder="Paste Google Drive URL or click upload from PC"
+                        value={liveFormData.document_url || ""}
+                        onChange={(e) => setLiveFormData({ ...liveFormData, document_url: e.target.value })}
+                      />
+                      <label
+                        className="cv-btn-secondary"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          cursor: "pointer",
+                          whiteSpace: "nowrap",
+                          padding: "0 14px",
+                          height: "40px",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                        }}
+                      >
+                        <UploadCloud size={14} /> Upload from PC
+                        <input
+                          type="file"
+                          style={{ display: "none" }}
+                          onChange={handleDrawerFileUpload}
+                          accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,image/*"
+                        />
+                      </label>
+                    </div>
+                    {isDrawerUploading && (
+                      <div style={{ marginTop: "8px" }}>
+                        <div className="cv-progress-bar-container" style={{ height: "6px", margin: "6px 0 3px" }}>
+                          <div className="cv-progress-bar-fill" style={{ width: `${drawerUploadProgress}%` }} />
+                        </div>
+                        <div style={{ fontSize: "11px", color: "#64748b", textAlign: "right" }}>
+                          {drawerUploadProgress < 100 ? `Uploading: ${drawerUploadProgress}%` : "✓ Upload complete! URL generated."}
+                        </div>
+                      </div>
+                    )}
+                    {liveFormData.document_url && (
+                      <div style={{ marginTop: "6px", fontSize: "11.5px" }}>
+                        <a
+                          href={
+                            liveFormData.document_url.startsWith("http")
+                              ? liveFormData.document_url
+                              : `${API_BASE.replace(/\/api\/?$/, "")}${liveFormData.document_url}`
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: "#2563eb", display: "inline-flex", alignItems: "center", gap: "4px", fontWeight: 600, textDecoration: "none" }}
+                        >
+                          <ExternalLink size={11} /> Test / Preview Document Link ↗
+                        </a>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -2723,6 +3069,190 @@ const LiveClassesHub = () => {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+        {/* Attach Document Modal (Dual-Mode: Google Drive URL & Upload from PC with Progress Bar) */}
+        {attachModalOpen && (
+          <div className="cv-attach-modal-overlay">
+            <div className="cv-attach-modal">
+              <div className="cv-attach-modal-header">
+                <div className="cv-attach-modal-header-left">
+                  <div className="cv-attach-modal-icon">
+                    <FileText size={22} />
+                  </div>
+                  <div>
+                    <h4 className="cv-attach-modal-title">Attach Class Document / Notes</h4>
+                    <p className="cv-attach-modal-subtitle">
+                      Class: <b>{attachClass?.title}</b>
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cv-board-copy-btn"
+                  onClick={() => setAttachModalOpen(false)}
+                  title="Close modal"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+
+              {/* Dual Mode Switcher Tabs */}
+              <div className="cv-attach-tabs">
+                <button
+                  type="button"
+                  className={`cv-attach-tab-btn ${attachTab === "upload" ? "active" : ""}`}
+                  onClick={() => setAttachTab("upload")}
+                >
+                  <UploadCloud size={14} /> Upload File from PC
+                </button>
+                <button
+                  type="button"
+                  className={`cv-attach-tab-btn ${attachTab === "drive" ? "active" : ""}`}
+                  onClick={() => setAttachTab("drive")}
+                >
+                  <LinkIcon size={14} /> Google Drive / Web URL
+                </button>
+              </div>
+
+              {/* Mode 1: Upload from PC */}
+              {attachTab === "upload" && (
+                <div>
+                  <div
+                    className="cv-dropzone-box"
+                    onClick={() => modalFileInputRef.current?.click()}
+                  >
+                    <UploadCloud size={34} style={{ color: "#2563eb", margin: "0 auto 8px", display: "block" }} />
+                    <div style={{ fontWeight: 600, fontSize: "13px", color: "#1e293b" }}>
+                      Click to choose document from your PC
+                    </div>
+                    <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>
+                      Supports PDF, DOC, DOCX, PPT, PPTX, Images (up to 50MB)
+                    </div>
+                    <input
+                      type="file"
+                      ref={modalFileInputRef}
+                      style={{ display: "none" }}
+                      onChange={handleModalFileUpload}
+                      accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,image/*,application/*"
+                    />
+                  </div>
+
+                  {/* Real-time Percentage Progress Bar */}
+                  {isUploading && (
+                    <div style={{ marginTop: "14px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "5px" }}>
+                        <span style={{ fontWeight: 600, color: "#1e293b" }}>{uploadFileName}</span>
+                        <span style={{ color: "#64748b" }}>{uploadFileSize}</span>
+                      </div>
+                      <div className="cv-progress-bar-container">
+                        <div className="cv-progress-bar-fill" style={{ width: `${uploadProgress}%` }} />
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", marginTop: "4px" }}>
+                        <span style={{ color: "#64748b" }}>
+                          {uploadProgress < 100 ? "Uploading file from PC..." : "Finalizing upload..."}
+                        </span>
+                        <span style={{ fontWeight: 700, color: "#2563eb" }}>{uploadProgress}%</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Generated URL Box */}
+                  {uploadedSuccessUrl && (
+                    <div className="cv-generated-url-box">
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 700 }}>
+                        <CheckCircle2 size={14} color="#16a34a" /> Document Uploaded &amp; URL Generated!
+                      </div>
+                      <span className="cv-generated-url-text">{uploadedSuccessUrl}</span>
+                      <div style={{ marginTop: "8px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                        <a
+                          href={
+                            uploadedSuccessUrl.startsWith("http")
+                              ? uploadedSuccessUrl
+                              : `${API_BASE.replace(/\/api\/?$/, "")}${uploadedSuccessUrl}`
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: "#2563eb", fontSize: "11.5px", fontWeight: 600, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                        >
+                          <ExternalLink size={11} /> Test preview generated file ↗
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const fullUrl = uploadedSuccessUrl.startsWith("http")
+                              ? uploadedSuccessUrl
+                              : `${API_BASE.replace(/\/api\/?$/, "")}${uploadedSuccessUrl}`;
+                            handleCopy(fullUrl, "Sharable Document URL");
+                          }}
+                          style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "5px", padding: "2px 8px", fontSize: "11px", fontWeight: 600, color: "#334155", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                        >
+                          <Copy size={11} /> Copy Sharable Link
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Mode 2: Google Drive / Web URL */}
+              {attachTab === "drive" && (
+                <div>
+                  <div className="cv-form-group" style={{ marginBottom: "12px" }}>
+                    <label className="cv-form-label" style={{ fontWeight: 600, fontSize: "12.5px" }}>
+                      Google Drive or Web Document Link
+                    </label>
+                    <input
+                      type="url"
+                      className="cv-form-control"
+                      placeholder="https://drive.google.com/file/d/... or https://..."
+                      value={docUrlInput}
+                      onChange={(e) => setDocUrlInput(e.target.value)}
+                      autoFocus
+                    />
+                  </div>
+                  <div style={{ fontSize: "11.5px", color: "#64748b", background: "#f8fafc", padding: "10px 12px", border: "1px solid #e2e8f0", borderRadius: "8px" }}>
+                    💡 <b>Google Drive Tip:</b> Ensure your sharing setting in Drive is set to <i>"Anyone with the link can view"</i> so students and staff can open it seamlessly.
+                  </div>
+                </div>
+              )}
+
+              {/* Current URL preview and Clear Option */}
+              {docUrlInput && (
+                <div style={{ marginTop: "14px", padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "340px", fontSize: "11.5px", color: "#334155" }}>
+                    <b>Active Link:</b> {docUrlInput}
+                  </div>
+                  <button
+                    type="button"
+                    style={{ background: "none", border: "none", color: "#dc2626", fontSize: "11px", cursor: "pointer", fontWeight: 600 }}
+                    onClick={() => {
+                      setDocUrlInput("");
+                      setUploadedSuccessUrl("");
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+
+              <div className="cv-attach-modal-footer">
+                <button
+                  type="button"
+                  className="cv-btn-secondary"
+                  onClick={() => setAttachModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="cv-btn-primary"
+                  onClick={handleSaveAttachedDoc}
+                >
+                  <Check size={14} /> Save &amp; Attach Document
+                </button>
+              </div>
             </div>
           </div>
         )}
