@@ -219,7 +219,7 @@
    Table Status Select & Interactive Micro-Badges (Precise & De-congested)
    -------------------------------------------------------------------------- */
 .cv-live-status-select {
-  height: 24px;
+  height: 25px;
   padding: 0 8px;
   font-size: 11px;
   font-weight: 700;
@@ -235,8 +235,8 @@
   align-items: center;
   justify-content: center;
   white-space: nowrap;
-  min-width: 84px;
-  max-width: 95px;
+  min-width: 88px;
+  max-width: 100px;
   letter-spacing: 0.2px;
 }
 
@@ -302,17 +302,20 @@
 }
 
 /* --------------------------------------------------------------------------
-   Table Density & Spacing Optimization (De-congested layout)
+   Table Density & Spacing Optimization (Clean & De-congested layout)
    -------------------------------------------------------------------------- */
 .cv-modern-container .cv-modern-table td {
-  padding: 10px 12px;
-  font-size: 12.5px;
+  padding: 13px 15px;
+  font-size: 13px;
   vertical-align: middle;
 }
 
 .cv-modern-container .cv-modern-table th {
-  padding: 10px 12px;
-  font-size: 10.5px;
+  padding: 12px 15px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #475569;
 }
 
 /* --------------------------------------------------------------------------
@@ -356,8 +359,8 @@
 .cv-board-btn-host {
   background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   color: #ffffff !important;
-  padding: 4px 9px;
-  height: 26px;
+  padding: 3px 8px;
+  height: 25px;
   border-radius: 5px;
   font-size: 11px;
   font-weight: 700;
@@ -369,6 +372,7 @@
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(37, 99, 235, 0.2);
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .cv-board-btn-host:hover {
@@ -379,8 +383,8 @@
 .cv-board-btn-join {
   background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%);
   color: #ffffff !important;
-  padding: 4px 9px;
-  height: 26px;
+  padding: 3px 8px;
+  height: 25px;
   border-radius: 5px;
   font-size: 11px;
   font-weight: 700;
@@ -392,6 +396,7 @@
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(8, 145, 178, 0.2);
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .cv-board-btn-join:hover {
@@ -403,14 +408,14 @@
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   color: #475569;
-  width: 26px;
-  height: 26px;
+  width: 25px;
+  height: 25px;
   border-radius: 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  margin-left: 4px;
+  margin-left: 2px;
   transition: all 0.15s ease;
 }
 
@@ -423,8 +428,8 @@
   background: #fef2f2;
   border: 1px solid #fecaca;
   color: #dc2626 !important;
-  padding: 4px 8px;
-  height: 26px;
+  padding: 3px 8px;
+  height: 25px;
   border-radius: 5px;
   font-size: 11px;
   font-weight: 700;
@@ -433,6 +438,7 @@
   align-items: center;
   gap: 4px;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .cv-board-btn-watch:hover {
@@ -750,8 +756,8 @@
 .cv-board-btn-doc {
   background: linear-gradient(135deg, #d97706 0%, #b45309 100%) !important;
   color: #ffffff !important;
-  padding: 4px 9px;
-  height: 26px;
+  padding: 3px 8px;
+  height: 25px;
   border-radius: 5px;
   font-size: 11px;
   font-weight: 700;
@@ -777,8 +783,8 @@
   background: #f8fafc;
   color: #475569;
   border: 1px dashed #cbd5e1;
-  padding: 4px 9px;
-  height: 26px;
+  padding: 3px 8px;
+  height: 25px;
   border-radius: 5px;
   font-size: 11px;
   font-weight: 600;
@@ -967,28 +973,220 @@
 }
 
 /* --------------------------------------------------------------------------
-   Dedicated Batch Column Chip with Course Tooltip
+   Dedicated Batch Column Chip with Course Tooltip (Clean & Non-congested)
    -------------------------------------------------------------------------- */
 .cv-batch-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: #f1f5f9;
   border: 1px solid #e2e8f0;
-  color: #1e293b;
-  padding: 4px 10px;
+  color: #334155;
+  padding: 3px 8px;
   border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  max-width: 130px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
   cursor: default;
   transition: all 0.15s ease;
 }
 
 .cv-batch-chip:hover {
-  background: #eef2ff;
-  border-color: #c7d2fe;
-  color: #4338ca;
-  box-shadow: 0 1px 3px rgba(99, 102, 241, 0.15);
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.12);
 }
 
+/* --------------------------------------------------------------------------
+   Action Report Button & Attached Document Tag
+   -------------------------------------------------------------------------- */
+.cv-action-btn.cv-action-report {
+  color: #059669;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+.cv-action-btn.cv-action-report:hover {
+  background: #059669;
+  color: #ffffff;
+  border-color: #059669;
+}
+
+.cv-doc-attached-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.cv-doc-attached-tag:hover {
+  background: #fde68a;
+  color: #92400e;
+}
+
+/* --------------------------------------------------------------------------
+   Comprehensive Class Report & Attendance Roster Modal
+   -------------------------------------------------------------------------- */
+.cv-report-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1050;
+  padding: 20px;
+  animation: cvFadeIn 0.2s ease-out;
+}
+
+.cv-report-modal {
+  background: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  width: 100%;
+  max-width: 760px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+}
+
+.cv-report-modal-header {
+  padding: 18px 22px;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+}
+
+.cv-report-modal-body {
+  padding: 20px 22px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cv-report-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .cv-report-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.cv-report-kpi-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.cv-report-kpi-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  margin-bottom: 4px;
+}
+
+.cv-report-kpi-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.cv-report-section {
+  background: #ffffff;
+  border: 1px solid #f1f5f9;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.cv-report-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.cv-report-link-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+}
+
+.cv-report-link-card:last-child {
+  margin-bottom: 0;
+}
+
+.cv-report-students-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cv-report-student-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.cv-report-student-table th {
+  background: #f8fafc;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.cv-report-student-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+}
+
+.cv-report-student-table tr:last-child td {
+  border-bottom: none;
+}
+
+.cv-report-student-table tr:hover td {
+  background: #f8fafc;
+}

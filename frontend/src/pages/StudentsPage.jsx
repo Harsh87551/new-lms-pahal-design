@@ -121,6 +121,56 @@ const formatDateDisplay = (dateStr) => {
   return dateStr;
 };
 
+// Helper to shorten long batch names for a clean, non-congested display
+const getShortBatchName = (name) => {
+  if (!name) return "General";
+  let clean = name.replace(/\s+Batch$/i, "").trim();
+
+  // Standard exams & cohorts
+  if (/NATA\s*\/\s*JEE/i.test(clean)) return "NATA / JEE";
+  if (/UCEED\s*\/\s*CEED/i.test(clean)) return "UCEED / CEED";
+  if (/NID/i.test(clean)) {
+    if (/B\.?Des/i.test(clean)) return "NID (B.Des)";
+    if (/M\.?Des/i.test(clean)) return "NID (M.Des)";
+    return "NID";
+  }
+  if (/NIFT.*2027/i.test(clean)) return "NIFT 2027";
+  if (/NIFT/i.test(clean)) {
+    if (/B\.?Des/i.test(clean)) return "NIFT (B.Des)";
+    if (/MFM/i.test(clean)) return "NIFT (MFM)";
+    if (/BFTech/i.test(clean)) return "NIFT (BFTech)";
+    return "NIFT";
+  }
+  if (/Jee\s*Arch/i.test(clean)) return "JEE Arch";
+  if (/CUET/i.test(clean)) {
+    const match = clean.match(/CUET\s*(?:BATCH\s*)?([A-Z0-9]+)/i);
+    return match ? `CUET ${match[1]}` : "CUET";
+  }
+  if (/History\s*Demo/i.test(clean)) return "History Demo";
+  if (/NATA/i.test(clean)) return "NATA";
+  if (/Fine\s*Arts/i.test(clean)) return "Fine Arts";
+  if (/Portfolio/i.test(clean)) return "Portfolio";
+  if (/Foundation/i.test(clean)) return "Foundation";
+
+  // If still long, take before first hyphen or slash or first 2 words
+  if (clean.length > 18) {
+    if (clean.includes("-")) {
+      const part = clean.split("-")[0].trim();
+      if (part.length >= 3 && part.length <= 18) return part;
+    }
+    if (clean.includes("/")) {
+      const part = clean.split("/")[0].trim();
+      if (part.length >= 3 && part.length <= 18) return part;
+    }
+    const words = clean.split(/\s+/);
+    if (words.length > 1 && (words[0] + " " + words[1]).length <= 18) {
+      return words[0] + " " + words[1];
+    }
+    return clean.slice(0, 16) + "…";
+  }
+  return clean;
+};
+
 const StudentsPage = () => {
   const navigate = useNavigate();
 
@@ -1662,7 +1712,7 @@ const StudentsPage = () => {
                       title="Select all on this page"
                     />
                   </th>
-                  <th style={{ width: "125px", textAlign: "center" }}>
+                  <th style={{ width: "130px", textAlign: "center" }}>
                     <span className="cv-th-content" style={{ justifyContent: "center" }}>
                       <Key size={13} className="cv-th-icon cv-icon-blue" />
                       LOGIN ID
@@ -1674,7 +1724,7 @@ const StudentsPage = () => {
                       STUDENT INFO
                     </span>
                   </th>
-                  <th style={{ width: "210px" }}>
+                  <th style={{ width: "175px" }}>
                     <span className="cv-th-content">
                       <Layers size={13} className="cv-th-icon cv-icon-purple" />
                       BATCH
@@ -1692,13 +1742,13 @@ const StudentsPage = () => {
                       MOBILE
                     </span>
                   </th>
-                  <th style={{ width: "125px", textAlign: "center" }}>
+                  <th style={{ width: "130px", textAlign: "center" }}>
                     <span className="cv-th-content" style={{ justifyContent: "center" }}>
                       <Calendar size={13} className="cv-th-icon cv-icon-amber" />
                       CREATED ON
                     </span>
                   </th>
-                  <th style={{ width: "165px", textAlign: "center" }}>
+                  <th style={{ width: "155px", textAlign: "center" }}>
                     <span className="cv-th-content" style={{ justifyContent: "center" }}>
                       <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
                       ACTIONS
@@ -1830,34 +1880,28 @@ const StudentsPage = () => {
                         {/* Batch (Course on Hover) */}
                         <td>
                           {batchTitle || courseTitle ? (
-                            <div className="student-course-wrap" title={courseTitle ? `Course: ${courseTitle}` : "Batch"} style={{ cursor: "default" }}>
-                              <div className="student-course-name" style={{ flexWrap: "wrap" }}>
-                                <Layers size={13} className="student-course-icon" style={{ color: "#4f46e5" }} />
-                                <span title={courseTitle ? `Course: ${courseTitle}` : "Batch"} style={{ wordBreak: "break-word", fontWeight: 700, color: "#1e293b" }}>
-                                  {batchTitle || (courseTitle ? `${courseTitle} Batch` : "General Batch")}
+                            <div className="student-batch-wrap">
+                              <span
+                                className="student-batch-chip"
+                                title={`Batch: ${batchTitle || "General Batch"}\nCourse: ${courseTitle || "General Course"}`}
+                              >
+                                <Layers size={12} className="student-batch-chip-icon" />
+                                <span className="student-batch-chip-text">
+                                  {getShortBatchName(batchTitle || courseTitle)}
                                 </span>
-                                {row.courses && row.courses.length > 1 && (
-                                  <span
-                                    className="student-courses-count-pill"
-                                    title={`${row.courses.length} Enrolled Courses: ${courseTitle}`}
-                                  >
-                                    {row.courses.length} Courses
-                                  </span>
-                                )}
-                              </div>
-                              <div className="student-batch-meta">
+                              </span>
+                              {row.courses && row.courses.length > 1 && (
                                 <span
-                                  className="student-batch-pill"
-                                  title={courseTitle ? `Course: ${courseTitle}` : "Course"}
-                                  style={{ whiteSpace: "normal", wordBreak: "break-word" }}
+                                  className="student-courses-count-pill"
+                                  title={`${row.courses.length} Enrolled Courses: ${courseTitle}`}
                                 >
-                                  <BookOpen size={10} style={{ flexShrink: 0 }} /> {courseTitle || "General Course"}
+                                  +{row.courses.length - 1}
                                 </span>
-                              </div>
+                              )}
                             </div>
                           ) : (
-                            <span className="student-no-course">
-                              <AlertCircle size={11} /> No batch selected
+                            <span className="student-no-batch" title="No batch assigned">
+                              <AlertCircle size={11} /> Unassigned
                             </span>
                           )}
                         </td>
@@ -1865,20 +1909,29 @@ const StudentsPage = () => {
                         {/* Fees & Payment Status */}
                         <td>
                           <div className="student-fee-stack">
-                            <span
-                              className={`student-fee-badge student-fee-${(row.computed_payment_status || "unpaid").toLowerCase()}`}
-                              onClick={() => openFeeModal(row)}
-                              title="Click to view fee breakdown or record payment"
-                              style={{ cursor: "pointer" }}
-                            >
-                              {row.computed_payment_status === "Paid" ? (
-                                <><Check size={11} /> Paid</>
-                              ) : row.computed_payment_status === "Partial" ? (
-                                <><Clock size={11} /> Partial</>
-                              ) : (
-                                <><AlertCircle size={11} /> Unpaid</>
+                            <div className="student-fee-badge-row">
+                              <span
+                                className={`student-fee-badge student-fee-${(row.computed_payment_status || "unpaid").toLowerCase()}`}
+                                onClick={() => openFeeModal(row)}
+                                title="Click to view fee breakdown or record payment"
+                              >
+                                {row.computed_payment_status === "Paid" ? (
+                                  <><Check size={11} /> Paid</>
+                                ) : row.computed_payment_status === "Partial" ? (
+                                  <><Clock size={11} /> Partial</>
+                                ) : (
+                                  <><AlertCircle size={11} /> Unpaid</>
+                                )}
+                              </span>
+                              {Number(row.outstanding) > 0 && (
+                                <span
+                                  className="student-fee-due-badge"
+                                  title={`Remaining Due: ₹${Number(row.outstanding).toLocaleString("en-IN")}`}
+                                >
+                                  Due ₹{Number(row.outstanding).toLocaleString("en-IN")}
+                                </span>
                               )}
-                            </span>
+                            </div>
                             <div className="student-fee-numbers">
                               <span className="student-fee-cleared-text" title="Amount cleared">
                                 ₹{Number(row.paid_amount || 0).toLocaleString("en-IN")}
@@ -1888,17 +1941,12 @@ const StudentsPage = () => {
                                 ₹{Number(row.net_fee || row.total_fee || 0).toLocaleString("en-IN")}
                               </span>
                             </div>
-                            {Number(row.outstanding) > 0 && (
-                              <span className="student-fee-due" title="Remaining dues">
-                                Due: ₹{Number(row.outstanding).toLocaleString("en-IN")}
-                              </span>
-                            )}
                           </div>
                         </td>
 
                         {/* Mobile */}
                         <td className="center">
-                          <span className="student-mobile-pill">
+                          <span className="student-mobile-text" title={`Mobile: ${mobileNo}`}>
                             <Phone size={11} className="student-mobile-icon" />
                             {mobileNo}
                           </span>
@@ -1906,22 +1954,22 @@ const StudentsPage = () => {
 
                         {/* Created Date */}
                         <td className="center">
-                          <span className="student-date-pill">
-                            <Clock size={11} className="student-date-icon" />
+                          <span className="student-date-text" title={`Registered Date: ${createdDate || "-"}`}>
+                            <Calendar size={11} className="student-date-icon" />
                             {createdDate || "-"}
                           </span>
                         </td>
 
-                        {/* Actions: Small Sleek Icons (Report, Fee, +Course, Delete) */}
-                        <td className="center" style={{ width: "165px" }}>
-                          <div className="cv-actions-row">
+                        {/* Actions: Sleek Icons (Report, Fee, +Course, Delete) */}
+                        <td className="center" style={{ width: "155px" }}>
+                          <div className="cv-actions-row" style={{ justifyContent: "center" }}>
                             <button
                               type="button"
                               className="cv-action-btn cv-action-report"
                               onClick={() => handleOpenStudentReport(row, "attendance")}
                               title="Comprehensive Student Academic & Attendance Report"
                             >
-                              <FileBarChart2 size={15} />
+                              <FileBarChart2 size={14} />
                             </button>
                             <button
                               type="button"
@@ -1929,23 +1977,23 @@ const StudentsPage = () => {
                               onClick={() => openFeeModal(row)}
                               title="View Fee Ledger & Record Payment"
                             >
-                              <CreditCard size={15} />
+                              <CreditCard size={14} />
                             </button>
                             <button
                               type="button"
-                              className="cv-action-btn cv-action-course"
+                              className="cv-action-btn cv-action-addcourse"
                               onClick={() => openCourseModal(row)}
-                              title="Enroll in Additional Course"
+                              title="Assign Course or Batch to Student"
                             >
-                              <PlusCircle size={15} />
+                              <PlusCircle size={14} />
                             </button>
                             <button
                               type="button"
                               className="cv-action-btn cv-action-delete"
                               onClick={() => handleDeleteSingleStudent(row)}
-                              title="Delete Student"
+                              title="Delete Student Record"
                             >
-                              <Trash2 size={15} />
+                              <Trash2 size={14} />
                             </button>
                           </div>
                         </td>

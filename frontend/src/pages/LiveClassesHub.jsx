@@ -20,6 +20,7 @@ import {
   Radio,
   PlayCircle,
   FileText,
+  FileBarChart2,
   Sparkles,
   Mic,
   Monitor,
@@ -44,18 +45,63 @@ import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweet
 import "./CoursesView.css";
 import "./LiveClassesHub.css";
 
+// Helper to shorten long batch names for a clean, non-congested table
+const getShortBatchName = (name) => {
+  if (!name) return "General";
+  let clean = name.replace(/\s+Batch$/i, "").trim();
+
+  // Standard exams & cohorts
+  if (/NATA\s*\/\s*JEE/i.test(clean)) return "NATA / JEE";
+  if (/UCEED\s*\/\s*CEED/i.test(clean)) return "UCEED / CEED";
+  if (/NID/i.test(clean)) {
+    if (/B\.?Des/i.test(clean)) return "NID (B.Des)";
+    if (/M\.?Des/i.test(clean)) return "NID (M.Des)";
+    return "NID";
+  }
+  if (/NIFT.*2027/i.test(clean)) return "NIFT 2027";
+  if (/NIFT/i.test(clean)) {
+    if (/B\.?Des/i.test(clean)) return "NIFT (B.Des)";
+    if (/MFM/i.test(clean)) return "NIFT (MFM)";
+    if (/BFTech/i.test(clean)) return "NIFT (BFTech)";
+    return "NIFT";
+  }
+  if (/Jee\s*Arch/i.test(clean)) return "JEE Arch";
+  if (/CUET/i.test(clean)) {
+    const match = clean.match(/CUET\s*(?:BATCH\s*)?([A-Z0-9]+)/i);
+    return match ? `CUET ${match[1]}` : "CUET";
+  }
+  if (/History\s*Demo/i.test(clean)) return "History Demo";
+  if (/NATA/i.test(clean)) return "NATA";
+  if (/Fine\s*Arts/i.test(clean)) return "Fine Arts";
+  if (/Portfolio/i.test(clean)) return "Portfolio";
+  if (/Foundation/i.test(clean)) return "Foundation";
+
+  if (clean.length > 18) {
+    if (clean.includes("-")) {
+      const part = clean.split("-")[0].trim();
+      if (part.length >= 3 && part.length <= 18) return part;
+    }
+    if (clean.includes("/")) {
+      const part = clean.split("/")[0].trim();
+      if (part.length >= 3 && part.length <= 18) return part;
+    }
+    const words = clean.split(/\s+/);
+    if (words.length > 2) return `${words[0]} ${words[1]}`;
+    return clean.slice(0, 16) + "...";
+  }
+  return clean;
+};
+
 const LiveClassesHub = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Tab State: 0 = Live Board Classes, 1 = Live Students Roster, 2 = Curriculum Schedules & AI Plans
+  // Tab State: 0 = Live Board Classes, 1 = Curriculum Schedules & AI Plans
   const initialTab = useMemo(() => {
-    if (location.pathname.includes("students-live")) return 1;
-    if (location.pathname.includes("addclasses") || location.pathname.includes("lectures")) return 2;
+    if (location.pathname.includes("addclasses") || location.pathname.includes("lectures")) return 1;
     const t = searchParams.get("tab");
-    if (t === "students") return 1;
-    if (t === "lectures") return 2;
+    if (t === "lectures") return 1;
     return 0;
   }, [location.pathname, searchParams]);
 
@@ -100,6 +146,8 @@ const LiveClassesHub = () => {
   const modalFileInputRef = useRef(null);
   const [drawerUploadProgress, setDrawerUploadProgress] = useState(0);
   const [isDrawerUploading, setIsDrawerUploading] = useState(false);
+  const [classReportModal, setClassReportModal] = useState({ isOpen: false, classItem: null });
+  const [classReportSearch, setClassReportSearch] = useState("");
 
 
 
@@ -289,8 +337,6 @@ const LiveClassesHub = () => {
     if (activeTab === 0) {
       fetchLiveClasses();
     } else if (activeTab === 1) {
-      fetchLiveStudents();
-    } else if (activeTab === 2) {
       fetchLectures();
     }
   }, [
@@ -300,9 +346,6 @@ const LiveClassesHub = () => {
     liveTimeFilter,
     liveTeacherFilter,
     liveAccessFilter,
-    debouncedStudentSearch,
-    studentStatusFilter,
-    studentTeacherFilter,
     debouncedLectureSearch,
     lectureSubjectFilter,
     lectureBatchFilter,
@@ -312,22 +355,12 @@ const LiveClassesHub = () => {
   const handleSyncFromTutorArc = async () => {
     setSyncingApi(true);
     try {
-      if (activeTab === 0) {
-        const res = await crmAPI.syncLiveClasses();
-        if (res.data?.success) {
-          showSuccess(res.data.message || "Live classes synced from TutorArc API successfully.");
-          fetchLiveClasses();
-        } else {
-          showError(res.data?.message || "Failed to sync classes from TutorArc.");
-        }
-      } else if (activeTab === 1) {
-        const res = await crmAPI.syncLiveStudents();
-        if (res.data?.success) {
-          showSuccess(res.data.message || "Live students synced from TutorArc API successfully.");
-          fetchLiveStudents();
-        } else {
-          showError(res.data?.message || "Failed to sync students from TutorArc.");
-        }
+      const res = await crmAPI.syncLiveClasses();
+      if (res.data?.success) {
+        showSuccess(res.data.message || "Live classes synced from TutorArc API successfully.");
+        fetchLiveClasses();
+      } else {
+        showError(res.data?.message || "Failed to sync classes from TutorArc.");
       }
     } catch (err) {
       console.error("Sync error:", err);
@@ -620,6 +653,36 @@ const LiveClassesHub = () => {
   };
 
 
+  // Filter students enrolled / attending the selected class in report modal
+  const classStudents = useMemo(() => {
+    if (!classReportModal.classItem) return [];
+    const cls = classReportModal.classItem;
+    const teacher = cls.crm_teacher_id;
+
+    let filtered = liveStudents.filter((s) => {
+      if (teacher && s.crm_teacher_id && s.crm_teacher_id.trim().toLowerCase() === teacher.trim().toLowerCase()) {
+        return true;
+      }
+      return false;
+    });
+
+    if (filtered.length === 0) {
+      filtered = liveStudents;
+    }
+
+    if (classReportSearch.trim()) {
+      const q = classReportSearch.toLowerCase();
+      filtered = filtered.filter(
+        (s) =>
+          (s.name && s.name.toLowerCase().includes(q)) ||
+          (s.email && s.email.toLowerCase().includes(q)) ||
+          (s.crm_student_id && String(s.crm_student_id).toLowerCase().includes(q)) ||
+          (s.contact && String(s.contact).includes(q))
+      );
+    }
+    return filtered;
+  }, [classReportModal.classItem, liveStudents, classReportSearch]);
+
   // Save Live Student
   const handleSaveLiveStudent = async (e) => {
     e.preventDefault();
@@ -826,43 +889,6 @@ const LiveClassesHub = () => {
       )}
 
       {activeTab === 1 && (
-        <>
-          <button
-            type="button"
-            className="btn-dash-refresh"
-            onClick={handleExportLiveStudentsCSV}
-            title="Export live students list as CSV spreadsheet"
-          >
-            <Download size={14} style={{ color: "#059669" }} />
-            <span>Export Students List</span>
-          </button>
-          <button
-            type="button"
-            className="btn-dash-refresh"
-            onClick={handleSyncFromTutorArc}
-            disabled={syncingApi}
-            title="Sync students from TutorArc API"
-          >
-            <RefreshCw size={14} className={syncingApi ? "cv-spinning" : ""} style={{ color: "#059669" }} />
-            <span>{syncingApi ? "Syncing..." : "Sync Students"}</span>
-          </button>
-          <button
-            type="button"
-            className="btn-dash-create"
-            onClick={() => {
-              setEditingStudent(null);
-              setStudentFormData(defaultStudentForm);
-              setStudentModalOpen(true);
-            }}
-            title="Enroll a new student in live classes"
-          >
-            <Plus size={16} strokeWidth={2.5} />
-            <span>Add Live Student</span>
-          </button>
-        </>
-      )}
-
-      {activeTab === 2 && (
         <button
           type="button"
           className="btn-dash-create"
@@ -885,12 +911,12 @@ const LiveClassesHub = () => {
       title="Online Classes Directory"
       pageName="Online Classes Directory"
       icon={<Video size={24} className="lead-page-title-icon" />}
-      subtitle="Broadcast interactive whiteboards, manage live session rosters, and generate AI lesson plans."
+      subtitle="Broadcast interactive whiteboards, manage live sessions, and generate AI lesson plans."
       actions={hubHeaderActions}
     >
       <div className="cv-modern-container">
         {/* ================================================================= */}
-        {/* SEGMENTED HUB TABS (Top navigation between the 3 sections)         */}
+        {/* SEGMENTED HUB TABS (Top navigation between the 2 sections)         */}
         {/* ================================================================= */}
         <div className="cv-hub-tabs-row">
           <button
@@ -907,16 +933,6 @@ const LiveClassesHub = () => {
             type="button"
             className={`cv-hub-tab-btn ${activeTab === 1 ? "active" : ""}`}
             onClick={() => setActiveTab(1)}
-          >
-            <Users size={16} />
-            <span>Live Students Roster</span>
-            <span className="cv-hub-tab-pill">{studentStats.total}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`cv-hub-tab-btn ${activeTab === 2 ? "active" : ""}`}
-            onClick={() => setActiveTab(2)}
           >
             <BookOpen size={16} />
             <span>Curriculum Schedules & AI Plans</span>
@@ -1262,10 +1278,10 @@ const LiveClassesHub = () => {
                       <th>
                         <span className="cv-th-content">
                           <BookOpen size={12} className="cv-th-icon cv-icon-blue" />
-                          CLASS DETAILS &amp; CAPABILITIES
+                          CLASS / TOPIC
                         </span>
                       </th>
-                      <th style={{ width: "140px" }}>
+                      <th style={{ width: "135px" }}>
                         <span className="cv-th-content">
                           <Layers size={12} className="cv-th-icon cv-icon-indigo" />
                           BATCH
@@ -1277,44 +1293,21 @@ const LiveClassesHub = () => {
                           INSTRUCTOR
                         </span>
                       </th>
-                      <th style={{ width: "135px" }}>
+                      <th style={{ width: "145px" }}>
                         <span className="cv-th-content">
                           <Clock size={12} className="cv-th-icon cv-icon-amber" />
-                          SCHEDULED TIME
+                          SCHEDULE &amp; TIME
                         </span>
                       </th>
-                      <th style={{ width: "95px" }}>
-                        <span className="cv-th-content">
-                          <Layers size={12} className="cv-th-icon cv-icon-indigo" />
-                          DURATION &amp; CAP
-                        </span>
-                      </th>
-                      <th style={{ width: "135px" }}>
-                        <span className="cv-th-content">
-                          <FileText size={12} className="cv-th-icon cv-icon-amber" />
-                          DOCUMENT / PDF
-                        </span>
-                      </th>
-                      <th style={{ width: "95px" }}>
-                        <span className="cv-th-content">
+                      <th style={{ width: "135px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
                           <Monitor size={12} className="cv-th-icon cv-icon-blue" />
-                          TEACHER
+                          LIVE ACCESS
                         </span>
                       </th>
-                      <th style={{ width: "95px" }}>
-                        <span className="cv-th-content">
-                          <Users size={12} className="cv-th-icon cv-icon-teal" />
-                          STUDENT
-                        </span>
-                      </th>
-                      <th style={{ width: "75px", textAlign: "center" }}>
+                      <th style={{ width: "110px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <PlayCircle size={12} className="cv-th-icon cv-icon-red" />
-                          REC
-                        </span>
-                      </th>
-                      <th style={{ width: "70px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          <Sparkles size={12} className="cv-th-icon cv-icon-rose" />
                           ACTIONS
                         </span>
                       </th>
@@ -1323,7 +1316,7 @@ const LiveClassesHub = () => {
                   <tbody>
                     {liveLoading ? (
                       <tr>
-                        <td colSpan={12} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                        <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
                           <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
                             <RotateCw size={16} className="cv-spinning" /> Loading live classes...
                           </div>
@@ -1331,7 +1324,7 @@ const LiveClassesHub = () => {
                       </tr>
                     ) : liveClasses.length === 0 ? (
                       <tr>
-                        <td colSpan={12} style={{ textAlign: "center", padding: "45px", color: "#94a3b8" }}>
+                        <td colSpan={8} style={{ textAlign: "center", padding: "45px", color: "#94a3b8" }}>
                           No live classes found matching the criteria. Click "+ Create Live Class" to initialize.
                         </td>
                       </tr>
@@ -1405,7 +1398,7 @@ const LiveClassesHub = () => {
                               </select>
                             </td>
 
-                            {/* Class Details & Capabilities */}
+                            {/* Class Details & Document Indicator */}
                             <td>
                               <div style={{ fontWeight: 700, fontSize: "13px", color: "#0f172a", lineHeight: 1.3 }}>
                                 {row.title}
@@ -1417,67 +1410,7 @@ const LiveClassesHub = () => {
                                     <Shield size={9} /> Restricted
                                   </span>
                                 )}
-                              </div>
-                              {/* Capabilities icon row */}
-                              <div className="cv-capabilities-row" title="Active Whiteboard Capabilities">
-                                <span className={`cv-cap-icon ${row.allow_audio ? "enabled" : "disabled"}`} title="Audio">
-                                  <Mic size={12} />
-                                </span>
-                                <span className={`cv-cap-icon ${row.allow_video ? "enabled" : "disabled"}`} title="Video">
-                                  <Video size={12} />
-                                </span>
-                                <span className={`cv-cap-icon ${row.allow_recording ? "enabled" : "disabled"}`} title="Recording">
-                                  <PlayCircle size={12} />
-                                </span>
-                                <span className={`cv-cap-icon ${row.allow_chats ? "enabled" : "disabled"}`} title="Chat">
-                                  <MessageSquare size={12} />
-                                </span>
-                                <span className={`cv-cap-icon ${row.allow_screen_sharing ? "enabled" : "disabled"}`} title="Screen Share">
-                                  <Monitor size={12} />
-                                </span>
-                              </div>
-                            </td>
-
-                            {/* Batch Column with Course Name on Hover */}
-                            <td style={{ width: "140px" }}>
-                              <div
-                                className="cv-batch-chip"
-                                title={`Course: ${courseName}`}
-                              >
-                                <Users size={11} style={{ color: "#6366f1", flexShrink: 0 }} />
-                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                  {batchName}
-                                </span>
-                              </div>
-                            </td>
-
-                            {/* Staff Instructor */}
-                            <td>
-                              <div style={{ fontWeight: 600, color: "#1e293b" }}>{row.crm_teacher_id}</div>
-                              <div style={{ fontSize: "11px", color: "#64748b" }}>Faculty Mentor</div>
-                            </td>
-
-                            {/* Scheduled Time */}
-                            <td>
-                              <div style={{ fontSize: "12px", color: "#334155", fontWeight: 500 }}>
-                                <Clock size={11} style={{ display: "inline", marginRight: "4px", color: "#2563eb" }} />
-                                {startTimeFormatted}
-                              </div>
-                            </td>
-
-                            {/* Duration & Cap */}
-                            <td>
-                              <div style={{ fontWeight: 700, color: "#0f172a" }}>{row.duration_minutes || 60} mins</div>
-                              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
-                                <Users size={10} style={{ display: "inline", marginRight: "3px" }} />
-                                Cap: {row.max_students || 30}
-                              </div>
-                            </td>
-
-                            {/* Attached Document / PDF */}
-                            <td>
-                              {row.document_url ? (
-                                <div style={{ display: "flex", alignItems: "center" }}>
+                                {row.document_url && (
                                   <a
                                     href={
                                       row.document_url.startsWith("http")
@@ -1486,127 +1419,115 @@ const LiveClassesHub = () => {
                                     }
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="cv-board-btn-doc"
-                                    title="Open / View document in new tab"
+                                    className="cv-doc-attached-tag"
+                                    title="View Attached Study Material"
+                                    onClick={(e) => e.stopPropagation()}
                                   >
-                                    <FileText size={11} /> View Doc
+                                    <FileText size={10} /> Doc Attached
                                   </a>
-                                  <button
-                                    type="button"
-                                    className="cv-board-copy-btn"
-                                    onClick={() => {
-                                      const fullSharableUrl = row.document_url.startsWith("http")
-                                        ? row.document_url
-                                        : `${API_BASE.replace(/\/api\/?$/, "")}${row.document_url}`;
-                                      handleCopy(fullSharableUrl, "Sharable Document Link");
-                                    }}
-                                    title="Copy Sharable Document URL"
-                                  >
-                                    <Copy size={11} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="cv-board-copy-btn"
-                                    onClick={() => openAttachModal(row)}
-                                    title="Change document or Google Drive URL"
-                                  >
-                                    <Upload size={11} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="cv-board-copy-btn cv-board-btn-remove"
-                                    onClick={() => handleRemoveDocument(row)}
-                                    title="Remove attached document"
-                                  >
-                                    <X size={11} />
-                                  </button>
-                                </div>
-                              ) : (
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Batch Column with Course Name on Hover */}
+                            <td style={{ width: "135px" }}>
+                              <div
+                                className="cv-batch-chip"
+                                title={`Batch: ${batchName}\nCourse: ${courseName}`}
+                              >
+                                <Users size={11} style={{ color: "#6366f1", flexShrink: 0 }} />
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {getShortBatchName(batchName)}
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Staff Instructor */}
+                            <td style={{ width: "135px" }}>
+                              <div style={{ fontWeight: 600, color: "#1e293b", fontSize: "12.5px" }}>{row.crm_teacher_id}</div>
+                              <div style={{ fontSize: "11px", color: "#64748b" }}>Faculty Mentor</div>
+                            </td>
+
+                            {/* Scheduled Time & Duration */}
+                            <td style={{ width: "145px" }}>
+                              <div style={{ fontSize: "12px", color: "#334155", fontWeight: 500 }}>
+                                <Clock size={11} style={{ display: "inline", marginRight: "4px", color: "#2563eb" }} />
+                                {startTimeFormatted}
+                              </div>
+                              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
+                                {row.duration_minutes || 60} mins • Cap: {row.max_students || 30}
+                              </div>
+                            </td>
+
+                            {/* Live Access (Teacher Host, Student Join, Recording Watch) */}
+                            <td style={{ width: "135px", textAlign: "center" }}>
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", justifyContent: "center" }}>
+                                {isCompleted ? (
+                                  row.recording_url ? (
+                                    <a
+                                      href={row.recording_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="cv-board-btn-watch"
+                                      title="Watch Session Recording"
+                                    >
+                                      <PlayCircle size={12} /> Watch
+                                    </a>
+                                  ) : (
+                                    <span style={{ color: "#94a3b8", fontSize: "11px", fontWeight: 500 }}>
+                                      Concluded
+                                    </span>
+                                  )
+                                ) : row.status === "cancelled" ? (
+                                  <span style={{ color: "#ef4444", fontSize: "11px", fontWeight: 500 }}>
+                                    Cancelled
+                                  </span>
+                                ) : (
+                                  <>
+                                    {row.teacher_link && (
+                                      <a
+                                        href={row.teacher_link}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="cv-board-btn-host"
+                                        title="Host Live Class"
+                                      >
+                                        <ExternalLink size={12} /> Host
+                                      </a>
+                                    )}
+                                    {row.student_link && (
+                                      <a
+                                        href={row.student_link}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="cv-board-btn-join"
+                                        title="Join Live Class"
+                                      >
+                                        <Users size={12} /> Join
+                                      </a>
+                                    )}
+                                    {!row.teacher_link && !row.student_link && (
+                                      <span style={{ color: "#94a3b8", fontSize: "12px" }}>-</span>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Action Buttons: Report, Edit, Delete */}
+                            <td style={{ textAlign: "center", width: "110px" }}>
+                              <div className="cv-actions-row" style={{ justifyContent: "center", gap: "5px" }}>
                                 <button
                                   type="button"
-                                  className="cv-board-btn-attach"
-                                  onClick={() => openAttachModal(row)}
-                                  title="Attach Google Drive URL or upload file from PC"
+                                  className="cv-action-btn cv-action-report"
+                                  onClick={() => {
+                                    setClassReportModal({ isOpen: true, classItem: row });
+                                    setClassReportSearch("");
+                                  }}
+                                  title="View Class Report, Attendance & Details"
                                 >
-                                  <Upload size={11} /> Attach Doc
+                                  <FileBarChart2 size={13} />
                                 </button>
-                              )}
-                            </td>
-
-                            {/* Teacher Live Board Link */}
-                            <td>
-                              {row.teacher_link ? (
-                                <div style={{ display: "flex", alignItems: "center" }}>
-                                  <a
-                                    href={row.teacher_link}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="cv-board-btn-host"
-                                    title="Open Teacher Live Whiteboard"
-                                  >
-                                    <ExternalLink size={12} /> Host
-                                  </a>
-                                  <button
-                                    type="button"
-                                    className="cv-board-copy-btn"
-                                    onClick={() => handleCopy(row.teacher_link, "Teacher Link")}
-                                    title="Copy Teacher Link"
-                                  >
-                                    <Copy size={12} />
-                                  </button>
-                                </div>
-                              ) : (
-                                <span style={{ color: "#94a3b8" }}>-</span>
-                              )}
-                            </td>
-
-                            {/* Student Live Board Link */}
-                            <td>
-                              {row.student_link ? (
-                                <div style={{ display: "flex", alignItems: "center" }}>
-                                  <a
-                                    href={row.student_link}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="cv-board-btn-join"
-                                    title="Open Student Live Whiteboard"
-                                  >
-                                    <Users size={12} /> Join
-                                  </a>
-                                  <button
-                                    type="button"
-                                    className="cv-board-copy-btn"
-                                    onClick={() => handleCopy(row.student_link, "Student Link")}
-                                    title="Copy Student Link"
-                                  >
-                                    <Copy size={12} />
-                                  </button>
-                                </div>
-                              ) : (
-                                <span style={{ color: "#94a3b8" }}>-</span>
-                              )}
-                            </td>
-
-                            {/* Recording URL */}
-                            <td style={{ textAlign: "center" }}>
-                              {row.recording_url ? (
-                                <a
-                                  href={row.recording_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="cv-board-btn-watch"
-                                  title="Watch Session Recording"
-                                >
-                                  <PlayCircle size={13} /> Watch
-                                </a>
-                              ) : (
-                                <span style={{ color: "#cbd5e1" }}>-</span>
-                              )}
-                            </td>
-
-                            {/* Action Buttons */}
-                            <td style={{ textAlign: "center" }}>
-                              <div className="cv-actions-row" style={{ justifyContent: "center" }}>
                                 <button
                                   type="button"
                                   className="cv-action-btn cv-btn-edit"
@@ -1644,414 +1565,9 @@ const LiveClassesHub = () => {
         )}
 
         {/* ================================================================= */}
-        {/* TAB 1: LIVE STUDENTS ROSTER (tutorarc_students)                   */}
+        {/* TAB 1: CURRICULUM LECTURES & AI SCRIPTS (classesschedule)        */}
         {/* ================================================================= */}
         {activeTab === 1 && (
-          <>
-            {/* 3 KPI Summary Cards Grid matching CoursesView */}
-            <div className="cv-kpi-grid cv-kpi-grid-3">
-              {/* Card 1: TOTAL LIVE STUDENTS */}
-              <div
-                className={`cv-kpi-card cv-card-blue ${studentStatusFilter === "" ? "cv-card-selected" : ""}`}
-                onClick={() => setStudentStatusFilter("")}
-                role="button"
-                tabIndex={0}
-                title="Click to view all live students"
-              >
-                <div className="cv-kpi-title-row">
-                  <span className="cv-kpi-label">TOTAL LIVE STUDENTS</span>
-                  <span className="cv-kpi-chip cv-chip-blue">
-                    <Users size={11} /> Registered
-                  </span>
-                </div>
-                <div className="cv-kpi-bottom-row">
-                  <div className="cv-kpi-value">{studentStats.total}</div>
-                  <div className="cv-kpi-icon-box cv-box-blue">
-                    <Users size={20} />
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 2: ACTIVE STUDENTS */}
-              <div
-                className={`cv-kpi-card cv-card-green ${studentStatusFilter === "1" ? "cv-card-selected-green" : ""}`}
-                onClick={() => setStudentStatusFilter(studentStatusFilter === "1" ? "" : "1")}
-                role="button"
-                tabIndex={0}
-                title="Click to filter active live students"
-              >
-                <div className="cv-kpi-title-row">
-                  <span className="cv-kpi-label">ACTIVE STUDENTS</span>
-                  <span className="cv-kpi-chip cv-chip-green">
-                    <CheckCircle2 size={11} /> Eligible
-                  </span>
-                </div>
-                <div className="cv-kpi-bottom-row">
-                  <div className="cv-kpi-value cv-val-green">{studentStats.active}</div>
-                  <div className="cv-kpi-icon-box cv-box-green">
-                    <CheckCircle2 size={20} />
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 3: INACTIVE STUDENTS */}
-              <div
-                className={`cv-kpi-card cv-card-red ${studentStatusFilter === "0" ? "cv-card-selected-red" : ""}`}
-                onClick={() => setStudentStatusFilter(studentStatusFilter === "0" ? "" : "0")}
-                role="button"
-                tabIndex={0}
-                title="Click to filter inactive students"
-              >
-                <div className="cv-kpi-title-row">
-                  <span className="cv-kpi-label">INACTIVE STUDENTS</span>
-                  <span className="cv-kpi-chip cv-chip-red">
-                    <AlertCircle size={11} /> Inactive
-                  </span>
-                </div>
-                <div className="cv-kpi-bottom-row">
-                  <div className="cv-kpi-value cv-val-red">{studentStats.inactive}</div>
-                  <div className="cv-kpi-icon-box cv-box-red">
-                    <AlertCircle size={20} />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Filter & Search Toolbar matching CoursesView */}
-            <div className="cv-toolbar-card">
-              {/* Left: Search box */}
-              <div className="cv-search-container">
-                <Search size={16} className="cv-search-magnifier" />
-                <input
-                  type="text"
-                  className="cv-search-control"
-                  placeholder="Search students by name, email, contact, CRM ID..."
-                  value={studentSearch}
-                  onChange={(e) => setStudentSearch(e.target.value)}
-                />
-                {studentSearch ? (
-                  <button
-                    type="button"
-                    className="cv-search-clear"
-                    onClick={() => setStudentSearch("")}
-                    title="Clear search"
-                  >
-                    <X size={14} />
-                  </button>
-                ) : (
-                  <span className="cv-search-badge">Search</span>
-                )}
-              </div>
-
-              {/* Right: Controls & Filters */}
-              <div className="cv-controls-group">
-                <div className="cv-select-wrap">
-                  <Users size={13} className="cv-select-lead-icon cv-lead-purple" />
-                  <select
-                    className="cv-native-select cv-select-with-lead"
-                    value={studentTeacherFilter}
-                    onChange={(e) => setStudentTeacherFilter(e.target.value)}
-                  >
-                    <option value="">All Assigned Teachers</option>
-                    {instructors.map((ins) => (
-                      <option key={ins.id} value={ins.name}>
-                        {ins.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="cv-select-wrap">
-                  <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
-                  <select
-                    className="cv-native-select cv-select-with-lead"
-                    value={studentStatusFilter}
-                    onChange={(e) => setStudentStatusFilter(e.target.value)}
-                  >
-                    <option value="">All Statuses</option>
-                    <option value="1">Active Only</option>
-                    <option value="0">Inactive Only</option>
-                  </select>
-                </div>
-
-                {(studentSearch || studentTeacherFilter || studentStatusFilter !== "") && (
-                  <button
-                    type="button"
-                    className="cv-btn-secondary"
-                    style={{ padding: "0 12px", height: "40px", fontSize: "12px" }}
-                    onClick={() => {
-                      setStudentSearch("");
-                      setStudentTeacherFilter("");
-                      setStudentStatusFilter("");
-                    }}
-                  >
-                    <X size={13} /> Reset
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  className={`cv-btn-icon-refresh ${studentsLoading ? "cv-spinning" : ""}`}
-                  onClick={fetchLiveStudents}
-                  title="Refresh students table"
-                >
-                  <RotateCw size={16} />
-                </button>
-              </div>
-            </div>
-
-            {/* Bulk Student Actions Banner */}
-            {selectedStudentIds.length > 0 && (
-              <div className="cv-bulk-banner">
-                <div className="cv-bulk-info">
-                  <span className="cv-bulk-pill">{selectedStudentIds.length}</span>
-                  <span>Student(s) selected</span>
-                </div>
-                <div className="cv-bulk-buttons">
-                  <button
-                    type="button"
-                    className="cv-btn-bulk cv-btn-bulk-active"
-                    onClick={() => handleBulkStudentAction("ON")}
-                  >
-                    <Check size={14} /> Set Active
-                  </button>
-                  <button
-                    type="button"
-                    className="cv-btn-bulk cv-btn-bulk-inactive"
-                    onClick={() => handleBulkStudentAction("OFF")}
-                  >
-                    <X size={14} /> Set Inactive
-                  </button>
-                  <button
-                    type="button"
-                    className="cv-btn-bulk cv-btn-bulk-delete"
-                    onClick={() => handleBulkStudentAction("Delete")}
-                  >
-                    <Trash2 size={14} /> Delete
-                  </button>
-                  <button
-                    type="button"
-                    className="cv-btn-bulk-clear"
-                    onClick={() => setSelectedStudentIds([])}
-                  >
-                    Deselect All
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Students Table Card */}
-            <div className="cv-table-card">
-              <div className="cv-status-legend-bar">
-                <div className="cv-legend-container">
-                  <span className="cv-legend-title">STATUS:</span>
-                  <span className="cv-legend-item">
-                    <span className="cv-legend-dot cv-legend-dot-active" /> Active Student
-                  </span>
-                  <span className="cv-legend-item">
-                    <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
-                  </span>
-                </div>
-                <div className="cv-table-total-count">
-                  Total: <b>{liveStudents.length}</b> students
-                </div>
-              </div>
-
-              <div className="cv-table-responsive">
-                <table className="cv-modern-table">
-                  <thead>
-                    <tr>
-                      <th className="cv-th-select" style={{ width: "36px", textAlign: "center" }}>
-                        <input
-                          type="checkbox"
-                          className="cv-checkbox"
-                          checked={liveStudents.length > 0 && selectedStudentIds.length === liveStudents.length}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedStudentIds(liveStudents.map((s) => s.id));
-                            } else {
-                              setSelectedStudentIds([]);
-                            }
-                          }}
-                          aria-label="Select all students"
-                        />
-                      </th>
-                      <th style={{ width: "95px" }}>
-                        <span className="cv-th-content">
-                          <CheckCircle2 size={12} className="cv-th-icon cv-icon-green" />
-                          STATUS
-                        </span>
-                      </th>
-                      <th>
-                        <span className="cv-th-content">
-                          <Users size={12} className="cv-th-icon cv-icon-blue" />
-                          STUDENT INFO
-                        </span>
-                      </th>
-                      <th style={{ width: "160px" }}>
-                        <span className="cv-th-content">
-                          <Tag size={12} className="cv-th-icon cv-icon-indigo" />
-                          CONTACT &amp; EMAIL
-                        </span>
-                      </th>
-                      <th style={{ width: "135px" }}>
-                        <span className="cv-th-content">
-                          <Users size={12} className="cv-th-icon cv-icon-purple" />
-                          INSTRUCTOR
-                        </span>
-                      </th>
-                      <th style={{ width: "105px" }}>
-                        <span className="cv-th-content">
-                          <Shield size={12} className="cv-th-icon cv-icon-teal" />
-                          TUTORARC
-                        </span>
-                      </th>
-                      <th style={{ width: "115px" }}>
-                        <span className="cv-th-content">
-                          <Layers size={12} className="cv-th-icon cv-icon-amber" />
-                          CRM ID
-                        </span>
-                      </th>
-                      <th style={{ width: "70px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          ACTIONS
-                        </span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {studentsLoading ? (
-                      <tr>
-                        <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                          <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-                            <RotateCw size={16} className="cv-spinning" /> Loading live students...
-                          </div>
-                        </td>
-                      </tr>
-                    ) : liveStudents.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} style={{ textAlign: "center", padding: "45px", color: "#94a3b8" }}>
-                          No live students registered yet. Click "+ Add Live Student" or "Sync Students".
-                        </td>
-                      </tr>
-                    ) : (
-                      liveStudents.map((std) => (
-                        <tr key={std.id}>
-                          <td className="cv-th-select" style={{ position: "relative" }}>
-                            <span
-                              className="cv-row-status-strip"
-                              style={{
-                                backgroundColor: std.status === 1 ? "#10b981" : "#ef4444",
-                              }}
-                              title={std.status === 1 ? "Status: Active" : "Status: Inactive"}
-                            />
-                            <input
-                              type="checkbox"
-                              className="cv-checkbox"
-                              checked={selectedStudentIds.includes(std.id)}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedStudentIds((prev) => [...prev, std.id]);
-                                } else {
-                                  setSelectedStudentIds((prev) => prev.filter((i) => i !== std.id));
-                                }
-                              }}
-                            />
-                          </td>
-                          <td style={{ width: "95px" }}>
-                            <button
-                              type="button"
-                              className={`cv-live-status-select ${
-                                std.status === 1 ? "cv-status-live-now" : "cv-status-cancelled-val"
-                              }`}
-                              onClick={() => handleToggleStudentStatus(std)}
-                              title="Click to toggle active status"
-                            >
-                              {std.status === 1 ? "● Active" : "● Inactive"}
-                            </button>
-                          </td>
-                          <td>
-                            <div style={{ fontWeight: 700, color: "#0f172a", fontSize: "13.5px" }}>
-                              {std.name}
-                            </div>
-                            <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
-                              Online Classroom Enrolled
-                            </div>
-                          </td>
-                          <td>
-                            <div style={{ fontSize: "12px", color: "#334155" }}>{std.email}</div>
-                            {std.contact && (
-                              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
-                                📞 {std.contact}
-                              </div>
-                            )}
-                          </td>
-                          <td>
-                            <div style={{ fontWeight: 600, color: "#1e293b" }}>{std.crm_teacher_id}</div>
-                            <div style={{ fontSize: "11px", color: "#64748b" }}>Instructor</div>
-                          </td>
-                          <td>
-                            <span style={{ fontFamily: "monospace", color: "#2563eb", fontWeight: 700 }}>
-                              #{std.tutorarc_student_id}
-                            </span>
-                          </td>
-                          <td>
-                            <span style={{ fontFamily: "monospace", color: "#475569" }}>
-                              {std.crm_student_id || "-"}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: "center" }}>
-                            <div className="cv-actions-row" style={{ justifyContent: "center" }}>
-                              <button
-                                type="button"
-                                className="cv-action-btn cv-btn-edit"
-                                onClick={() => {
-                                  setEditingStudent(std);
-                                  setStudentFormData({
-                                    name: std.name || "",
-                                    email: std.email || "",
-                                    contact: std.contact || "",
-                                    password: "",
-                                    crm_teacher_id: std.crm_teacher_id || "",
-                                    crm_student_id: std.crm_student_id || "",
-                                    status: std.status ?? 1,
-                                  });
-                                  setStudentModalOpen(true);
-                                }}
-                                title="Edit Student"
-                              >
-                                <Pencil size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className="cv-action-btn cv-btn-delete"
-                                onClick={() => handleDeleteLiveStudent(std)}
-                                title="Delete Student"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="cv-table-footer">
-                <div className="cv-footer-left">
-                  Showing <b>1</b> to <b>{liveStudents.length}</b> of <b>{studentStats.total}</b> students
-                </div>
-              </div>
-            </div>
-          </>
-        )}
-
-        {/* ================================================================= */}
-        {/* TAB 2: CURRICULUM LECTURES & AI SCRIPTS (classesschedule)        */}
-        {/* ================================================================= */}
-        {activeTab === 2 && (
           <>
             {/* 3 KPI Summary Cards Grid matching CoursesView */}
             <div className="cv-kpi-grid cv-kpi-grid-3">
@@ -3256,6 +2772,363 @@ const LiveClassesHub = () => {
             </div>
           </div>
         )}
+
+        {/* Comprehensive Class Report & Attendance Roster Modal */}
+        {classReportModal.isOpen && classReportModal.classItem && (() => {
+          const reportClass = classReportModal.classItem;
+          const { batchName, courseName } = getBatchAndCourse(reportClass);
+          const isLive = reportClass.status === "in_progress";
+          const isCompleted = reportClass.status === "completed";
+
+          return (
+            <div className="cv-report-modal-overlay" onClick={() => setClassReportModal({ isOpen: false, classItem: null })}>
+              <div className="cv-report-modal" onClick={(e) => e.stopPropagation()}>
+                {/* Modal Header */}
+                <div className="cv-report-modal-header">
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <h3 style={{ margin: 0, fontSize: "17px", fontWeight: 700, color: "#0f172a" }}>
+                        {reportClass.title}
+                      </h3>
+                      <span
+                        className={`cv-live-status-select ${
+                          isLive
+                            ? "cv-status-live-now"
+                            : isCompleted
+                            ? "cv-status-completed-val"
+                            : "cv-status-scheduled-val"
+                        }`}
+                        style={{ pointerEvents: "none", padding: "2px 8px", fontSize: "11px" }}
+                      >
+                        {isLive ? "● Live Now" : isCompleted ? "● Completed" : "● Scheduled"}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "4px", display: "flex", alignItems: "center", gap: "10px" }}>
+                      <span>Session ID: <b style={{ color: "#1e293b" }}>{reportClass.session_id}</b></span>
+                      <span>•</span>
+                      <span>Class ID: #{reportClass.id}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="cv-board-copy-btn"
+                    onClick={() => setClassReportModal({ isOpen: false, classItem: null })}
+                    title="Close modal"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                {/* Modal Body */}
+                <div className="cv-report-modal-body">
+                  {/* 4 KPI Summary Cards */}
+                  <div className="cv-report-kpi-grid">
+                    <div className="cv-report-kpi-card">
+                      <div className="cv-report-kpi-label">Attending Students</div>
+                      <div className="cv-report-kpi-val" style={{ color: "#2563eb" }}>
+                        {classStudents.length} <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>enrolled</span>
+                      </div>
+                    </div>
+                    <div className="cv-report-kpi-card">
+                      <div className="cv-report-kpi-label">Schedule &amp; Duration</div>
+                      <div className="cv-report-kpi-val" style={{ color: "#059669" }}>
+                        {reportClass.duration_minutes || 60}m <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>Cap: {reportClass.max_students || 30}</span>
+                      </div>
+                    </div>
+                    <div className="cv-report-kpi-card">
+                      <div className="cv-report-kpi-label">Assigned Batch</div>
+                      <div className="cv-report-kpi-val" style={{ color: "#4f46e5", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`Batch: ${batchName}\nCourse: ${courseName}`}>
+                        {getShortBatchName(batchName)}
+                      </div>
+                    </div>
+                    <div className="cv-report-kpi-card">
+                      <div className="cv-report-kpi-label">Faculty Mentor</div>
+                      <div className="cv-report-kpi-val" style={{ color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {reportClass.crm_teacher_id || "Unassigned"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section: Live Whiteboard & Online Access */}
+                  <div className="cv-report-section">
+                    <div className="cv-report-section-title">
+                      <Monitor size={14} style={{ color: "#2563eb" }} /> Live Whiteboard Access &amp; Links
+                    </div>
+                    {reportClass.teacher_link && (
+                      <div className="cv-report-link-card">
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: "12.5px", color: "#1e293b" }}>Teacher Host Link</div>
+                          <div style={{ fontSize: "11px", color: "#64748b", wordBreak: "break-all" }}>
+                            {reportClass.teacher_link}
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="cv-btn-secondary"
+                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                            onClick={() => handleCopy(reportClass.teacher_link, "Teacher Host Link")}
+                          >
+                            <Copy size={11} /> Copy
+                          </button>
+                          <a
+                            href={reportClass.teacher_link}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="cv-board-btn-host"
+                            style={{ padding: "4px 10px", fontSize: "11.5px" }}
+                          >
+                            <ExternalLink size={11} /> Host
+                          </a>
+                        </div>
+                      </div>
+                    )}
+
+                    {reportClass.student_link && (
+                      <div className="cv-report-link-card">
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: "12.5px", color: "#1e293b" }}>Student Join Link</div>
+                          <div style={{ fontSize: "11px", color: "#64748b", wordBreak: "break-all" }}>
+                            {reportClass.student_link}
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="cv-btn-secondary"
+                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                            onClick={() => handleCopy(reportClass.student_link, "Student Join Link")}
+                          >
+                            <Copy size={11} /> Copy
+                          </button>
+                          <a
+                            href={reportClass.student_link}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="cv-board-btn-join"
+                            style={{ padding: "4px 10px", fontSize: "11.5px" }}
+                          >
+                            <Users size={11} /> Join
+                          </a>
+                        </div>
+                      </div>
+                    )}
+
+                    {reportClass.recording_url && (
+                      <div className="cv-report-link-card">
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: "12.5px", color: "#e11d48" }}>Session Recording</div>
+                          <div style={{ fontSize: "11px", color: "#64748b", wordBreak: "break-all" }}>
+                            {reportClass.recording_url}
+                          </div>
+                        </div>
+                        <a
+                          href={reportClass.recording_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="cv-board-btn-watch"
+                          style={{ padding: "4px 10px", fontSize: "11.5px" }}
+                        >
+                          <PlayCircle size={11} /> Watch
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Section: Attached Document / PDF */}
+                  <div className="cv-report-section">
+                    <div className="cv-report-section-title">
+                      <FileText size={14} style={{ color: "#d97706" }} /> Class Document / Study Material
+                    </div>
+                    {reportClass.document_url ? (
+                      <div className="cv-report-link-card">
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                          <div style={{ width: "32px", height: "32px", borderRadius: "6px", background: "#fef3c7", display: "flex", alignItems: "center", justifyContent: "center", color: "#d97706" }}>
+                            <FileText size={16} />
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 600, fontSize: "12.5px", color: "#1e293b" }}>Attached Document</div>
+                            <div style={{ fontSize: "11px", color: "#64748b", wordBreak: "break-all" }}>
+                              {reportClass.document_url}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                          <a
+                            href={
+                              reportClass.document_url.startsWith("http")
+                                ? reportClass.document_url
+                                : `${API_BASE.replace(/\/api\/?$/, "")}${reportClass.document_url}`
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            className="cv-board-btn-doc"
+                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                          >
+                            <FileText size={11} /> View
+                          </a>
+                          <button
+                            type="button"
+                            className="cv-btn-secondary"
+                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                            onClick={() => {
+                              const fullUrl = reportClass.document_url.startsWith("http")
+                                ? reportClass.document_url
+                                : `${API_BASE.replace(/\/api\/?$/, "")}${reportClass.document_url}`;
+                              handleCopy(fullUrl, "Document Link");
+                            }}
+                          >
+                            <Copy size={11} /> Copy
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-btn-secondary"
+                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                            onClick={() => openAttachModal(reportClass)}
+                          >
+                            <Upload size={11} /> Change
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-btn-danger"
+                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                            onClick={() => {
+                              handleRemoveDocument(reportClass);
+                              setClassReportModal((prev) => ({
+                                ...prev,
+                                classItem: { ...prev.classItem, document_url: null },
+                              }));
+                            }}
+                          >
+                            <X size={11} /> Remove
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: "8px", padding: "12px 16px" }}>
+                        <span style={{ fontSize: "12px", color: "#64748b" }}>No PDF or study material attached to this live class.</span>
+                        <button
+                          type="button"
+                          className="cv-btn-secondary"
+                          style={{ padding: "5px 12px", fontSize: "12px" }}
+                          onClick={() => openAttachModal(reportClass)}
+                        >
+                          <Upload size={12} /> Attach Document / PDF
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Section: Attending Students Roster */}
+                  <div className="cv-report-section" style={{ marginBottom: 0 }}>
+                    <div className="cv-report-students-header">
+                      <div className="cv-report-section-title" style={{ margin: 0 }}>
+                        <Users size={14} style={{ color: "#4f46e5" }} />
+                        Attending Students ({classStudents.length})
+                      </div>
+                      <div style={{ position: "relative", width: "220px" }}>
+                        <Search size={12} style={{ position: "absolute", left: "9px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+                        <input
+                          type="text"
+                          placeholder="Search students..."
+                          value={classReportSearch}
+                          onChange={(e) => setClassReportSearch(e.target.value)}
+                          style={{
+                            width: "100%",
+                            padding: "5px 10px 5px 28px",
+                            fontSize: "12px",
+                            border: "1px solid #cbd5e1",
+                            borderRadius: "6px",
+                            outline: "none",
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden" }}>
+                      <table className="cv-report-student-table">
+                        <thead>
+                          <tr>
+                            <th>Student Info</th>
+                            <th style={{ width: "130px" }}>Login ID</th>
+                            <th style={{ width: "170px" }}>Contact</th>
+                            <th style={{ width: "120px", textAlign: "center" }}>Status</th>
+                            <th style={{ width: "80px", textAlign: "center" }}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {classStudents.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} style={{ textAlign: "center", padding: "24px", color: "#94a3b8" }}>
+                                No enrolled students match the search criteria.
+                              </td>
+                            </tr>
+                          ) : (
+                            classStudents.map((std, idx) => {
+                              const isPresent = reportClass.status === "in_progress" || reportClass.status === "completed";
+                              return (
+                                <tr key={std.id || idx}>
+                                  <td>
+                                    <div style={{ fontWeight: 600, color: "#0f172a" }}>{std.name}</div>
+                                    <div style={{ fontSize: "11px", color: "#64748b" }}>Student ID #{std.id}</div>
+                                  </td>
+                                  <td>
+                                    <span style={{ fontFamily: "monospace", fontSize: "11px", color: "#2563eb", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "2px 6px", borderRadius: "4px" }}>
+                                      {std.crm_student_id || `#STD-${std.id}`}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <div style={{ fontSize: "12px", color: "#334155" }}>{std.email || "-"}</div>
+                                    {std.contact && (
+                                      <div style={{ fontSize: "11px", color: "#64748b" }}>📞 {std.contact}</div>
+                                    )}
+                                  </td>
+                                  <td style={{ textAlign: "center" }}>
+                                    <span
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "4px",
+                                        fontSize: "10.5px",
+                                        fontWeight: 700,
+                                        padding: "2px 7px",
+                                        borderRadius: "12px",
+                                        background: isPresent ? "#ecfdf5" : "#eff6ff",
+                                        color: isPresent ? "#047857" : "#1d4ed8",
+                                        border: isPresent ? "1px solid #a7f3d0" : "1px solid #bfdbfe",
+                                      }}
+                                    >
+                                      {isPresent ? "● Attended" : "● Enrolled"}
+                                    </span>
+                                  </td>
+                                  <td style={{ textAlign: "center" }}>
+                                    {!isCompleted && reportClass.student_link ? (
+                                      <button
+                                        type="button"
+                                        className="cv-btn-secondary"
+                                        style={{ padding: "3px 7px", fontSize: "11px" }}
+                                        onClick={() => handleCopy(reportClass.student_link, `Student Link for ${std.name}`)}
+                                        title="Copy personalized student join link"
+                                      >
+                                        <Copy size={11} /> Link
+                                      </button>
+                                    ) : (
+                                      <span style={{ color: "#94a3b8", fontSize: "12px" }}>-</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </AdminLayout>
   );

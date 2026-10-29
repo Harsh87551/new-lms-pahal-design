@@ -71,6 +71,21 @@ export const CustomDatePicker = ({ value, onChange, placeholder = "DD-MM-YYYY", 
     const [isOpen, setIsOpen] = useState(false);
     const [showMonthYearPicker, setShowMonthYearPicker] = useState(false);
     const containerRef = useRef(null);
+    const popupRef = useRef(null);
+
+    // Auto-adjust position so calendar never bleeds off screen edges
+    useEffect(() => {
+        if (isOpen && popupRef.current) {
+            const rect = popupRef.current.getBoundingClientRect();
+            if (rect.right > window.innerWidth - 8) {
+                popupRef.current.style.left = "auto";
+                popupRef.current.style.right = "0px";
+            } else if (rect.left < 8) {
+                popupRef.current.style.left = "0px";
+                popupRef.current.style.right = "auto";
+            }
+        }
+    }, [isOpen]);
     const selectedDate = useMemo(() => parseDate(value), [value]);
     // Current viewing month & year
     const [viewYear, setViewYear] = useState(() => {
@@ -214,7 +229,7 @@ export const CustomDatePicker = ({ value, onChange, placeholder = "DD-MM-YYYY", 
         </button>
       </div>
 
-      {isOpen && (<div className="custom-datepicker-popup">
+      {isOpen && (<div className="custom-datepicker-popup" ref={popupRef}>
           {/* Header */}
           <div className="custom-datepicker-header">
             <div className="custom-datepicker-month-year" onClick={() => setShowMonthYearPicker((prev) => !prev)} title="Click to select month/year">
