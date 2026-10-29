@@ -106,7 +106,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   // Single Course Form states
   const [formName, setFormName] = useState("");
   const [formFees, setFormFees] = useState("");
-  const [formSortOrder, setFormSortOrder] = useState(50);
   const [formStatus, setFormStatus] = useState(1);
 
   // Bulk courses text state
@@ -780,22 +779,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     }
   };
 
-  // Inline update for Sort Order
-  const handleOrderBlur = async (id, currentOrder, newOrderStr) => {
-    const newOrder = parseInt(newOrderStr, 10);
-    if (isNaN(newOrder) || newOrder === currentOrder) return;
 
-    try {
-      await crmAPI.updateCourse(id, { sortorder: newOrder });
-      setCourses((prev) =>
-        prev.map((s) => (s.ID === id ? { ...s, sortorder: newOrder } : s)),
-      );
-      showToast("success", "Sort order updated");
-    } catch (err) {
-      console.error("Update sortorder error:", err);
-      showToast("error", "Failed to update sort order");
-    }
-  };
 
   // Bulk Actions
   const handleBulkStatus = async (newStatus) => {
@@ -1193,18 +1177,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     FEES &amp; COLLECTIONS
                   </span>
                 </th>
-                <th className="cv-th-order">
-                  <span
-                    className="cv-th-content"
-                    style={{ justifyContent: "center" }}
-                  >
-                    <ArrowUpDown
-                      size={13}
-                      className="cv-th-icon cv-icon-amber"
-                    />
-                    ORDER
-                  </span>
-                </th>
+              
                 <th className="cv-th-created">
                   <span className="cv-th-content">
                     <Clock size={13} className="cv-th-icon cv-icon-indigo" />
@@ -1439,34 +1412,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                         </div>
                       </td>
 
-                      {/* Order Input */}
-                      <td className="cv-td-order">
-                        <div
-                          className="cv-order-wrapper"
-                          title="Click to edit display sort order (Enter to save)"
-                        >
-                          <span className="cv-order-icon-badge">
-                            <ArrowUpDown size={11} />
-                          </span>
-                          <input
-                            type="number"
-                            className="cv-order-control"
-                            defaultValue={item.sortorder ?? 50}
-                            onBlur={(e) =>
-                              handleOrderBlur(
-                                item.ID,
-                                item.sortorder ?? 50,
-                                e.target.value,
-                              )
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.target.blur();
-                              }
-                            }}
-                          />
-                        </div>
-                      </td>
+                 
 
                       {/* Created Date */}
                       <td className="cv-td-created">
@@ -1485,21 +1431,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       {/* Actions Buttons: Toggle, Report Modal, Edit, Delete */}
                       <td className="cv-td-actions">
                         <div className="cv-actions-row">
-                          <button
-                            type="button"
-                            className={`cv-action-btn ${isActive ? "cv-action-active" : "cv-action-disabled"}`}
-                            onClick={() => handleToggleStatus(item)}
-                            title={
-                              isActive ? "Deactivate course" : "Activate course"
-                            }
-                            style={{
-                              color: isActive ? "#16a34a" : "#dc2626",
-                              backgroundColor: isActive ? "#f0fdf4" : "#fef2f2",
-                              borderColor: isActive ? "#bbf7d0" : "#fecaca",
-                            }}
-                          >
-                            <Power size={14} />
-                          </button>
+                         
                           <button
                             type="button"
                             className="cv-action-btn cv-action-report"
@@ -1706,15 +1638,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       />
                     </div>
 
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Display Order</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formSortOrder}
-                        onChange={(e) => setFormSortOrder(e.target.value)}
-                      />
-                    </div>
                   </div>
 
                   <div className="cv-form-group">
@@ -1860,15 +1783,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     />
                   </div>
 
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Display Order</label>
-                    <input
-                      type="number"
-                      className="cv-form-input"
-                      value={formSortOrder}
-                      onChange={(e) => setFormSortOrder(e.target.value)}
-                    />
-                  </div>
+              
                 </div>
 
                 <div className="cv-form-group">
