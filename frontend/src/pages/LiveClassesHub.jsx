@@ -1293,7 +1293,7 @@ const LiveClassesHub = () => {
                           INSTRUCTOR
                         </span>
                       </th>
-                      <th style={{ width: "145px" }}>
+                      <th style={{ width: "165px" }}>
                         <span className="cv-th-content">
                           <Clock size={12} className="cv-th-icon cv-icon-amber" />
                           SCHEDULE &amp; TIME
@@ -1336,13 +1336,15 @@ const LiveClassesHub = () => {
                         const { batchName, courseName } = getBatchAndCourse(row);
 
                         const startTimeFormatted = row.start_time
-                          ? new Date(row.start_time).toLocaleString("en-IN", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })
+                          ? new Date(row.start_time)
+                              .toLocaleString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                              .replace(/\s(am|pm)/i, "\u00A0$1")
                           : "-";
 
                         return (
@@ -1391,10 +1393,10 @@ const LiveClassesHub = () => {
                                 onChange={(e) => handleStatusChange(row, e.target.value)}
                                 title="Change class status"
                               >
-                                <option value="scheduled">● Scheduled</option>
-                                <option value="in_progress">● Live Now</option>
-                                <option value="completed">● Completed</option>
-                                <option value="cancelled">● Cancelled</option>
+                                <option value="scheduled">Scheduled</option>
+                                <option value="in_progress">Live Now</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
                               </select>
                             </td>
 
@@ -1449,12 +1451,12 @@ const LiveClassesHub = () => {
                             </td>
 
                             {/* Scheduled Time & Duration */}
-                            <td style={{ width: "145px" }}>
-                              <div style={{ fontSize: "12px", color: "#334155", fontWeight: 500 }}>
-                                <Clock size={11} style={{ display: "inline", marginRight: "4px", color: "#2563eb" }} />
+                            <td style={{ width: "165px", whiteSpace: "nowrap" }}>
+                              <div style={{ fontSize: "12px", color: "#334155", fontWeight: 500, whiteSpace: "nowrap" }}>
+                                <Clock size={11} style={{ display: "inline", marginRight: "4px", color: "#2563eb", verticalAlign: "middle" }} />
                                 {startTimeFormatted}
                               </div>
-                              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
+                              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px", whiteSpace: "nowrap" }}>
                                 {row.duration_minutes || 60} mins • Cap: {row.max_students || 30}
                               </div>
                             </td>
@@ -2800,7 +2802,7 @@ const LiveClassesHub = () => {
                         }`}
                         style={{ pointerEvents: "none", padding: "2px 8px", fontSize: "11px" }}
                       >
-                        {isLive ? "● Live Now" : isCompleted ? "● Completed" : "● Scheduled"}
+                        {isLive ? "Live Now" : isCompleted ? "Completed" : "Scheduled"}
                       </span>
                     </div>
                     <div style={{ fontSize: "12px", color: "#64748b", marginTop: "4px", display: "flex", alignItems: "center", gap: "10px" }}>
@@ -3091,14 +3093,15 @@ const LiveClassesHub = () => {
                                         gap: "4px",
                                         fontSize: "10.5px",
                                         fontWeight: 700,
-                                        padding: "2px 7px",
-                                        borderRadius: "12px",
+                                        padding: "2px 8px",
+                                        borderRadius: "6px",
                                         background: isPresent ? "#ecfdf5" : "#eff6ff",
                                         color: isPresent ? "#047857" : "#1d4ed8",
                                         border: isPresent ? "1px solid #a7f3d0" : "1px solid #bfdbfe",
+                                        borderLeft: isPresent ? "3px solid #10b981" : "3px solid #3b82f6",
                                       }}
                                     >
-                                      {isPresent ? "● Attended" : "● Enrolled"}
+                                      {isPresent ? "Attended" : "Enrolled"}
                                     </span>
                                   </td>
                                   <td style={{ textAlign: "center" }}>

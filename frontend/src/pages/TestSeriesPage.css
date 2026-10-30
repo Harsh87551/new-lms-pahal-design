@@ -702,7 +702,7 @@
   padding: 10px 16px;
   margin-bottom: 14px;
   gap: 12px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .ts-subnav-left {
@@ -711,18 +711,35 @@
   gap: 8px;
   font-size: 13px;
   color: #64748b;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ts-subnav-left button,
+.ts-subnav-left .cv-meta-separator,
+.ts-subnav-left .ts-qb-qid,
+.ts-subnav-left .ts-subject-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .ts-subnav-title {
   font-weight: 700;
   color: #0f172a;
   font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .ts-test-select-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .ts-test-selector {
@@ -1021,5 +1038,124 @@
     justify-content: flex-end !important;
   }
 }
+
+/* ==========================================================================
+   COMPACT TEST SERIES TABLE & DEDICATED REPORT MODAL
+   ========================================================================== */
+.compact-ts-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.compact-ts-table th {
+  padding: 10px 12px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: #475569 !important;
+  background-color: #f8fafc !important;
+  border-bottom: 2px solid #e2e8f0 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  white-space: nowrap !important;
+}
+
+.compact-ts-row td {
+  padding: 9px 12px !important;
+  font-size: 12px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  vertical-align: middle !important;
+}
+
+.compact-ts-row:hover {
+  background-color: #f8fafc !important;
+}
+
+.btn-ts-report-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-ts-report-action:hover {
+  background-color: #dbeafe;
+  border-color: #93c5fd;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(29, 78, 216, 0.15);
+}
+
+.btn-ts-qbank-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  background-color: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-ts-qbank-action:hover {
+  background-color: #dcfce7;
+  border-color: #86efac;
+  transform: translateY(-1px);
+}
+
+.ts-report-dialog-box {
+  width: 100%;
+  max-width: 680px !important;
+  border-radius: 12px !important;
+  background: #ffffff;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1) !important;
+}
+
+@media (max-width: 768px) {
+  .ts-report-dialog-box {
+    max-width: 95vw !important;
+    margin: 10px !important;
+  }
+}
+
+/* Print Rules */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .ts-report-dialog-box,
+  .ts-report-dialog-box * {
+    visibility: visible;
+  }
+  .cv-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: transparent;
+    display: block;
+    padding: 0;
+  }
+  .ts-report-dialog-box {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  .cv-modal-header,
+  .cv-modal-footer,
+  .cv-modal-close {
+    display: none !important;
+  }
+}
+
 
 

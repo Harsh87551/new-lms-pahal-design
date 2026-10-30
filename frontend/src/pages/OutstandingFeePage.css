@@ -384,3 +384,179 @@
   box-shadow: 0 3px 8px rgba(239, 68, 68, 0.35);
   transform: translateY(-1px);
 }
+
+/* ================= COMPACT TABLE & REPORT MODAL STYLES ================= */
+.compact-table {
+  min-width: 820px;
+}
+
+.compact-row td {
+  padding: 6px 10px;
+  vertical-align: middle;
+}
+
+.compact-row:hover {
+  background-color: #fef2f2;
+}
+
+.btn-xs-report {
+  background: #dc2626;
+  color: #ffffff;
+  font-weight: bold;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  border: 1px solid #b91c1c;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.btn-xs-report:hover {
+  background: #b91c1c;
+  transform: translateY(-1px);
+}
+
+/* Modal Overlay & Responsive Box */
+.receipt-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 16px;
+}
+
+.receipt-modal-box {
+  background: #ffffff;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 580px;
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.report-dialog-box {
+  max-width: 680px;
+  width: 95%;
+  border-radius: 14px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+}
+
+.receipt-modal-header {
+  color: #ffffff;
+  padding: 16px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.receipt-modal-body {
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.receipt-paper {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 24px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.receipt-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  border-bottom: 2px solid #dc2626;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.receipt-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  font-size: 12.5px;
+  margin-bottom: 16px;
+  background: #f8fafc;
+  padding: 12px;
+  border-radius: 6px;
+}
+
+.receipt-items-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 16px;
+}
+
+.receipt-items-tbl th {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.receipt-items-tbl td {
+  border: 1px solid #cbd5e1;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .receipt-modal-overlay,
+  .receipt-modal-overlay * {
+    visibility: visible;
+  }
+  .receipt-modal-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: auto;
+    background: #fff;
+    padding: 0;
+  }
+  .receipt-modal-header,
+  .receipt-modal-header *,
+  .modal-icon-btn,
+  .receipt-modal-box > div:last-child {
+    display: none !important;
+  }
+  .receipt-paper {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 10px !important;
+  }
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .app-hero-header {
+    padding: 16px;
+  }
+  .app-hero-title {
+    font-size: 18px;
+  }
+  .filter-card {
+    padding: 14px;
+  }
+  .receipt-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

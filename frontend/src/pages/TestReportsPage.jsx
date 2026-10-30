@@ -180,7 +180,7 @@ export const TestReportsPage = () => {
       `"${r.student_email || ""}"`,
       r.status || "Completed",
       r.score !== undefined ? Number(r.score).toFixed(2) : "0.00",
-      selectedTestObj?.total_marks || 200,
+      r.total_marks || selectedTestObj?.total_marks || 100,
       `${r.percentage !== undefined ? Number(r.percentage).toFixed(1) : "0"}%`,
       `"${formatReportDateTime(r.attempted_at || r.attempt_date || r.created_at)}"`,
     ]);
@@ -285,7 +285,10 @@ export const TestReportsPage = () => {
               <ChevronLeft size={14} /> Back to Test Series
             </button>
             <span className="cv-meta-separator">/</span>
-            <span className="ts-subnav-title">
+            <span
+              className="ts-subnav-title"
+              title={`Reports: ${selectedTestObj?.title || "Test"}`}
+            >
               Reports: {selectedTestObj?.title || "Test"}
             </span>
             <span className="ts-qb-qid">PAGE ID: {activeTestId}</span>
@@ -583,7 +586,7 @@ export const TestReportsPage = () => {
                           <div className="ts-report-score-box">
                             <span className="ts-report-score-val">
                               {Number(rep.score || 0).toFixed(2)} /{" "}
-                              {selectedTestObj?.total_marks || 200}.00
+                              {Number(rep.total_marks || selectedTestObj?.total_marks || 100).toFixed(2)}
                             </span>
                             <span
                               style={{
@@ -594,7 +597,11 @@ export const TestReportsPage = () => {
                             >
                               {rep.percentage !== undefined
                                 ? `${Number(rep.percentage).toFixed(1)}%`
-                                : "0%"}
+                                : `${(
+                                    (Number(rep.score || 0) /
+                                      Number(rep.total_marks || selectedTestObj?.total_marks || 100)) *
+                                    100
+                                  ).toFixed(1)}%`}
                             </span>
                           </div>
                         </td>
@@ -688,7 +695,7 @@ export const TestReportsPage = () => {
                   >
                     {Number(selectedReport.score || 0).toFixed(2)}{" "}
                     <span style={{ fontSize: "16px", color: "#64748b", fontWeight: 500 }}>
-                      / {selectedTestObj?.total_marks || 200}.00
+                      / {Number(selectedReport.total_marks || selectedTestObj?.total_marks || 100).toFixed(2)}
                     </span>
                   </div>
                   <div
@@ -766,8 +773,9 @@ export const TestReportsPage = () => {
                       Time Taken
                     </div>
                     <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
-                      {selectedReport.time_taken_minutes || 45} mins /{" "}
-                      {selectedTestObj?.duration_minutes || 60} mins
+                      {selectedReport.time_taken_seconds
+                        ? `${Math.floor(selectedReport.time_taken_seconds / 60)} mins ${selectedReport.time_taken_seconds % 60}s`
+                        : `${selectedReport.time_taken_minutes || 0} mins`} / {selectedTestObj?.duration_minutes || 60} mins
                     </div>
                   </div>
                   <div
@@ -787,6 +795,59 @@ export const TestReportsPage = () => {
                   </div>
                 </div>
 
+                {/* Accuracy & Question Breakdown Grid */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(3, 1fr)",
+                    gap: "8px",
+                    marginBottom: "14px",
+                  }}
+                >
+                  <div
+                    style={{
+                      background: "#f0fdf4",
+                      border: "1px solid #bbf7d0",
+                      padding: "10px",
+                      borderRadius: "8px",
+                      textAlign: "center",
+                    }}
+                  >
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#166534" }}>CORRECT</div>
+                    <div style={{ fontSize: "16px", fontWeight: 800, color: "#15803d", marginTop: "2px" }}>
+                      {selectedReport.correct_count ?? 0}
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      background: "#fef2f2",
+                      border: "1px solid #fecaca",
+                      padding: "10px",
+                      borderRadius: "8px",
+                      textAlign: "center",
+                    }}
+                  >
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#991b1b" }}>INCORRECT</div>
+                    <div style={{ fontSize: "16px", fontWeight: 800, color: "#b91c1c", marginTop: "2px" }}>
+                      {selectedReport.incorrect_count ?? 0}
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      padding: "10px",
+                      borderRadius: "8px",
+                      textAlign: "center",
+                    }}
+                  >
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b" }}>UNATTEMPTED</div>
+                    <div style={{ fontSize: "16px", fontWeight: 800, color: "#475569", marginTop: "2px" }}>
+                      {selectedReport.unattempted_count ?? 0}
+                    </div>
+                  </div>
+                </div>
+
                 {selectedReport.student_phone && (
                   <a
                     href={`https://wa.me/91${selectedReport.student_phone.replace(
@@ -796,7 +857,7 @@ export const TestReportsPage = () => {
                       `Hello ${selectedReport.student_name}, your score for ${
                         selectedTestObj?.title || "Test"
                       } is ${Number(selectedReport.score || 0).toFixed(2)} / ${
-                        selectedTestObj?.total_marks || 200
+                        selectedReport.total_marks || selectedTestObj?.total_marks || 100
                       }.`
                     )}`}
                     target="_blank"

@@ -983,28 +983,101 @@ export const ensureTestSeriesTables = async () => {
       `, [primaryTestId, primaryTestId, primaryTestId, primaryTestId, secondTestId, secondTestId, secondTestId, secondTestId]);
     }
 
-    // Check if initial starter student attempt reports exist
+    // Ensure distinct dynamic student attempts per test paper
+    // Clean up any legacy duplicate clone records where the same student was cloned across multiple tests
+    try {
+      const [[dupCheck]] = await pool.query(
+        "SELECT COUNT(DISTINCT test_id) as dupCount FROM lms_test_attempts WHERE student_name = 'Ghanshyam Gurjar'"
+      );
+      if (Number(dupCheck?.dupCount || 0) > 1) {
+        await pool.query(
+          "DELETE FROM lms_test_attempts WHERE student_name IN ('Ghanshyam Gurjar', 'R K Sharma', 'Pinku Sagvaan', 'Dharmendra Jadaw', 'Gulshan Kumar', 'Dipendra Kumar', 'Neha Singh', 'Amit Kushwaha', 'Ananya Gupta', 'Tejaswini Sanjay', 'Hrishika Jaiswal', 'Aditya Verma')"
+        );
+      }
+    } catch (_) {}
+
     const [[attemptCount]] = await pool.query("SELECT COUNT(*) as count FROM lms_test_attempts");
     if (Number(attemptCount?.count) === 0) {
-      const [firstTests] = await pool.query("SELECT id FROM lms_test_papers ORDER BY id ASC LIMIT 5");
-      const primaryTestId = firstTests.length > 0 ? firstTests[0].id : 1;
-      const secondTestId = firstTests.length > 1 ? firstTests[1].id : primaryTestId;
+      const [testList] = await pool.query("SELECT id, title, total_marks, passing_marks FROM lms_test_papers ORDER BY id ASC LIMIT 8");
+      if (testList.length > 0) {
+        const t1 = testList[0]?.id; // NIFT Full Mock (100 M)
+        const t2 = testList[1]?.id; // NIFT Speed (60 M)
+        const t3 = testList[2]?.id; // NID DAT Full Mock (100 M)
+        const t4 = testList[3]?.id; // NID DAT Speed (60 M)
+        const t5 = testList[4]?.id; // UCEED Full Mock (100 M)
+        const t6 = testList[5]?.id; // UCEED Speed (60 M)
+        const t7 = testList[6]?.id; // NATA Full Mock (100 M)
+        // t8 left with 0 attempts so it displays empty state dynamically
 
-      await pool.query(`
-        INSERT INTO lms_test_attempts (test_id, student_name, student_phone, student_email, status, score, total_marks, percentage, correct_count, incorrect_count, unattempted_count, time_taken_seconds, attempted_at) VALUES
-        (?, 'Ghanshyam Gurjar', '9784041394', 'ghanshyam.g@gmail.com', 'Completed', 92.26, 100.00, 92.26, 47, 3, 0, 2740, '2026-10-20 15:56:00'),
-        (?, 'R K Sharma', '9821547836', 'rk.sharma@yahoo.com', 'Completed', 73.58, 100.00, 73.58, 38, 8, 4, 3120, '2026-10-19 17:00:00'),
-        (?, 'Pinku Sagvaan', '9557760669', 'pinku.sagvaan@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 480, '2026-10-19 16:48:00'),
-        (?, 'Dharmendra Jadaw', '6377613292', 'dharmendra.j@outlook.com', 'Completed', 64.34, 100.00, 64.34, 34, 10, 6, 2980, '2026-10-19 13:33:00'),
-        (?, 'Gulshan Kumar', '9162219895', 'gulshan.k@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 620, '2026-10-17 20:55:00'),
-        (?, 'Dipendra Kumar', '9142210567', 'dipendra.patel@gmail.com', 'Completed', 55.38, 100.00, 55.38, 30, 14, 6, 3340, '2026-10-17 17:25:00'),
-        (?, 'Neha Singh', '7903458814', 'neha.singh24@gmail.com', 'Completed', 81.50, 100.00, 81.50, 42, 5, 3, 2650, '2026-10-17 15:04:00'),
-        (?, 'Amit Kushwaha', '6265073052', 'amit.kushwaha@hotmail.com', 'Completed', 92.26, 100.00, 92.26, 47, 3, 0, 2580, '2026-10-15 17:27:00'),
-        (?, 'Ananya Gupta', '6399747546', 'ananya.gupta@gmail.com', 'Completed', 86.00, 100.00, 86.00, 44, 4, 2, 2810, '2026-10-15 14:10:00'),
-        (?, 'Tejaswini Sanjay', '7507195511', 'tejaswini.bodhare@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 510, '2026-10-14 11:20:00'),
-        (?, 'Hrishika Jaiswal', '7836868478', 'hrishika.j@gmail.com', 'Completed', 74.00, 100.00, 74.00, 39, 9, 2, 3050, '2026-10-14 09:45:00'),
-        (?, 'Aditya Verma', '9820987654', 'aditya.verma@gmail.com', 'Completed', 62.00, 100.00, 62.00, 33, 12, 5, 3210, '2026-10-13 16:30:00');
-      `, [primaryTestId, primaryTestId, primaryTestId, primaryTestId, primaryTestId, primaryTestId, secondTestId, secondTestId, secondTestId, secondTestId, secondTestId, secondTestId]);
+        const inserts = [];
+        // Test 1: NIFT Full Mock (Rohan Mukherjee, Vivaan Sen, Diya Patel, Tanvi Saxena)
+        if (t1) {
+          inserts.push(
+            `(${t1}, 11, 'Rohan Mukherjee', '9833445566', 'rohan.m@gmail.com', 'Completed', 88.50, 100.00, 88.50, 44, 4, 2, 5820, '2026-10-24 14:30:00')`,
+            `(${t1}, 19, 'Vivaan Sen', '9722334455', 'vivaan.sen@gmail.com', 'Completed', 76.00, 100.00, 76.00, 39, 7, 4, 6100, '2026-10-23 16:15:00')`,
+            `(${t1}, 10, 'Diya Patel', '9822334455', 'diya.patel@gmail.com', 'Completed', 64.50, 100.00, 64.50, 34, 10, 6, 6400, '2026-10-22 11:20:00')`,
+            `(${t1}, 18, 'Tanvi Saxena', '9711223344', 'tanvi.s@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 620, '2026-10-21 10:05:00')`
+          );
+        }
+
+        // Test 2: NIFT Speed Sectional (60 M) (Vivaan Sen, Ishaan Verma, Sam)
+        if (t2) {
+          inserts.push(
+            `(${t2}, 19, 'Vivaan Sen', '9722334455', 'vivaan.sen@gmail.com', 'Completed', 52.00, 60.00, 86.67, 26, 2, 2, 2100, '2026-10-25 09:30:00')`,
+            `(${t2}, 15, 'Ishaan Verma', '9877889900', 'ishaan.verma@gmail.com', 'Completed', 41.50, 60.00, 69.17, 21, 5, 4, 2450, '2026-10-24 17:40:00')`,
+            `(${t2}, 8, 'Sam', '7887878672', 'sam@gmail.com', 'Completed', 31.00, 60.00, 51.67, 16, 8, 6, 2600, '2026-10-23 12:15:00')`
+          );
+        }
+
+        // Test 3: NID DAT Full Mock (100 M) (Rhea Chawla, Ishaan Verma, Aarav Sharma)
+        if (t3) {
+          inserts.push(
+            `(${t3}, 20, 'Rhea Chawla', '9733445566', 'rhea.chawla@gmail.com', 'Completed', 91.00, 100.00, 91.00, 46, 2, 2, 5400, '2026-10-26 15:00:00')`,
+            `(${t3}, 15, 'Ishaan Verma', '9877889900', 'ishaan.verma@gmail.com', 'Completed', 78.50, 100.00, 78.50, 40, 6, 4, 5900, '2026-10-25 11:30:00')`,
+            `(${t3}, 9, 'Aarav Sharma', '9811223344', 'aarav.sharma@gmail.com', 'Completed', 58.00, 100.00, 58.00, 30, 12, 8, 6200, '2026-10-24 16:45:00')`
+          );
+        }
+
+        // Test 4: NID DAT Speed Sectional (60 M) (Rhea Chawla, Aditya Joshi)
+        if (t4) {
+          inserts.push(
+            `(${t4}, 20, 'Rhea Chawla', '9733445566', 'rhea.chawla@gmail.com', 'Completed', 55.50, 60.00, 92.50, 28, 1, 1, 1980, '2026-10-27 10:15:00')`,
+            `(${t4}, 17, 'Aditya Joshi', '9899001122', 'aditya.joshi@gmail.com', 'Completed', 36.00, 60.00, 60.00, 19, 7, 4, 2340, '2026-10-26 14:00:00')`
+          );
+        }
+
+        // Test 5: UCEED Full Mock (100 M) (Kabir Malhotra, Arjun Reddy, Aarav Sharma)
+        if (t5) {
+          inserts.push(
+            `(${t5}, 13, 'Kabir Malhotra', '9855667788', 'kabir.m@gmail.com', 'Completed', 85.00, 100.00, 85.00, 43, 4, 3, 5700, '2026-10-26 12:00:00')`,
+            `(${t5}, 21, 'Arjun Reddy', '9744556677', 'arjun.reddy@gmail.com', 'Completed', 72.00, 100.00, 72.00, 37, 8, 5, 6050, '2026-10-25 18:20:00')`,
+            `(${t5}, 9, 'Aarav Sharma', '9811223344', 'aarav.sharma@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 450, '2026-10-24 09:10:00')`
+          );
+        }
+
+        // Test 6: UCEED Speed Sectional (60 M) (Kabir Malhotra, Arjun Reddy)
+        if (t6) {
+          inserts.push(
+            `(${t6}, 13, 'Kabir Malhotra', '9855667788', 'kabir.m@gmail.com', 'Completed', 49.50, 60.00, 82.50, 25, 3, 2, 2050, '2026-10-28 11:00:00')`,
+            `(${t6}, 21, 'Arjun Reddy', '9744556677', 'arjun.reddy@gmail.com', 'Completed', 44.00, 60.00, 73.33, 23, 5, 2, 2210, '2026-10-27 15:45:00')`
+          );
+        }
+
+        // Test 7: NATA Full Mock (100 M) (Pooja Hegde, Aditya Joshi)
+        if (t7) {
+          inserts.push(
+            `(${t7}, 22, 'Pooja Hegde', '9755667788', 'pooja.h@gmail.com', 'Completed', 89.00, 100.00, 89.00, 45, 3, 2, 5600, '2026-10-27 16:30:00')`,
+            `(${t7}, 17, 'Aditya Joshi', '9899001122', 'aditya.joshi@gmail.com', 'Completed', 68.00, 100.00, 68.00, 35, 9, 6, 6150, '2026-10-26 13:10:00')`
+          );
+        }
+
+        if (inserts.length > 0) {
+          await pool.query(`
+            INSERT INTO lms_test_attempts (test_id, student_id, student_name, student_phone, student_email, status, score, total_marks, percentage, correct_count, incorrect_count, unattempted_count, time_taken_seconds, attempted_at) VALUES
+            ${inserts.join(",\n            ")}
+          `);
+        }
+      }
     }
 
     testSeriesSchemaChecked = true;
@@ -1940,17 +2013,20 @@ export const getTestReports = async (req, res) => {
 
     // 1. Fetch test details
     const [testRows] = await pool.query(
-      `SELECT p.id, p.title, p.total_marks, p.passing_marks, p.duration_minutes, e.name as exam_name, s.name as subject_name
+      `SELECT p.id, p.title, p.total_marks, p.passing_marks, p.duration_minutes, p.negative_marking, p.total_questions,
+              e.name as exam_name, s.name as subject_name,
+              COALESCE(b.batch_name, p.batch_name, 'All Batches') as batch_name
        FROM lms_test_papers p
        LEFT JOIN lms_test_exams e ON e.id = p.exam_id
        LEFT JOIN lms_test_subjects s ON s.id = p.subject_id
+       LEFT JOIN batches b ON b.ID = p.batch_id
        WHERE p.id = ? LIMIT 1`,
       [testId]
     );
 
     const test = testRows.length > 0 ? testRows[0] : null;
 
-    // 2. Fetch attempts
+    // 2. Fetch attempts strictly belonging to this test
     const { search, status } = req.query || {};
     let whereClauses = ["test_id = ?"];
     let params = [testId];
@@ -1966,7 +2042,7 @@ export const getTestReports = async (req, res) => {
       params.push(term, term, term);
     }
 
-    let [attempts] = await pool.query(
+    const [attempts] = await pool.query(
       `SELECT id, test_id, student_id, student_name, student_phone, student_email,
               status, score, total_marks, percentage, correct_count, incorrect_count,
               unattempted_count, time_taken_seconds, attempted_at
@@ -1976,37 +2052,7 @@ export const getTestReports = async (req, res) => {
       params
     );
 
-    // If test has no attempts yet, seed starter student attempt reports
-    if (attempts.length === 0 && (!search || search.trim() === "") && (!status || status === "all")) {
-      await pool.query(`
-        INSERT INTO lms_test_attempts (test_id, student_name, student_phone, student_email, status, score, total_marks, percentage, correct_count, incorrect_count, unattempted_count, time_taken_seconds, attempted_at) VALUES
-        (?, 'Ghanshyam Gurjar', '9784041394', 'ghanshyam.g@gmail.com', 'Completed', 92.26, 100.00, 92.26, 47, 3, 0, 2740, '2026-10-20 15:56:00'),
-        (?, 'R K Sharma', '9821547836', 'rk.sharma@yahoo.com', 'Completed', 73.58, 100.00, 73.58, 38, 8, 4, 3120, '2026-10-19 17:00:00'),
-        (?, 'Pinku Sagvaan', '9557760669', 'pinku.sagvaan@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 480, '2026-10-19 16:48:00'),
-        (?, 'Dharmendra Jadaw', '6377613292', 'dharmendra.j@outlook.com', 'Completed', 64.34, 100.00, 64.34, 34, 10, 6, 2980, '2026-10-19 13:33:00'),
-        (?, 'Gulshan Kumar', '9162219895', 'gulshan.k@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 620, '2026-10-17 20:55:00'),
-        (?, 'Dipendra Kumar', '9142210567', 'dipendra.patel@gmail.com', 'Completed', 55.38, 100.00, 55.38, 30, 14, 6, 3340, '2026-10-17 17:25:00'),
-        (?, 'Neha Singh', '7903458814', 'neha.singh24@gmail.com', 'Completed', 81.50, 100.00, 81.50, 42, 5, 3, 2650, '2026-10-17 15:04:00'),
-        (?, 'Amit Kushwaha', '6265073052', 'amit.kushwaha@hotmail.com', 'Completed', 92.26, 100.00, 92.26, 47, 3, 0, 2580, '2026-10-15 17:27:00'),
-        (?, 'Ananya Gupta', '6399747546', 'ananya.gupta@gmail.com', 'Completed', 86.00, 100.00, 86.00, 44, 4, 2, 2810, '2026-10-15 14:10:00'),
-        (?, 'Tejaswini Sanjay', '7507195511', 'tejaswini.bodhare@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 510, '2026-10-14 11:20:00'),
-        (?, 'Hrishika Jaiswal', '7836868478', 'hrishika.j@gmail.com', 'Completed', 74.00, 100.00, 74.00, 39, 9, 2, 3050, '2026-10-14 09:45:00'),
-        (?, 'Aditya Verma', '9820987654', 'aditya.verma@gmail.com', 'Completed', 62.00, 100.00, 62.00, 33, 12, 5, 3210, '2026-10-13 16:30:00');
-      `, [testId, testId, testId, testId, testId, testId, testId, testId, testId, testId, testId, testId]);
-
-      const [freshAttempts] = await pool.query(
-        `SELECT id, test_id, student_id, student_name, student_phone, student_email,
-                status, score, total_marks, percentage, correct_count, incorrect_count,
-                unattempted_count, time_taken_seconds, attempted_at
-         FROM lms_test_attempts
-         WHERE ${whereClauses.join(" AND ")}
-         ORDER BY attempted_at DESC, id DESC`,
-        params
-      );
-      attempts = freshAttempts;
-    }
-
-    // 3. Compute 5 Stat Cards matching Screenshot 3
+    // 3. Compute 5 Stat Cards strictly for this test
     const [[statsRow]] = await pool.query(
       `SELECT
          COUNT(*) AS totalAttempts,
@@ -2024,11 +2070,11 @@ export const getTestReports = async (req, res) => {
       test,
       attempts,
       stats: {
-        totalAttempts: Number(statsRow?.totalAttempts || attempts.length),
+        totalAttempts: Number(statsRow?.totalAttempts || 0),
         completed: Number(statsRow?.completed || 0),
         incomplete: Number(statsRow?.incomplete || 0),
-        highestScore: Number(statsRow?.highestScore || 0).toFixed(2),
-        averageScore: Number(statsRow?.averageScore || 0).toFixed(2),
+        highestScore: statsRow?.highestScore != null ? Number(statsRow.highestScore).toFixed(2) : "0.00",
+        averageScore: statsRow?.averageScore != null ? Number(statsRow.averageScore).toFixed(2) : "0.00",
       },
     });
   } catch (error) {
@@ -2042,7 +2088,7 @@ export const createTestReport = async (req, res) => {
   try {
     await ensureTestSeriesTables();
     const testId = req.params.id || req.body.test_id;
-    const {
+    let {
       student_id,
       student_name,
       student_phone,
@@ -2057,9 +2103,50 @@ export const createTestReport = async (req, res) => {
       time_taken_seconds,
     } = req.body || {};
 
+    // If student_id is provided but student details are not, retrieve student info
+    if (student_id && (!student_name || !student_phone)) {
+      try {
+        const [studentRows] = await pool.query(
+          "SELECT name, contact, email FROM students WHERE ID = ? LIMIT 1",
+          [student_id]
+        );
+        if (studentRows.length > 0) {
+          if (!student_name) student_name = studentRows[0].name;
+          if (!student_phone) student_phone = studentRows[0].contact;
+          if (!student_email) student_email = studentRows[0].email;
+        }
+      } catch (_) {}
+    }
+
     if (!student_name || !student_name.trim()) {
       return res.status(400).json({ success: false, message: "Student name is required" });
     }
+
+    // Dynamically retrieve total_marks from test paper if not supplied
+    let testTotalMarks = total_marks !== undefined ? Number(total_marks) : null;
+    if (!testTotalMarks || isNaN(testTotalMarks)) {
+      try {
+        const [testRows] = await pool.query(
+          "SELECT total_marks FROM lms_test_papers WHERE id = ? LIMIT 1",
+          [testId]
+        );
+        if (testRows.length > 0 && testRows[0].total_marks) {
+          testTotalMarks = Number(testRows[0].total_marks);
+        } else {
+          testTotalMarks = 100.00;
+        }
+      } catch (_) {
+        testTotalMarks = 100.00;
+      }
+    }
+
+    const numericScore = score !== undefined ? Number(score) : 0.00;
+    const computedPercentage =
+      percentage !== undefined
+        ? Number(percentage)
+        : testTotalMarks > 0
+        ? Number(((numericScore / testTotalMarks) * 100).toFixed(2))
+        : 0.00;
 
     const [result] = await pool.query(
       `INSERT INTO lms_test_attempts
@@ -2072,9 +2159,9 @@ export const createTestReport = async (req, res) => {
         student_phone ? student_phone.trim() : null,
         student_email ? student_email.trim() : null,
         status || "Completed",
-        score !== undefined ? Number(score) : 0.00,
-        total_marks !== undefined ? Number(total_marks) : 100.00,
-        percentage !== undefined ? Number(percentage) : 0.00,
+        numericScore,
+        testTotalMarks,
+        computedPercentage,
         correct_count || 0,
         incorrect_count || 0,
         unattempted_count || 0,

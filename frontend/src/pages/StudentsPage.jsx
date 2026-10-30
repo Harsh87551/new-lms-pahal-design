@@ -1698,8 +1698,8 @@ const StudentsPage = () => {
             </div>
           </div>
 
-          <div className="cv-table-responsive">
-            <table className="cv-modern-table">
+          <div className="cv-table-responsive" style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <table className="cv-modern-table compact-students-table">
               <thead>
                 <tr>
                   <th className="cv-th-select">
@@ -1712,43 +1712,25 @@ const StudentsPage = () => {
                       title="Select all on this page"
                     />
                   </th>
-                  <th style={{ width: "130px", textAlign: "center" }}>
-                    <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                      <Key size={13} className="cv-th-icon cv-icon-blue" />
-                      LOGIN ID
-                    </span>
-                  </th>
                   <th>
                     <span className="cv-th-content">
                       <Users size={13} className="cv-th-icon cv-icon-indigo" />
-                      STUDENT INFO
+                      STUDENT PROFILE &amp; CONTACT
+                    </span>
+                  </th>
+                  <th style={{ width: "210px" }}>
+                    <span className="cv-th-content">
+                      <Layers size={13} className="cv-th-icon cv-icon-purple" />
+                      ENROLLED BATCH &amp; COURSE
                     </span>
                   </th>
                   <th style={{ width: "175px" }}>
                     <span className="cv-th-content">
-                      <Layers size={13} className="cv-th-icon cv-icon-purple" />
-                      BATCH
-                    </span>
-                  </th>
-                  <th style={{ width: "165px" }}>
-                    <span className="cv-th-content">
                       <Banknote size={13} className="cv-th-icon cv-icon-teal" />
-                      FEE &amp; STATUS
+                      FEES &amp; STATUS
                     </span>
                   </th>
-                  <th style={{ width: "130px", textAlign: "center" }}>
-                    <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                      <Phone size={13} className="cv-th-icon cv-icon-green" />
-                      MOBILE
-                    </span>
-                  </th>
-                  <th style={{ width: "130px", textAlign: "center" }}>
-                    <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                      <Calendar size={13} className="cv-th-icon cv-icon-amber" />
-                      CREATED ON
-                    </span>
-                  </th>
-                  <th style={{ width: "155px", textAlign: "center" }}>
+                  <th style={{ width: "165px", textAlign: "center" }}>
                     <span className="cv-th-content" style={{ justifyContent: "center" }}>
                       <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
                       ACTIONS
@@ -1759,7 +1741,7 @@ const StudentsPage = () => {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="cv-loading-cell">
+                    <td colSpan={5} className="cv-loading-cell">
                       <div className="cv-skeleton-loader">
                         <div className="cv-skeleton-row" />
                         <div className="cv-skeleton-row" />
@@ -1770,7 +1752,7 @@ const StudentsPage = () => {
                   </tr>
                 ) : filteredStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="cv-empty-cell">
+                    <td colSpan={5} className="cv-empty-cell">
                       <div className="cv-empty-state">
                         <div className="cv-empty-icon-wrapper">
                           <Users size={36} className="cv-empty-icon" />
@@ -1794,14 +1776,12 @@ const StudentsPage = () => {
                   paginatedStudents.map((row, idx) => {
                     const rowIds = row.allIds || [row.ID];
                     const isSelected = rowIds.some((id) => selectedIds.includes(id));
-                    const counselorTag = row.counselor_id || "1";
                     const hasValidCategory = row.category && !row.category.toLowerCase().includes("website");
                     const sourceTag = hasValidCategory ? row.category.toUpperCase() : null;
                     const loginId = getCanonicalStudentId(row) || row.student_id || row.contact || "-";
                     const courseTitle = row.course || "";
                     const batchTitle = row.batchname || "";
                     const mobileNo = row.contact || "-";
-                    const createdDate = formatDateDisplay(row.date || row.register_date || row.admission_date || row.createdon);
                     const isActive = row.status === 1 || row.status === "1" || row.status === undefined;
                     const avatarStyle = getAvatarStyle(row.name, row.ID || row.student_id);
                     const initials = getInitials(row.name);
@@ -1809,7 +1789,7 @@ const StudentsPage = () => {
                     return (
                       <tr
                         key={row.student_id || row.ID || idx}
-                        className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
+                        className={`cv-table-row compact-student-row ${isSelected ? "cv-row-selected" : ""}`}
                       >
                         {/* Checkbox with Left Edge Status Color Strip */}
                         <td className="cv-td-select" style={{ position: "relative" }}>
@@ -1829,15 +1809,7 @@ const StudentsPage = () => {
                           />
                         </td>
 
-                        {/* Login ID */}
-                        <td className="center">
-                          <span className="student-login-id-pill" title="Student Unique Login ID">
-                            <Hash size={10} style={{ opacity: 0.7 }} />
-                            {loginId}
-                          </span>
-                        </td>
-
-                        {/* Student Info with Avatar */}
+                        {/* Student Profile & Contact (Consolidating Name, Login ID, Campus, WhatsApp & Email) */}
                         <td>
                           <div className="cv-student-info-wrap">
                             <div
@@ -1853,8 +1825,17 @@ const StudentsPage = () => {
                             </div>
                             <div className="cv-student-details">
                               <div className="cv-student-name-row" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                                <span className="cv-student-name" title={row.name}>
+                                <span
+                                  className="cv-student-name"
+                                  title="Click to view full 360° Academic & Attendance Report"
+                                  onClick={() => handleOpenStudentReport(row, "attendance")}
+                                  style={{ cursor: "pointer" }}
+                                >
                                   {row.name}
+                                </span>
+                                <span className="student-login-id-pill" title="Student Unique Login ID">
+                                  <Hash size={10} style={{ opacity: 0.7 }} />
+                                  {loginId}
                                 </span>
                                 {row.branchname && (
                                   <span className="student-campus-badge" title={`Center Campus: ${row.branchname}`}>
@@ -1868,16 +1849,31 @@ const StudentsPage = () => {
                                   </span>
                                 )}
                               </div>
-                              {row.email && (
-                                <div className="student-email-sub" title={row.email}>
-                                  {row.email}
-                                </div>
-                              )}
+                              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "3px", fontSize: "11.5px" }}>
+                                {mobileNo !== "-" && (
+                                  <a
+                                    href={`https://wa.me/${mobileNo.replace(/\D/g, "")}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="student-mobile-text"
+                                    style={{ color: "#16a34a", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "3px", fontWeight: 600 }}
+                                    title={`Chat with ${row.name} on WhatsApp`}
+                                  >
+                                    <Phone size={11} className="student-mobile-icon" />
+                                    {mobileNo}
+                                  </a>
+                                )}
+                                {row.email && (
+                                  <span className="student-email-sub" title={row.email}>
+                                    {row.email}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
 
-                        {/* Batch (Course on Hover) */}
+                        {/* Batch & Course */}
                         <td>
                           {batchTitle || courseTitle ? (
                             <div className="student-batch-wrap">
@@ -1890,13 +1886,10 @@ const StudentsPage = () => {
                                   {getShortBatchName(batchTitle || courseTitle)}
                                 </span>
                               </span>
-                              {row.courses && row.courses.length > 1 && (
-                                <span
-                                  className="student-courses-count-pill"
-                                  title={`${row.courses.length} Enrolled Courses: ${courseTitle}`}
-                                >
-                                  +{row.courses.length - 1}
-                                </span>
+                              {courseTitle && courseTitle !== batchTitle && (
+                                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "190px" }} title={courseTitle}>
+                                  {courseTitle}
+                                </div>
                               )}
                             </div>
                           ) : (
@@ -1944,32 +1937,17 @@ const StudentsPage = () => {
                           </div>
                         </td>
 
-                        {/* Mobile */}
-                        <td className="center">
-                          <span className="student-mobile-text" title={`Mobile: ${mobileNo}`}>
-                            <Phone size={11} className="student-mobile-icon" />
-                            {mobileNo}
-                          </span>
-                        </td>
-
-                        {/* Created Date */}
-                        <td className="center">
-                          <span className="student-date-text" title={`Registered Date: ${createdDate || "-"}`}>
-                            <Calendar size={11} className="student-date-icon" />
-                            {createdDate || "-"}
-                          </span>
-                        </td>
-
-                        {/* Actions: Sleek Icons (Report, Fee, +Course, Delete) */}
-                        <td className="center" style={{ width: "155px" }}>
-                          <div className="cv-actions-row" style={{ justifyContent: "center" }}>
+                        {/* Actions: Direct Report Button + Quick Actions */}
+                        <td className="center" style={{ width: "165px", whiteSpace: "nowrap" }}>
+                          <div className="cv-actions-row" style={{ justifyContent: "center", display: "inline-flex", gap: "5px", alignItems: "center" }}>
                             <button
                               type="button"
-                              className="cv-action-btn cv-action-report"
+                              className="btn-student-report-action"
                               onClick={() => handleOpenStudentReport(row, "attendance")}
-                              title="Comprehensive Student Academic & Attendance Report"
+                              title="Comprehensive Student 360° Academic & Attendance Report"
                             >
-                              <FileBarChart2 size={14} />
+                              <FileBarChart2 size={12} />
+                              <span>Report</span>
                             </button>
                             <button
                               type="button"
@@ -1977,7 +1955,7 @@ const StudentsPage = () => {
                               onClick={() => openFeeModal(row)}
                               title="View Fee Ledger & Record Payment"
                             >
-                              <CreditCard size={14} />
+                              <CreditCard size={13} />
                             </button>
                             <button
                               type="button"
@@ -1985,7 +1963,7 @@ const StudentsPage = () => {
                               onClick={() => openCourseModal(row)}
                               title="Assign Course or Batch to Student"
                             >
-                              <PlusCircle size={14} />
+                              <PlusCircle size={13} />
                             </button>
                             <button
                               type="button"
@@ -1993,7 +1971,7 @@ const StudentsPage = () => {
                               onClick={() => handleDeleteSingleStudent(row)}
                               title="Delete Student Record"
                             >
-                              <Trash2 size={14} />
+                              <Trash2 size={13} />
                             </button>
                           </div>
                         </td>

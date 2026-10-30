@@ -360,7 +360,10 @@ export const TestQuestionBankPage = () => {
               <ChevronLeft size={14} /> Back to Test Series
             </button>
             <span className="cv-meta-separator">/</span>
-            <span className="ts-subnav-title">
+            <span
+              className="ts-subnav-title"
+              title={selectedTestObj?.title || "Question Bank"}
+            >
               {selectedTestObj?.title || "Question Bank"}
             </span>
             <span className="ts-qb-qid" title="Selected Test ID">

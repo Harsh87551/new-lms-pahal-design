@@ -43,6 +43,7 @@ import {
   FileQuestion,
   Activity,
   Percent,
+  Printer,
 } from "lucide-react";
 import { lmsAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
@@ -166,6 +167,16 @@ export const TestSeriesPage = () => {
   const [reportsStatusFilter, setReportsStatusFilter] = useState("all");
   const [showBreakdownModal, setShowBreakdownModal] = useState(false);
   const [selectedReport, setSelectedReport] = useState(null);
+
+  // Dedicated Test Performance & Analytics Report Modal
+  const [showTestReportModal, setShowTestReportModal] = useState(false);
+  const [reportTest, setReportTest] = useState(null);
+
+  const handleOpenTestReport = (test) => {
+    setReportTest(test);
+    setShowTestReportModal(true);
+    fetchReports(test.id);
+  };
 
   // Modal states for Test Series CRUD
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -1273,8 +1284,8 @@ export const TestSeriesPage = () => {
 
         {/* Table Card */}
         <div className="cv-table-card">
-            <div className="cv-table-responsive">
-              <table className="cv-modern-table">
+            <div className="cv-table-responsive" style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+              <table className="cv-modern-table compact-ts-table">
                 <thead>
                   <tr>
                     {/* Checkbox */}
@@ -1291,51 +1302,35 @@ export const TestSeriesPage = () => {
                       />
                     </th>
 
-                    {/* Test Title & Exam */}
-                    <th style={{ width: "26%" }}>
+                    {/* Test Title, Exam & Subject */}
+                    <th>
                       <span className="cv-th-content">
                         <Award size={13} className="cv-th-icon cv-icon-blue" />
-                        TEST TITLE &amp; EXAM
+                        TEST PAPER &amp; CURRICULUM
                       </span>
                     </th>
 
-                    {/* Subject & Target Batch */}
-                    <th style={{ width: "16%" }}>
-                      <span className="cv-th-content">
-                        <BookOpen size={13} className="cv-th-icon cv-icon-teal" />
-                        SUBJECT &amp; BATCH
-                      </span>
-                    </th>
-
-                    {/* Duration & Questions */}
-                    <th style={{ width: "13%" }}>
+                    {/* Duration & Marks */}
+                    <th style={{ width: "170px" }}>
                       <span className="cv-th-content">
                         <Clock size={13} className="cv-th-icon cv-icon-amber" />
-                        DURATION &amp; MARKS
+                        SPECS &amp; MARKS
                       </span>
                     </th>
 
-                    {/* Student Results Action Column (Matching Screenshot 1) */}
-                    <th style={{ width: "11%" }}>
-                      <span className="cv-th-content">
-                        <BarChart2 size={13} className="cv-th-icon cv-icon-purple" />
-                        RESULT
-                      </span>
-                    </th>
-
-                    {/* Question Bank Action Column (Matching Screenshot 1) */}
-                    <th style={{ width: "12%" }}>
-                      <span className="cv-th-content">
-                        <FileQuestion size={13} className="cv-th-icon cv-icon-teal" />
-                        QUESTION BANK
-                      </span>
-                    </th>
-
-                    {/* Web Status & Actions */}
-                    <th style={{ width: "22%" }}>
-                      <span className="cv-th-content">
+                    {/* Web Status */}
+                    <th style={{ width: "125px", textAlign: "center" }}>
+                      <span className="cv-th-content" style={{ justifyContent: "center" }}>
                         <Globe size={13} className="cv-th-icon cv-icon-green" />
-                        WEB STATUS &amp; ACTIONS
+                        WEB STATUS
+                      </span>
+                    </th>
+
+                    {/* Actions & Report */}
+                    <th style={{ width: "185px", textAlign: "center" }}>
+                      <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                        <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
+                        ACTIONS
                       </span>
                     </th>
                   </tr>
@@ -1344,7 +1339,7 @@ export const TestSeriesPage = () => {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={7} className="cv-loading-cell">
+                      <td colSpan={5} className="cv-loading-cell">
                         <div className="cv-skeleton-loader">
                           <div className="cv-skeleton-row" />
                           <div className="cv-skeleton-row" />
@@ -1355,7 +1350,7 @@ export const TestSeriesPage = () => {
                     </tr>
                   ) : filteredTests.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="cv-empty-cell">
+                      <td colSpan={5} className="cv-empty-cell">
                         <div className="cv-empty-state">
                           <div className="cv-empty-icon-wrapper">
                             <Award size={36} className="cv-empty-icon" />
@@ -1399,7 +1394,7 @@ export const TestSeriesPage = () => {
                       return (
                         <tr
                           key={item.id}
-                          className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
+                          className={`cv-table-row compact-ts-row ${isSelected ? "cv-row-selected" : ""}`}
                         >
                           {/* Checkbox */}
                           <td className="cv-td-select">
@@ -1412,7 +1407,7 @@ export const TestSeriesPage = () => {
                             />
                           </td>
 
-                          {/* Test Title with Exam Badge, Format, and Scope */}
+                          {/* Test Paper & Curriculum */}
                           <td>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                               <div
@@ -1433,8 +1428,8 @@ export const TestSeriesPage = () => {
                               <div className="ts-course-details-compact">
                                 <span
                                   className="ts-test-title"
-                                  onClick={() => openEditModal(item)}
-                                  title="Click to edit test"
+                                  onClick={() => handleOpenTestReport(item)}
+                                  title="Click to view full Test Performance & Analytics Statement"
                                 >
                                   {item.title}
                                 </span>
@@ -1445,34 +1440,25 @@ export const TestSeriesPage = () => {
                                   <span className="ts-format-pill">{item.paper_format || "MCQ"}</span>
                                   <span className="ts-scope-pill">{item.paper_scope || "Full"}</span>
                                   <span className="cv-meta-separator">•</span>
-                                  <span className="cv-meta-text">#{item.id}</span>
+                                  <span className="ts-subject-pill" style={{ padding: "1px 6px", fontSize: "10.5px" }} title={`Subject: ${item.subject_name}`}>
+                                    <BookOpen size={9} style={{ display: "inline", marginRight: "2px" }} />
+                                    {item.subject_name || "General"}
+                                  </span>
+                                  <span className="cv-meta-separator">•</span>
+                                  <span className="ts-batch-pill" style={{ padding: "1px 6px", fontSize: "10.5px" }} title={`Batch: ${batchName}`}>
+                                    <Users size={9} style={{ display: "inline", marginRight: "2px" }} />
+                                    {batchName}
+                                  </span>
                                 </div>
                               </div>
                             </div>
                           </td>
 
-                          {/* Subject & Target Batch (Stacked Compactly) */}
-                          <td>
-                            <div className="ts-sub-batch-col">
-                              <span className="ts-subject-pill" title={item.subject_name}>
-                                <BookOpen size={11} />
-                                <span>{item.subject_name || "General Subject"}</span>
-                              </span>
-                              <span
-                                className={`ts-batch-pill ${batchName === "All Batches" ? "ts-batch-all" : ""}`}
-                                title={`Assigned to ${batchName}`}
-                              >
-                                <Users size={11} />
-                                <span>{batchName}</span>
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* Specs: Duration, Questions, Marks (Stacked Compactly) */}
+                          {/* Specs: Duration, Questions, Marks */}
                           <td>
                             <div className="ts-duration-marks-col">
                               <span className="ts-duration-main">
-                                {item.duration_minutes || 60} mins • {item.total_questions || 30} Qs
+                                {item.duration_minutes || 60}m • {item.total_questions || 30} Qs
                               </span>
                               <span className="ts-marks-sub">
                                 {item.total_marks || 100} M (Pass: {item.passing_marks || 40} M)
@@ -1480,103 +1466,91 @@ export const TestSeriesPage = () => {
                             </div>
                           </td>
 
-                          {/* Student Results Action Button (Matching Screenshot 1) */}
-                          <td>
-                            <button
-                              type="button"
-                              className="ts-table-btn ts-table-btn-result"
-                              onClick={() => handleOpenResults(item)}
-                              title={`View student reports & scores for "${item.title}"`}
-                            >
-                              <BarChart2 size={12} />
-                              <span>View Result</span>
-                            </button>
+                          {/* Web Status (Centered) */}
+                          <td style={{ textAlign: "center" }}>
+                            {isPublished ? (
+                              <span
+                                className="ts-status-published"
+                                onClick={() => handleToggleStatus(item)}
+                                title="Click to hide from student web portal (set as Draft)"
+                              >
+                                <span className="ts-dot-published" />
+                                <span>Live</span>
+                              </span>
+                            ) : (
+                              <span
+                                className="ts-status-draft"
+                                onClick={() => handleToggleStatus(item)}
+                                title="Click to publish live to student web portal"
+                              >
+                                <span className="ts-dot-draft" />
+                                <span>Draft</span>
+                              </span>
+                            )}
                           </td>
 
-                          {/* Question Bank Action Button (Matching Screenshot 1) */}
-                          <td>
-                            <button
-                              type="button"
-                              className="ts-table-btn ts-table-btn-qbank"
-                              onClick={() => handleOpenQuestionBank(item)}
-                              title={`Open question bank for "${item.title}"`}
-                            >
-                              <FileQuestion size={12} />
-                              <span>Q-Bank ({item.total_questions || 30})</span>
-                            </button>
-                          </td>
+                          {/* Actions: Dedicated Report Button + Q-Bank + Quick Actions */}
+                          <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                              <button
+                                type="button"
+                                className="btn-ts-report-action"
+                                onClick={() => handleOpenTestReport(item)}
+                                title="View Test Performance & Analytics Statement"
+                              >
+                                <BarChart2 size={12} />
+                                <span>Report</span>
+                              </button>
 
-                          {/* Web Status & Links (Stacked Compactly with Edit/Delete Actions) */}
-                          <td>
-                            <div className="ts-status-links-col">
-                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
-                                {/* Clickable Status Toggle Pill */}
-                                {isPublished ? (
-                                  <span
-                                    className="ts-status-published"
-                                    onClick={() => handleToggleStatus(item)}
-                                    title="Click to hide from student web portal (set as Draft)"
-                                  >
-                                    <span className="ts-dot-published" />
-                                    <span>Live on Web</span>
-                                  </span>
-                                ) : (
-                                  <span
-                                    className="ts-status-draft"
-                                    onClick={() => handleToggleStatus(item)}
-                                    title="Click to publish live to student web portal"
-                                  >
-                                    <span className="ts-dot-draft" />
-                                    <span>Draft (Hidden)</span>
-                                  </span>
-                                )}
+                              <button
+                                type="button"
+                                className="btn-ts-qbank-action"
+                                onClick={() => handleOpenQuestionBank(item)}
+                                title={`Open question bank (${item.total_questions || 30} Qs)`}
+                              >
+                                <FileQuestion size={12} />
+                                <span>Qs</span>
+                              </button>
 
-                                {/* Row Edit & Delete Actions */}
-                                <div className="cv-actions-row">
-                                  <button
-                                    type="button"
-                                    className="cv-action-btn cv-action-edit"
-                                    onClick={() => openEditModal(item)}
-                                    title="Edit test details, batch, or subject"
-                                  >
-                                    <Pencil size={13} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="cv-action-btn cv-action-delete"
-                                    onClick={() => handleDeleteSingle(item)}
-                                    title="Delete test paper record"
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
-                                </div>
-                              </div>
+                              <button
+                                type="button"
+                                className="cv-action-btn cv-action-edit"
+                                onClick={() => openEditModal(item)}
+                                title="Edit test configuration"
+                              >
+                                <Pencil size={12} />
+                              </button>
 
-                              {/* Quick Action Links: Take CBT & PDF */}
-                              <div className="ts-links-row">
+                              <a
+                                href={item.test_url || `/test-series/attempt/${item.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="cv-action-btn cv-action-cbt"
+                                title="Attempt CBT Online"
+                              >
+                                <ExternalLink size={12} />
+                              </a>
+
+                              {item.file_url && (
                                 <a
-                                  href={item.test_url || `/test-series/attempt/${item.id}`}
+                                  href={item.file_url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="ts-link-btn ts-link-cbt ts-link-btn-compact"
-                                  title="Attempt CBT online or test URL"
+                                  className="cv-action-btn cv-action-pdf"
+                                  title="Download Question Paper PDF"
                                 >
-                                  <ExternalLink size={10} />
-                                  <span>Take Test</span>
+                                  <Download size={12} />
                                 </a>
-                                {item.file_url ? (
-                                  <a
-                                    href={item.file_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="ts-link-btn ts-link-pdf ts-link-btn-compact"
-                                    title="Download question paper PDF"
-                                  >
-                                    <Download size={10} />
-                                    <span>PDF</span>
-                                  </a>
-                                ) : null}
-                              </div>
+                              )}
+
+                              <button
+                                type="button"
+                                className="cv-action-btn cv-action-delete"
+                                onClick={() => handleDeleteSingle(item)}
+                                title="Delete test paper record"
+                              >
+                                <Trash2 size={12} />
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -2406,6 +2380,337 @@ export const TestSeriesPage = () => {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            DEDICATED TEST SERIES PERFORMANCE & ANALYTICS REPORT MODAL
+            ========================================================================= */}
+        {showTestReportModal && reportTest && (
+          <div className="cv-modal-backdrop" onClick={() => setShowTestReportModal(false)}>
+            <div
+              className="cv-modal-dialog ts-report-dialog-box"
+              style={{ maxWidth: "680px", borderRadius: "12px", overflow: "hidden" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                className="cv-modal-header"
+                style={{
+                  background: "linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%)",
+                  color: "#ffffff",
+                  padding: "16px 20px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <Award size={22} color="#38bdf8" />
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: "16px", fontWeight: 800, color: "#fff" }}>
+                      Test Paper Analytics &amp; Specification Statement
+                    </h4>
+                    <div style={{ fontSize: "11.5px", color: "#93c5fd" }}>
+                      Paper #{reportTest.id} &bull; {reportTest.title}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cv-modal-close"
+                  style={{ color: "#fff" }}
+                  onClick={() => setShowTestReportModal(false)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="cv-modal-body" style={{ padding: "20px", maxHeight: "calc(90vh - 130px)", overflowY: "auto" }}>
+                {/* 1. Test Overview Banner */}
+                <div
+                  style={{
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    padding: "14px 16px",
+                    marginBottom: "16px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
+                    <div>
+                      <span className="ts-exam-pill" style={{ marginBottom: "6px" }}>
+                        {reportTest.exam_name || "Target Exam"}
+                      </span>
+                      <h4 style={{ margin: "4px 0", fontSize: "16px", fontWeight: 800, color: "#0f172a" }}>
+                        {reportTest.title}
+                      </h4>
+                      <div style={{ fontSize: "12px", color: "#64748b" }}>
+                        Subject: <b>{reportTest.subject_name || "General Subject"}</b> &bull; Target Batch: <b>{reportTest.assigned_batch_name || reportTest.batch_name || "All Batches"}</b>
+                      </div>
+                    </div>
+                    <div>
+                      {reportTest.status === "Published" ? (
+                        <span className="ts-status-published">
+                          <span className="ts-dot-published" />
+                          <span>Live on Web</span>
+                        </span>
+                      ) : (
+                        <span className="ts-status-draft">
+                          <span className="ts-dot-draft" />
+                          <span>Draft (Hidden)</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Candidate Attempts & Analytics Grid */}
+                <div style={{ marginBottom: "16px" }}>
+                  <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a", marginBottom: "8px", display: "flex", alignItems: "center", gap: "6px" }}>
+                    <BarChart2 size={14} color="#2563eb" />
+                    <span>Candidate Attempts &amp; Exam Velocity</span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "10px" }}>
+                    <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, color: "#1e40af", textTransform: "uppercase" }}>Total Attempts</div>
+                      <div style={{ fontSize: "18px", fontWeight: 800, color: "#1d4ed8", marginTop: "2px" }}>
+                        {reportStats.totalAttempts || 0}
+                      </div>
+                    </div>
+                    <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, color: "#166534", textTransform: "uppercase" }}>Completed</div>
+                      <div style={{ fontSize: "18px", fontWeight: 800, color: "#15803d", marginTop: "2px" }}>
+                        {reportStats.completed || 0}
+                      </div>
+                    </div>
+                    <div style={{ background: "#fef3c7", border: "1px solid #fde68a", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, color: "#92400e", textTransform: "uppercase" }}>Highest Score</div>
+                      <div style={{ fontSize: "18px", fontWeight: 800, color: "#b45309", marginTop: "2px" }}>
+                        {reportStats.highestScore || "0.00"}
+                      </div>
+                    </div>
+                    <div style={{ background: "#faf5ff", border: "1px solid #e9d5ff", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, color: "#6b21a8", textTransform: "uppercase" }}>Average Score</div>
+                      <div style={{ fontSize: "18px", fontWeight: 800, color: "#7e22ce", marginTop: "2px" }}>
+                        {reportStats.averageScore || "0.00"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Candidate Attempts Table scoped strictly to this specific test */}
+                <div style={{ marginBottom: "16px" }}>
+                  <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a", marginBottom: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <Users size={14} color="#059669" />
+                      <span>Students Who Attempted This Test ({reports.length})</span>
+                    </div>
+                    {reports.length > 0 && (
+                      <span style={{ fontSize: "11px", color: "#64748b" }}>
+                        Showing attempts strictly for #{reportTest.id}
+                      </span>
+                    )}
+                  </div>
+                  {reportsLoading ? (
+                    <div style={{ padding: "16px", textAlign: "center", color: "#64748b", fontSize: "12px", background: "#f8fafc", borderRadius: "8px" }}>
+                      Loading candidate attempts...
+                    </div>
+                  ) : reports.length === 0 ? (
+                    <div style={{ padding: "16px", textAlign: "center", background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: "8px" }}>
+                      <div style={{ fontSize: "12.5px", fontWeight: 600, color: "#64748b" }}>No students have attempted this test paper yet.</div>
+                      <div style={{ fontSize: "11.5px", color: "#94a3b8", marginTop: "2px" }}>Results will dynamically appear here when students complete this specific paper.</div>
+                    </div>
+                  ) : (
+                    <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden", maxHeight: "190px", overflowY: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                        <thead>
+                          <tr style={{ background: "#f1f5f9", textAlign: "left", color: "#475569", borderBottom: "1px solid #e2e8f0" }}>
+                            <th style={{ padding: "7px 10px" }}>Student</th>
+                            <th style={{ padding: "7px 10px" }}>Status</th>
+                            <th style={{ padding: "7px 10px" }}>Score</th>
+                            <th style={{ padding: "7px 10px" }}>Percentage</th>
+                            <th style={{ padding: "7px 10px" }}>Attempted On</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {reports.map((r, i) => (
+                            <tr key={r.id || i} style={{ borderBottom: "1px solid #f1f5f9", background: i % 2 === 0 ? "#ffffff" : "#fcfdfe" }}>
+                              <td style={{ padding: "7px 10px", fontWeight: 700, color: "#0f172a" }}>
+                                <div>{r.student_name}</div>
+                                {r.student_phone && <div style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 400 }}>{r.student_phone}</div>}
+                              </td>
+                              <td style={{ padding: "7px 10px" }}>
+                                {r.status === "Completed" ? (
+                                  <span style={{ display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "10.5px", fontWeight: 600, color: "#047857", background: "#ecfdf5", padding: "2px 7px", borderRadius: "9999px" }}>
+                                    Completed
+                                  </span>
+                                ) : (
+                                  <span style={{ display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "10.5px", fontWeight: 600, color: "#b91c1c", background: "#fef2f2", padding: "2px 7px", borderRadius: "9999px" }}>
+                                    Incomplete
+                                  </span>
+                                )}
+                              </td>
+                              <td style={{ padding: "7px 10px", fontWeight: 700, color: "#0f172a" }}>
+                                {Number(r.score || 0).toFixed(2)} / {Number(r.total_marks || reportTest.total_marks || 100).toFixed(2)}
+                              </td>
+                              <td style={{ padding: "7px 10px", fontWeight: 600, color: r.status === "Completed" ? "#059669" : "#dc2626" }}>
+                                {r.percentage !== undefined ? `${Number(r.percentage).toFixed(1)}%` : "0%"}
+                              </td>
+                              <td style={{ padding: "7px 10px", color: "#64748b", fontSize: "11px", whiteSpace: "nowrap" }}>
+                                {formatReportDateTime(r.attempted_at || r.created_at)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Quantitative Test Specifications Grid */}
+                <div style={{ marginBottom: "16px" }}>
+                  <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a", marginBottom: "8px", display: "flex", alignItems: "center", gap: "6px" }}>
+                    <Clock size={14} color="#d97706" />
+                    <span>Test Paper Specifications &amp; Grading Rules</span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "10px" }}>
+                    <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b" }}>Duration</div>
+                      <div style={{ fontSize: "15px", fontWeight: 700, color: "#0f172a", marginTop: "2px" }}>
+                        {reportTest.duration_minutes || 60} mins
+                      </div>
+                    </div>
+                    <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b" }}>Total Questions</div>
+                      <div style={{ fontSize: "15px", fontWeight: 700, color: "#0f172a", marginTop: "2px" }}>
+                        {reportTest.total_questions || 30} Qs
+                      </div>
+                    </div>
+                    <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b" }}>Total Marks</div>
+                      <div style={{ fontSize: "15px", fontWeight: 700, color: "#0f172a", marginTop: "2px" }}>
+                        {reportTest.total_marks || 100} M
+                      </div>
+                    </div>
+                    <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px", borderRadius: "8px", textAlign: "center" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b" }}>Passing Marks</div>
+                      <div style={{ fontSize: "15px", fontWeight: 700, color: "#0f172a", marginTop: "2px" }}>
+                        {reportTest.passing_marks || 40} M
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Classification & Negative Marking Meta */}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px" }}>
+                  <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", padding: "12px", borderRadius: "8px", fontSize: "12px" }}>
+                    <div style={{ color: "#64748b", fontWeight: 600 }}>Paper Format &amp; Scope:</div>
+                    <div style={{ color: "#0f172a", fontWeight: 700, marginTop: "2px" }}>
+                      {reportTest.paper_format || "MCQ"} &bull; {reportTest.paper_scope || "Full"} Length Exam
+                    </div>
+                    <div style={{ color: "#64748b", marginTop: "6px" }}>Difficulty: <b>{reportTest.difficulty || "Moderate"}</b></div>
+                  </div>
+                  <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", padding: "12px", borderRadius: "8px", fontSize: "12px" }}>
+                    <div style={{ color: "#64748b", fontWeight: 600 }}>Negative Marking Policy:</div>
+                    <div style={{ color: "#dc2626", fontWeight: 700, marginTop: "2px" }}>
+                      -{reportTest.negative_marking || 0.25} marks per wrong answer
+                    </div>
+                    <div style={{ color: "#64748b", marginTop: "6px" }}>Exam Year: <b>{reportTest.year || 2026}</b></div>
+                  </div>
+                </div>
+
+                {/* 5. Syllabus & Test Instructions */}
+                {reportTest.description && (
+                  <div style={{ marginBottom: "16px" }}>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a", marginBottom: "6px" }}>
+                      Syllabus &amp; Test Instructions:
+                    </div>
+                    <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px 14px", borderRadius: "8px", fontSize: "12.5px", color: "#334155", lineHeight: 1.5 }}>
+                      {reportTest.description}
+                    </div>
+                  </div>
+                )}
+
+                {/* 6. CBT Portal & Question Paper Downloads */}
+                <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", background: "#f1f5f9", padding: "12px 14px", borderRadius: "8px" }}>
+                  <a
+                    href={reportTest.test_url || `/test-series/attempt/${reportTest.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ts-preview-take-btn"
+                    style={{ flex: 1, minWidth: "160px", textDecoration: "none" }}
+                  >
+                    <ExternalLink size={14} />
+                    <span>Launch CBT Portal</span>
+                  </a>
+                  {reportTest.file_url && (
+                    <a
+                      href={reportTest.file_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="cv-btn-secondary"
+                      style={{ textDecoration: "none" }}
+                    >
+                      <Download size={14} />
+                      <span>Download PDF</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div
+                className="cv-modal-footer"
+                style={{
+                  background: "#f8fafc",
+                  borderTop: "1px solid #e2e8f0",
+                  padding: "12px 20px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                }}
+              >
+                <button
+                  type="button"
+                  className="cv-btn-secondary"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                  onClick={() => window.print()}
+                >
+                  <Printer size={14} />
+                  <span>Print Statement</span>
+                </button>
+
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="cv-btn-secondary"
+                    onClick={() => {
+                      setShowTestReportModal(false);
+                      handleOpenResults(reportTest);
+                    }}
+                  >
+                    <BarChart2 size={13} />
+                    <span>View Student Results</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-secondary"
+                    onClick={() => {
+                      setShowTestReportModal(false);
+                      handleOpenQuestionBank(reportTest);
+                    }}
+                  >
+                    <FileQuestion size={13} />
+                    <span>Question Bank</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-modal-cancel"
+                    onClick={() => setShowTestReportModal(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}

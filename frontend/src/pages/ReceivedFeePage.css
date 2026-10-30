@@ -442,3 +442,92 @@
   box-shadow: 0 3px 8px rgba(16, 185, 129, 0.35);
   transform: translateY(-1px);
 }
+
+/* ================= COMPACT TABLE & REPORT MODAL STYLES ================= */
+.compact-table {
+  min-width: 820px;
+}
+
+.compact-row td {
+  padding: 6px 10px;
+  vertical-align: middle;
+}
+
+.compact-row:hover {
+  background-color: #f1f5f9;
+}
+
+.btn-received-whatsapp {
+  background: #25d366;
+  border: 1px solid #20bd5a;
+  color: #ffffff;
+  font-weight: bold;
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.btn-received-whatsapp:hover {
+  background: #1eb956;
+  transform: translateY(-1px);
+}
+
+.report-dialog-box {
+  max-width: 680px;
+  width: 95%;
+  border-radius: 14px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .receipt-modal-overlay,
+  .receipt-modal-overlay * {
+    visibility: visible;
+  }
+  .receipt-modal-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: auto;
+    background: #fff;
+    padding: 0;
+  }
+  .receipt-modal-header,
+  .receipt-modal-header *,
+  .modal-icon-btn,
+  .receipt-modal-box > div:last-child {
+    display: none !important;
+  }
+  .receipt-paper {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 10px !important;
+  }
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .received-hero-header {
+    padding: 16px;
+  }
+  .received-hero-title {
+    font-size: 18px;
+  }
+  .received-filter-card {
+    padding: 14px;
+  }
+  .receipt-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

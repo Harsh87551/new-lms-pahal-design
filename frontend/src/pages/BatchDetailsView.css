@@ -270,7 +270,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 18px;
+  padding: 10px 18px;
   background: #f8fafc;
   border-bottom: 1px solid #e2e8f0;
   font-size: 12px;
@@ -278,17 +278,23 @@
 }
 
 .cv-legend-container {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 5px 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .cv-legend-title {
   font-weight: 700;
-  color: #64748b;
+  color: #94a3b8;
   font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+  margin-right: 2px;
 }
 
 .cv-legend-item {
@@ -300,21 +306,22 @@
   color: #334155;
 }
 
-.cv-legend-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
+.cv-legend-dot,
+.cv-legend-line {
+  width: 3.5px;
+  height: 13px;
+  border-radius: 3px;
   display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
 }
 
 .cv-legend-dot-active {
   background: #10b981;
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
 }
 
 .cv-legend-dot-disabled {
   background: #ef4444;
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
 }
 
 .cv-table-total-count {

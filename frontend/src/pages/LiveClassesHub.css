@@ -244,44 +244,52 @@
   background: #ecfdf5;
   color: #059669;
   border-color: #a7f3d0;
+  border-left: 3.5px solid #10b981;
 }
 
 .cv-status-live-now:hover {
   background: #d1fae5;
   border-color: #6ee7b7;
+  border-left-color: #059669;
 }
 
 .cv-status-scheduled-val {
   background: #eff6ff;
   color: #2563eb;
   border-color: #bfdbfe;
+  border-left: 3.5px solid #3b82f6;
 }
 
 .cv-status-scheduled-val:hover {
   background: #dbeafe;
   border-color: #93c5fd;
+  border-left-color: #1d4ed8;
 }
 
 .cv-status-completed-val {
   background: #f1f5f9;
   color: #475569;
   border-color: #cbd5e1;
+  border-left: 3.5px solid #94a3b8;
 }
 
 .cv-status-completed-val:hover {
   background: #e2e8f0;
   border-color: #94a3b8;
+  border-left-color: #64748b;
 }
 
 .cv-status-cancelled-val {
   background: #fef2f2;
   color: #dc2626;
   border-color: #fecaca;
+  border-left: 3.5px solid #ef4444;
 }
 
 .cv-status-cancelled-val:hover {
   background: #fee2e2;
   border-color: #fca5a5;
+  border-left-color: #b91c1c;
 }
 
 /* Inline Restricted Badge (Planted cleanly inside session details) */
