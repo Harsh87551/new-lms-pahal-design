@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Search,
   Plus,
@@ -11,6 +11,9 @@ import {
   X,
   BookOpen,
   FolderOpen,
+  UploadCloud,
+  Copy,
+  CheckCircle2,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { lmsAPI } from "../services/api";
@@ -34,6 +37,12 @@ export default function LmsMaterialsPage() {
   const [formFileSize, setFormFileSize] = useState("4.2 MB");
   const [formDesc, setFormDesc] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Upload progress & file handling state
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadFileName, setUploadFileName] = useState("");
+  const fileInputRef = useRef(null);
 
   const fetchMaterials = async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -85,7 +94,58 @@ export default function LmsMaterialsPage() {
     setFormFileUrl("");
     setFormFileSize("3.5 MB");
     setFormDesc("");
+    setUploadProgress(0);
+    setIsUploading(false);
+    setUploadFileName("");
     setShowDrawer(true);
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadFileName(file.name);
+    setIsUploading(true);
+    setUploadProgress(0);
+
+    if (!formTitle.trim()) {
+      const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
+      setFormTitle(cleanName);
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await lmsAPI.uploadDocument(formData, (percent) => {
+        setUploadProgress(percent);
+      });
+
+      if (res.data?.success) {
+        setUploadProgress(100);
+        const genUrl = res.data.document_url || res.data.fileUrl || res.data.sharable_url || "";
+        setFormFileUrl(genUrl);
+        if (res.data.file_size) setFormFileSize(res.data.file_size);
+        if (res.data.file_type) setFormType(res.data.file_type);
+        showSuccess("Document uploaded! Public sharable URL generated.");
+      } else {
+        showError(res.data?.message || "Failed to upload document");
+      }
+    } catch (err) {
+      console.error("Material upload error:", err);
+      showError(err.response?.data?.message || err.message || "Upload failed");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleCopyLink = (url, title = "Material") => {
+    if (!url) return;
+    const fullUrl = url.startsWith("http")
+      ? url
+      : `${window.location.origin}${url.startsWith("/") ? "" : "/"}${url}`;
+    navigator.clipboard.writeText(fullUrl);
+    showSuccess(`Sharable link for "${title}" copied to clipboard! Ready to share across any site.`);
   };
 
   const handleSave = async (e) => {
@@ -264,11 +324,24 @@ export default function LmsMaterialsPage() {
                         </td>
                         <td style={{ padding: "8px 16px" }}>
                           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                            <div style={{ width: "32px", height: "32px", borderRadius: "8px", background: isPdf ? "#fee2e2" : "#e0e7ff", color: isPdf ? "#dc2626" : "#4338ca", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                            <div style={{ width: "32px", height: "32px", borderRadius: "8px", background: isPdf ? "#fee2e2" : "#e0e7ff", color: isPdf ? "#dc2626" : "#4338ca", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                               <FileText size={16} />
                             </div>
                             <div>
-                              <div style={{ fontWeight: "600", color: "#0f172a" }}>{m.title}</div>
+                              {m.file_url ? (
+                                <a
+                                  href={m.file_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ fontWeight: "600", color: "#0f172a", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                                  title="Click to view / open document"
+                                >
+                                  {m.title}
+                                  <ExternalLink size={11} style={{ color: "#64748b" }} />
+                                </a>
+                              ) : (
+                                <div style={{ fontWeight: "600", color: "#0f172a" }}>{m.title}</div>
+                              )}
                               {m.description && (
                                 <div style={{ fontSize: "11.5px", color: "#64748b", maxWidth: "340px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                   {m.description}
@@ -291,18 +364,37 @@ export default function LmsMaterialsPage() {
                           {m.file_size || "3.5 MB"}
                         </td>
                         <td style={{ padding: "8px 16px", textAlign: "right" }}>
-                          <div style={{ display: "inline-flex", gap: "6px" }}>
+                          <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
                             {m.file_url && (
-                              <a
-                                href={m.file_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                download
-                                title="Download material"
-                                style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: "4px", padding: "4px 8px", color: "#047857", display: "inline-flex", alignItems: "center" }}
-                              >
-                                <Download size={13} />
-                              </a>
+                              <>
+                                <a
+                                  href={m.file_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title="Open & view document in new tab"
+                                  style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "4px", padding: "4px 8px", color: "#2563eb", display: "inline-flex", alignItems: "center", textDecoration: "none" }}
+                                >
+                                  <ExternalLink size={13} />
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyLink(m.file_url, m.title)}
+                                  title="Copy public link to share across WhatsApp, WhiteboardZone or other sites"
+                                  style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "4px", padding: "3px 7px", cursor: "pointer", color: "#16a34a", display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "11px", fontWeight: "600" }}
+                                >
+                                  <Copy size={11} /> Share
+                                </button>
+                                <a
+                                  href={m.file_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  download
+                                  title="Download material"
+                                  style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: "4px", padding: "4px 8px", color: "#047857", display: "inline-flex", alignItems: "center" }}
+                                >
+                                  <Download size={13} />
+                                </a>
+                              </>
                             )}
                             <button
                               type="button"
@@ -377,17 +469,97 @@ export default function LmsMaterialsPage() {
                     </select>
                   </div>
 
+                  {/* Upload from PC */}
                   <div>
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                      Download URL / Drive Link
+                      Upload File from PC (PDF, DOC, DOCX, PPT)
+                    </label>
+                    <div
+                      onClick={() => fileInputRef.current?.click()}
+                      style={{
+                        border: "2px dashed #93c5fd",
+                        borderRadius: "8px",
+                        padding: "16px",
+                        textAlign: "center",
+                        background: "#f8fafc",
+                        cursor: "pointer",
+                        transition: "all 0.2s ease",
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#2563eb")}
+                      onMouseLeave={(e) => (e.currentTarget.style.borderColor = "#93c5fd")}
+                    >
+                      <UploadCloud size={28} style={{ color: "#2563eb", margin: "0 auto 6px", display: "block" }} />
+                      <div style={{ fontWeight: 600, fontSize: "13px", color: "#1e293b" }}>
+                        Click to select document from your computer
+                      </div>
+                      <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
+                        Auto-generates public sharable link viewable across any device or website
+                      </div>
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        style={{ display: "none" }}
+                        onChange={handleFileUpload}
+                        accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip,image/*"
+                      />
+                    </div>
+
+                    {isUploading && (
+                      <div style={{ marginTop: "10px" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11.5px", marginBottom: "4px" }}>
+                          <span style={{ fontWeight: 600, color: "#1e293b" }}>{uploadFileName}</span>
+                          <span style={{ fontWeight: 700, color: "#2563eb" }}>{uploadProgress}%</span>
+                        </div>
+                        <div style={{ width: "100%", height: "6px", background: "#e2e8f0", borderRadius: "3px", overflow: "hidden" }}>
+                          <div style={{ width: `${uploadProgress}%`, height: "100%", background: "#2563eb", transition: "width 0.2s" }} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
+                      Public Sharable URL / Drive Link *
                     </label>
                     <input
                       type="text"
-                      placeholder="https://drive.google.com/... or /uploads/..."
+                      placeholder="Public URL auto-generated on upload or paste drive link"
                       value={formFileUrl}
                       onChange={(e) => setFormFileUrl(e.target.value)}
+                      required
                       style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
                     />
+                    {formFileUrl && (
+                      <div style={{ marginTop: "6px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", fontSize: "11.5px" }}>
+                        <a
+                          href={formFileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: "#2563eb", display: "inline-flex", alignItems: "center", gap: "4px", fontWeight: 600, textDecoration: "none" }}
+                        >
+                          <ExternalLink size={11} /> Test / Preview Document Link ↗
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(formFileUrl, formTitle || "Material")}
+                          style={{
+                            background: "#eff6ff",
+                            border: "1px solid #bfdbfe",
+                            borderRadius: "4px",
+                            padding: "2px 8px",
+                            cursor: "pointer",
+                            color: "#2563eb",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            fontSize: "11px",
+                            fontWeight: 600,
+                          }}
+                        >
+                          <Copy size={11} /> Copy Sharable Link
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div>

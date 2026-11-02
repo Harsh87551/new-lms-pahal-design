@@ -1245,13 +1245,140 @@ export const deleteOnlineClass = async (req, res) => {
 // =============================================================================
 // LIVE CLASSES & DIGITAL CLASSROOM CONTROLLERS (tutorarc_live_class, tutorarc_students, classesschedule)
 // =============================================================================
-const TUTORARC_API_KEY = "922mj4bpzhff11ogai3g9k";
+const TUTORARC_API_KEY = process.env.TUTORARC_API_KEY || "sk_12304985332f2bdae2b44362fc4a028c3c83dfafc8ea0626";
 const TUTORARC_API_BASE = "https://api.whiteboardzone.com/api/v1";
+
+// Dynamic synchronization helper for WhiteboardZone / TutorArc live classes
+export const syncTutorarcClasses = async () => {
+  try {
+    const tutorRes = await fetch(`${TUTORARC_API_BASE}/class?limit=100`, {
+      headers: {
+        "x-api-key": TUTORARC_API_KEY,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!tutorRes.ok) {
+      console.warn(`TutorArc API responded with status ${tutorRes.status}`);
+      return false;
+    }
+
+    const apiData = await tutorRes.json();
+    const items = apiData?.data || [];
+
+    for (const item of items) {
+      if (!item.sessionId) continue;
+      const startTime = item.startTime
+        ? new Date(item.startTime).toISOString().slice(0, 19).replace("T", " ")
+        : new Date().toISOString().slice(0, 19).replace("T", " ");
+      const endedAt = item.endedAt
+        ? new Date(item.endedAt).toISOString().slice(0, 19).replace("T", " ")
+        : null;
+      const duration = Number(item.duration) || 60;
+
+      let status = "scheduled";
+      if (item.status === "started" || item.status === "in_progress" || item.status === "live") {
+        status = "in_progress";
+      } else if (item.status === "completed" || item.isClassEnded === 1) {
+        status = "completed";
+      } else if (item.status === "cancelled") {
+        status = "cancelled";
+      }
+
+      await pool.query(
+        `INSERT INTO tutorarc_live_class (
+          crm_class_id, crm_teacher_id, tutorarc_class_id, session_id,
+          teacher_link, student_link, title, start_time,
+          duration_minutes, is_restricted, status, max_students,
+          allow_audio, allow_video, allow_recording, allow_polls,
+          allow_quiz, allow_chats, allow_screen_sharing, recording_url, ended_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+          title = VALUES(title),
+          status = VALUES(status),
+          teacher_link = VALUES(teacher_link),
+          student_link = VALUES(student_link),
+          start_time = VALUES(start_time),
+          duration_minutes = VALUES(duration_minutes),
+          is_restricted = VALUES(is_restricted),
+          max_students = VALUES(max_students),
+          allow_audio = VALUES(allow_audio),
+          allow_video = VALUES(allow_video),
+          allow_recording = VALUES(allow_recording),
+          allow_polls = VALUES(allow_polls),
+          allow_quiz = VALUES(allow_quiz),
+          allow_chats = VALUES(allow_chats),
+          allow_screen_sharing = VALUES(allow_screen_sharing),
+          recording_url = COALESCE(VALUES(recording_url), recording_url),
+          ended_at = COALESCE(VALUES(ended_at), ended_at)`,
+        [
+          item.description || "Live Interactive Class",
+          item.teacherId || "Teacher Assigned",
+          Number(item.id) || 0,
+          item.sessionId,
+          item.teacherLink || `https://board.whiteboardzone.com/teacher/${item.sessionId}`,
+          item.studentLink || `https://board.whiteboardzone.com/student/${item.sessionId}`,
+          item.name || "Live Session",
+          startTime,
+          duration,
+          item.isRestricted ? 1 : 0,
+          status,
+          Number(item.maxStudents) || 30,
+          item.allowAudio !== undefined ? Number(item.allowAudio) : 1,
+          item.allowVideo !== undefined ? Number(item.allowVideo) : 1,
+          item.allowRecording !== undefined ? Number(item.allowRecording) : 1,
+          item.allowPolls !== undefined ? Number(item.allowPolls) : 0,
+          item.allowQuiz !== undefined ? Number(item.allowQuiz) : 0,
+          item.allowChats !== undefined ? Number(item.allowChats) : 1,
+          item.allowScreenSharing !== undefined ? Number(item.allowScreenSharing) : 1,
+          item.recordingUrl || null,
+          endedAt,
+        ]
+      );
+
+      // Mirror to online_classes table for standard class views
+      try {
+        const [ocExists] = await pool.query(
+          "SELECT ID FROM online_classes WHERE zoom_meetingid = ? OR classname = ? LIMIT 1",
+          [item.sessionId, item.name || "Live Session"]
+        );
+        const ocStatus = status === "in_progress" ? "Live" : status === "completed" ? "Completed" : "Upcoming";
+        const cDate = startTime.slice(0, 10);
+        const cTime = startTime.slice(11, 16) || "10:00";
+        if (ocExists && ocExists.length > 0) {
+          await pool.query(
+            "UPDATE online_classes SET classstatus = ?, classlink = ?, faculty = ? WHERE ID = ?",
+            [ocStatus, item.studentLink || item.teacherLink, item.teacherId || "Teacher Assigned", ocExists[0].ID]
+          );
+        } else {
+          await pool.query(
+            `INSERT INTO online_classes (classname, batchlist, startdate, starttime, classlink, classstatus, faculty, zoom_meetingid, status, adminid, sessionid, createdon)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, NOW())`,
+            [item.name || "Live Session", item.description || "General Batch", cDate, cTime, item.studentLink || item.teacherLink, ocStatus, item.teacherId || "Teacher Assigned", item.sessionId]
+          );
+        }
+      } catch (_ocErr) {
+        // non-blocking
+      }
+    }
+    return true;
+  } catch (syncErr) {
+    console.warn("TutorArc dynamic sync error:", syncErr.message);
+    return false;
+  }
+};
 
 // GET /api/live-classes
 export const getLiveClasses = async (req, res) => {
   try {
     const { search, status, is_restricted, teacher, filter_time, page = 1, limit = 100 } = req.query;
+
+    // Dynamically fetch and sync latest classes from the TutorArc API
+    try {
+      await syncTutorarcClasses();
+    } catch (_syncErr) {
+      console.warn("Dynamic API sync skipped before getLiveClasses:", _syncErr.message);
+    }
 
     // Aggregate statistics
     const [statsRows] = await pool.query(`
@@ -1373,11 +1500,31 @@ export const uploadClassDocument = async (req, res) => {
     const filePath = path.join(uploadsDir, uniqueFileName);
 
     fs.writeFileSync(filePath, fileBuffer);
-    const host = req.get("host") || "localhost:3009";
-    const protocol = req.protocol === "https" || req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
+
+    const forwardedHost = req.headers["x-forwarded-host"];
+    const reqHost = forwardedHost || req.get("host") || "localhost:3009";
+    const forwardedProto = req.headers["x-forwarded-proto"];
+    const protocol = forwardedProto || (req.protocol === "https" ? "https" : "http");
+    const baseUrl = (process.env.PUBLIC_BASE_URL || process.env.APP_URL || `${protocol}://${reqHost}`).replace(/\/+$/, "");
+
     const relativeUrl = `/api/uploads/class_documents/${uniqueFileName}`;
-    const fullSharableUrl = `${protocol}://${host}${relativeUrl}`;
+    const fullSharableUrl = `${baseUrl}${relativeUrl}`;
     const documentUrl = fullSharableUrl;
+
+    const lowerExt = ext.toLowerCase();
+    const isPdf = lowerExt === ".pdf";
+    const isOffice = [".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx"].includes(lowerExt);
+    const isImage = [".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif"].includes(lowerExt);
+
+    // Provide universal viewer url for third-party embeds & cross-site viewability
+    const viewerUrl = isOffice
+      ? `https://docs.google.com/viewer?url=${encodeURIComponent(fullSharableUrl)}&embedded=true`
+      : fullSharableUrl;
+
+    const sizeMB = (fileBuffer.length / (1024 * 1024)).toFixed(2);
+    const sizeFormatted = fileBuffer.length > 1048576 
+      ? `${sizeMB} MB` 
+      : `${Math.round(fileBuffer.length / 1024)} KB`;
 
     if (classId) {
       try {
@@ -1395,16 +1542,25 @@ export const uploadClassDocument = async (req, res) => {
       message: "Document uploaded successfully",
       document_url: documentUrl,
       fileUrl: documentUrl,
+      file_url: documentUrl,
       sharable_url: fullSharableUrl,
+      viewer_url: viewerUrl,
       relative_url: relativeUrl,
       fileName: fileName,
-      fileSize: fileBuffer.length,
+      file_name: fileName,
+      fileSize: sizeFormatted,
+      file_size: sizeFormatted,
+      file_size_bytes: fileBuffer.length,
+      file_type: isPdf ? "pdf" : isOffice ? "doc" : isImage ? "image" : ext.replace(".", ""),
+      mime_type: isPdf ? "application/pdf" : undefined,
     });
   } catch (err) {
     console.error("uploadClassDocument error:", err);
     return res.status(500).json({ success: false, message: err.message || "Upload failed" });
   }
 };
+
+export const uploadDocument = uploadClassDocument;
 
 // POST /api/live-classes
 export const createLiveClass = async (req, res) => {
@@ -1455,7 +1611,7 @@ export const createLiveClass = async (req, res) => {
       const tutorRes = await fetch(`${TUTORARC_API_BASE}/class`, {
         method: "POST",
         headers: {
-          "X-API-Key": TUTORARC_API_KEY,
+          "x-api-key": TUTORARC_API_KEY,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(apiPayload),
@@ -1671,72 +1827,21 @@ export const bulkLiveClasses = async (req, res) => {
 // POST /api/live-classes/sync
 export const syncLiveClassesFromApi = async (req, res) => {
   try {
-    const tutorRes = await fetch(`${TUTORARC_API_BASE}/class?limit=100`, {
-      headers: {
-        "X-API-Key": TUTORARC_API_KEY,
-        "Content-Type": "application/json",
-      },
+    const success = await syncTutorarcClasses();
+    if (!success) {
+      return res.status(502).json({ success: false, message: "Failed to connect to TutorArc API." });
+    }
+
+    const [classes] = await pool.query(
+      "SELECT * FROM tutorarc_live_class ORDER BY start_time DESC, id DESC"
+    );
+
+    return res.json({
+      success: true,
+      count: classes.length,
+      message: `Successfully synchronized ${classes.length} live classes from TutorArc API`,
+      classes: (classes || []).map((c) => ({ ...c, allow_polls: 0, allow_quiz: 0 })),
     });
-
-    if (!tutorRes.ok) {
-      return res.status(502).json({ success: false, message: `TutorArc API error: ${tutorRes.status}` });
-    }
-
-    const apiData = await tutorRes.json();
-    const items = apiData?.data || [];
-    let synced = 0;
-
-    for (const item of items) {
-      if (!item.sessionId) continue;
-      const startTime = item.startTime ? new Date(item.startTime).toISOString().slice(0, 19).replace("T", " ") : new Date().toISOString().slice(0, 19).replace("T", " ");
-      const endedAt = item.endedAt ? new Date(item.endedAt).toISOString().slice(0, 19).replace("T", " ") : null;
-      const duration = Number(item.duration) || 60;
-      const status = ["scheduled", "in_progress", "completed", "cancelled"].includes(item.status) ? item.status : "scheduled";
-
-      await pool.query(
-        `INSERT INTO tutorarc_live_class (
-          crm_class_id,
-      batch_name, crm_teacher_id, tutorarc_class_id, session_id,
-          teacher_link, student_link, title, start_time,
-          duration_minutes, is_restricted, status, max_students,
-          allow_audio, allow_video, allow_recording, allow_polls,
-          allow_quiz, allow_chats, allow_screen_sharing, recording_url, ended_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-          title = VALUES(title),
-          status = VALUES(status),
-          teacher_link = VALUES(teacher_link),
-          student_link = VALUES(student_link),
-          recording_url = VALUES(recording_url),
-          ended_at = VALUES(ended_at)`,
-        [
-          item.description || "General Course",
-          item.teacherId || "Teacher",
-          Number(item.id) || 0,
-          item.sessionId,
-          item.teacherLink || `https://board.whiteboardzone.com/teacher/${item.sessionId}`,
-          item.studentLink || `https://board.whiteboardzone.com/student/${item.sessionId}`,
-          item.name || "Live Session",
-          startTime,
-          duration,
-          item.isRestricted ? 1 : 0,
-          status,
-          Number(item.maxStudents) || 20,
-          item.allowAudio !== undefined ? Number(item.allowAudio) : 1,
-          item.allowVideo !== undefined ? Number(item.allowVideo) : 1,
-          item.allowRecording !== undefined ? Number(item.allowRecording) : 1,
-          item.allowPolls !== undefined ? Number(item.allowPolls) : 1,
-          item.allowQuiz !== undefined ? Number(item.allowQuiz) : 1,
-          item.allowChats !== undefined ? Number(item.allowChats) : 1,
-          item.allowScreenSharing !== undefined ? Number(item.allowScreenSharing) : 1,
-          item.recordingUrl || null,
-          endedAt,
-        ]
-      );
-      synced++;
-    }
-
-    return res.json({ success: true, count: synced, message: `Successfully synchronized ${synced} classes from TutorArc API` });
   } catch (err) {
     console.error("syncLiveClassesFromApi error:", err);
     return res.status(500).json({ success: false, message: err.message });
@@ -1832,7 +1937,7 @@ export const createLiveStudent = async (req, res) => {
       const tutorRes = await fetch(`${TUTORARC_API_BASE}/students`, {
         method: "POST",
         headers: {
-          "X-API-Key": TUTORARC_API_KEY,
+          "x-api-key": TUTORARC_API_KEY,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(apiPayload),
@@ -1959,7 +2064,7 @@ export const syncLiveStudentsFromApi = async (req, res) => {
   try {
     const tutorRes = await fetch(`${TUTORARC_API_BASE}/students?limit=100`, {
       headers: {
-        "X-API-Key": TUTORARC_API_KEY,
+        "x-api-key": TUTORARC_API_KEY,
         "Content-Type": "application/json",
       },
     });
@@ -5823,6 +5928,23 @@ export const getStudentReport = async (req, res) => {
     const attendanceRate =
       classesTaken > 0 ? Math.round((classesAttended / classesTaken) * 100) : 100;
 
+    // Attach batch-specific attendance metrics to enrolledBatches
+    enrolledBatches.forEach((b) => {
+      const bName = (b.batchname || "").toLowerCase().trim();
+      const bId = String(b.ID);
+      const bClasses = processedClasses.filter((c) => {
+        const listStr = (c.batchlist || "").toLowerCase();
+        return listStr.includes(bName) || listStr === bId || (c.batch_id && String(c.batch_id) === bId);
+      });
+      const bTaken = bClasses.filter((c) => c.isConducted).length;
+      const bAttended = bClasses.filter((c) => c.isConducted && (c.attendanceStatus === "Present" || c.attendanceStatus === "Late")).length;
+      const bAbsent = bClasses.filter((c) => c.isConducted && c.attendanceStatus === "Absent").length;
+      b.classes_taken = bTaken;
+      b.classes_attended = bAttended;
+      b.classes_absent = bAbsent;
+      b.attendance_rate = bTaken > 0 ? Math.round((bAttended / bTaken) * 100) : 100;
+    });
+
     // 5. Financial statistics aggregated across ALL student enrollments (multi-course aware)
     let aggregatedTotalFee = 0;
     let aggregatedDiscount = 0;
@@ -5864,6 +5986,24 @@ export const getStudentReport = async (req, res) => {
       else if (rowPaid > 0 && rowDue > 0) rowStatus = "Partial";
       else if (rowNet === 0 && rowPaid === 0) rowStatus = "Complimentary";
 
+      // Calculate attendance specifically for this student's course & batch
+      const cName = (sib.course || "").toLowerCase().trim();
+      const bName = (sib.batchname || "").toLowerCase().trim();
+      const bId = String(sib.batchid || "");
+      const matchedCourseClasses = processedClasses.filter((c) => {
+        const listStr = (c.batchlist || "").toLowerCase();
+        const topicStr = (c.topic || "").toLowerCase();
+        return (
+          (bName && listStr.includes(bName)) ||
+          (bId && (listStr === bId || listStr.includes(bId))) ||
+          (cName && (listStr.includes(cName) || topicStr.includes(cName)))
+        );
+      });
+      const cTaken = matchedCourseClasses.filter((c) => c.isConducted).length;
+      const cAttended = matchedCourseClasses.filter((c) => c.isConducted && (c.attendanceStatus === "Present" || c.attendanceStatus === "Late")).length;
+      const cAbsent = matchedCourseClasses.filter((c) => c.isConducted && c.attendanceStatus === "Absent").length;
+      const cAttRate = cTaken > 0 ? Math.round((cAttended / cTaken) * 100) : 100;
+
       courseBreakdown.push({
         id: sib.ID,
         course: sib.course || "General Design",
@@ -5878,6 +6018,10 @@ export const getStudentReport = async (req, res) => {
         status: sib.status !== undefined && sib.status !== null ? Number(sib.status) : 1,
         admission_date: sib.admission_date || sib.createdon || "",
         paymentstatus: rowStatus,
+        classes_taken: cTaken,
+        classes_attended: cAttended,
+        classes_absent: cAbsent,
+        attendance_rate: cAttRate,
       });
     }
 
@@ -5997,7 +6141,7 @@ export const getStudentReport = async (req, res) => {
 export const saveBatchClassAttendance = async (req, res) => {
   try {
     const { id } = req.params;
-    const { class_id, class_date, records, marked_by } = req.body;
+    const { class_id, course_id, class_date, records, marked_by } = req.body;
 
     if (!records || !Array.isArray(records)) {
       return res.status(400).json({ success: false, message: "Records array is required" });
@@ -6007,11 +6151,12 @@ export const saveBatchClassAttendance = async (req, res) => {
 
     for (const rec of records) {
       await pool.query(
-        `INSERT INTO lms_attendance (batch_id, class_id, class_date, student_id, student_name, status, remarks, marked_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), status = VALUES(status), remarks = VALUES(remarks), marked_by = VALUES(marked_by)`,
+        `INSERT INTO lms_attendance (batch_id, course_id, class_id, class_date, student_id, student_name, status, remarks, marked_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE course_id = COALESCE(VALUES(course_id), course_id), class_id = VALUES(class_id), status = VALUES(status), remarks = VALUES(remarks), marked_by = VALUES(marked_by)`,
         [
           id,
+          rec.course_id || course_id || null,
           class_id || null,
           dateStr,
           rec.student_id,

@@ -1413,20 +1413,48 @@ const LiveClassesHub = () => {
                                   </span>
                                 )}
                                 {row.document_url && (
-                                  <a
-                                    href={
-                                      row.document_url.startsWith("http")
-                                        ? row.document_url
-                                        : `${API_BASE.replace(/\/api\/?$/, "")}${row.document_url}`
-                                    }
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="cv-doc-attached-tag"
-                                    title="View Attached Study Material"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <FileText size={10} /> Doc Attached
-                                  </a>
+                                  <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                    <a
+                                      href={
+                                        row.document_url.startsWith("http")
+                                          ? row.document_url
+                                          : `${API_BASE.replace(/\/api\/?$/, "")}${row.document_url}`
+                                      }
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="cv-doc-attached-tag"
+                                      title="Open and view attached document"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <FileText size={10} /> Doc Attached
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        const fullUrl = row.document_url.startsWith("http")
+                                          ? row.document_url
+                                          : `${window.location.origin}${row.document_url.startsWith("/") ? "" : "/"}${row.document_url}`;
+                                        handleCopy(fullUrl, "Sharable Document URL");
+                                      }}
+                                      title="Copy public link to share across WhatsApp, WhiteboardZone or other sites"
+                                      style={{
+                                        background: "#eff6ff",
+                                        border: "1px solid #bfdbfe",
+                                        borderRadius: "4px",
+                                        padding: "2px 6px",
+                                        cursor: "pointer",
+                                        color: "#2563eb",
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "3px",
+                                        fontSize: "10.5px",
+                                        fontWeight: 600,
+                                      }}
+                                    >
+                                      <Copy size={9} /> Copy Link
+                                    </button>
+                                  </div>
                                 )}
                               </div>
                             </td>
@@ -2236,7 +2264,7 @@ const LiveClassesHub = () => {
                       </div>
                     )}
                     {liveFormData.document_url && (
-                      <div style={{ marginTop: "6px", fontSize: "11.5px" }}>
+                      <div style={{ marginTop: "6px", display: "flex", alignItems: "center", gap: "10px", fontSize: "11.5px", flexWrap: "wrap" }}>
                         <a
                           href={
                             liveFormData.document_url.startsWith("http")
@@ -2249,6 +2277,30 @@ const LiveClassesHub = () => {
                         >
                           <ExternalLink size={11} /> Test / Preview Document Link ↗
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const fullUrl = liveFormData.document_url.startsWith("http")
+                              ? liveFormData.document_url
+                              : `${API_BASE.replace(/\/api\/?$/, "")}${liveFormData.document_url}`;
+                            handleCopy(fullUrl, "Sharable Document URL");
+                          }}
+                          style={{
+                            background: "#eff6ff",
+                            border: "1px solid #bfdbfe",
+                            borderRadius: "4px",
+                            padding: "2px 8px",
+                            cursor: "pointer",
+                            color: "#2563eb",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            fontSize: "11px",
+                            fontWeight: 600,
+                          }}
+                        >
+                          <Copy size={11} /> Copy Sharable Link
+                        </button>
                       </div>
                     )}
                   </div>

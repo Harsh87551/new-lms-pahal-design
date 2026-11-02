@@ -117,6 +117,15 @@ export const crmAPI = {
           }
         },
       }),
+    uploadDocument: (formData, onProgress) =>
+      api.post("/upload-document", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+        onUploadProgress: (progressEvent) => {
+          if (onProgress && progressEvent.total) {
+            onProgress(Math.round((progressEvent.loaded * 100) / progressEvent.total));
+          }
+        },
+      }),
 
     // Live Students
     getLiveStudents: (params) => api.get("/live-students", { params }),
@@ -241,6 +250,15 @@ export const lmsAPI = {
     getMaterials: (params) => api.get("/lms/materials", { params }),
     createMaterial: (data) => api.post("/lms/materials", data),
     deleteMaterial: (id) => api.delete(`/lms/materials/${id}`),
+    uploadDocument: (formData, onProgress) =>
+      api.post("/upload-document", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+        onUploadProgress: (progressEvent) => {
+          if (onProgress && progressEvent.total) {
+            onProgress(Math.round((progressEvent.loaded * 100) / progressEvent.total));
+          }
+        },
+      }),
     // Assignments
     getAssignments: (params) => api.get("/lms/assignments", { params }),
     createAssignment: (data) => api.post("/lms/assignments", data),

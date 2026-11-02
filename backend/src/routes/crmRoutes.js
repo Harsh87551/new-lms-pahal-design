@@ -30,6 +30,7 @@ import {
   changeLiveClassStatus,
   deleteLiveClass,
   uploadClassDocument,
+  uploadDocument,
   bulkLiveClasses,
   syncLiveClassesFromApi,
   getLiveStudents,
@@ -163,6 +164,9 @@ router.delete("/classes/:id", deleteOnlineClass);
 router.get("/live-classes", getLiveClasses);
 router.post("/live-classes", createLiveClass);
 router.post("/live-classes/upload-document", uploadClassDocument);
+router.post("/upload-document", uploadDocument);
+router.post("/materials/upload", uploadDocument);
+router.post("/lms/materials/upload", uploadDocument);
 router.put("/live-classes/:id", updateLiveClass);
 router.patch("/live-classes/:id/status", changeLiveClassStatus);
 router.delete("/live-classes/:id", deleteLiveClass);

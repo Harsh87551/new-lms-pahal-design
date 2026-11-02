@@ -93,11 +93,50 @@ const classDocsDir = path.join(uploadsDir, "class_documents");
 if (!fs.existsSync(classDocsDir)) {
   fs.mkdirSync(classDocsDir, { recursive: true });
 }
+const materialsDir = path.join(uploadsDir, "materials");
+if (!fs.existsSync(materialsDir)) {
+  fs.mkdirSync(materialsDir, { recursive: true });
+}
+
+// Enable unrestricted cross-origin and inline preview headers for all uploads
+const serveUploadsWithCors = (req, res, next) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "*");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  res.setHeader("Cross-Origin-Embedder-Policy", "unsafe-none");
+  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, Content-Type, Content-Length");
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+};
+
+const staticOptions = {
+  setHeaders: (res, filePath) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    const lower = filePath.toLowerCase();
+    if (lower.endsWith(".pdf")) {
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", "inline");
+    } else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+      res.setHeader("Content-Type", "image/jpeg");
+      res.setHeader("Content-Disposition", "inline");
+    } else if (lower.endsWith(".png")) {
+      res.setHeader("Content-Type", "image/png");
+      res.setHeader("Content-Disposition", "inline");
+    } else if (lower.endsWith(".txt")) {
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.setHeader("Content-Disposition", "inline");
+    }
+  },
+};
 
 // Serve uploaded files statically
-app.use("/uploads", express.static(uploadsDir));
-app.use("/api/uploads", express.static(uploadsDir));
-app.use("/lms/api/uploads", express.static(uploadsDir));
+app.use("/uploads", serveUploadsWithCors, express.static(uploadsDir, staticOptions));
+app.use("/api/uploads", serveUploadsWithCors, express.static(uploadsDir, staticOptions));
+app.use("/lms/api/uploads", serveUploadsWithCors, express.static(uploadsDir, staticOptions));
 
 // API Routes mounted on both /api and /lms/api for reverse proxy support
 const apiPrefixes = ["/api", "/lms/api"];
