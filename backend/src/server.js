@@ -25,7 +25,7 @@ initializeLmsTables().catch((err) => console.error("LMS init error:", err));
 
 const app = express();
 const PORT = process.env.PORT || 3009;
-const configuredClientUrl = (process.env.CLIENT_URL || "https://lms.pahaldesign.com/lms").replace(/\/+$/, "");
+const configuredClientUrl = (process.env.CLIENT_URL || "https://lms.pahaldesign.com").replace(/\/+$/, "");
 
 // Enable reverse proxy trust (critical for LiteSpeed / Nginx / Apache / cPanel)
 app.set("trust proxy", 1);

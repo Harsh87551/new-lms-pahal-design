@@ -169,7 +169,7 @@ const lmsTablesSQL = [
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
 
-  // 12. Dedicated LMS Page Structure & Dynamic Navigation
+  // 11. Dedicated LMS Page Structure & Dynamic Navigation
   `CREATE TABLE IF NOT EXISTS lms_page_structure (
     id INT(11) NOT NULL AUTO_INCREMENT,
     category INT(11) NOT NULL DEFAULT 1 COMMENT '2 = Section Header, 1 = Main Menu, 0 = Submenu',
@@ -187,12 +187,80 @@ const lmsTablesSQL = [
     PRIMARY KEY (id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
 
-  // 13. Console Settings (Navigation Order & Configurations)
+  // 12. Console Settings (Navigation Order & Configurations)
   `CREATE TABLE IF NOT EXISTS tb_console_settings (
     setting_key VARCHAR(100) NOT NULL,
     setting_value JSON,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (setting_key)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  // 13. Live Interactive Classes (TutorArc / WhiteboardZone)
+  `CREATE TABLE IF NOT EXISTS tutorarc_live_class (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    crm_class_id VARCHAR(255) NULL,
+    batch_name VARCHAR(255) NULL,
+    crm_teacher_id VARCHAR(255) NOT NULL,
+    tutorarc_class_id INT NOT NULL,
+    session_id VARCHAR(255) NOT NULL UNIQUE,
+    teacher_link TEXT NOT NULL,
+    student_link TEXT NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    start_time DATETIME NOT NULL,
+    duration_minutes INT NOT NULL DEFAULT 60,
+    is_restricted TINYINT(1) NOT NULL DEFAULT 0,
+    status ENUM('scheduled', 'in_progress', 'completed', 'cancelled') DEFAULT 'scheduled',
+    max_students INT NOT NULL DEFAULT 20,
+    allow_audio TINYINT(1) NOT NULL DEFAULT 1,
+    allow_video TINYINT(1) NOT NULL DEFAULT 1,
+    allow_recording TINYINT(1) NOT NULL DEFAULT 1,
+    allow_polls TINYINT(1) NOT NULL DEFAULT 0,
+    allow_quiz TINYINT(1) NOT NULL DEFAULT 0,
+    allow_chats TINYINT(1) NOT NULL DEFAULT 1,
+    allow_screen_sharing TINYINT(1) NOT NULL DEFAULT 1,
+    recording_url TEXT NULL,
+    document_url TEXT NULL,
+    ended_at DATETIME NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_session_id (session_id),
+    INDEX idx_crm_teacher (crm_teacher_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  // 14. Live Interactive Students (TutorArc Students)
+  `CREATE TABLE IF NOT EXISTS tutorarc_students (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    crm_student_id VARCHAR(255) NULL,
+    tutorarc_student_id INT NOT NULL UNIQUE,
+    crm_teacher_id VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    contact VARCHAR(50) NULL,
+    status TINYINT DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_tutorarc_student (tutorarc_student_id),
+    INDEX idx_crm_student (crm_student_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  // 15. Curriculum Lectures & AI Lesson Plans
+  `CREATE TABLE IF NOT EXISTS classesschedule (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    sessionid VARCHAR(50) NOT NULL UNIQUE,
+    headline VARCHAR(255) NOT NULL,
+    subject VARCHAR(255) NULL,
+    batch TEXT NULL,
+    date DATE NULL,
+    time VARCHAR(50) NULL,
+    pdffileurl TEXT NULL,
+    audiofileurl TEXT NULL,
+    videourl TEXT NULL,
+    noofq INT DEFAULT 0,
+    ai_script LONGTEXT NULL,
+    script_status VARCHAR(20) DEFAULT 'none',
+    status TINYINT DEFAULT 1,
+    createdon TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updatedon TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`
 ];
 
@@ -298,10 +366,13 @@ export async function initializeLmsTables() {
     } catch (e) {
       console.warn("LMS page structure seed notice:", e.message);
     }
+
     try {
       await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `document_url` TEXT NULL AFTER `recording_url`");
+      await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `batch_name` VARCHAR(255) NULL AFTER `crm_class_id`");
       await pool.query("UPDATE `tutorarc_live_class` SET `allow_polls` = 0, `allow_quiz` = 0");
-    } catch (e) { /* Column already exists or table not yet created */
+    } catch (e) {
+      /* Columns already exist */
     }
   } catch (err) {
     console.error("Error seeding initial data:", err.message);

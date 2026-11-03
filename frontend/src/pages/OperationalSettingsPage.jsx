@@ -757,7 +757,7 @@ const OperationalSettingsPage = ({ defaultTab }) => {
             ) : activeTab === "settings" || activeTab === "website-settings" ? (
               <WebsiteSettingsView />
             ) : activeTab === "branches" || activeTab === "centre-details" ? (
-              <CentreDetailsView onRefresh={fetchSettings} />
+              <CentreDetailsView onRefresh={fetchSettings} embedded={true} />
             ) : activeTab === "logfiles" || activeTab === "user-log-file" || activeTab === "log-files" || activeTab === "user_log_file" ? (
               <UserLogFilePage />
             ) : (

@@ -15,52 +15,86 @@ dotenv.config({ path: path.resolve(__dirname, ".env") });
 const rawHost = (process.env.DB_HOST || "localhost").trim();
 // Strip PHP persistent connection prefix "p:" if present
 const host = rawHost.replace(/^p:/i, "") || "localhost";
-const user = (process.env.DB_USER || "paha_crm2025").trim();
-const password = (process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : "2sp#b!h3zTThLZ68").trim();
-const database = (process.env.DB_NAME || "paha_crm2025").trim();
+const configuredUser = (process.env.DB_USER || "paha_crm2025").trim();
+const rawPassword = process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : "2sp#b!h3zTThLZ68";
+// Strip outer quotes if enclosed
+const configuredPassword = String(rawPassword).replace(/^["']|["']$/g, "").trim();
+const configuredDatabase = (process.env.DB_NAME || "paha_crm2025").trim();
+const configuredPort = Number(process.env.DB_PORT) || 3306;
 
-let activePool = mysql.createPool({
-  host,
-  user,
-  password,
-  database,
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
+function createConnectionPool(options) {
+  return mysql.createPool({
+    host: options.host || host,
+    port: options.port || configuredPort,
+    user: options.user,
+    password: options.password,
+    database: options.database,
+    waitForConnections: true,
+    connectionLimit: 15,
+    queueLimit: 0,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
+  });
+}
+
+let activePool = createConnectionPool({
+  user: configuredUser,
+  password: configuredPassword,
+  database: configuredDatabase,
 });
 
 let checked = false;
+let checkPromise = null;
 
 async function checkPool() {
   if (checked) return;
-  try {
-    await activePool.query("SELECT 1");
-    checked = true;
-  } catch (err) {
-    if (
-      (err.code === "ER_ACCESS_DENIED_ERROR" || err.code === "ER_BAD_DB_ERROR") &&
-      (host === "localhost" || host === "127.0.0.1")
-    ) {
-      console.warn(`[DB] Primary credentials (${user}@${database}) failed on local dev. Auto-connecting to local XAMPP (root@pahal_crm)...`);
-      try {
-        const localPool = mysql.createPool({
-          host: "localhost",
-          user: "root",
-          password: "",
-          database: "pahal_crm",
-          waitForConnections: true,
-          connectionLimit: 10,
-          queueLimit: 0,
-        });
-        await localPool.query("SELECT 1");
-        console.log("[DB] Connected to local XAMPP database (pahal_crm) successfully.");
-        activePool = localPool;
-      } catch (err2) {
-        console.error("[DB] Local fallback also failed:", err2.message);
+  if (checkPromise) return checkPromise;
+
+  checkPromise = (async () => {
+    // 1. First, test primary configured credentials (Live Host server credentials)
+    try {
+      await activePool.query("SELECT 1");
+      console.log(`[DB] Connected to primary MySQL database [${configuredDatabase}] as [${configuredUser}] on [${host}].`);
+      checked = true;
+      return;
+    } catch (primaryErr) {
+      const isLocalHost = host === "localhost" || host === "127.0.0.1";
+      if (!isLocalHost) {
+        console.error(`[DB] Connection failed to remote DB [${configuredDatabase}] on [${host}]:`, primaryErr.message);
+        checked = true;
+        return;
       }
+
+      console.warn(`[DB] Primary credentials (${configuredUser}@${configuredDatabase}) failed on local host: ${primaryErr.message}`);
+      console.log("[DB] Attempting automatic local development MySQL / Beekeeper fallback...");
+
+      // Candidate local configurations for Beekeeper / XAMPP / local MySQL
+      const localCandidates = [
+        { user: "root", password: "", database: configuredDatabase, label: `Beekeeper / local root (no password) -> ${configuredDatabase}` },
+        { user: "root", password: "root", database: configuredDatabase, label: `local root:root -> ${configuredDatabase}` },
+        { user: "root", password: "", database: "pahal_crm", label: "local XAMPP root -> pahal_crm" },
+        { user: "root", password: "root", database: "pahal_crm", label: "local root:root -> pahal_crm" },
+      ];
+
+      for (const candidate of localCandidates) {
+        try {
+          const testPool = createConnectionPool(candidate);
+          await testPool.query("SELECT 1");
+          console.log(`[DB] Successfully connected using fallback: ${candidate.label}`);
+          activePool = testPool;
+          checked = true;
+          return;
+        } catch (candidateErr) {
+          // Continue to next candidate
+        }
+      }
+
+      console.error("[DB] All local database connection attempts failed. Please ensure MySQL is running in Beekeeper / local server.");
+      checked = true;
     }
-    checked = true;
-  }
+  })();
+
+  return checkPromise;
 }
 
 export const pool = new Proxy(

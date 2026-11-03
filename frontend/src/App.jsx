@@ -17,6 +17,7 @@ import WebsiteSettingsPage from "./pages/WebsiteSettingsPage";
 import PageStructurePage from "./pages/PageStructurePage";
 import PerformanceReportPage from "./pages/PerformanceReportPage";
 import CollegeDetailsPage from "./pages/CollegeDetailsPage";
+import CentreDetailsView from "./pages/CentreDetailsView";
 import ProfilePage from "./pages/ProfilePage";
 import InstitutePage from "./pages/InstitutePage";
 import IconMenuPage from "./pages/IconMenuPage";
@@ -215,9 +216,9 @@ const AppRoutes = () => {
         <Route path="/performance-report" element={<ProtectedRoute><PerformanceReportPage /></ProtectedRoute>}/>
         <Route path="/performance_report" element={<Navigate to="/performance-report" replace/>}/>
         <Route path="/performancereport" element={<Navigate to="/performance-report" replace/>}/>
-        <Route path="/centre-details" element={<ProtectedRoute><CollegeDetailsPage /></ProtectedRoute>}/>
+        <Route path="/centre-details" element={<ProtectedRoute><CentreDetailsView /></ProtectedRoute>}/>
         <Route path="/centre_details" element={<Navigate to="/centre-details" replace/>}/>
-        <Route path="/college-details" element={<ProtectedRoute><CollegeDetailsPage /></ProtectedRoute>}/>
+        <Route path="/college-details" element={<ProtectedRoute><CentreDetailsView initialTab="colleges" /></ProtectedRoute>}/>
         <Route path="/college_details" element={<Navigate to="/centre-details" replace/>}/>
         <Route path="/collegedetails" element={<Navigate to="/centre-details" replace/>}/>
         <Route path="/branches" element={<Navigate to="/centre-details" replace/>}/>

@@ -3,8 +3,7 @@
 @import "./pages/PageStructure.css";
 
 :root {
-  --crm-font-family:
-    "Source Sans Pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --crm-font-family: Arial, Helvetica, sans-serif;
   --crm-primary: #5e50a1;
   --crm-primary-dark: #4a3e80;
   --crm-header-bg: #5e50a1;

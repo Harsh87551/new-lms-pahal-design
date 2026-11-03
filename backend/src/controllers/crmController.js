@@ -1316,8 +1316,8 @@ export const syncTutorarcClasses = async () => {
           item.teacherId || "Teacher Assigned",
           Number(item.id) || 0,
           item.sessionId,
-          item.teacherLink || `https://board.whiteboardzone.com/teacher/${item.sessionId}`,
-          item.studentLink || `https://board.whiteboardzone.com/student/${item.sessionId}`,
+          item.teacherLink ? String(item.teacherLink).replace(/^http:\/\//i, "https://") : `https://board.whiteboardzone.com/teacher/${item.sessionId}`,
+          item.studentLink ? String(item.studentLink).replace(/^http:\/\//i, "https://") : `https://board.whiteboardzone.com/student/${item.sessionId}`,
           item.name || "Live Session",
           startTime,
           duration,
@@ -1621,8 +1621,8 @@ export const createLiveClass = async (req, res) => {
         const tutorData = await tutorRes.json();
         const dataObj = tutorData?.data || tutorData;
         if (dataObj?.sessionId) sessionId = dataObj.sessionId;
-        if (dataObj?.teacherLink) teacherLink = dataObj.teacherLink;
-        if (dataObj?.studentLink) studentLink = dataObj.studentLink;
+        if (dataObj?.teacherLink) teacherLink = String(dataObj.teacherLink).replace(/^http:\/\//i, "https://");
+        if (dataObj?.studentLink) studentLink = String(dataObj.studentLink).replace(/^http:\/\//i, "https://");
         if (dataObj?.id) tutorarcClassId = Number(dataObj.id);
       }
     } catch (apiErr) {

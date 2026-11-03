@@ -1718,8 +1718,8 @@ const LiveClassesHub = () => {
                   >
                     <option value="">All Batches</option>
                     {batches.map((b) => (
-                      <option key={b.id || b.name} value={b.name}>
-                        {b.name}
+                      <option key={b.ID || b.id || b.batchname || b.name} value={b.batchname || b.name}>
+                        {b.batchname || b.name}
                       </option>
                     ))}
                   </select>
@@ -2059,8 +2059,8 @@ const LiveClassesHub = () => {
                       >
                         <option value="">Select Course (Optional)</option>
                         {courses.map((c) => (
-                          <option key={c.id || c.name} value={c.name}>
-                            {c.name}
+                          <option key={c.ID || c.id || c.coursename || c.name} value={c.coursename || c.name}>
+                            {c.coursename || c.name}
                           </option>
                         ))}
                       </select>
@@ -2535,8 +2535,8 @@ const LiveClassesHub = () => {
                       >
                         <option value="">Select Cohort</option>
                         {batches.map((b) => (
-                          <option key={b.id || b.name} value={b.name}>
-                            {b.name}
+                          <option key={b.ID || b.id || b.batchname || b.name} value={b.batchname || b.name}>
+                            {b.batchname || b.name}
                           </option>
                         ))}
                       </select>
