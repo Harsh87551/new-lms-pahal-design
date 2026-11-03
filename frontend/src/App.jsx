@@ -218,7 +218,7 @@ const AppRoutes = () => {
         <Route path="/performancereport" element={<Navigate to="/performance-report" replace/>}/>
         <Route path="/centre-details" element={<ProtectedRoute><CentreDetailsView /></ProtectedRoute>}/>
         <Route path="/centre_details" element={<Navigate to="/centre-details" replace/>}/>
-        <Route path="/college-details" element={<ProtectedRoute><CentreDetailsView initialTab="colleges" /></ProtectedRoute>}/>
+        <Route path="/college-details" element={<ProtectedRoute><CollegeDetailsPage /></ProtectedRoute>}/>
         <Route path="/college_details" element={<Navigate to="/centre-details" replace/>}/>
         <Route path="/collegedetails" element={<Navigate to="/centre-details" replace/>}/>
         <Route path="/branches" element={<Navigate to="/centre-details" replace/>}/>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Building2,
   CheckCircle2,
@@ -6,7 +6,7 @@ import {
   Plus,
   Search,
   RotateCcw,
-  Edit,
+  Pencil,
   LogIn,
   Trash2,
   X,
@@ -20,19 +20,46 @@ import {
   Lock,
   ExternalLink,
   ShieldCheck,
-  FileText,
-  Building,
+  TrendingUp,
+  AlertCircle,
+  Filter,
+  ArrowUpDown,
+  RotateCw,
+  ChevronLeft,
+  ChevronRight,
+  User,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import UserNavTabs from "../components/common/UserNavTabs";
 import { useAuth } from "../context/AuthContext";
 import { crmAPI } from "../services/api";
 import { getUserMainLandingRoute } from "../utils/userNavigation";
-import Select from "react-select";
-import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
+import "./CoursesView.css";
 import "./CollegeDetailsPage.css";
+
+const AVATAR_PALETTES = [
+  { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
+  { bg: "#ecfdf5", color: "#047857", border: "#a7f3d0" },
+  { bg: "#faf5ff", color: "#7e22ce", border: "#e9d5ff" },
+  { bg: "#fff7ed", color: "#c2410c", border: "#fed7aa" },
+  { bg: "#fdf2f8", color: "#be185d", border: "#fbcfe8" },
+  { bg: "#f0fdfa", color: "#0f766e", border: "#99f6e4" },
+  { bg: "#fefce8", color: "#a16207", border: "#fef08a" },
+  { bg: "#eef2ff", color: "#4338ca", border: "#c7d2fe" },
+];
+
+const getAvatarStyle = (name, id) => {
+  let hash = Number(id) || 0;
+  if (!hash && name) {
+    for (let i = 0; i < name.length; i++) {
+      hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    }
+  }
+  const index = Math.abs(hash) % AVATAR_PALETTES.length;
+  return AVATAR_PALETTES[index];
+};
 
 const formatDateString = (rdStr) => {
   if (!rdStr) return "-";
@@ -43,7 +70,7 @@ const formatDateString = (rdStr) => {
     const day = String(d.getDate()).padStart(2, "0");
     const month = months[d.getMonth()];
     const year = d.getFullYear();
-    return `${day}-${month}-${year}`;
+    return `${day} ${month} ${year}`;
   } catch {
     return rdStr;
   }
@@ -54,13 +81,15 @@ const CollegeDetailsPage = () => {
   const [colleges, setColleges] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const debouncedSearchQuery = useDebounce(searchQuery, 400);
+  const debouncedSearchQuery = useDebounce(searchQuery, 300);
   const [statusFilter, setStatusFilter] = useState("");
+  const [cityFilter, setCityFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("id-desc");
   const [totalCount, setTotalCount] = useState(0);
   const [activeCount, setActiveCount] = useState(0);
   const [inactiveCount, setInactiveCount] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(15);
   const [selectedIds, setSelectedIds] = useState([]);
 
   // Modal State: Add/Edit College Partner
@@ -72,59 +101,22 @@ const CollegeDetailsPage = () => {
   const [formContact, setFormContact] = useState("");
   const [formPassword, setFormPassword] = useState("");
   const [formCity, setFormCity] = useState("");
-  const [formStatus, setFormStatus] = useState("1");
+  const [formStatus, setFormStatus] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
 
   // Dedicated College Partner Report Modal State
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportCollege, setReportCollege] = useState(null);
   const [showPasswordInModal, setShowPasswordInModal] = useState(false);
 
-  // React Select Options
-  const statusFilterOptions = [
-    { value: "", label: "-- All Statuses --" },
-    { value: "active", label: "Active" },
-    { value: "inactive", label: "Inactive" },
-  ];
-
-  const modalStatusOptions = [
-    { value: "1", label: "Active" },
-    { value: "0", label: "Inactive" },
-  ];
-
-  const handleCollegeAccess = async (college) => {
-    try {
-      const targetCollege = {
-        id: college.ID,
-        name: college.collegename || college.name,
-        email: college.email,
-        contact: college.contact || "",
-        role: "College",
-        type: "College",
-        admin: 0,
-        designation: "College",
-        center: college.city || "Delhi",
-        permissions: "50,10,9,8,6",
-        collegelist: String(college.ID),
-        collegename: college.collegename,
-        institutename: college.collegename,
-      };
-      const targetPath = getUserMainLandingRoute(targetCollege, true);
-      await impersonateUser(targetCollege);
-      window.location.href = `${targetPath}?impersonated=true`;
-    } catch (err) {
-      console.error("Failed to access college panel:", err);
-      showError("Failed to access college panel: " + (err?.message || "Error"));
-    }
-  };
-
   const fetchColleges = async () => {
     setLoading(true);
     try {
       const res = await crmAPI.getCollegeDetails({
-        search: debouncedSearchQuery.trim() || undefined,
-        status: statusFilter || undefined,
         page,
         limit: pageSize,
+        search: debouncedSearchQuery,
+        status: statusFilter,
       });
       if (res.data?.success) {
         setColleges(res.data.colleges || []);
@@ -133,29 +125,171 @@ const CollegeDetailsPage = () => {
         setInactiveCount(res.data.inactiveCount || 0);
       }
     } catch (err) {
-      console.error("Error fetching colleges:", err);
+      console.error("Failed to load college details:", err);
+      showError("Failed to load partner colleges from database");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    setPage(1);
-  }, [debouncedSearchQuery, statusFilter]);
-
-  useEffect(() => {
     fetchColleges();
-  }, [page, debouncedSearchQuery, statusFilter]);
+  }, [page, pageSize, debouncedSearchQuery, statusFilter]);
 
-  const handleSearch = () => {
+  // Extract unique cities for filter dropdown
+  const cityOptions = useMemo(() => {
+    const set = new Set();
+    colleges.forEach((c) => {
+      if (c.city && c.city.trim()) set.add(c.city.trim());
+    });
+    return Array.from(set).sort();
+  }, [colleges]);
+
+  // Client-side filtering by city & sorting
+  const displayedColleges = useMemo(() => {
+    let list = [...colleges];
+    if (cityFilter !== "all") {
+      list = list.filter((c) => (c.city || "").trim().toLowerCase() === cityFilter.toLowerCase());
+    }
+    list.sort((a, b) => {
+      if (sortBy === "name-asc") {
+        return (a.collegename || a.name || "").localeCompare(b.collegename || b.name || "");
+      }
+      return b.ID - a.ID; // default id-desc
+    });
+    return list;
+  }, [colleges, cityFilter, sortBy]);
+
+  const handleCardFilterClick = (filterType) => {
     setPage(1);
-    fetchColleges();
+    if (filterType === "all") {
+      setStatusFilter("");
+    } else if (filterType === "active") {
+      setStatusFilter((prev) => (prev === "active" ? "" : "active"));
+    } else if (filterType === "inactive") {
+      setStatusFilter((prev) => (prev === "inactive" ? "" : "inactive"));
+    }
   };
 
-  const handleReset = () => {
+  const handleResetFilters = () => {
     setSearchQuery("");
     setStatusFilter("");
+    setCityFilter("all");
+    setSortBy("id-desc");
     setPage(1);
+  };
+
+  const handleCollegeAccess = async (college) => {
+    try {
+      const targetCollege = {
+        id: college.ID,
+        name: college.collegename || college.name,
+        email: college.email,
+        contact: college.contact || "",
+        type: "college",
+        role: "college",
+        designation: "College",
+        branchname: college.city || "Main Campus",
+        admin: 0,
+      };
+
+      const result = await impersonateUser(targetCollege);
+      if (result.success) {
+        showSuccess(`Authenticated session as ${college.collegename || college.name}`);
+        const landingRoute = getUserMainLandingRoute(result.user);
+        window.open(landingRoute, "_blank");
+      } else {
+        showError(result.error || "Failed to switch into college portal session");
+      }
+    } catch (err) {
+      console.error("Direct college switch error:", err);
+      showError("Could not switch to college account");
+    }
+  };
+
+  const openCreateModal = () => {
+    setEditingCollege(null);
+    setFormCollegeName("");
+    setFormContactName("");
+    setFormEmail("");
+    setFormContact("");
+    setFormPassword("");
+    setFormCity("");
+    setFormStatus(1);
+    setShowModal(true);
+  };
+
+  const openEditModal = (col) => {
+    setEditingCollege(col);
+    setFormCollegeName(col.collegename || "");
+    setFormContactName(col.name || "");
+    setFormEmail(col.email || "");
+    setFormContact(col.contact || "");
+    setFormPassword("");
+    setFormCity(col.city || "");
+    setFormStatus(Number(col.status));
+    setShowModal(true);
+  };
+
+  const openReportModal = (col) => {
+    setReportCollege(col);
+    setShowPasswordInModal(false);
+    setShowReportModal(true);
+  };
+
+  const handleSaveCollege = async (e) => {
+    e.preventDefault();
+    if (!formCollegeName.trim()) {
+      showError("College Name is required");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        collegename: formCollegeName.trim(),
+        name: formContactName.trim(),
+        email: formEmail.trim(),
+        contact: formContact.trim(),
+        city: formCity.trim(),
+        status: Number(formStatus),
+      };
+      if (formPassword.trim()) payload.password = formPassword.trim();
+
+      if (editingCollege) {
+        await crmAPI.updateCollegeDetails(editingCollege.ID, payload);
+        showSuccess("Partner college updated successfully!");
+      } else {
+        await crmAPI.createCollegeDetails(payload);
+        showSuccess("New partner college registered successfully!");
+      }
+
+      setShowModal(false);
+      fetchColleges();
+    } catch (err) {
+      console.error("Failed to save college partner:", err);
+      showError(err.response?.data?.message || "Failed to save partner college");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteCollege = async (id, name) => {
+    const confirmed = await showConfirm(`Are you sure you want to delete partner college "${name || `#${id}`}"?`, {
+      title: "Confirm Delete",
+      confirmButtonText: "Yes, Delete",
+      isDanger: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await crmAPI.deleteCollegeDetails(id);
+      showSuccess("Partner college deleted successfully");
+      fetchColleges();
+    } catch (err) {
+      console.error("Failed to delete college partner:", err);
+      showError("Failed to delete partner college");
+    }
   };
 
   const toggleSelectAll = (e) => {
@@ -167,399 +301,514 @@ const CollegeDetailsPage = () => {
   };
 
   const toggleSelect = (id) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]));
-  };
-
-  const openCreateModal = () => {
-    setEditingCollege(null);
-    setFormCollegeName("");
-    setFormContactName("");
-    setFormEmail("");
-    setFormContact("");
-    setFormPassword("Pahal@321");
-    setFormCity("");
-    setFormStatus("1");
-    setShowModal(true);
-  };
-
-  const openEditModal = (college) => {
-    setEditingCollege(college);
-    setFormCollegeName(college.collegename || "");
-    setFormContactName(college.name || "");
-    setFormEmail(college.email || "");
-    setFormContact(college.contact || "");
-    setFormPassword(college.password || "Pahal@321");
-    setFormCity(college.city || "");
-    setFormStatus(String(college.status ?? 1));
-    setShowModal(true);
-  };
-
-  const openReportModal = (college) => {
-    setReportCollege(college);
-    setShowPasswordInModal(false);
-    setShowReportModal(true);
-  };
-
-  const handleSaveCollege = async (e) => {
-    e.preventDefault();
-    try {
-      const payload = {
-        collegename: formCollegeName,
-        name: formContactName,
-        email: formEmail,
-        contact: formContact,
-        password: formPassword,
-        city: formCity,
-        status: Number(formStatus),
-      };
-      if (editingCollege) {
-        const res = await crmAPI.updateCollegeDetails(editingCollege.ID, payload);
-        if (res.data?.success) {
-          showSuccess("College partner updated successfully!");
-          setShowModal(false);
-          fetchColleges();
-          if (reportCollege && reportCollege.ID === editingCollege.ID) {
-            setReportCollege((prev) => ({ ...prev, ...payload }));
-          }
-        } else {
-          showError(res.data?.message || "Failed to update college partner");
-        }
-      } else {
-        const res = await crmAPI.createCollegeDetails(payload);
-        if (res.data?.success) {
-          showSuccess("College partner created successfully!");
-          setShowModal(false);
-          fetchColleges();
-        } else {
-          showError(res.data?.message || "Failed to create college partner");
-        }
-      }
-    } catch (err) {
-      console.error("Error saving college partner:", err);
-      showError(err.response?.data?.message || "Error saving college partner");
-    }
-  };
-
-  const handleDeleteCollege = async (id) => {
-    const confirmed = await showConfirm("Are you sure you want to delete this partner college?", {
-      title: "Confirm Delete",
-      confirmButtonText: "Yes, Delete",
-      isDanger: true,
-    });
-    if (confirmed) {
-      try {
-        const res = await crmAPI.deleteCollegeDetails(id);
-        if (res.data?.success) {
-          showSuccess("College partner deleted successfully!");
-          fetchColleges();
-        } else {
-          showError(res.data?.message || "Failed to delete college partner");
-        }
-      } catch (err) {
-        console.error("Error deleting college partner:", err);
-        showError("Failed to delete college partner");
-      }
-    }
-  };
-
-  const handleBulkStatus = async (statusVal) => {
-    if (selectedIds.length === 0) return;
-    const actionText = statusVal === 1 ? "Active" : "Inactive";
-    const confirmed = await showConfirm(
-      `Are you sure you want to set ${selectedIds.length} college partner(s) to ${actionText}?`,
-      {
-        title: `Confirm ${actionText}`,
-        confirmButtonText: `Yes, Set ${actionText}`,
-        isDanger: statusVal === 0,
-      }
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
-    if (!confirmed) return;
+  };
+
+  const handleBulkStatus = async (newStatus) => {
+    if (selectedIds.length === 0) return;
     try {
-      await Promise.all(selectedIds.map((id) => crmAPI.updateCollegeDetails(id, { status: statusVal })));
-      showSuccess(`Updated status to ${actionText} for ${selectedIds.length} college partner(s).`);
+      await Promise.all(
+        selectedIds.map((id) => crmAPI.updateCollegeDetails(id, { status: newStatus }))
+      );
+      showSuccess(`Updated ${selectedIds.length} college(s) to ${newStatus === 1 ? "Active" : "Inactive"}`);
       setSelectedIds([]);
       fetchColleges();
     } catch (err) {
-      console.error("Error bulk updating status:", err);
-      showError("Failed to update status for selected college partners.");
+      showError("Failed to update selected colleges");
     }
   };
 
   const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
     const confirmed = await showConfirm(
-      `Are you sure you want to delete ${selectedIds.length} selected college partner(s)?`,
-      {
-        title: "Confirm Delete",
-        confirmButtonText: "Yes, Delete All",
-        isDanger: true,
-      }
+      `Are you sure you want to permanently delete ${selectedIds.length} partner college(s)?`,
+      { title: "Confirm Bulk Delete", isDanger: true }
     );
     if (!confirmed) return;
+
     try {
       await Promise.all(selectedIds.map((id) => crmAPI.deleteCollegeDetails(id)));
-      showSuccess(`Deleted ${selectedIds.length} college partner(s) successfully.`);
+      showSuccess(`Deleted ${selectedIds.length} partner college(s) successfully`);
       setSelectedIds([]);
       fetchColleges();
     } catch (err) {
-      console.error("Error bulk deleting:", err);
-      showError("Failed to delete selected college partners.");
+      showError("Failed to delete selected colleges");
     }
   };
 
   const totalPages = Math.ceil(totalCount / pageSize) || 1;
 
+  // Single primary header action matching design system
   const headerActions = (
     <div className="lead-header-actions">
-      <button type="button" className="btn-dash-create" onClick={openCreateModal}>
-        <Plus size={14} />
+      <button
+        type="button"
+        className="btn-dash-create"
+        onClick={openCreateModal}
+        title="Add Partner College"
+      >
+        <Plus size={16} strokeWidth={2.5} />
         <span>Add Partner College</span>
       </button>
     </div>
   );
 
   return (
-    <AdminLayout actions={headerActions} pageName="Partner Colleges &amp; Centers">
-      <div className="cd-page-container">
-        <UserNavTabs activeTab="colleges" />
+    <AdminLayout
+      actions={headerActions}
+      pageName="Partner Colleges &amp; Campuses"
+      title="Partner Colleges"
+      icon={<Building2 size={24} className="lead-page-title-icon" />}
+      subtitle="Overview and administrative management of all affiliated partner universities and design institutions."
+    >
+      <div className="cv-modern-container">
+        {/* Navigation Tabs Header */}
+        <UserNavTabs activeTab="college-details" />
 
-        {/* Dynamic Metric Cards */}
-        <div className="cd-kpi-row">
-          <div className="cd-kpi-card blue">
-            <div>
-              <div className="cd-kpi-num">{totalCount}</div>
-              <div className="cd-kpi-label">Total Partner Colleges</div>
+        {/* 4 KPI Summary Cards Grid */}
+        <div className="cv-kpi-grid" style={{ marginTop: "16px" }}>
+          {/* Card 1: TOTAL PARTNER COLLEGES */}
+          <div
+            className={`cv-kpi-card cv-card-blue ${statusFilter === "" ? "cv-card-selected" : ""}`}
+            onClick={() => handleCardFilterClick("all")}
+            role="button"
+            tabIndex={0}
+            title="Click to view all colleges"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">TOTAL COLLEGES</span>
+              <span className="cv-kpi-chip cv-chip-blue">
+                <Building2 size={11} /> All Campuses
+              </span>
             </div>
-            <div className="cd-kpi-icon-wrap" style={{ color: "#3b82f6" }}>
-              <Building2 size={32} />
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value">{totalCount}</div>
+              <div className="cv-kpi-icon-box cv-box-blue">
+                <Building2 size={20} />
+              </div>
             </div>
           </div>
 
-          <div className="cd-kpi-card green">
-            <div>
-              <div className="cd-kpi-num">{activeCount}</div>
-              <div className="cd-kpi-label">Active Colleges</div>
+          {/* Card 2: ACTIVE COLLEGES */}
+          <div
+            className={`cv-kpi-card cv-card-green ${statusFilter === "active" ? "cv-card-selected-green" : ""}`}
+            onClick={() => handleCardFilterClick("active")}
+            role="button"
+            tabIndex={0}
+            title="Click to filter active colleges"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">ACTIVE COLLEGES</span>
+              <span className="cv-kpi-chip cv-chip-green">
+                <TrendingUp size={11} />{" "}
+                {totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 100}% Active
+              </span>
             </div>
-            <div className="cd-kpi-icon-wrap" style={{ color: "#10b981" }}>
-              <CheckCircle2 size={32} />
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-green">{activeCount}</div>
+              <div className="cv-kpi-icon-box cv-box-green">
+                <CheckCircle2 size={20} />
+              </div>
             </div>
           </div>
 
-          <div className="cd-kpi-card red">
-            <div>
-              <div className="cd-kpi-num">{inactiveCount}</div>
-              <div className="cd-kpi-label">Inactive Colleges</div>
+          {/* Card 3: INACTIVE COLLEGES */}
+          <div
+            className={`cv-kpi-card cv-card-red ${statusFilter === "inactive" ? "cv-card-selected-red" : ""}`}
+            onClick={() => handleCardFilterClick("inactive")}
+            role="button"
+            tabIndex={0}
+            title="Click to filter inactive colleges"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">INACTIVE COLLEGES</span>
+              <span className="cv-kpi-chip cv-chip-red">
+                <AlertCircle size={11} /> Archived
+              </span>
             </div>
-            <div className="cd-kpi-icon-wrap" style={{ color: "#ef4444" }}>
-              <XCircle size={32} />
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
+              <div className="cv-kpi-icon-box cv-box-red">
+                <XCircle size={20} />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 4: CAMPUS HUBS / CITIES */}
+          <div className="cv-kpi-card cv-card-purple" title="Cities and regions covered by partner institutions">
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">CAMPUS HUBS</span>
+              <span className="cv-kpi-chip cv-chip-purple">
+                <MapPin size={11} /> Pan India
+              </span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-purple">{cityOptions.length || 1}</div>
+              <div className="cv-kpi-icon-box cv-box-purple">
+                <MapPin size={20} />
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Filter Bar */}
-        <div className="cd-filter-bar">
-          <div className="cd-search-input-wrap">
+        {/* Integrated Filter & Search Toolbar */}
+        <div className="cv-toolbar-card">
+          {/* Search Box with Magnifier */}
+          <div className="cv-search-container">
+            <Search size={16} className="cv-search-magnifier" />
             <input
               type="text"
-              placeholder="Search College Name, Contact Person, City..."
+              className="cv-search-control"
+              placeholder="Search college name, contact person, city, email..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSearch()}
             />
+            {searchQuery ? (
+              <button
+                type="button"
+                className="cv-search-clear"
+                onClick={() => setSearchQuery("")}
+                title="Clear search"
+              >
+                <X size={14} />
+              </button>
+            ) : (
+              <span className="cv-search-badge">Search</span>
+            )}
           </div>
 
-          <div style={{ minWidth: "160px" }}>
-            <Select
-              options={statusFilterOptions}
-              value={statusFilterOptions.find((opt) => opt.value === statusFilter) || statusFilterOptions[0]}
-              onChange={(opt) => setStatusFilter(opt ? opt.value : "")}
-              isSearchable
-              styles={standard38SelectStyles}
-              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-            />
+          {/* Filter Controls Group */}
+          <div className="cv-controls-group">
+            {/* Status Dropdown */}
+            <div className="cv-select-wrap">
+              <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
+              <select
+                className="cv-native-select cv-select-with-lead"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All Statuses ({totalCount})</option>
+                <option value="active">Active Only ({activeCount})</option>
+                <option value="inactive">Inactive Only ({inactiveCount})</option>
+              </select>
+            </div>
+
+            {/* City Dropdown */}
+            <div className="cv-select-wrap">
+              <MapPin size={13} className="cv-select-lead-icon cv-lead-blue" />
+              <select
+                className="cv-native-select cv-select-with-lead"
+                value={cityFilter}
+                onChange={(e) => setCityFilter(e.target.value)}
+                style={{ minWidth: "160px" }}
+              >
+                <option value="all">All Cities</option>
+                {cityOptions.map((city) => (
+                  <option key={city} value={city}>
+                    {city}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Sort Dropdown */}
+            <div className="cv-select-wrap">
+              <ArrowUpDown size={13} className="cv-select-lead-icon cv-lead-indigo" />
+              <select
+                className="cv-native-select cv-select-with-lead"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+              >
+                <option value="id-desc">Latest First (ID)</option>
+                <option value="name-asc">College Name (A-Z)</option>
+              </select>
+            </div>
+
+            {/* Reset Filters Button */}
+            {(searchQuery || statusFilter !== "" || cityFilter !== "all" || sortBy !== "id-desc") && (
+              <button
+                type="button"
+                className="cv-btn-secondary"
+                onClick={handleResetFilters}
+                title="Reset all filters"
+              >
+                <RotateCcw size={13} />
+                <span>Reset</span>
+              </button>
+            )}
+
+            {/* Refresh Button */}
+            <button
+              type="button"
+              className={`cv-btn-icon-refresh ${loading ? "cv-spinning" : ""}`}
+              onClick={fetchColleges}
+              title="Refresh colleges"
+            >
+              <RotateCw size={16} />
+            </button>
           </div>
-
-          <button type="button" className="btn-cd-search" onClick={handleSearch}>
-            <Search size={14} /> Search
-          </button>
-
-          <button type="button" className="btn-cd-reset" onClick={handleReset}>
-            <RotateCcw size={14} style={{ display: "inline", marginRight: "4px" }} /> Reset
-          </button>
         </div>
 
-        {/* Bulk Action Options Bar / All Records Header */}
-        <div className="records-bulk-bar">
-          <div className="all-records-title">All Records : {totalCount}</div>
-          {selectedIds.length > 0 && (
-            <div className="bulk-options-group">
-              <button type="button" className="btn-bulk-delete" onClick={handleBulkDelete}>
-                Delete ({selectedIds.length})
+        {/* Bulk Action Banner */}
+        {selectedIds.length > 0 && (
+          <div className="cv-bulk-banner">
+            <div className="cv-bulk-info">
+              <CheckCircle2 size={16} />
+              <span>{selectedIds.length} college(s) selected</span>
+            </div>
+            <div className="cv-bulk-buttons">
+              <button
+                type="button"
+                className="cv-btn-bulk cv-btn-bulk-active"
+                onClick={() => handleBulkStatus(1)}
+              >
+                Mark Active
               </button>
-              <button type="button" className="btn-bulk-active" onClick={() => handleBulkStatus(1)}>
-                <span className="dot-green"></span> Active
+              <button
+                type="button"
+                className="cv-btn-bulk cv-btn-bulk-inactive"
+                onClick={() => handleBulkStatus(0)}
+              >
+                Mark Inactive
               </button>
-              <button type="button" className="btn-bulk-inactive" onClick={() => handleBulkStatus(0)}>
-                <span className="dot-red"></span> Inactive
+              <button
+                type="button"
+                className="cv-btn-bulk cv-btn-bulk-delete"
+                onClick={handleBulkDelete}
+              >
+                Delete Selected
+              </button>
+              <button
+                type="button"
+                className="cv-btn-bulk-clear"
+                onClick={() => setSelectedIds([])}
+              >
+                Clear Selection
               </button>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
-        {/* COMPACT DATA TABLE */}
-        <div className="cd-table-box">
-          <div className="cd-table-wrapper">
-            <table className="cd-table compact-college-table">
+        {/* Modern Table Card */}
+        <div className="cv-table-card">
+          <div className="cv-table-responsive">
+            <table className="cv-modern-table">
               <thead>
                 <tr>
-                  <th style={{ width: "55px", textAlign: "center" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.length === colleges.length && colleges.length > 0}
-                        onChange={toggleSelectAll}
-                      />
-                      <span>#</span>
-                    </div>
+                  <th style={{ width: "42px", textAlign: "center" }}>
+                    <input
+                      type="checkbox"
+                      checked={
+                        colleges.length > 0 &&
+                        colleges.every((c) => selectedIds.includes(c.ID))
+                      }
+                      onChange={toggleSelectAll}
+                    />
                   </th>
+                  <th style={{ width: "65px", textAlign: "center" }}>ID</th>
                   <th>COLLEGE / CAMPUS</th>
-                  <th>CONTACT PERSON</th>
-                  <th style={{ width: "120px", textAlign: "center" }}>STATUS</th>
-                  <th style={{ width: "120px", textAlign: "center" }}>REG DATE</th>
-                  <th style={{ width: "180px", textAlign: "center" }}>ACTIONS</th>
+                  <th>PRIMARY CONTACT</th>
+                  <th style={{ textAlign: "center", width: "120px" }}>STATUS</th>
+                  <th style={{ textAlign: "center", width: "130px" }}>REG DATE</th>
+                  <th style={{ textAlign: "right", width: "190px", paddingRight: "20px" }}>ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#6b7280" }}>
-                      Loading College Details from MySQL...
+                    <td colSpan={7} className="cv-empty-cell">
+                      <div className="cv-empty-state">
+                        <div className="cv-empty-icon-wrapper">
+                          <RotateCw size={28} className="cv-spinning" />
+                        </div>
+                        <h4>Loading Partner Colleges...</h4>
+                        <p>Connecting to database and compiling partner directory.</p>
+                      </div>
                     </td>
                   </tr>
-                ) : colleges.length === 0 ? (
+                ) : displayedColleges.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#6b7280" }}>
-                      No partner colleges found in the database.
+                    <td colSpan={7} className="cv-empty-cell">
+                      <div className="cv-empty-state">
+                        <div className="cv-empty-icon-wrapper">
+                          <Building2 size={28} />
+                        </div>
+                        <h4>No Partner Colleges Found</h4>
+                        <p>Try adjusting your search keywords or clear your filter criteria.</p>
+                        {(searchQuery || statusFilter !== "" || cityFilter !== "all") && (
+                          <button
+                            type="button"
+                            className="cv-btn-secondary"
+                            onClick={handleResetFilters}
+                          >
+                            <RotateCcw size={13} />
+                            <span>Reset Filters</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (
-                  colleges.map((row, idx) => {
-                    const sn = (page - 1) * pageSize + idx + 1;
+                  displayedColleges.map((row) => {
+                    const isSelected = selectedIds.includes(row.ID);
                     const isActive = Number(row.status) === 1;
+                    const avatar = getAvatarStyle(row.collegename || row.name, row.ID);
+                    const initial = row.collegename
+                      ? row.collegename.charAt(0).toUpperCase()
+                      : row.name
+                      ? row.name.charAt(0).toUpperCase()
+                      : "C";
+
                     return (
-                      <tr key={row.ID} className="compact-college-row">
-                        <td style={{ textAlign: "center" }}>
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}>
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.includes(row.ID)}
-                              onChange={() => toggleSelect(row.ID)}
-                            />
-                            <span style={{ fontWeight: 700, color: "#64748b" }}>{sn}</span>
-                          </div>
+                      <tr key={row.ID} className={isSelected ? "cv-row-selected" : ""}>
+                        <td style={{ textAlign: "center", position: "relative" }}>
+                          <span
+                            className="cv-row-status-strip"
+                            style={{
+                              backgroundColor: isActive ? "#10b981" : "#ef4444",
+                            }}
+                            title={isActive ? "Status: Active" : "Status: Inactive"}
+                          />
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelect(row.ID)}
+                          />
                         </td>
 
-                        {/* College / Campus */}
+                        <td style={{ textAlign: "center", fontWeight: 700, color: "#64748b" }}>
+                          #{row.ID}
+                        </td>
+
+                        {/* College Info Stack */}
                         <td>
-                          <div
-                            style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}
-                            onClick={() => openReportModal(row)}
-                            title="Click to view college partner report"
-                          >
+                          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                             <div
+                              className="cd-avatar-badge"
                               style={{
-                                width: "34px",
-                                height: "34px",
-                                borderRadius: "8px",
-                                background: "#eff6ff",
-                                color: "#1d4ed8",
-                                border: "1px solid #bfdbfe",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                fontWeight: 800,
-                                fontSize: "14px",
-                                flexShrink: 0,
+                                background: avatar.bg,
+                                color: avatar.color,
+                                border: `1px solid ${avatar.border}`,
                               }}
                             >
-                              {row.collegename ? row.collegename.substring(0, 1).toUpperCase() : "C"}
+                              {initial}
                             </div>
-                            <div>
-                              <div className="cd-college-name">{row.collegename || "Partner College"}</div>
-                              <div style={{ fontSize: "11px", color: "#6b7280", display: "flex", alignItems: "center", gap: "4px" }}>
-                                <MapPin size={10} /> {row.city || "Headquarters"}
-                              </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                              <span
+                                style={{ fontWeight: 650, fontSize: "13.5px", color: "#0f172a", cursor: "pointer" }}
+                                onClick={() => openReportModal(row)}
+                                title="Click to view college partner report"
+                              >
+                                {row.collegename || "Partner College"}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: "11.5px",
+                                  color: "#64748b",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                }}
+                              >
+                                <MapPin size={11} /> {row.city || "Headquarters"}
+                              </span>
                             </div>
                           </div>
                         </td>
 
-                        {/* Contact Person */}
+                        {/* Primary Contact Person */}
                         <td>
-                          <div className="cd-contact-name">{row.name || "Contact Person"}</div>
-                          <div style={{ fontSize: "11px", color: "#64748b", display: "flex", alignItems: "center", gap: "6px" }}>
-                            {row.contact && (
-                              <a
-                                href={`https://wa.me/${row.contact.replace(/\D/g, "")}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="cd-contact-mobile"
-                                style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}
-                              >
-                                <Phone size={10} /> {row.contact}
-                              </a>
-                            )}
-                            {row.email && (
-                              <span style={{ color: "#94a3b8" }}>&bull; {row.email}</span>
-                            )}
+                          <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                            <span style={{ fontWeight: 600, fontSize: "13px", color: "#1e293b" }}>
+                              {row.name || "Contact Person"}
+                            </span>
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11.5px", color: "#64748b" }}>
+                              {row.contact && (
+                                <a
+                                  href={`https://wa.me/${row.contact.replace(/\D/g, "")}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ color: "#059669", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "3px" }}
+                                  title="WhatsApp"
+                                >
+                                  <Phone size={11} /> {row.contact}
+                                </a>
+                              )}
+                              {row.email && (
+                                <span style={{ color: "#94a3b8" }}>&bull; {row.email}</span>
+                              )}
+                            </div>
                           </div>
                         </td>
 
                         {/* Status */}
                         <td style={{ textAlign: "center" }}>
-                          <span className={`cd-status-badge ${isActive ? "active" : "inactive"}`}>
-                            {isActive ? "✔ Active" : "✖ Inactive"}
+                          <span
+                            className={`cv-status-pill ${
+                              isActive ? "cv-status-pill-active" : "cv-status-pill-inactive"
+                            }`}
+                          >
+                            <span
+                              className={isActive ? "cv-status-dot-active" : "cv-status-dot-inactive"}
+                            ></span>
+                            <span>{isActive ? "Active" : "Inactive"}</span>
                           </span>
                         </td>
 
-                        {/* Reg Date */}
-                        <td style={{ textAlign: "center", whiteSpace: "nowrap", fontSize: "12px", color: "#475569" }}>
-                          {formatDateString(row.rd)}
+                        {/* Registration Date */}
+                        <td style={{ textAlign: "center", fontSize: "12.5px", color: "#64748b" }}>
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                            <Calendar size={12} style={{ color: "#94a3b8" }} />
+                            <span>{formatDateString(row.rd)}</span>
+                          </div>
                         </td>
 
                         {/* Actions */}
-                        <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                          <div className="cd-action-btns" style={{ justifyContent: "center" }}>
+                        <td style={{ textAlign: "right", paddingRight: "20px" }}>
+                          <div className="cv-actions-row" style={{ justifyContent: "flex-end" }}>
+                            {/* Direct Access Portal Button */}
                             <button
                               type="button"
-                              className="btn-cd-report"
-                              onClick={() => openReportModal(row)}
-                              title="View Full Profile & Report"
-                            >
-                              <Eye size={12} /> Report
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-cd-access"
-                              title={`Access ${row.collegename || row.name} Panel`}
+                              className="cd-btn-access-compact"
                               onClick={() => handleCollegeAccess(row)}
+                              title={`Direct login to ${row.collegename || row.name} dashboard`}
                             >
                               <LogIn size={12} /> Access
                             </button>
+
+                            {/* View Full Report */}
                             <button
                               type="button"
-                              className="btn-cd-edit"
+                              className="cv-action-btn cv-action-report"
+                              onClick={() => openReportModal(row)}
+                              title="View College Profile & Report"
+                            >
+                              <Eye size={14} />
+                            </button>
+
+                            {/* Edit */}
+                            <button
+                              type="button"
+                              className="cv-action-btn cv-action-edit"
                               onClick={() => openEditModal(row)}
                               title="Edit College Partner"
                             >
-                              <Edit size={12} />
+                              <Pencil size={14} />
                             </button>
+
+                            {/* Delete */}
                             <button
                               type="button"
-                              className="btn-cd-delete"
-                              onClick={() => handleDeleteCollege(row.ID)}
+                              className="cv-action-btn cv-action-delete"
+                              onClick={() => handleDeleteCollege(row.ID, row.collegename || row.name)}
                               title="Delete College Partner"
                             >
-                              <Trash2 size={12} />
+                              <Trash2 size={14} />
                             </button>
                           </div>
                         </td>
@@ -571,270 +820,347 @@ const CollegeDetailsPage = () => {
             </table>
           </div>
 
-          {/* Pagination Controls */}
-          <div className="cd-pagination-box">
-            <div className="cd-pagination-info">
-              Showing {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, totalCount)} of {totalCount} colleges
-            </div>
-            {totalPages > 1 && (
-              <div className="pagination">
-                <span
-                  onClick={() => page > 1 && setPage(page - 1)}
-                  style={{ opacity: page <= 1 ? 0.5 : 1, cursor: page <= 1 ? "default" : "pointer" }}
-                >
-                  &laquo; Prev
+          {/* Table Footer / Pagination */}
+          {!loading && totalCount > 0 && (
+            <div className="cv-table-footer">
+              <div className="cv-footer-left">
+                <span>
+                  Showing <b>{(page - 1) * pageSize + 1}</b> to{" "}
+                  <b>{Math.min(page * pageSize, totalCount)}</b> of{" "}
+                  <b>{totalCount}</b> colleges
                 </span>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                  <span key={p} className={page === p ? "current" : ""} onClick={() => setPage(p)}>
-                    {p}
-                  </span>
-                ))}
-                <span
-                  onClick={() => page < totalPages && setPage(page + 1)}
-                  style={{ opacity: page >= totalPages ? 0.5 : 1, cursor: page >= totalPages ? "default" : "pointer" }}
-                >
-                  Next &raquo;
-                </span>
+                <div className="cv-page-size-selector">
+                  <span>Per page:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                    className="cv-page-select"
+                  >
+                    <option value={10}>10</option>
+                    <option value={15}>15</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                  </select>
+                </div>
               </div>
-            )}
-          </div>
+
+              <div className="cv-pagination-nav">
+                <button
+                  type="button"
+                  className="cv-page-btn"
+                  disabled={page === 1}
+                  onClick={() => setPage((p) => Math.max(p - 1, 1))}
+                  title="Previous page"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter(
+                    (p) =>
+                      p === 1 ||
+                      p === totalPages ||
+                      Math.abs(p - page) <= 1
+                  )
+                  .map((p, idx, arr) => {
+                    const prev = arr[idx - 1];
+                    return (
+                      <div key={p} style={{ display: "inline-flex", alignItems: "center" }}>
+                        {prev && p - prev > 1 && (
+                          <span className="cv-page-ellipsis">...</span>
+                        )}
+                        <button
+                          type="button"
+                          className={`cv-page-btn ${
+                            page === p ? "cv-page-btn-active" : ""
+                          }`}
+                          onClick={() => setPage(p)}
+                        >
+                          {p}
+                        </button>
+                      </div>
+                    );
+                  })}
+                <button
+                  type="button"
+                  className="cv-page-btn"
+                  disabled={page === totalPages}
+                  onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+                  title="Next page"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* DEDICATED COLLEGE PARTNER REPORT MODAL */}
-        {showReportModal && reportCollege && (
-          <div className="cd-modal-overlay" onClick={() => setShowReportModal(false)}>
-            <div className="cd-modal-box cd-report-modal" onClick={(e) => e.stopPropagation()}>
-              <div className="cd-modal-header" style={{ background: "linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <Building2 size={20} />
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 800 }}>College Partner Profile &amp; Report</h3>
-                    <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.85)" }}>
-                      Partner ID: #{reportCollege.ID} &bull; Reg: {formatDateString(reportCollege.rd)}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  style={{ background: "none", border: "none", color: "#fff", cursor: "pointer", padding: "4px" }}
-                  onClick={() => setShowReportModal(false)}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              <div className="cd-modal-body" style={{ padding: "20px" }}>
-                {/* Header Card */}
-                <div style={{ display: "flex", alignItems: "center", gap: "14px", padding: "16px", background: "#f8fafc", borderRadius: "10px", border: "1px solid #e2e8f0", marginBottom: "16px" }}>
-                  <div style={{ width: "48px", height: "48px", borderRadius: "10px", background: "#dbeafe", color: "#1d4ed8", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "20px", fontWeight: 900 }}>
-                    {reportCollege.collegename ? reportCollege.collegename.substring(0, 1).toUpperCase() : "C"}
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: "16px", fontWeight: 800, color: "#0f172a" }}>
-                      {reportCollege.collegename || "Partner College"}
-                    </div>
-                    <div style={{ fontSize: "12px", color: "#64748b", display: "flex", alignItems: "center", gap: "8px", marginTop: "2px" }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}>
-                        <MapPin size={12} /> {reportCollege.city || "Headquarters"}
-                      </span>
-                      <span>&bull;</span>
-                      <span className={`cd-status-badge ${Number(reportCollege.status) === 1 ? "active" : "inactive"}`} style={{ display: "inline-block", padding: "2px 8px" }}>
-                        {Number(reportCollege.status) === 1 ? "✔ Active Partner" : "✖ Inactive"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Details Grid */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px" }}>
-                  <div style={{ background: "#f8fafc", padding: "12px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Contact Person</div>
-                    <div style={{ fontWeight: 700, color: "#0f172a", fontSize: "13px", marginTop: "2px" }}>{reportCollege.name || "N/A"}</div>
-                    <div style={{ fontSize: "12px", color: "#475569", marginTop: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
-                      <Phone size={11} /> {reportCollege.contact || "-"}
-                    </div>
-                  </div>
-
-                  <div style={{ background: "#f8fafc", padding: "12px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Registered Email</div>
-                    <div style={{ fontWeight: 700, color: "#0f172a", fontSize: "13px", marginTop: "2px", display: "flex", alignItems: "center", gap: "4px" }}>
-                      <Mail size={12} /> {reportCollege.email || "N/A"}
-                    </div>
-                    <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>Role: College Partner Admin</div>
-                  </div>
-                </div>
-
-                {/* Secure Access & Credentials Card */}
-                <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", padding: "14px", borderRadius: "10px", marginBottom: "16px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, color: "#1e40af", fontSize: "12px" }}>
-                      <Lock size={13} /> Partner Panel Access Credentials
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowPasswordInModal((prev) => !prev)}
-                      style={{ background: "#ffffff", border: "1px solid #93c5fd", padding: "3px 8px", borderRadius: "4px", fontSize: "11px", color: "#1e40af", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "4px", fontWeight: 700 }}
-                    >
-                      {showPasswordInModal ? <EyeOff size={11} /> : <Eye size={11} />}
-                      {showPasswordInModal ? "Hide Password" : "Show Password"}
-                    </button>
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px" }}>
-                    <div>
-                      <span style={{ color: "#64748b" }}>Login Username:</span>{" "}
-                      <strong style={{ color: "#0f172a" }}>{reportCollege.email || reportCollege.contact || "partner"}</strong>
-                    </div>
-                    <div>
-                      <span style={{ color: "#64748b" }}>Portal Password:</span>{" "}
-                      <strong style={{ color: "#0f172a", fontFamily: showPasswordInModal ? "inherit" : "monospace" }}>
-                        {showPasswordInModal ? (reportCollege.password || "Pahal@321") : "••••••••••••"}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Academic & Operations Summary */}
-                <div style={{ background: "#f8fafc", padding: "12px 14px", borderRadius: "8px", border: "1px solid #e2e8f0", fontSize: "12px", color: "#334155" }}>
-                  <div style={{ fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>Center Authorization &amp; Scope:</div>
-                  <div>Center Location: <strong>{reportCollege.city || "National Center"}</strong></div>
-                  <div>Account Permissions: <strong>Admissions, Student Directory, Attendance, Classes</strong></div>
-                  <div>Registration Timestamp: <strong>{formatDateString(reportCollege.rd)}</strong></div>
-                </div>
-              </div>
-
-              {/* Modal Footer */}
-              <div style={{ padding: "12px 20px", background: "#f8fafc", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-                <button
-                  type="button"
-                  className="btn-cd-access"
-                  onClick={() => handleCollegeAccess(reportCollege)}
-                  style={{ padding: "8px 16px", borderRadius: "8px", fontSize: "12.5px" }}
-                >
-                  <LogIn size={14} /> Open Partner Dashboard
-                </button>
-                <div style={{ display: "flex", gap: "8px" }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowReportModal(false);
-                      openEditModal(reportCollege);
-                    }}
-                    style={{ background: "#ffffff", border: "1px solid #cbd5e1", padding: "8px 14px", borderRadius: "8px", fontWeight: 700, cursor: "pointer", fontSize: "12px" }}
-                  >
-                    Edit Partner
-                  </button>
-                  <button
-                    type="button"
-                    style={{ background: "#ffffff", border: "1px solid #cbd5e1", padding: "8px 16px", borderRadius: "8px", fontWeight: 600, cursor: "pointer", fontSize: "12px" }}
-                    onClick={() => setShowReportModal(false)}
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL: ADD / EDIT COLLEGE */}
+        {/* -----------------------------------------------------------------------
+            MODAL 1: ADD / EDIT PARTNER COLLEGE
+            ----------------------------------------------------------------------- */}
         {showModal && (
-          <div className="cd-modal-overlay">
-            <div className="cd-modal-box">
-              <div className="cd-modal-header">
-                <h3>{editingCollege ? "Edit Partner College" : "Add Partner College"}</h3>
-                <button type="button" className="cd-modal-close" onClick={() => setShowModal(false)}>
+          <div className="cv-modal-backdrop" onClick={() => setShowModal(false)}>
+            <div className="cv-modal-dialog" onClick={(e) => e.stopPropagation()}>
+              <div className="cv-modal-header">
+                <div className="cv-modal-title-group">
+                  <div className="cv-modal-icon-badge" style={{ background: "#eff6ff", color: "#2563eb" }}>
+                    <Building2 size={20} />
+                  </div>
+                  <div>
+                    <h3 className="cv-modal-title">
+                      {editingCollege ? `Edit: ${editingCollege.collegename || editingCollege.name}` : "Add Partner College"}
+                    </h3>
+                    <p className="cv-modal-subtitle">
+                      Configure affiliated university details, contact info, and credentials
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cv-modal-close"
+                  onClick={() => setShowModal(false)}
+                >
                   <X size={18} />
                 </button>
               </div>
 
               <form onSubmit={handleSaveCollege}>
-                <div className="cd-modal-body">
-                  <div className="cd-form-group">
-                    <label>College / Center Name *</label>
+                <div className="cv-modal-body">
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">
+                      College / Institution Name <span style={{ color: "#ef4444" }}>*</span>
+                    </label>
                     <input
                       type="text"
                       required
-                      placeholder="e.g. National Institute of Design Partner Center"
+                      className="cv-form-input"
+                      placeholder="e.g. National Institute of Design Partner Campus"
                       value={formCollegeName}
                       onChange={(e) => setFormCollegeName(e.target.value)}
                     />
                   </div>
 
-                  <div className="cd-form-grid">
-                    <div className="cd-form-group">
-                      <label>Contact Person Name</label>
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Contact Person Name</label>
+                    <input
+                      type="text"
+                      className="cv-form-input"
+                      placeholder="e.g. Dr. Rajesh Sharma (Dean / Director)"
+                      value={formContactName}
+                      onChange={(e) => setFormContactName(e.target.value)}
+                    />
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Official Email</label>
                       <input
-                        type="text"
-                        placeholder="e.g. Dr. Rajesh Sharma"
-                        value={formContactName}
-                        onChange={(e) => setFormContactName(e.target.value)}
+                        type="email"
+                        className="cv-form-input"
+                        placeholder="admissions@college.edu.in"
+                        value={formEmail}
+                        onChange={(e) => setFormEmail(e.target.value)}
                       />
                     </div>
-                    <div className="cd-form-group">
-                      <label>Contact Mobile</label>
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Contact Number</label>
                       <input
                         type="text"
-                        placeholder="e.g. 9876543210"
+                        className="cv-form-input"
+                        placeholder="+91 98765 43210"
                         value={formContact}
                         onChange={(e) => setFormContact(e.target.value)}
                       />
                     </div>
                   </div>
 
-                  <div className="cd-form-grid">
-                    <div className="cd-form-group">
-                      <label>Email ID / Username</label>
-                      <input
-                        type="email"
-                        placeholder="e.g. center@pahaldesign.com"
-                        value={formEmail}
-                        onChange={(e) => setFormEmail(e.target.value)}
-                      />
-                    </div>
-                    <div className="cd-form-group">
-                      <label>Password</label>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">City / Region</label>
                       <input
                         type="text"
-                        placeholder="Password for portal access"
-                        value={formPassword}
-                        onChange={(e) => setFormPassword(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="cd-form-grid">
-                    <div className="cd-form-group">
-                      <label>City / Location</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Delhi, Jaipur, Ahmedabad"
+                        className="cv-form-input"
+                        placeholder="e.g. New Delhi, Bengaluru"
                         value={formCity}
                         onChange={(e) => setFormCity(e.target.value)}
                       />
                     </div>
-                    <div className="cd-form-group">
-                      <label>Status</label>
-                      <Select
-                        options={modalStatusOptions}
-                        value={modalStatusOptions.find((opt) => opt.value === formStatus) || modalStatusOptions[0]}
-                        onChange={(opt) => setFormStatus(opt ? opt.value : "1")}
-                        styles={standard38SelectStyles}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                      />
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Operational Status</label>
+                      <select
+                        className="cv-form-select"
+                        value={formStatus}
+                        onChange={(e) => setFormStatus(Number(e.target.value))}
+                      >
+                        <option value={1}>Active &amp; Operational</option>
+                        <option value={0}>Disabled / Inactive</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">
+                      Portal Login Password {editingCollege && <span style={{ color: "#94a3b8" }}>(Leave blank to keep unchanged)</span>}
+                    </label>
+                    <input
+                      type="password"
+                      className="cv-form-input"
+                      placeholder={editingCollege ? "••••••••" : "Set login password for college admin"}
+                      value={formPassword}
+                      onChange={(e) => setFormPassword(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="cv-modal-footer">
+                  <button
+                    type="button"
+                    className="cv-btn-modal-cancel"
+                    onClick={() => setShowModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="cv-btn-modal-submit"
+                  >
+                    <Save size={15} />
+                    <span>{submitting ? "Saving..." : "Save College"}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* -----------------------------------------------------------------------
+            MODAL 2: VIEW COLLEGE PARTNER REPORT
+            ----------------------------------------------------------------------- */}
+        {showReportModal && reportCollege && (
+          <div className="cv-modal-backdrop" onClick={() => setShowReportModal(false)}>
+            <div
+              className="cv-modal-dialog"
+              style={{ maxWidth: "600px" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="cv-modal-header">
+                <div className="cv-modal-title-group">
+                  <div className="cv-modal-icon-badge" style={{ background: "#eff6ff", color: "#2563eb" }}>
+                    <Building2 size={20} />
+                  </div>
+                  <div>
+                    <h3 className="cv-modal-title">{reportCollege.collegename || reportCollege.name}</h3>
+                    <p className="cv-modal-subtitle">
+                      Partner Profile &bull; College #{reportCollege.ID} &bull;{" "}
+                      {Number(reportCollege.status) === 1 ? "Active" : "Inactive"}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cv-modal-close"
+                  onClick={() => setShowReportModal(false)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="cv-modal-body">
+                <div className="cd-report-hero">
+                  <div className="cd-report-grid">
+                    <div className="cd-report-item">
+                      <span className="cd-report-label">College / Campus</span>
+                      <span className="cd-report-val">{reportCollege.collegename || reportCollege.name}</span>
+                    </div>
+                    <div className="cd-report-item">
+                      <span className="cd-report-label">City / Region</span>
+                      <span className="cd-report-val">{reportCollege.city || "Headquarters"}</span>
+                    </div>
+                    <div className="cd-report-item">
+                      <span className="cd-report-label">Contact Person</span>
+                      <span className="cd-report-val">{reportCollege.name || "Designated Coordinator"}</span>
+                    </div>
+                    <div className="cd-report-item">
+                      <span className="cd-report-label">Registration Date</span>
+                      <span className="cd-report-val">{formatDateString(reportCollege.rd)}</span>
+                    </div>
+                    <div className="cd-report-item">
+                      <span className="cd-report-label">Email Address</span>
+                      <span className="cd-report-val">{reportCollege.email || "Not specified"}</span>
+                    </div>
+                    <div className="cd-report-item">
+                      <span className="cd-report-label">Phone / WhatsApp</span>
+                      <span className="cd-report-val">{reportCollege.contact || "Not specified"}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="cd-modal-footer">
-                  <button type="button" className="btn-cd-cancel" onClick={() => setShowModal(false)}>
-                    Cancel
+                {/* Credentials & Access Info Box */}
+                <div className="cd-report-creds-box">
+                  <div className="cd-report-creds-title">
+                    <ShieldCheck size={16} style={{ color: "#2563eb" }} />
+                    College Admin Portal Credentials
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "13px" }}>
+                    <div>
+                      <span style={{ color: "#64748b", fontSize: "11px", fontWeight: 700, textTransform: "uppercase" }}>Username / Email</span>
+                      <div style={{ fontWeight: 600, color: "#1e293b", marginTop: "2px" }}>{reportCollege.email || reportCollege.name}</div>
+                    </div>
+                    <div>
+                      <span style={{ color: "#64748b", fontSize: "11px", fontWeight: 700, textTransform: "uppercase" }}>Password</span>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "2px" }}>
+                        <span style={{ fontWeight: 600, color: "#1e293b", fontFamily: showPasswordInModal ? "inherit" : "monospace" }}>
+                          {showPasswordInModal ? reportCollege.password || "No password set" : "••••••••"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowPasswordInModal(!showPasswordInModal)}
+                          style={{ background: "none", border: "none", cursor: "pointer", color: "#64748b", padding: "2px" }}
+                          title={showPasswordInModal ? "Hide password" : "Show password"}
+                        >
+                          {showPasswordInModal ? <EyeOff size={13} /> : <Eye size={13} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="cv-modal-footer" style={{ justifyContent: "space-between" }}>
+                <button
+                  type="button"
+                  className="cd-btn-access-compact"
+                  onClick={() => {
+                    setShowReportModal(false);
+                    handleCollegeAccess(reportCollege);
+                  }}
+                >
+                  <LogIn size={13} /> Log into College Dashboard
+                </button>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button
+                    type="button"
+                    className="cv-btn-modal-cancel"
+                    onClick={() => setShowReportModal(false)}
+                  >
+                    Close
                   </button>
-                  <button type="submit" className="btn-cd-save">
-                    <Save size={14} style={{ display: "inline", marginRight: "4px" }} />
-                    {editingCollege ? "Update College" : "Create College"}
+                  <button
+                    type="button"
+                    className="cv-btn-modal-submit"
+                    onClick={() => {
+                      setShowReportModal(false);
+                      openEditModal(reportCollege);
+                    }}
+                  >
+                    <Pencil size={14} />
+                    <span>Edit Partner</span>
                   </button>
                 </div>
-              </form>
+              </div>
             </div>
           </div>
         )}

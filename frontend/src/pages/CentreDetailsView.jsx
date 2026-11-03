@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
-  Building2,
   Building,
   MapPin,
   Search,
@@ -15,24 +14,28 @@ import {
   Users,
   GraduationCap,
   X,
-  Phone,
-  Mail,
-  LogIn,
-  ExternalLink,
-  ShieldCheck,
-  ChevronRight,
   UserCheck,
+  Save,
+  Layers,
+  TrendingUp,
+  AlertCircle,
+  Filter,
+  ArrowUpDown,
+  RotateCw,
+  ChevronLeft,
+  ChevronRight,
+  User,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
-import UserNavTabs from "../components/common/UserNavTabs";
 import { crmAPI } from "../services/api";
-import { useAuth } from "../context/AuthContext";
 import useDebounce from "../hooks/useDebounce";
 import Select from "react-select";
 import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
+import "./CoursesView.css";
 import "./CentreDetailsView.css";
 
+// Diverse, harmonious color palettes for avatar badges (matching CoursesView & BatchesPage)
 const AVATAR_PALETTES = [
   { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
   { bg: "#ecfdf5", color: "#047857", border: "#a7f3d0" },
@@ -55,27 +58,29 @@ const getAvatarStyle = (name, id) => {
   return AVATAR_PALETTES[index];
 };
 
-export const CentreDetailsView = ({ onRefresh, embedded = false, initialTab = "centres" }) => {
-  const { impersonateUser } = useAuth();
-  const [activeTab, setActiveTab] = useState(initialTab); // "centres" | "colleges"
-
+export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
   // ---------------------------------------------------------------------------
-  // CENTRES / BRANCHES STATE
+  // STATE MANAGEMENT
   // ---------------------------------------------------------------------------
   const [branches, setBranches] = useState([]);
   const [counselors, setCounselors] = useState([]);
   const [batches, setBatches] = useState([]);
-  const [loadingBranches, setLoadingBranches] = useState(true);
+  const [loading, setLoading] = useState(true);
 
-  // Search & Filter
+  // Filters
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all"); // 'all' | 'active' | 'inactive'
   const [counselorFilter, setCounselorFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("id-desc"); // 'id-desc' | 'name-asc' | 'batches-desc'
   const [selectedIds, setSelectedIds] = useState([]);
 
-  // Create / Edit Drawer
-  const [showDrawer, setShowDrawer] = useState(false);
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+
+  // Modals
+  const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [formName, setFormName] = useState("");
   const [formAddress, setFormAddress] = useState("");
@@ -88,28 +93,10 @@ export const CentreDetailsView = ({ onRefresh, embedded = false, initialTab = "c
   const [detailItem, setDetailItem] = useState(null);
 
   // ---------------------------------------------------------------------------
-  // PARTNER COLLEGES STATE
-  // ---------------------------------------------------------------------------
-  const [colleges, setColleges] = useState([]);
-  const [loadingColleges, setLoadingColleges] = useState(false);
-  const [collegeSearch, setCollegeSearch] = useState("");
-  const debouncedCollegeSearch = useDebounce(collegeSearch, 300);
-  const [collegeStatusFilter, setCollegeStatusFilter] = useState("all");
-  const [showCollegeModal, setShowCollegeModal] = useState(false);
-  const [editingCollege, setEditingCollege] = useState(null);
-  const [formColName, setFormColName] = useState("");
-  const [formColContactName, setFormColContactName] = useState("");
-  const [formColEmail, setFormColEmail] = useState("");
-  const [formColContact, setFormColContact] = useState("");
-  const [formColCity, setFormColCity] = useState("");
-  const [formColPassword, setFormColPassword] = useState("");
-  const [formColStatus, setFormColStatus] = useState(1);
-
-  // ---------------------------------------------------------------------------
   // DATA FETCHING
   // ---------------------------------------------------------------------------
-  const fetchCentreData = async () => {
-    setLoadingBranches(true);
+  const fetchData = async () => {
+    setLoading(true);
     try {
       const [settingsRes, usersRes] = await Promise.all([
         crmAPI.getOperationalSettings(),
@@ -140,114 +127,126 @@ export const CentreDetailsView = ({ onRefresh, embedded = false, initialTab = "c
       console.error("Failed to load centre details:", err);
       showError("Failed to load centre details from database");
     } finally {
-      setLoadingBranches(false);
-    }
-  };
-
-  const fetchCollegeData = async () => {
-    setLoadingColleges(true);
-    try {
-      const res = await crmAPI.getCollegeDetails({ limit: 100 });
-      if (res.data?.success) {
-        setColleges(res.data.colleges || []);
-      }
-    } catch (err) {
-      console.error("Failed to load partner colleges:", err);
-    } finally {
-      setLoadingColleges(false);
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchCentreData();
-    fetchCollegeData();
+    fetchData();
   }, []);
 
   // ---------------------------------------------------------------------------
-  // FILTERED LISTS & COMPUTED STATS
+  // FILTERING, SORTING & STATS
   // ---------------------------------------------------------------------------
-  const filteredBranches = useMemo(() => {
-    return branches.filter((item) => {
-      if (statusFilter === "active" && Number(item.status) !== 1) return false;
-      if (statusFilter === "inactive" && Number(item.status) !== 0) return false;
-      if (counselorFilter !== "all" && String(item.assignid) !== String(counselorFilter)) return false;
+  const totalCount = branches.length;
+  const activeCount = useMemo(() => branches.filter((b) => Number(b.status) === 1).length, [branches]);
+  const inactiveCount = totalCount - activeCount;
 
-      if (debouncedSearch.trim() !== "") {
-        const q = debouncedSearch.toLowerCase().trim();
-        const matchesName = (item.branchname || "").toLowerCase().includes(q);
-        const matchesAddress = (item.address || "").toLowerCase().includes(q);
-        const matchesCounselor = (item.counselor_name || "").toLowerCase().includes(q);
-        const matchesId = String(item.ID).includes(q);
-        return matchesName || matchesAddress || matchesCounselor || matchesId;
-      }
-      return true;
-    });
-  }, [branches, statusFilter, counselorFilter, debouncedSearch]);
+  const counselorMap = useMemo(() => {
+    const map = new Map();
+    counselors.forEach((c) => map.set(c.ID, c));
+    return map;
+  }, [counselors]);
 
-  const filteredColleges = useMemo(() => {
-    return colleges.filter((c) => {
-      if (collegeStatusFilter === "active" && Number(c.status) !== 1) return false;
-      if (collegeStatusFilter === "inactive" && Number(c.status) !== 0) return false;
-
-      if (debouncedCollegeSearch.trim() !== "") {
-        const q = debouncedCollegeSearch.toLowerCase().trim();
-        const matchesName = (c.collegename || "").toLowerCase().includes(q);
-        const matchesContact = (c.name || "").toLowerCase().includes(q);
-        const matchesCity = (c.city || "").toLowerCase().includes(q);
-        const matchesEmail = (c.email || "").toLowerCase().includes(q);
-        return matchesName || matchesContact || matchesCity || matchesEmail;
-      }
-      return true;
-    });
-  }, [colleges, collegeStatusFilter, debouncedCollegeSearch]);
-
-  const totalCentres = branches.length;
-  const activeCentres = branches.filter((b) => Number(b.status) === 1).length;
-  const inactiveCentres = totalCentres - activeCentres;
-  const totalColleges = colleges.length;
-  const activeColleges = colleges.filter((c) => Number(c.status) === 1).length;
-
-  // Map batches count to each branch
-  const getBranchBatches = (branchName, branchId) => {
+  const getBranchBatches = (branchName) => {
     if (!branchName) return [];
-    return batches.filter(
-      (b) =>
-        (b.center_name && b.center_name.toLowerCase() === branchName.toLowerCase()) ||
-        (b.branchid && Number(b.branchid) === Number(branchId))
-    );
+    const bName = branchName.toLowerCase().trim();
+    return batches.filter((bt) => {
+      const cName = (bt.center_name || bt.centre_name || bt.branchname || "").toLowerCase().trim();
+      return cName === bName || cName.includes(bName) || bName.includes(cName);
+    });
   };
 
+  const branchesWithMeta = useMemo(() => {
+    return branches.map((b) => {
+      const counselor = counselorMap.get(Number(b.assignid));
+      const bBatches = getBranchBatches(b.branchname);
+      return {
+        ...b,
+        counselor_name: counselor ? counselor.name : b.counselor_name || "Unassigned",
+        counselor_email: counselor ? counselor.email : "",
+        batches_count: bBatches.length,
+      };
+    });
+  }, [branches, counselorMap, batches]);
+
+  const filteredBranches = useMemo(() => {
+    return branchesWithMeta
+      .filter((item) => {
+        if (statusFilter === "active" && Number(item.status) !== 1) return false;
+        if (statusFilter === "inactive" && Number(item.status) !== 0) return false;
+        if (counselorFilter !== "all" && String(item.assignid) !== String(counselorFilter)) return false;
+
+        if (debouncedSearch.trim() !== "") {
+          const q = debouncedSearch.toLowerCase().trim();
+          const matchesName = (item.branchname || "").toLowerCase().includes(q);
+          const matchesAddress = (item.address || "").toLowerCase().includes(q);
+          const matchesCounselor = (item.counselor_name || "").toLowerCase().includes(q);
+          const matchesId = String(item.ID).includes(q);
+          if (!matchesName && !matchesAddress && !matchesCounselor && !matchesId) return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === "name-asc") {
+          return (a.branchname || "").localeCompare(b.branchname || "");
+        }
+        if (sortBy === "batches-desc") {
+          return b.batches_count - a.batches_count;
+        }
+        return b.ID - a.ID; // default 'id-desc'
+      });
+  }, [branchesWithMeta, statusFilter, counselorFilter, debouncedSearch, sortBy]);
+
+  // Reset page when filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, counselorFilter, debouncedSearch, sortBy]);
+
+  // Pagination calculation
+  const totalPages = Math.ceil(filteredBranches.length / pageSize) || 1;
+  const paginatedBranches = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredBranches.slice(start, start + pageSize);
+  }, [filteredBranches, currentPage, pageSize]);
+
   // ---------------------------------------------------------------------------
-  // HANDLERS FOR CENTRES / BRANCHES
+  // HANDLERS
   // ---------------------------------------------------------------------------
-  const handleSelectAll = (e) => {
-    if (e.target.checked) {
-      setSelectedIds(filteredBranches.map((b) => b.ID));
-    } else {
-      setSelectedIds([]);
+  const handleCardFilterClick = (filterType) => {
+    if (filterType === "all") {
+      setStatusFilter("all");
+    } else if (filterType === "active") {
+      setStatusFilter((prev) => (prev === "active" ? "all" : "active"));
+    } else if (filterType === "inactive") {
+      setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"));
     }
   };
 
-  const handleSelectOne = (id) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]));
+  const handleResetFilters = () => {
+    setSearch("");
+    setStatusFilter("all");
+    setCounselorFilter("all");
+    setSortBy("id-desc");
   };
 
   const openCreateModal = () => {
     setEditingItem(null);
     setFormName("");
     setFormAddress("");
-    setFormAssignId(counselors[0]?.ID || 0);
+    setFormAssignId(0);
     setFormStatus(1);
-    setShowDrawer(true);
+    setShowModal(true);
   };
 
   const openEditModal = (item) => {
     setEditingItem(item);
     setFormName(item.branchname || "");
     setFormAddress(item.address || "");
-    setFormAssignId(Number(item.assignid || 0));
+    setFormAssignId(Number(item.assignid) || 0);
     setFormStatus(Number(item.status));
-    setShowDrawer(true);
+    setShowModal(true);
   };
 
   const openViewDetail = (item) => {
@@ -261,6 +260,7 @@ export const CentreDetailsView = ({ onRefresh, embedded = false, initialTab = "c
       showError("Centre Name is required");
       return;
     }
+
     setSubmitting(true);
     try {
       const payload = {
@@ -271,885 +271,713 @@ export const CentreDetailsView = ({ onRefresh, embedded = false, initialTab = "c
       };
 
       if (editingItem) {
-        const res = await crmAPI.updateBranch(editingItem.ID, payload);
-        if (res.data?.success) {
-          showSuccess("Centre details updated successfully!");
-          setShowDrawer(false);
-          await fetchCentreData();
-          if (onRefresh) onRefresh();
-        } else {
-          showError(res.data?.message || "Failed to update centre");
-        }
+        await crmAPI.updateBranch(editingItem.ID, payload);
+        showSuccess("Coaching centre updated successfully!");
       } else {
-        const res = await crmAPI.createBranch(payload);
-        if (res.data?.success) {
-          showSuccess("New centre created successfully!");
-          setShowDrawer(false);
-          await fetchCentreData();
-          if (onRefresh) onRefresh();
-        } else {
-          showError(res.data?.message || "Failed to create centre");
-        }
+        await crmAPI.createBranch(payload);
+        showSuccess("New coaching centre registered successfully!");
       }
+
+      setShowModal(false);
+      fetchData();
+      if (onRefresh) onRefresh();
     } catch (err) {
-      console.error("Save centre error:", err);
-      showError(err.response?.data?.message || "Error saving centre to database");
+      console.error("Failed to save centre:", err);
+      showError(err.response?.data?.message || "Failed to save centre details");
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDeleteCentre = async (id, name) => {
-    const confirmed = await showConfirm(`Are you sure you want to delete centre "${name}"?`, {
-      title: "Confirm Delete",
-      confirmButtonText: "Yes, Delete Centre",
-      isDanger: true,
-    });
-    if (!confirmed) return;
-    try {
-      await crmAPI.deleteBranch(id);
-      showSuccess(`Centre "${name}" deleted successfully`);
-      await fetchCentreData();
-      if (onRefresh) onRefresh();
-    } catch (err) {
-      showError("Failed to delete centre");
+    const assignedBatches = getBranchBatches(name);
+    let warning = `Are you sure you want to delete coaching centre "${name}"?`;
+    if (assignedBatches.length > 0) {
+      warning = `Warning: Centre "${name}" currently has ${assignedBatches.length} batch(es) assigned to it. Deleting it may impact batch allocations.`;
     }
-  };
 
-  const handleBulkStatus = async (newStatus) => {
-    if (selectedIds.length === 0) return;
-    const actionText = newStatus === 1 ? "Active" : "Inactive";
-    const confirmed = await showConfirm(
-      `Set ${selectedIds.length} selected centre(s) to ${actionText}?`,
-      {
-        title: `Confirm ${actionText}`,
-        confirmButtonText: `Yes, Set ${actionText}`,
-        isDanger: newStatus === 0,
-      }
-    );
-    if (!confirmed) return;
-    try {
-      await Promise.all(selectedIds.map((id) => crmAPI.updateBranch(id, { status: newStatus })));
-      showSuccess(`Updated ${selectedIds.length} centre(s) to ${actionText}`);
-      setSelectedIds([]);
-      await fetchCentreData();
-      if (onRefresh) onRefresh();
-    } catch (err) {
-      showError("Failed to update status");
-    }
-  };
-
-  const handleBulkDelete = async () => {
-    if (selectedIds.length === 0) return;
-    const confirmed = await showConfirm(
-      `Are you sure you want to delete ${selectedIds.length} selected centre(s)?`,
-      {
-        title: "Confirm Bulk Delete",
-        confirmButtonText: "Yes, Delete All",
-        isDanger: true,
-      }
-    );
-    if (!confirmed) return;
-    try {
-      await Promise.all(selectedIds.map((id) => crmAPI.deleteBranch(id)));
-      showSuccess(`Deleted ${selectedIds.length} centre(s) successfully`);
-      setSelectedIds([]);
-      await fetchCentreData();
-      if (onRefresh) onRefresh();
-    } catch (err) {
-      showError("Failed to delete centres");
-    }
-  };
-
-  // ---------------------------------------------------------------------------
-  // HANDLERS FOR PARTNER COLLEGES
-  // ---------------------------------------------------------------------------
-  const handleCollegeAccess = async (college) => {
-    try {
-      const payload = {
-        id: college.ID,
-        name: college.collegename || college.name,
-        email: college.email,
-        contact: college.contact || "",
-        role: "College",
-        type: "College",
-        admin: 0,
-        designation: "College",
-        center: college.city || "Delhi",
-        permissions: "50",
-        collegelist: String(college.ID),
-        collegename: college.collegename,
-      };
-      await impersonateUser(payload);
-      showSuccess(`Accessing portal as ${college.collegename || college.name}...`);
-      window.location.href = "/college-leads";
-    } catch (err) {
-      showError("Failed to start impersonation");
-    }
-  };
-
-  const openCreateCollege = () => {
-    setEditingCollege(null);
-    setFormColName("");
-    setFormColContactName("");
-    setFormColEmail("");
-    setFormColContact("");
-    setFormColCity("");
-    setFormColPassword("");
-    setFormColStatus(1);
-    setShowCollegeModal(true);
-  };
-
-  const openEditCollege = (col) => {
-    setEditingCollege(col);
-    setFormColName(col.collegename || "");
-    setFormColContactName(col.name || "");
-    setFormColEmail(col.email || "");
-    setFormColContact(col.contact || "");
-    setFormColCity(col.city || "");
-    setFormColPassword("");
-    setFormColStatus(Number(col.status));
-    setShowCollegeModal(true);
-  };
-
-  const handleSaveCollege = async (e) => {
-    e.preventDefault();
-    if (!formColName.trim()) {
-      showError("College Name is required");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const payload = {
-        collegename: formColName.trim(),
-        name: formColContactName.trim(),
-        email: formColEmail.trim(),
-        contact: formColContact.trim(),
-        city: formColCity.trim(),
-        status: Number(formColStatus),
-      };
-      if (formColPassword) payload.password = formColPassword;
-
-      if (editingCollege) {
-        await crmAPI.updateCollegeDetails(editingCollege.ID, payload);
-        showSuccess("Partner college updated successfully!");
-      } else {
-        await crmAPI.createCollegeDetails(payload);
-        showSuccess("Partner college registered successfully!");
-      }
-      setShowCollegeModal(false);
-      fetchCollegeData();
-    } catch (err) {
-      showError("Failed to save college partner");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleDeleteCollege = async (id, name) => {
-    const confirmed = await showConfirm(`Are you sure you want to delete partner college "${name}"?`, {
+    const confirmed = await showConfirm(warning, {
       title: "Confirm Delete",
       confirmButtonText: "Yes, Delete",
       isDanger: true,
     });
+
     if (!confirmed) return;
+
     try {
-      await crmAPI.deleteCollegeDetails(id);
-      showSuccess("College partner removed successfully");
-      fetchCollegeData();
+      await crmAPI.deleteBranch(id);
+      showSuccess("Coaching centre deleted successfully");
+      fetchData();
+      if (onRefresh) onRefresh();
     } catch (err) {
-      showError("Failed to delete college partner");
+      console.error("Failed to delete centre:", err);
+      showError(err.response?.data?.message || "Failed to delete coaching centre");
+    }
+  };
+
+  const handleSelectAll = (e) => {
+    if (e.target.checked) {
+      setSelectedIds(filteredBranches.map((b) => b.ID));
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const handleToggleSelect = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkStatus = async (newStatus) => {
+    if (selectedIds.length === 0) return;
+    try {
+      await Promise.all(
+        selectedIds.map((id) => {
+          const item = branches.find((b) => b.ID === id);
+          if (!item) return Promise.resolve();
+          return crmAPI.updateBranch(id, {
+            branchname: item.branchname,
+            address: item.address,
+            assignid: item.assignid,
+            status: newStatus,
+          });
+        })
+      );
+      showSuccess(`Updated ${selectedIds.length} centre(s) to ${newStatus === 1 ? "Active" : "Inactive"}`);
+      setSelectedIds([]);
+      fetchData();
+      if (onRefresh) onRefresh();
+    } catch (err) {
+      showError("Failed to update selected centres");
     }
   };
 
   // ---------------------------------------------------------------------------
-  // MAIN CONTENT RENDER
+  // UNIFIED HEADER ACTION (Exactly one button in header)
+  // ---------------------------------------------------------------------------
+  const centreActions = (
+    <div className="lead-header-actions">
+      <button
+        type="button"
+        className="btn-dash-create"
+        onClick={openCreateModal}
+        title="Add New Centre"
+      >
+        <Plus size={16} strokeWidth={2.5} />
+        <span>Create Centre</span>
+      </button>
+    </div>
+  );
+
+  // ---------------------------------------------------------------------------
+  // MAIN PAGE RENDER
   // ---------------------------------------------------------------------------
   const content = (
-    <div className={`cntr-page-wrapper ${embedded ? "cntr-embedded" : ""}`}>
-      {/* Upper Navigation Tabs */}
-      {!embedded && (
-        <div className="cntr-nav-tabs-wrap">
-          <ul className="cntr-nav-tabs">
-            <li>
-              <button
-                type="button"
-                className={`cntr-tab-btn ${activeTab === "centres" ? "active" : ""}`}
-                onClick={() => setActiveTab("centres")}
-              >
-                <Building size={16} />
-                <span>Pahal Coaching Centres &amp; Campuses</span>
-                <span className="cntr-tab-badge">{totalCentres}</span>
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`cntr-tab-btn ${activeTab === "colleges" ? "active" : ""}`}
-                onClick={() => setActiveTab("colleges")}
-              >
-                <Building2 size={16} />
-                <span>Partner Colleges &amp; Institutions</span>
-                <span className="cntr-tab-badge">{totalColleges}</span>
-              </button>
-            </li>
-          </ul>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            {activeTab === "centres" ? (
-              <button type="button" className="cntr-btn-create" onClick={openCreateModal}>
-                <Plus size={15} /> Add New Centre
-              </button>
-            ) : (
-              <button type="button" className="cntr-btn-create" onClick={openCreateCollege}>
-                <Plus size={15} /> Add Partner College
-              </button>
-            )}
-          </div>
+    <div className="cv-modern-container">
+      {/* Embedded Action Button (Only rendered when embedded in operational settings) */}
+      {embedded && (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "16px" }}>
+          {centreActions}
         </div>
       )}
 
-      {/* KPI Metric Summary Cards */}
-      <div className="cntr-kpi-grid">
-        <div className="cntr-kpi-card cntr-kpi-blue">
-          <div className="cntr-kpi-info">
-            <span className="cntr-kpi-value">{totalCentres}</span>
-            <span className="cntr-kpi-label">Total Coaching Centres</span>
+      {/* 4 KPI Summary Cards Grid */}
+      <div className="cv-kpi-grid">
+        {/* Card 1: TOTAL CENTRES */}
+        <div
+          className={`cv-kpi-card cv-card-blue ${statusFilter === "all" ? "cv-card-selected" : ""}`}
+          onClick={() => handleCardFilterClick("all")}
+          role="button"
+          tabIndex={0}
+          title="Click to view all centres"
+        >
+          <div className="cv-kpi-title-row">
+            <span className="cv-kpi-label">TOTAL CENTRES</span>
+            <span className="cv-kpi-chip cv-chip-blue">
+              <Building size={11} /> All Campuses
+            </span>
           </div>
-          <div className="cntr-kpi-icon">
-            <Building size={22} />
-          </div>
-        </div>
-
-        <div className="cntr-kpi-card cntr-kpi-green">
-          <div className="cntr-kpi-info">
-            <span className="cntr-kpi-value">{activeCentres}</span>
-            <span className="cntr-kpi-label">Active Centres</span>
-          </div>
-          <div className="cntr-kpi-icon">
-            <CheckCircle2 size={22} />
-          </div>
-        </div>
-
-        <div className="cntr-kpi-card cntr-kpi-indigo">
-          <div className="cntr-kpi-info">
-            <span className="cntr-kpi-value">{totalColleges}</span>
-            <span className="cntr-kpi-label">Partner Colleges</span>
-          </div>
-          <div className="cntr-kpi-icon">
-            <Building2 size={22} />
+          <div className="cv-kpi-bottom-row">
+            <div className="cv-kpi-value">{totalCount}</div>
+            <div className="cv-kpi-icon-box cv-box-blue">
+              <Building size={20} />
+            </div>
           </div>
         </div>
 
-        <div className="cntr-kpi-card cntr-kpi-amber">
-          <div className="cntr-kpi-info">
-            <span className="cntr-kpi-value">{batches.length}</span>
-            <span className="cntr-kpi-label">Active Batches Across India</span>
+        {/* Card 2: ACTIVE CENTRES */}
+        <div
+          className={`cv-kpi-card cv-card-green ${statusFilter === "active" ? "cv-card-selected-green" : ""}`}
+          onClick={() => handleCardFilterClick("active")}
+          role="button"
+          tabIndex={0}
+          title="Click to filter active centres"
+        >
+          <div className="cv-kpi-title-row">
+            <span className="cv-kpi-label">ACTIVE CENTRES</span>
+            <span className="cv-kpi-chip cv-chip-green">
+              <TrendingUp size={11} />{" "}
+              {totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 100}% Active
+            </span>
           </div>
-          <div className="cntr-kpi-icon">
-            <GraduationCap size={22} />
+          <div className="cv-kpi-bottom-row">
+            <div className="cv-kpi-value cv-val-green">{activeCount}</div>
+            <div className="cv-kpi-icon-box cv-box-green">
+              <CheckCircle2 size={20} />
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: INACTIVE CENTRES */}
+        <div
+          className={`cv-kpi-card cv-card-red ${statusFilter === "inactive" ? "cv-card-selected-red" : ""}`}
+          onClick={() => handleCardFilterClick("inactive")}
+          role="button"
+          tabIndex={0}
+          title="Click to filter inactive centres"
+        >
+          <div className="cv-kpi-title-row">
+            <span className="cv-kpi-label">INACTIVE CENTRES</span>
+            <span className="cv-kpi-chip cv-chip-red">
+              <AlertCircle size={11} /> Archived
+            </span>
+          </div>
+          <div className="cv-kpi-bottom-row">
+            <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
+            <div className="cv-kpi-icon-box cv-box-red">
+              <XCircle size={20} />
+            </div>
+          </div>
+        </div>
+
+        {/* Card 4: ACTIVE BATCHES ACROSS INDIA */}
+        <div className="cv-kpi-card cv-card-purple" title="Active academic batches across all centres">
+          <div className="cv-kpi-title-row">
+            <span className="cv-kpi-label">RUNNING BATCHES</span>
+            <span className="cv-kpi-chip cv-chip-purple">
+              <GraduationCap size={11} /> Across Campuses
+            </span>
+          </div>
+          <div className="cv-kpi-bottom-row">
+            <div className="cv-kpi-value cv-val-purple">{batches.length}</div>
+            <div className="cv-kpi-icon-box cv-box-purple">
+              <Users size={20} />
+            </div>
           </div>
         </div>
       </div>
 
-      {/* -----------------------------------------------------------------------
-          TAB 1: PAHAL COACHING CENTRES & CAMPUSES
-          ----------------------------------------------------------------------- */}
-      {activeTab === "centres" && (
-        <>
-          {/* Filter & Search Toolbar */}
-          <div className="cntr-toolbar">
-            <div className="cntr-toolbar-left">
-              <div className="cntr-search-box">
-                <Search size={15} className="cntr-search-icon" />
-                <input
-                  type="text"
-                  className="cntr-search-input"
-                  placeholder="Search centre, location, address, counselor..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
+      {/* Filter & Search Toolbar (Standardized matching CoursesView & BatchDetailsView) */}
+      <div className="cv-toolbar-card">
+        {/* Left: Search Input with Magnifier */}
+        <div className="cv-search-container">
+          <Search size={16} className="cv-search-magnifier" />
+          <input
+            type="text"
+            className="cv-search-control"
+            placeholder="Search centre, location, address, counselor..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search ? (
+            <button
+              type="button"
+              className="cv-search-clear"
+              onClick={() => setSearch("")}
+              title="Clear search"
+            >
+              <X size={14} />
+            </button>
+          ) : (
+            <span className="cv-search-badge">Search</span>
+          )}
+        </div>
 
-              {/* Status Pills */}
-              <div className="cntr-pills-group">
-                <button
-                  type="button"
-                  className={`cntr-pill-item ${statusFilter === "all" ? "active" : ""}`}
-                  onClick={() => setStatusFilter("all")}
-                >
-                  All ({totalCentres})
-                </button>
-                <button
-                  type="button"
-                  className={`cntr-pill-item ${statusFilter === "active" ? "active" : ""}`}
-                  onClick={() => setStatusFilter("active")}
-                >
-                  Active ({activeCentres})
-                </button>
-                <button
-                  type="button"
-                  className={`cntr-pill-item ${statusFilter === "inactive" ? "active" : ""}`}
-                  onClick={() => setStatusFilter("inactive")}
-                >
-                  Inactive ({inactiveCentres})
-                </button>
-              </div>
-            </div>
-
-            <div className="cntr-toolbar-right">
-              {/* Counselor Filter Dropdown */}
-              <div style={{ minWidth: "200px" }}>
-                <Select
-                  options={[
-                    { value: "all", label: "All Counselors" },
-                    ...counselors.map((c) => ({
-                      value: String(c.ID),
-                      label: `[#${c.ID}] ${c.name}`,
-                    })),
-                  ]}
-                  value={{
-                    value: counselorFilter,
-                    label:
-                      counselorFilter === "all"
-                        ? "All Counselors"
-                        : counselors.find((c) => String(c.ID) === String(counselorFilter))?.name || "Selected",
-                  }}
-                  onChange={(opt) => setCounselorFilter(opt ? opt.value : "all")}
-                  styles={standard38SelectStyles}
-                  isSearchable
-                  menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                />
-              </div>
-
-              {(search || statusFilter !== "all" || counselorFilter !== "all") && (
-                <button
-                  type="button"
-                  className="cntr-btn-reset"
-                  onClick={() => {
-                    setSearch("");
-                    setStatusFilter("all");
-                    setCounselorFilter("all");
-                  }}
-                >
-                  <RotateCcw size={13} /> Reset
-                </button>
-              )}
-
-              {embedded && (
-                <button type="button" className="cntr-btn-create" onClick={openCreateModal}>
-                  <Plus size={14} /> Add Centre
-                </button>
-              )}
-            </div>
+        {/* Right: Clean Standard Dropdown Controls */}
+        <div className="cv-controls-group">
+          {/* Status Dropdown */}
+          <div className="cv-select-wrap">
+            <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
+            <select
+              className="cv-native-select cv-select-with-lead"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="all">All Statuses ({totalCount})</option>
+              <option value="active">Active Only ({activeCount})</option>
+              <option value="inactive">Inactive Only ({inactiveCount})</option>
+            </select>
           </div>
 
-          {/* Bulk Action Bar */}
-          {selectedIds.length > 0 && (
-            <div className="cntr-bulk-bar">
-              <div className="cntr-bulk-left">
-                <CheckCircle2 size={16} />
-                <span>{selectedIds.length} centre(s) selected</span>
-              </div>
-              <div className="cntr-bulk-actions">
-                <button
-                  type="button"
-                  className="cntr-bulk-btn cntr-bulk-btn-active"
-                  onClick={() => handleBulkStatus(1)}
-                >
-                  Set Active
-                </button>
-                <button
-                  type="button"
-                  className="cntr-bulk-btn cntr-bulk-btn-inactive"
-                  onClick={() => handleBulkStatus(0)}
-                >
-                  Set Inactive
-                </button>
-                <button
-                  type="button"
-                  className="cntr-bulk-btn cntr-bulk-btn-delete"
-                  onClick={handleBulkDelete}
-                >
-                  <Trash2 size={13} /> Delete Selected
-                </button>
-              </div>
-            </div>
+          {/* Counselor Dropdown */}
+          <div className="cv-select-wrap">
+            <UserCheck size={13} className="cv-select-lead-icon cv-lead-blue" />
+            <select
+              className="cv-native-select cv-select-with-lead"
+              value={counselorFilter}
+              onChange={(e) => setCounselorFilter(e.target.value)}
+              style={{ minWidth: "180px" }}
+            >
+              <option value="all">All Counselors ({counselors.length})</option>
+              {counselors.map((c) => (
+                <option key={c.ID} value={String(c.ID)}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Sort By Dropdown */}
+          <div className="cv-select-wrap">
+            <ArrowUpDown size={13} className="cv-select-lead-icon cv-lead-indigo" />
+            <select
+              className="cv-native-select cv-select-with-lead"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+            >
+              <option value="id-desc">Latest First (ID)</option>
+              <option value="name-asc">Centre Name (A-Z)</option>
+              <option value="batches-desc">Most Batches</option>
+            </select>
+          </div>
+
+          {/* Reset Filters Button (Shown when filters differ from defaults) */}
+          {(search || statusFilter !== "all" || counselorFilter !== "all" || sortBy !== "id-desc") && (
+            <button
+              type="button"
+              className="cv-btn-secondary"
+              onClick={handleResetFilters}
+              title="Reset all filters"
+            >
+              <RotateCcw size={13} />
+              <span>Reset</span>
+            </button>
           )}
 
-          {/* Centre Details Data Table */}
-          <div className="cntr-table-card">
-            <div className="cntr-table-responsive">
-              <table className="cntr-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: "45px", textAlign: "center" }}>
-                      <input
-                        type="checkbox"
-                        checked={
-                          filteredBranches.length > 0 &&
-                          selectedIds.length === filteredBranches.length
-                        }
-                        onChange={handleSelectAll}
-                      />
-                    </th>
-                    <th style={{ width: "60px", textAlign: "center" }}>ID</th>
-                    <th>CENTRE / CAMPUS</th>
-                    <th>ACADEMIC COUNSELOR</th>
-                    <th style={{ textAlign: "center", width: "140px" }}>BATCHES</th>
-                    <th style={{ textAlign: "center", width: "120px" }}>STATUS</th>
-                    <th style={{ textAlign: "center", width: "160px" }}>CREATED ON</th>
-                    <th style={{ textAlign: "right", width: "120px", paddingRight: "20px" }}>ACTIONS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loadingBranches ? (
-                    <tr>
-                      <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                        Loading Coaching Centres from MySQL database...
-                      </td>
-                    </tr>
-                  ) : filteredBranches.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                        No coaching centres found matching your search criteria.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredBranches.map((item) => {
-                      const isSelected = selectedIds.includes(item.ID);
-                      const isActive = Number(item.status) === 1;
-                      const avatar = getAvatarStyle(item.branchname, item.ID);
-                      const initial = item.branchname ? item.branchname.charAt(0).toUpperCase() : "C";
-                      const centreBatches = getBranchBatches(item.branchname, item.ID);
+          {/* Refresh Button */}
+          <button
+            type="button"
+            className={`cv-btn-icon-refresh ${loading ? "cv-spinning" : ""}`}
+            onClick={fetchData}
+            title="Refresh centres"
+          >
+            <RotateCw size={16} />
+          </button>
+        </div>
+      </div>
 
-                      return (
-                        <tr key={item.ID} className={isSelected ? "cntr-row-selected" : ""}>
-                          <td style={{ textAlign: "center" }}>
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => handleSelectOne(item.ID)}
-                            />
-                          </td>
-
-                          <td style={{ textAlign: "center", fontWeight: 700, color: "#64748b" }}>
-                            #{item.ID}
-                          </td>
-
-                          {/* Centre Title Cell */}
-                          <td>
-                            <div className="cntr-title-cell">
-                              <div
-                                className="cntr-avatar"
-                                style={{
-                                  background: avatar.bg,
-                                  color: avatar.color,
-                                  border: `1px solid ${avatar.border}`,
-                                }}
-                              >
-                                {initial}
-                              </div>
-                              <div
-                                className="cntr-name-wrap"
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => openViewDetail(item)}
-                                title="Click to view full centre details and assigned batches"
-                                style={{ cursor: "pointer" }}
-                              >
-                                <span className="cntr-name">{item.branchname}</span>
-                                <span className="cntr-address-sub">
-                                  <MapPin size={11} />
-                                  {item.address || "Main City Campus, Regional Zone"}
-                                </span>
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* Counselor Cell */}
-                          <td>
-                            <div className="cntr-counselor-cell">
-                              <span className="cntr-counselor-badge">
-                                <UserCheck size={13} style={{ color: "#2563eb" }} />
-                                <span>{item.counselor_name || "Faculty Counselor"}</span>
-                                {item.assignid > 0 && (
-                                  <span className="cntr-counselor-id">[#{item.assignid}]</span>
-                                )}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* Batches count */}
-                          <td style={{ textAlign: "center" }}>
-                            <button
-                              type="button"
-                              onClick={() => openViewDetail(item)}
-                              style={{
-                                background: centreBatches.length > 0 ? "#eff6ff" : "#f1f5f9",
-                                color: centreBatches.length > 0 ? "#1d4ed8" : "#64748b",
-                                border: centreBatches.length > 0 ? "1px solid #bfdbfe" : "1px solid #e2e8f0",
-                                padding: "4px 10px",
-                                borderRadius: "6px",
-                                fontSize: "12px",
-                                fontWeight: 700,
-                                cursor: "pointer",
-                              }}
-                              title="View assigned batches"
-                            >
-                              {centreBatches.length} {centreBatches.length === 1 ? "Batch" : "Batches"}
-                            </button>
-                          </td>
-
-                          {/* Status */}
-                          <td style={{ textAlign: "center" }}>
-                            <span className={`cntr-status-badge ${isActive ? "cntr-status-active" : "cntr-status-inactive"}`}>
-                              <span className="cntr-dot"></span>
-                              <span>{isActive ? "Active" : "Inactive"}</span>
-                            </span>
-                          </td>
-
-                          {/* Created Date */}
-                          <td style={{ textAlign: "center", fontSize: "12.5px", color: "#64748b" }}>
-                            <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                              <Clock size={12} style={{ color: "#94a3b8" }} />
-                              <span>{item.createdon || "18/07/2025"}</span>
-                            </div>
-                          </td>
-
-                          {/* Actions */}
-                          <td style={{ textAlign: "right", paddingRight: "20px" }}>
-                            <div className="cntr-actions-cell">
-                              <button
-                                type="button"
-                                className="cntr-btn-icon cntr-btn-view"
-                                onClick={() => openViewDetail(item)}
-                                title="View Centre Details"
-                              >
-                                <Eye size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="cntr-btn-icon cntr-btn-edit"
-                                onClick={() => openEditModal(item)}
-                                title="Edit Centre"
-                              >
-                                <Pencil size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="cntr-btn-icon cntr-btn-delete"
-                                onClick={() => handleDeleteCentre(item.ID, item.branchname)}
-                                title="Delete Centre"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+      {/* Bulk Action Banner */}
+      {selectedIds.length > 0 && (
+        <div className="cv-bulk-banner">
+          <div className="cv-bulk-info">
+            <CheckCircle2 size={16} />
+            <span>{selectedIds.length} centre(s) selected</span>
           </div>
-        </>
+          <div className="cv-bulk-buttons">
+            <button
+              type="button"
+              className="cv-btn-bulk cv-btn-bulk-active"
+              onClick={() => handleBulkStatus(1)}
+            >
+              Mark Active
+            </button>
+            <button
+              type="button"
+              className="cv-btn-bulk cv-btn-bulk-inactive"
+              onClick={() => handleBulkStatus(0)}
+            >
+              Mark Inactive
+            </button>
+            <button
+              type="button"
+              className="cv-btn-bulk cv-btn-bulk-clear"
+              onClick={() => setSelectedIds([])}
+            >
+              Clear Selection
+            </button>
+          </div>
+        </div>
       )}
 
-      {/* -----------------------------------------------------------------------
-          TAB 2: PARTNER COLLEGES & UNIVERSITIES
-          ----------------------------------------------------------------------- */}
-      {activeTab === "colleges" && (
-        <>
-          {/* Filter Toolbar for Colleges */}
-          <div className="cntr-toolbar">
-            <div className="cntr-toolbar-left">
-              <div className="cntr-search-box">
-                <Search size={15} className="cntr-search-icon" />
-                <input
-                  type="text"
-                  className="cntr-search-input"
-                  placeholder="Search partner college, contact person, city..."
-                  value={collegeSearch}
-                  onChange={(e) => setCollegeSearch(e.target.value)}
-                />
-              </div>
+      {/* Table Card */}
+      <div className="cv-table-card">
+        <div className="cv-table-responsive">
+          <table className="cv-modern-table">
+            <thead>
+              <tr>
+                <th style={{ width: "42px", textAlign: "center" }}>
+                  <input
+                    type="checkbox"
+                    checked={
+                      filteredBranches.length > 0 &&
+                      filteredBranches.every((b) => selectedIds.includes(b.ID))
+                    }
+                    onChange={handleSelectAll}
+                  />
+                </th>
+                <th style={{ width: "65px", textAlign: "center" }}>ID</th>
+                <th>CENTRE / CAMPUS</th>
+                <th>ASSIGNED COUNSELOR</th>
+                <th style={{ textAlign: "center", width: "140px" }}>BATCHES RUNNING</th>
+                <th style={{ textAlign: "center", width: "120px" }}>STATUS</th>
+                <th style={{ textAlign: "center", width: "130px" }}>CREATED DATE</th>
+                <th style={{ textAlign: "right", width: "130px", paddingRight: "20px" }}>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="cv-empty-cell">
+                    <div className="cv-empty-state">
+                      <div className="cv-empty-icon-wrapper">
+                        <RotateCw size={28} className="cv-spinning" />
+                      </div>
+                      <h4>Loading Coaching Centres...</h4>
+                      <p>Connecting to database and compiling campus directory.</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredBranches.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="cv-empty-cell">
+                    <div className="cv-empty-state">
+                      <div className="cv-empty-icon-wrapper">
+                        <Building size={28} />
+                      </div>
+                      <h4>No Coaching Centres Found</h4>
+                      <p>Try adjusting your search query or clear your filter selections.</p>
+                      {(search || statusFilter !== "all" || counselorFilter !== "all") && (
+                        <button
+                          type="button"
+                          className="cv-btn-secondary"
+                          onClick={handleResetFilters}
+                        >
+                          <RotateCcw size={13} />
+                          <span>Reset Filters</span>
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                paginatedBranches.map((item) => {
+                  const isSelected = selectedIds.includes(item.ID);
+                  const isActive = Number(item.status) === 1;
+                  const avatar = getAvatarStyle(item.branchname, item.ID);
+                  const initial = item.branchname ? item.branchname.charAt(0).toUpperCase() : "C";
+                  const centreBatches = getBranchBatches(item.branchname);
 
-              <div className="cntr-pills-group">
-                <button
-                  type="button"
-                  className={`cntr-pill-item ${collegeStatusFilter === "all" ? "active" : ""}`}
-                  onClick={() => setCollegeStatusFilter("all")}
+                  return (
+                    <tr key={item.ID} className={isSelected ? "cv-row-selected" : ""}>
+                      <td style={{ textAlign: "center", position: "relative" }}>
+                        <span
+                          className="cv-row-status-strip"
+                          style={{
+                            backgroundColor: isActive ? "#10b981" : "#ef4444",
+                          }}
+                          title={isActive ? "Status: Active" : "Status: Inactive"}
+                        />
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => handleToggleSelect(item.ID)}
+                        />
+                      </td>
+
+                      <td style={{ textAlign: "center", fontWeight: 700, color: "#64748b" }}>
+                        #{item.ID}
+                      </td>
+
+                      {/* Centre Name & Address Stack */}
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                          <div
+                            className="cntr-avatar-badge"
+                            style={{
+                              background: avatar.bg,
+                              color: avatar.color,
+                              border: `1px solid ${avatar.border}`,
+                            }}
+                          >
+                            {initial}
+                          </div>
+                          <div className="cntr-name-stack">
+                            <span className="cntr-name-title">{item.branchname}</span>
+                            <span className="cntr-address-sub">
+                              <MapPin size={11} />
+                              {item.address || "Main City Campus, Regional Zone"}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Counselor Cell */}
+                      <td>
+                        <span
+                          className={`cntr-counselor-badge ${
+                            item.assignid > 0 ? "cntr-counselor-badge-assigned" : ""
+                          }`}
+                        >
+                          <UserCheck size={13} style={{ color: item.assignid > 0 ? "#2563eb" : "#64748b" }} />
+                          <span>{item.counselor_name}</span>
+                          {item.assignid > 0 && <span style={{ opacity: 0.65 }}>[#{item.assignid}]</span>}
+                        </span>
+                      </td>
+
+                      {/* Batches running badge (Interactive detail opener) */}
+                      <td style={{ textAlign: "center" }}>
+                        <button
+                          type="button"
+                          className={`cntr-batch-pill ${
+                            centreBatches.length > 0 ? "cntr-batch-pill-active" : "cntr-batch-pill-empty"
+                          }`}
+                          onClick={() => openViewDetail(item)}
+                          title="Click to view assigned batches"
+                        >
+                          <GraduationCap size={13} />
+                          <span>
+                            {centreBatches.length} {centreBatches.length === 1 ? "Batch" : "Batches"}
+                          </span>
+                        </button>
+                      </td>
+
+                      {/* Status */}
+                      <td style={{ textAlign: "center" }}>
+                        <span
+                          className={`cv-status-pill ${
+                            isActive ? "cv-status-pill-active" : "cv-status-pill-inactive"
+                          }`}
+                        >
+                          <span
+                            className={isActive ? "cv-status-dot-active" : "cv-status-dot-inactive"}
+                          ></span>
+                          <span>{isActive ? "Active" : "Inactive"}</span>
+                        </span>
+                      </td>
+
+                      {/* Created Date */}
+                      <td style={{ textAlign: "center", fontSize: "12.5px", color: "#64748b" }}>
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                          <Clock size={12} style={{ color: "#94a3b8" }} />
+                          <span>{item.createdon || "18/07/2025"}</span>
+                        </div>
+                      </td>
+
+                      {/* Actions */}
+                      <td style={{ textAlign: "right", paddingRight: "20px" }}>
+                        <div className="cv-actions-row" style={{ justifyContent: "flex-end" }}>
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-report"
+                            onClick={() => openViewDetail(item)}
+                            title="View Centre Details"
+                          >
+                            <Eye size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-edit"
+                            onClick={() => openEditModal(item)}
+                            title="Edit Centre"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-delete"
+                            onClick={() => handleDeleteCentre(item.ID, item.branchname)}
+                            title="Delete Centre"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Table Footer / Pagination */}
+        {!loading && filteredBranches.length > 0 && (
+          <div className="cv-table-footer">
+            <div className="cv-footer-left">
+              <span>
+                Showing <b>{(currentPage - 1) * pageSize + 1}</b> to{" "}
+                <b>{Math.min(currentPage * pageSize, filteredBranches.length)}</b> of{" "}
+                <b>{filteredBranches.length}</b> centres
+              </span>
+              <div className="cv-page-size-selector">
+                <span>Per page:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="cv-page-select"
                 >
-                  All ({totalColleges})
-                </button>
-                <button
-                  type="button"
-                  className={`cntr-pill-item ${collegeStatusFilter === "active" ? "active" : ""}`}
-                  onClick={() => setCollegeStatusFilter("active")}
-                >
-                  Active ({activeColleges})
-                </button>
-                <button
-                  type="button"
-                  className={`cntr-pill-item ${collegeStatusFilter === "inactive" ? "active" : ""}`}
-                  onClick={() => setCollegeStatusFilter("inactive")}
-                >
-                  Inactive ({totalColleges - activeColleges})
-                </button>
+                  <option value={10}>10</option>
+                  <option value={15}>15</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
               </div>
             </div>
 
-            <div className="cntr-toolbar-right">
-              <button type="button" className="cntr-btn-create" onClick={openCreateCollege}>
-                <Plus size={14} /> Add Partner College
+            <div className="cv-pagination-nav">
+              <button
+                type="button"
+                className="cv-page-btn"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                title="Previous page"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter(
+                  (p) =>
+                    p === 1 ||
+                    p === totalPages ||
+                    Math.abs(p - currentPage) <= 1
+                )
+                .map((p, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  return (
+                    <div key={p} style={{ display: "inline-flex", alignItems: "center" }}>
+                      {prev && p - prev > 1 && (
+                        <span className="cv-page-ellipsis">...</span>
+                      )}
+                      <button
+                        type="button"
+                        className={`cv-page-btn ${
+                          currentPage === p ? "cv-page-btn-active" : ""
+                        }`}
+                        onClick={() => setCurrentPage(p)}
+                      >
+                        {p}
+                      </button>
+                    </div>
+                  );
+                })}
+              <button
+                type="button"
+                className="cv-page-btn"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                title="Next page"
+              >
+                <ChevronRight size={16} />
               </button>
             </div>
           </div>
-
-          {/* Colleges Table */}
-          <div className="cntr-table-card">
-            <div className="cntr-table-responsive">
-              <table className="cntr-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: "60px", textAlign: "center" }}>ID</th>
-                    <th>COLLEGE / INSTITUTION</th>
-                    <th>CONTACT PERSON</th>
-                    <th>CITY / REGION</th>
-                    <th style={{ textAlign: "center", width: "120px" }}>STATUS</th>
-                    <th style={{ textAlign: "right", width: "180px", paddingRight: "20px" }}>ACTIONS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loadingColleges ? (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                        Loading Partner Colleges from database...
-                      </td>
-                    </tr>
-                  ) : filteredColleges.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                        No partner colleges found.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredColleges.map((col) => {
-                      const isActive = Number(col.status) === 1;
-                      const avatar = getAvatarStyle(col.collegename, col.ID);
-                      const initial = col.collegename ? col.collegename.charAt(0).toUpperCase() : "C";
-
-                      return (
-                        <tr key={col.ID}>
-                          <td style={{ textAlign: "center", fontWeight: 700, color: "#64748b" }}>
-                            #{col.ID}
-                          </td>
-
-                          <td>
-                            <div className="cntr-title-cell">
-                              <div
-                                className="cntr-avatar"
-                                style={{
-                                  background: avatar.bg,
-                                  color: avatar.color,
-                                  border: `1px solid ${avatar.border}`,
-                                }}
-                              >
-                                {initial}
-                              </div>
-                              <div className="cntr-name-wrap">
-                                <span className="cntr-name">{col.collegename || "Partner College"}</span>
-                                <span className="cntr-address-sub">
-                                  <Mail size={11} /> {col.email || "No email"}
-                                </span>
-                              </div>
-                            </div>
-                          </td>
-
-                          <td>
-                            <div style={{ fontWeight: 600, color: "#1e293b" }}>{col.name || "-"}</div>
-                            {col.contact && (
-                              <div style={{ fontSize: "12px", color: "#2563eb", display: "inline-flex", alignItems: "center", gap: "3px" }}>
-                                <Phone size={10} /> {col.contact}
-                              </div>
-                            )}
-                          </td>
-
-                          <td>
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "#475569" }}>
-                              <MapPin size={12} style={{ color: "#94a3b8" }} />
-                              <span>{col.city || "Headquarters"}</span>
-                            </span>
-                          </td>
-
-                          <td style={{ textAlign: "center" }}>
-                            <span className={`cntr-status-badge ${isActive ? "cntr-status-active" : "cntr-status-inactive"}`}>
-                              <span className="cntr-dot"></span>
-                              <span>{isActive ? "Active" : "Inactive"}</span>
-                            </span>
-                          </td>
-
-                          <td style={{ textAlign: "right", paddingRight: "20px" }}>
-                            <div className="cntr-actions-cell">
-                              <button
-                                type="button"
-                                style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "4px",
-                                  background: "#eff6ff",
-                                  color: "#1d4ed8",
-                                  border: "1px solid #bfdbfe",
-                                  padding: "4px 8px",
-                                  borderRadius: "6px",
-                                  fontSize: "12px",
-                                  fontWeight: 600,
-                                  cursor: "pointer",
-                                }}
-                                onClick={() => handleCollegeAccess(col)}
-                                title="Login directly to College Partner Dashboard"
-                              >
-                                <LogIn size={12} /> Access
-                              </button>
-                              <button
-                                type="button"
-                                className="cntr-btn-icon cntr-btn-edit"
-                                onClick={() => openEditCollege(col)}
-                                title="Edit College"
-                              >
-                                <Pencil size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="cntr-btn-icon cntr-btn-delete"
-                                onClick={() => handleDeleteCollege(col.ID, col.collegename)}
-                                title="Delete College"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
-      )}
+        )}
+      </div>
 
       {/* -----------------------------------------------------------------------
-          SLIDE-IN RIGHT DRAWER: CREATE / EDIT CENTRE
+          MODAL 1: CREATE / EDIT CENTRE
           ----------------------------------------------------------------------- */}
-      {showDrawer && (
-        <div className="cntr-drawer-overlay" onClick={() => setShowDrawer(false)}>
-          <div className="cntr-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="cntr-drawer-header">
-              <div className="cntr-drawer-title-wrap">
-                <div className="cntr-drawer-title-icon">
-                  <Building size={18} />
+      {showModal && (
+        <div className="cv-modal-backdrop" onClick={() => setShowModal(false)}>
+          <div className="cv-modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="cv-modal-header">
+              <div className="cv-modal-title-group">
+                <div className="cv-modal-icon-badge" style={{ background: "#eff6ff", color: "#2563eb" }}>
+                  <Building size={20} />
                 </div>
-                <h3>{editingItem ? `Edit Centre: ${editingItem.branchname}` : "Create New Coaching Centre"}</h3>
+                <div>
+                  <h3 className="cv-modal-title">
+                    {editingItem ? `Edit Centre: ${editingItem.branchname}` : "Create New Coaching Centre"}
+                  </h3>
+                  <p className="cv-modal-subtitle">
+                    Configure branch identity, campus location, and assigned branch manager
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
-                className="cntr-drawer-close"
-                onClick={() => setShowDrawer(false)}
+                className="cv-modal-close"
+                onClick={() => setShowModal(false)}
               >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSaveCentre} style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
-              <div className="cntr-drawer-body">
-                <div className="cntr-form-group">
-                  <label className="cntr-form-label">
-                    Centre / Campus Name <span className="req">*</span>
+            <form onSubmit={handleSaveCentre}>
+              <div className="cv-modal-body">
+                <div className="cv-form-group">
+                  <label className="cv-form-label">
+                    Centre / Campus Name <span style={{ color: "#ef4444" }}>*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    className="cntr-form-input"
+                    className="cv-form-input"
                     placeholder="e.g. Hauz Khas, Mumbai - Andheri, Lucknow, Jaipur"
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
                   />
                 </div>
 
-                <div className="cntr-form-group">
-                  <label className="cntr-form-label">Location / Address Details</label>
+                <div className="cv-form-group">
+                  <label className="cv-form-label">Location / Address Details</label>
                   <textarea
-                    className="cntr-form-textarea"
+                    rows={3}
+                    className="cv-form-textarea"
                     placeholder="Full campus street address, building, landmark, pincode..."
                     value={formAddress}
                     onChange={(e) => setFormAddress(e.target.value)}
                   />
                 </div>
 
-                <div className="cntr-form-group">
-                  <label className="cntr-form-label">Assigned Academic Counselor / Branch Manager</label>
-                  <Select
-                    options={[
-                      { value: "0", label: "-- Select Counselor --" },
-                      ...counselors.map((c) => ({
-                        value: String(c.ID),
-                        label: `[#${c.ID}] ${c.name} ${c.email ? `(${c.email})` : ""}`,
-                      })),
-                    ]}
-                    value={
-                      formAssignId
-                        ? {
-                            value: String(formAssignId),
-                            label: counselors.find((c) => c.ID === formAssignId)?.name
-                              ? `[#${formAssignId}] ${counselors.find((c) => c.ID === formAssignId)?.name}`
-                              : `[#${formAssignId}] Assigned Staff`,
-                          }
-                        : { value: "0", label: "-- Select Counselor --" }
-                    }
-                    onChange={(opt) => setFormAssignId(opt ? Number(opt.value) : 0)}
-                    styles={standard38SelectStyles}
-                    isSearchable
-                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                  />
+                <div className="cv-form-group">
+                  <label className="cv-form-label">Assigned Branch Counselor / Manager</label>
+                  <select
+                    className="cv-form-select"
+                    value={formAssignId}
+                    onChange={(e) => setFormAssignId(Number(e.target.value))}
+                  >
+                    <option value={0}>-- Unassigned --</option>
+                    {counselors.map((c) => (
+                      <option key={c.ID} value={c.ID}>
+                        [#{c.ID}] {c.name} {c.email ? `(${c.email})` : ""}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                <div className="cntr-form-group">
-                  <label className="cntr-form-label">Operational Status</label>
-                  <Select
-                    options={[
-                      { value: "1", label: "Active (Operational)" },
-                      { value: "0", label: "Inactive (Temporarily Suspended)" },
-                    ]}
-                    value={{
-                      value: String(formStatus),
-                      label: formStatus === 1 ? "Active (Operational)" : "Inactive (Temporarily Suspended)",
-                    }}
-                    onChange={(opt) => setFormStatus(opt ? Number(opt.value) : 1)}
-                    styles={standard38SelectStyles}
-                    isSearchable={false}
-                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                  />
+                <div className="cv-form-group">
+                  <label className="cv-form-label">Operational Status</label>
+                  <select
+                    className="cv-form-select"
+                    value={formStatus}
+                    onChange={(e) => setFormStatus(Number(e.target.value))}
+                  >
+                    <option value={1}>Active &amp; Operational</option>
+                    <option value={0}>Disabled / Archived</option>
+                  </select>
                 </div>
               </div>
 
-              <div className="cntr-drawer-footer">
+              <div className="cv-modal-footer">
                 <button
                   type="button"
-                  className="cntr-btn-cancel"
-                  onClick={() => setShowDrawer(false)}
+                  className="cv-btn-modal-cancel"
+                  onClick={() => setShowModal(false)}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="cntr-btn-submit"
+                  className="cv-btn-modal-submit"
                 >
-                  {submitting ? "Saving..." : editingItem ? "Update Centre" : "Create Centre"}
+                  <Save size={15} />
+                  <span>{submitting ? "Saving..." : "Save Centre"}</span>
                 </button>
               </div>
             </form>
@@ -1158,247 +986,154 @@ export const CentreDetailsView = ({ onRefresh, embedded = false, initialTab = "c
       )}
 
       {/* -----------------------------------------------------------------------
-          MODAL: VIEW CENTRE PROFILE & BATCHES
+          MODAL 2: VIEW CENTRE DETAILS & ASSIGNED BATCHES
           ----------------------------------------------------------------------- */}
       {showDetailModal && detailItem && (
-        <div className="cntr-modal-overlay" onClick={() => setShowDetailModal(false)}>
-          <div className="cntr-modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="cntr-modal-header">
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <Building size={20} />
-                <h3>Centre Overview: {detailItem.branchname}</h3>
+        <div className="cv-modal-backdrop" onClick={() => setShowDetailModal(false)}>
+          <div
+            className="cv-modal-dialog"
+            style={{ maxWidth: "620px" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="cv-modal-header">
+              <div className="cv-modal-title-group">
+                <div className="cv-modal-icon-badge" style={{ background: "#ecfdf5", color: "#059669" }}>
+                  <Building size={20} />
+                </div>
+                <div>
+                  <h3 className="cv-modal-title">{detailItem.branchname}</h3>
+                  <p className="cv-modal-subtitle">
+                    Campus Profile &bull; Centre #{detailItem.ID} &bull;{" "}
+                    {Number(detailItem.status) === 1 ? "Active" : "Inactive"}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
-                className="cntr-drawer-close"
-                style={{ color: "#fff" }}
+                className="cv-modal-close"
                 onClick={() => setShowDetailModal(false)}
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="cntr-modal-body">
-              <div style={{ display: "flex", alignItems: "center", gap: "14px", padding: "16px", background: "#f8fafc", borderRadius: "10px", border: "1px solid #e2e8f0", marginBottom: "16px" }}>
-                <div style={{ width: "48px", height: "48px", borderRadius: "10px", background: "#dbeafe", color: "#1d4ed8", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "20px", fontWeight: 800 }}>
-                  {detailItem.branchname ? detailItem.branchname.charAt(0).toUpperCase() : "C"}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: "16px", fontWeight: 800, color: "#0f172a" }}>
-                    {detailItem.branchname}
-                  </div>
-                  <div style={{ fontSize: "12.5px", color: "#64748b", display: "flex", alignItems: "center", gap: "4px", marginTop: "2px" }}>
-                    <MapPin size={12} /> {detailItem.address || "Pahal Design Regional Study Campus"}
-                  </div>
-                </div>
-                <span className={`cntr-status-badge ${Number(detailItem.status) === 1 ? "cntr-status-active" : "cntr-status-inactive"}`}>
-                  <span className="cntr-dot"></span>
-                  <span>{Number(detailItem.status) === 1 ? "Active Centre" : "Inactive"}</span>
-                </span>
-              </div>
-
-              {/* Counselor Information */}
-              <div style={{ background: "#f8fafc", padding: "14px 16px", borderRadius: "8px", border: "1px solid #e2e8f0", marginBottom: "16px" }}>
-                <div style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "6px" }}>
-                  Assigned Academic Counselor / Head
-                </div>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontWeight: 700, fontSize: "14px", color: "#1e293b" }}>
-                    {detailItem.counselor_name || "Head Counselor"}
-                  </span>
-                  {detailItem.assignid > 0 && (
-                    <span style={{ fontSize: "12px", background: "#e2e8f0", color: "#475569", padding: "2px 8px", borderRadius: "4px", fontWeight: 600 }}>
-                      User ID: #{detailItem.assignid}
+            <div className="cv-modal-body">
+              {/* Campus Hero Card */}
+              <div className="cntr-detail-hero">
+                <div className="cntr-detail-grid">
+                  <div className="cntr-detail-item">
+                    <span className="cntr-detail-label">Campus Location</span>
+                    <span className="cntr-detail-val">
+                      {detailItem.address || "Main City Campus, Regional Zone"}
                     </span>
-                  )}
+                  </div>
+                  <div className="cntr-detail-item">
+                    <span className="cntr-detail-label">Assigned Counselor</span>
+                    <span className="cntr-detail-val">
+                      {detailItem.counselor_name || "Unassigned"}
+                    </span>
+                  </div>
+                  <div className="cntr-detail-item">
+                    <span className="cntr-detail-label">Operational Status</span>
+                    <span className="cntr-detail-val">
+                      {Number(detailItem.status) === 1 ? "Operational (Active)" : "Archived (Inactive)"}
+                    </span>
+                  </div>
+                  <div className="cntr-detail-item">
+                    <span className="cntr-detail-label">Registration Date</span>
+                    <span className="cntr-detail-val">
+                      {detailItem.createdon || "18/07/2025"}
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              {/* Scheduled Batches at this Centre */}
+              {/* Batches running at this centre */}
               <div>
-                <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", marginBottom: "10px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span>Active Batches Scheduled at this Centre</span>
-                  <span style={{ fontSize: "12px", color: "#2563eb" }}>
-                    {getBranchBatches(detailItem.branchname, detailItem.ID).length} Batches
+                <div className="cntr-detail-batches-title">
+                  <h4>
+                    <GraduationCap size={16} style={{ color: "#2563eb" }} />
+                    Active Batches Running at this Centre
+                  </h4>
+                  <span className="cntr-batch-pill cntr-batch-pill-active">
+                    {getBranchBatches(detailItem.branchname).length} Batches
                   </span>
                 </div>
 
-                {getBranchBatches(detailItem.branchname, detailItem.ID).length === 0 ? (
-                  <div style={{ padding: "20px", background: "#f8fafc", borderRadius: "8px", textAlign: "center", color: "#64748b", fontSize: "13px" }}>
-                    No ongoing batches currently assigned to this centre.
+                {getBranchBatches(detailItem.branchname).length === 0 ? (
+                  <div
+                    style={{
+                      background: "#f8fafc",
+                      border: "1px dashed #cbd5e1",
+                      borderRadius: "8px",
+                      padding: "24px 16px",
+                      textAlign: "center",
+                      color: "#64748b",
+                      fontSize: "13px",
+                    }}
+                  >
+                    No academic batches currently allocated to {detailItem.branchname}.
                   </div>
                 ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {getBranchBatches(detailItem.branchname, detailItem.ID).map((b) => (
-                      <div
-                        key={b.ID}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          padding: "10px 14px",
-                          background: "#ffffff",
-                          border: "1px solid #e2e8f0",
-                          borderRadius: "8px",
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: "13.5px", color: "#0f172a" }}>
-                            {b.batchname}
-                          </div>
-                          <div style={{ fontSize: "12px", color: "#64748b" }}>
-                            Course: {b.coursename || b.package || "Design Prep"} &bull; Year: {b.year || "2026"}
-                          </div>
-                        </div>
-                        <span className={`cntr-status-badge ${Number(b.status) === 1 ? "cntr-status-active" : "cntr-status-inactive"}`} style={{ fontSize: "11px", padding: "2px 8px" }}>
-                          {Number(b.status) === 1 ? "Active" : "Closed"}
-                        </span>
-                      </div>
-                    ))}
+                  <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden" }}>
+                    <table className="cv-modern-table" style={{ fontSize: "12.5px" }}>
+                      <thead>
+                        <tr>
+                          <th>BATCH NAME</th>
+                          <th>COURSE</th>
+                          <th>MODE</th>
+                          <th>TIMING</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {getBranchBatches(detailItem.branchname).map((b) => (
+                          <tr key={b.ID || b.id}>
+                            <td style={{ fontWeight: 650, color: "#1e293b" }}>{b.batch_name}</td>
+                            <td style={{ color: "#475569" }}>{b.course_name || "Design Foundation"}</td>
+                            <td>
+                              <span
+                                style={{
+                                  fontSize: "11px",
+                                  fontWeight: 700,
+                                  padding: "2px 6px",
+                                  borderRadius: "4px",
+                                  background: (b.type || "").toLowerCase() === "online" ? "#eef2ff" : "#ecfdf5",
+                                  color: (b.type || "").toLowerCase() === "online" ? "#4338ca" : "#065f46",
+                                }}
+                              >
+                                {b.type || "Offline"}
+                              </span>
+                            </td>
+                            <td style={{ color: "#64748b" }}>{b.batch_time || "10:00 AM - 01:00 PM"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </div>
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* -----------------------------------------------------------------------
-          MODAL: ADD / EDIT PARTNER COLLEGE
-          ----------------------------------------------------------------------- */}
-      {showCollegeModal && (
-        <div className="cntr-modal-overlay" onClick={() => setShowCollegeModal(false)}>
-          <div className="cntr-modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="cntr-modal-header">
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <Building2 size={20} />
-                <h3>{editingCollege ? "Edit Partner College" : "Register New Partner College"}</h3>
-              </div>
+            <div className="cv-modal-footer">
               <button
                 type="button"
-                className="cntr-drawer-close"
-                style={{ color: "#fff" }}
-                onClick={() => setShowCollegeModal(false)}
+                className="cv-btn-modal-cancel"
+                onClick={() => setShowDetailModal(false)}
               >
-                <X size={18} />
+                Close
+              </button>
+              <button
+                type="button"
+                className="cv-btn-modal-submit"
+                onClick={() => {
+                  setShowDetailModal(false);
+                  openEditModal(detailItem);
+                }}
+              >
+                <Pencil size={14} />
+                <span>Edit Centre</span>
               </button>
             </div>
-
-            <form onSubmit={handleSaveCollege}>
-              <div className="cntr-modal-body">
-                <div className="cntr-form-group">
-                  <label className="cntr-form-label">
-                    College / Institution Name <span className="req">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    className="cntr-form-input"
-                    placeholder="e.g. National Institute of Design Partner Campus"
-                    value={formColName}
-                    onChange={(e) => setFormColName(e.target.value)}
-                  />
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
-                  <div className="cntr-form-group">
-                    <label className="cntr-form-label">Contact Person Name</label>
-                    <input
-                      type="text"
-                      className="cntr-form-input"
-                      placeholder="e.g. Dr. Rajesh Sharma"
-                      value={formColContactName}
-                      onChange={(e) => setFormColContactName(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="cntr-form-group">
-                    <label className="cntr-form-label">Contact Mobile</label>
-                    <input
-                      type="text"
-                      className="cntr-form-input"
-                      placeholder="e.g. 9876543210"
-                      value={formColContact}
-                      onChange={(e) => setFormColContact(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
-                  <div className="cntr-form-group">
-                    <label className="cntr-form-label">Official Email</label>
-                    <input
-                      type="email"
-                      className="cntr-form-input"
-                      placeholder="e.g. admissions@college.edu"
-                      value={formColEmail}
-                      onChange={(e) => setFormColEmail(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="cntr-form-group">
-                    <label className="cntr-form-label">City / Headquarters</label>
-                    <input
-                      type="text"
-                      className="cntr-form-input"
-                      placeholder="e.g. Delhi, Ahmedabad, Mumbai"
-                      value={formColCity}
-                      onChange={(e) => setFormColCity(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
-                  <div className="cntr-form-group">
-                    <label className="cntr-form-label">
-                      {editingCollege ? "New Password (Optional)" : "Portal Login Password"}
-                    </label>
-                    <input
-                      type="password"
-                      className="cntr-form-input"
-                      placeholder={editingCollege ? "Leave empty to keep current" : "Set login password"}
-                      value={formColPassword}
-                      onChange={(e) => setFormColPassword(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="cntr-form-group">
-                    <label className="cntr-form-label">Status</label>
-                    <Select
-                      options={[
-                        { value: "1", label: "Active" },
-                        { value: "0", label: "Inactive" },
-                      ]}
-                      value={{
-                        value: String(formColStatus),
-                        label: formColStatus === 1 ? "Active" : "Inactive",
-                      }}
-                      onChange={(opt) => setFormColStatus(opt ? Number(opt.value) : 1)}
-                      styles={standard38SelectStyles}
-                      isSearchable={false}
-                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="cntr-drawer-footer">
-                <button
-                  type="button"
-                  className="cntr-btn-cancel"
-                  onClick={() => setShowCollegeModal(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="cntr-btn-submit"
-                >
-                  {submitting ? "Saving..." : editingCollege ? "Update College" : "Register College"}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
@@ -1411,18 +1146,11 @@ export const CentreDetailsView = ({ onRefresh, embedded = false, initialTab = "c
 
   return (
     <AdminLayout
-      pageName="Centre &amp; Campus Directory"
-      subtitle="Overview and administrative management of all Pahal Design coaching centres and partner campuses across India"
-      actions={
-        <button
-          type="button"
-          className="cntr-btn-create"
-          onClick={activeTab === "centres" ? openCreateModal : openCreateCollege}
-        >
-          <Plus size={15} />
-          <span>{activeTab === "centres" ? "Add New Centre" : "Add Partner College"}</span>
-        </button>
-      }
+      title="Centre Details"
+      pageName="Centre Details"
+      icon={<Building size={24} className="lead-page-title-icon" />}
+      subtitle="Overview and administrative management of all Pahal Design coaching centres and campuses across India"
+      actions={centreActions}
     >
       {content}
     </AdminLayout>
