@@ -35,6 +35,8 @@ import { useAuth } from "../context/AuthContext";
 import { crmAPI } from "../services/api";
 import { getUserMainLandingRoute } from "../utils/userNavigation";
 import useDebounce from "../hooks/useDebounce";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import "./CoursesView.css";
 import "./CollegeDetailsPage.css";
@@ -481,39 +483,48 @@ const CollegeDetailsPage = () => {
 
           {/* Filter Controls Group */}
           <div className="cv-controls-group">
-            {/* Status Dropdown */}
-            <div className="cv-select-wrap">
-              <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
-              <select
-                className="cv-native-select cv-select-with-lead"
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
+            {/* Status Dropdown (React Select) */}
+            <div style={{ minWidth: "165px" }}>
+              <Select
+                options={[
+                  { value: "", label: `All Statuses (${totalCount})` },
+                  { value: "active", label: `Active Only (${activeCount})` },
+                  { value: "inactive", label: `Inactive Only (${inactiveCount})` },
+                ]}
+                value={
+                  statusFilter === ""
+                    ? { value: "", label: `All Statuses (${totalCount})` }
+                    : statusFilter === "active"
+                    ? { value: "active", label: `Active Only (${activeCount})` }
+                    : { value: "inactive", label: `Inactive Only (${inactiveCount})` }
+                }
+                onChange={(opt) => {
+                  setStatusFilter(opt ? opt.value : "");
                   setPage(1);
                 }}
-              >
-                <option value="">All Statuses ({totalCount})</option>
-                <option value="active">Active Only ({activeCount})</option>
-                <option value="inactive">Inactive Only ({inactiveCount})</option>
-              </select>
+                styles={standard38SelectStyles}
+                isSearchable={false}
+                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              />
             </div>
 
-            {/* City Dropdown */}
-            <div className="cv-select-wrap">
-              <MapPin size={13} className="cv-select-lead-icon cv-lead-blue" />
-              <select
-                className="cv-native-select cv-select-with-lead"
-                value={cityFilter}
-                onChange={(e) => setCityFilter(e.target.value)}
-                style={{ minWidth: "160px" }}
-              >
-                <option value="all">All Cities</option>
-                {cityOptions.map((city) => (
-                  <option key={city} value={city}>
-                    {city}
-                  </option>
-                ))}
-              </select>
+            {/* City Dropdown (React Select) */}
+            <div style={{ minWidth: "165px" }}>
+              <Select
+                options={[
+                  { value: "all", label: "All Cities" },
+                  ...cityOptions.map((c) => ({ value: c, label: c })),
+                ]}
+                value={
+                  cityFilter === "all"
+                    ? { value: "all", label: "All Cities" }
+                    : { value: cityFilter, label: cityFilter }
+                }
+                onChange={(opt) => setCityFilter(opt ? opt.value : "all")}
+                styles={standard38SelectStyles}
+                isSearchable={true}
+                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              />
             </div>
 
             {/* Sort Dropdown */}
@@ -596,6 +607,22 @@ const CollegeDetailsPage = () => {
 
         {/* Modern Table Card */}
         <div className="cv-table-card">
+          {/* Status Legend Bar (Green = Active, Red = Inactive) */}
+          <div className="cv-status-legend-bar">
+            <div className="cv-legend-container">
+              <span className="cv-legend-title">STATUS:</span>
+              <span className="cv-legend-item">
+                <span className="cv-legend-dot cv-legend-dot-active" /> Active
+              </span>
+              <span className="cv-legend-item">
+                <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
+              </span>
+            </div>
+            <div className="cv-table-total-count">
+              Total: <b>{displayedColleges.length}</b> colleges
+            </div>
+          </div>
+
           <div className="cv-table-responsive">
             <table className="cv-modern-table">
               <thead>

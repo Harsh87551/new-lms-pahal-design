@@ -510,22 +510,29 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
             </select>
           </div>
 
-          {/* Counselor Dropdown */}
-          <div className="cv-select-wrap">
-            <UserCheck size={13} className="cv-select-lead-icon cv-lead-blue" />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={counselorFilter}
-              onChange={(e) => setCounselorFilter(e.target.value)}
-              style={{ minWidth: "180px" }}
-            >
-              <option value="all">All Counselors ({counselors.length})</option>
-              {counselors.map((c) => (
-                <option key={c.ID} value={String(c.ID)}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+          {/* Counselor Dropdown (React Select) */}
+          <div style={{ minWidth: "210px" }}>
+            <Select
+              options={[
+                { value: "all", label: `All Counselors (${counselors.length})` },
+                ...counselors.map((c) => ({
+                  value: String(c.ID),
+                  label: c.name,
+                })),
+              ]}
+              value={
+                counselorFilter === "all"
+                  ? { value: "all", label: `All Counselors (${counselors.length})` }
+                  : {
+                      value: String(counselorFilter),
+                      label: counselors.find((c) => String(c.ID) === String(counselorFilter))?.name || "Selected",
+                    }
+              }
+              onChange={(opt) => setCounselorFilter(opt ? opt.value : "all")}
+              styles={standard38SelectStyles}
+              isSearchable={true}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+            />
           </div>
 
           {/* Sort By Dropdown */}
@@ -602,6 +609,22 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
 
       {/* Table Card */}
       <div className="cv-table-card">
+        {/* Status Legend Bar (Green = Active, Red = Inactive) */}
+        <div className="cv-status-legend-bar">
+          <div className="cv-legend-container">
+            <span className="cv-legend-title">STATUS:</span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot cv-legend-dot-active" /> Active
+            </span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
+            </span>
+          </div>
+          <div className="cv-table-total-count">
+            Total: <b>{filteredBranches.length}</b> centres
+          </div>
+        </div>
+
         <div className="cv-table-responsive">
           <table className="cv-modern-table">
             <thead>
@@ -936,18 +959,31 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
 
                 <div className="cv-form-group">
                   <label className="cv-form-label">Assigned Branch Counselor / Manager</label>
-                  <select
-                    className="cv-form-select"
-                    value={formAssignId}
-                    onChange={(e) => setFormAssignId(Number(e.target.value))}
-                  >
-                    <option value={0}>-- Unassigned --</option>
-                    {counselors.map((c) => (
-                      <option key={c.ID} value={c.ID}>
-                        [#{c.ID}] {c.name} {c.email ? `(${c.email})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    options={[
+                      { value: 0, label: "-- Unassigned --" },
+                      ...counselors.map((c) => ({
+                        value: c.ID,
+                        label: `[#${c.ID}] ${c.name} ${c.email ? `(${c.email})` : ""}`,
+                      })),
+                    ]}
+                    value={
+                      formAssignId === 0
+                        ? { value: 0, label: "-- Unassigned --" }
+                        : {
+                            value: formAssignId,
+                            label:
+                              counselors.find((c) => c.ID === formAssignId)?.name
+                                ? `[#${formAssignId}] ${counselors.find((c) => c.ID === formAssignId)?.name}`
+                                : "Selected",
+                          }
+                    }
+                    onChange={(opt) => setFormAssignId(opt ? Number(opt.value) : 0)}
+                    placeholder="Select Counselor..."
+                    isSearchable={true}
+                    styles={standard38SelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                  />
                 </div>
 
                 <div className="cv-form-group">
