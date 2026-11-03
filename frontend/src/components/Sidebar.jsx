@@ -213,6 +213,20 @@ export const resolveRoute = (url, name) => {
   if (clean === "profile" || clean === "institute") return "/profile";
   if (clean === "change-password") return "/change-password";
 
+  // CRM & Leads direct routes
+  if (clean === "enquiries" || clean === "enquiry-details" || clean === "enquiry") return "/enquiry-details";
+  if (clean === "lead-manager" || clean === "lead-details" || clean === "leads" || clean === "leads-manager") return "/lead-manager";
+  if (clean === "college-leads" || clean === "college-lead" || clean === "college-lead-manager") return "/college-leads";
+  if (clean === "download-question-lead" || clean === "download-question-leads" || clean === "download_question_lead") return "/download-question-lead";
+  if (clean === "work-with-us" || clean === "work_with_us" || clean === "workwithus") return "/work-with-us";
+  if (clean === "interest-form" || clean === "interest_form" || clean === "interestform") return "/interest-form";
+  if (clean === "partner-with-us" || clean === "partner_with_us" || clean === "partnerwithus") return "/partner-with-us";
+  if (clean === "contact-us" || clean === "contact_us" || clean === "contactus" || clean === "contact-for-query") return "/contact-us";
+  if (clean === "integration" || clean === "lead-integration" || clean === "lead_integration" || clean === "leadintegration") return "/integration";
+  if (clean === "lead-source" || clean === "leadsource") return "/settings?tab=lead-source";
+  if (clean === "lead-status" || clean === "leadstatus") return "/settings?tab=lead-status";
+  if (clean === "lead-sub-stage" || clean === "lead_sub_stage" || clean === "leadsubstage") return "/settings?tab=lead-sub-stage";
+
   // 2. Semantic name & keyword fallback matching
   // Students & Enrolment
   if (
@@ -263,6 +277,20 @@ export const resolveRoute = (url, name) => {
   if (lowerName.includes("profile")) return "/profile";
   if (lowerName.includes("password")) return "/change-password";
 
+  // CRM & Leads
+  if (lowerName.includes("enquiry")) return "/enquiry-details";
+  if (lowerName === "manage lead" || (lowerName.includes("lead") && !lowerName.includes("college") && !lowerName.includes("download") && !lowerName.includes("source") && !lowerName.includes("status") && !lowerName.includes("integration"))) return "/lead-manager";
+  if (lowerName.includes("college lead")) return "/college-leads";
+  if (lowerName.includes("download question")) return "/download-question-lead";
+  if (lowerName.includes("work with us")) return "/work-with-us";
+  if (lowerName.includes("interested in form") || lowerName.includes("interest form")) return "/interest-form";
+  if (lowerName.includes("partner with us")) return "/partner-with-us";
+  if (lowerName.includes("contact form") || lowerName.includes("contact us")) return "/contact-us";
+  if (lowerName.includes("lead integration") || lowerName.includes("integration")) return "/integration";
+  if (lowerName.includes("lead source")) return "/settings?tab=lead-source";
+  if (lowerName.includes("lead status")) return "/settings?tab=lead-status";
+  if (lowerName.includes("lead sub stage") || lowerName.includes("sub stage")) return "/settings?tab=lead-sub-stage";
+
   return `/${clean}`;
 };
 
@@ -278,6 +306,76 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
     submenus: [
       { id: 101, name: "Admin Dashboard", url: "/admin-dashboard", icon: "fa fa-circle-o", sort: "1.01" },
       { id: 102, name: "Faculty / User Dashboard", url: "/user-dashboard", icon: "fa fa-circle-o", sort: "1.02" },
+    ],
+  },
+  {
+    id: 150,
+    name: "CRM & LEAD MANAGEMENT",
+    url: "#",
+    icon: "fa fa-line-chart",
+    sort: "1.50",
+    category: 2,
+    isSection: true,
+    submenus: [],
+  },
+  {
+    id: 160,
+    name: "Enquiry Details",
+    url: "/enquiry-details",
+    icon: "fa fa-bar-chart",
+    sort: "1.60",
+    category: 1,
+    isSection: false,
+    submenus: [],
+  },
+  {
+    id: 170,
+    name: "Lead Manager",
+    url: "#",
+    icon: "fa fa-line-chart",
+    sort: "1.70",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 171, name: "Manage Lead", url: "/lead-manager", icon: "fa fa-circle-o", sort: "1.71" },
+      { id: 172, name: "College Lead", url: "/college-leads", icon: "fa fa-circle-o", sort: "1.72" },
+      { id: 173, name: "Download Question Lead", url: "/download-question-lead", icon: "fa fa-circle-o", sort: "1.73" },
+      { id: 174, name: "Work with Us", url: "/work-with-us", icon: "fa fa-circle-o", sort: "1.74" },
+      { id: 175, name: "Interested in form", url: "/interest-form", icon: "fa fa-circle-o", sort: "1.75" },
+      { id: 176, name: "Partner with Us", url: "/partner-with-us", icon: "fa fa-circle-o", sort: "1.76" },
+      { id: 177, name: "Scholarship Test", url: "/scholarship-test", icon: "fa fa-circle-o", sort: "1.77" },
+      { id: 178, name: "Contact Form Query", url: "/contact-us", icon: "fa fa-circle-o", sort: "1.78" },
+      { id: 179, name: "Lead Integration", url: "/integration", icon: "fa fa-circle-o", sort: "1.79" },
+    ],
+  },
+  {
+    id: 180,
+    name: "User Access Control",
+    url: "#",
+    icon: "fa fa-user-plus",
+    sort: "1.80",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 181, name: "Staff & User Access", url: "/user-access", icon: "fa fa-circle-o", sort: "1.81" },
+    ],
+  },
+  {
+    id: 190,
+    name: "Operational Settings",
+    url: "#",
+    icon: "fa fa-cog",
+    sort: "1.90",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 191, name: "Lead Source", url: "/settings?tab=lead-source", icon: "fa fa-circle-o", sort: "1.91" },
+      { id: 192, name: "Lead Status", url: "/settings?tab=lead-status", icon: "fa fa-circle-o", sort: "1.92" },
+      { id: 193, name: "Lead Sub Stage", url: "/settings?tab=lead-sub-stage", icon: "fa fa-circle-o", sort: "1.93" },
+      { id: 194, name: "Centre Details", url: "/settings?tab=branches", icon: "fa fa-circle-o", sort: "1.94" },
+      { id: 195, name: "Course Details", url: "/settings?tab=courses", icon: "fa fa-circle-o", sort: "1.95" },
+      { id: 196, name: "Batch Details", url: "/settings?tab=batches", icon: "fa fa-circle-o", sort: "1.96" },
+      { id: 197, name: "Website Settings", url: "/settings?tab=website-settings", icon: "fa fa-circle-o", sort: "1.97" },
     ],
   },
   {
@@ -527,24 +625,7 @@ const Sidebar = ({
       // 3. Filter out legacy CRM entries and removed admission pages
       if (Array.isArray(menuList)) {
         menuList = menuList
-          .filter((m) => {
-            const lowerName = (m.name || "").toLowerCase();
-            const lowerUrl = (m.url || "").toLowerCase();
-            return (
-              !lowerName.includes("lead") &&
-              !lowerName.includes("enquiry") &&
-              !lowerName.includes("work with us") &&
-              !lowerName.includes("partner with us") &&
-              !lowerName.includes("interested in form") &&
-              !lowerName.includes("contact form") &&
-              !lowerName.includes("tracking") &&
-              !lowerName.includes("automation") &&
-              !lowerUrl.includes("lead") &&
-              !lowerUrl.includes("enquiry") &&
-              !lowerUrl.includes("tracking") &&
-              !lowerUrl.includes("utm_campaign")
-            );
-          })
+
           .map((m) => {
             if (!m.submenus) return m;
             return {
@@ -714,6 +795,7 @@ const Sidebar = ({
   // Map section name to console order section key
   const getSectionKey = (name = "") => {
     const upper = name.toUpperCase();
+    if (upper.includes("CRM") || upper.includes("LEAD") || upper.includes("ENQUIRY")) return "section:crm";
     if (upper.includes("ACADEMIC") || upper.includes("COURSE")) return "section:academic";
     if (upper.includes("EXAM") || upper.includes("ASSESSMENT")) return "section:exams";
     if (upper.includes("STUDENT") || upper.includes("ADMISSION")) return "section:students";
@@ -908,7 +990,8 @@ const Sidebar = ({
           const subRoute = resolveRoute(sub.url, sub.name);
           return (
             subRoute === currentPath ||
-            (subRoute !== "#" && currentPath.startsWith(subRoute))
+            (subRoute.includes("?") && currentPath + location.search === subRoute) ||
+            (subRoute !== "#" && !subRoute.includes("?") && currentPath.startsWith(subRoute))
           );
         });
         if (

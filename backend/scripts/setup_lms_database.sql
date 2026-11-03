@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- PAHAL DESIGN LMS - Complete Database Tables & Schema Setup Script
--- Database: pahal_crm
+-- Database: paha_crm2025
 -- Compatible with MySQL 5.7+ / MySQL 8.0+ / MariaDB
 -- ==============================================================================
 

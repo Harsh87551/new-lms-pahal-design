@@ -9,6 +9,9 @@ import { WebsiteSettingsView } from "./WebsiteSettingsPage";
 import CentreDetailsView from "./CentreDetailsView";
 import CoursesView from "./CoursesView";
 import BatchDetailsView from "./BatchDetailsView";
+import LeadSourceView from "./LeadSourceView";
+import LeadStatusView from "./LeadStatusView";
+import LeadSubStageView from "./LeadSubStageView";
 import UserLogFilePage from "./UserLogFilePage";
 import Select from "react-select";
 import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
@@ -49,6 +52,9 @@ const OperationalSettingsPage = ({ defaultTab }) => {
         { id: "courses", label: "Courses" },
         { id: "batches", label: "Batch Details" },
         { id: "branches", label: "Centre Details" },
+        { id: "lead-source", label: "Lead Source" },
+        { id: "lead-status", label: "Lead Status" },
+        { id: "lead-sub-stage", label: "Lead Sub Stage" },
         { id: "settings", label: "Website & LMS Settings" },
         { id: "logfiles", label: "Activity Logs" },
     ], []);
@@ -57,6 +63,9 @@ const OperationalSettingsPage = ({ defaultTab }) => {
         if (tabId === "courses") return activeTab === "courses";
         if (tabId === "batches") return activeTab === "batches" || activeTab === "batch-details";
         if (tabId === "branches") return activeTab === "branches" || activeTab === "centre-details";
+        if (tabId === "lead-source") return activeTab === "lead-source" || activeTab === "sources";
+        if (tabId === "lead-status") return activeTab === "lead-status" || activeTab === "statuses";
+        if (tabId === "lead-sub-stage") return activeTab === "lead-sub-stage";
         if (tabId === "settings") return activeTab === "settings" || activeTab === "website-settings";
         if (tabId === "logfiles") return activeTab === "logfiles" || activeTab === "user-log-file";
         return false;
@@ -754,6 +763,12 @@ const OperationalSettingsPage = ({ defaultTab }) => {
               <CoursesView onRefresh={fetchSettings} embedded={true} />
             ) : activeTab === "batches" || activeTab === "batch-details" ? (
               <BatchDetailsView onRefresh={fetchSettings} embedded={true} />
+            ) : activeTab === "lead-source" || activeTab === "sources" ? (
+              <LeadSourceView onRefresh={fetchSettings} embedded={true} />
+            ) : activeTab === "lead-status" || activeTab === "statuses" ? (
+              <LeadStatusView onRefresh={fetchSettings} embedded={true} />
+            ) : activeTab === "lead-sub-stage" ? (
+              <LeadSubStageView onRefresh={fetchSettings} embedded={true} />
             ) : activeTab === "settings" || activeTab === "website-settings" ? (
               <WebsiteSettingsView />
             ) : activeTab === "branches" || activeTab === "centre-details" ? (

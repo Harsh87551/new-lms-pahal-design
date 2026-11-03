@@ -10,9 +10,9 @@ dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
 const dbConfig = {
   host: process.env.DB_HOST || "localhost",
-  user: process.env.DB_USER || "pahal_crm",
+  user: process.env.DB_USER || "paha_crm2025",
   password: process.env.DB_PASSWORD || "Nia&2003",
-  database: process.env.DB_NAME || "pahal_crm",
+  database: process.env.DB_NAME || "paha_crm2025",
 };
 
 async function seedDatabase() {

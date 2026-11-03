@@ -33,6 +33,16 @@ import {
 
 export const DEFAULT_SIDEBAR_ORDER = [
   "/dashboard",
+  "section:crm",
+  "/enquiry-details",
+  "/lead-manager",
+  "/college-leads",
+  "/download-question-lead",
+  "/work-with-us",
+  "/interest-form",
+  "/partner-with-us",
+  "/contact-us",
+  "/integration",
   "section:academic",
   "/courses",
   "/subjects",
@@ -85,6 +95,76 @@ export const SIDEBAR_ITEMS_META = {
     title: "Dashboard",
     icon: LayoutDashboard,
     description: "Main LMS overview, key metrics, and activity summary",
+  },
+  "section:crm": {
+    path: "section:crm",
+    title: "CRM & LEAD MANAGEMENT",
+    icon: TrendingUp,
+    isSection: true,
+    description: "Inbound student enquiries, lead pipeline, college affiliations, and marketing forms",
+  },
+  "/enquiry-details": {
+    path: "/enquiry-details",
+    title: "Enquiry Details",
+    icon: BarChart2,
+    permission: "leads:read",
+    description: "Direct walk-in inquiries, phone queries, and center admission counseling",
+  },
+  "/lead-manager": {
+    path: "/lead-manager",
+    title: "Manage Lead",
+    icon: TrendingUp,
+    permission: "leads:read",
+    description: "Centralized lead management, allocations, pipeline stages, and conversion tracking",
+  },
+  "/college-leads": {
+    path: "/college-leads",
+    title: "College Lead",
+    icon: Building,
+    permission: "leads:read",
+    description: "Partner college applicants, seminar inquiries, and institutional leads",
+  },
+  "/download-question-lead": {
+    path: "/download-question-lead",
+    title: "Download Question Lead",
+    icon: FileQuestion,
+    permission: "leads:read",
+    description: "Inquiries from website entrance paper and syllabus downloads",
+  },
+  "/work-with-us": {
+    path: "/work-with-us",
+    title: "Work with Us",
+    icon: Users,
+    permission: "leads:read",
+    description: "Faculty, mentor, and administrative job applicant inquiries",
+  },
+  "/interest-form": {
+    path: "/interest-form",
+    title: "Interested in form",
+    icon: FileText,
+    permission: "leads:read",
+    description: "Online website interest submissions and digital lead captures",
+  },
+  "/partner-with-us": {
+    path: "/partner-with-us",
+    title: "Partner with Us",
+    icon: Sparkles,
+    permission: "leads:read",
+    description: "Design schools and institutional partnership lead captures",
+  },
+  "/contact-us": {
+    path: "/contact-us",
+    title: "Contact Form Query",
+    icon: Megaphone,
+    permission: "leads:read",
+    description: "Website contact queries, support tickets, and direct feedback",
+  },
+  "/integration": {
+    path: "/integration",
+    title: "Lead Integration",
+    icon: Settings,
+    permission: "settings:manage",
+    description: "Automated webhook configurations for Facebook Ads, Google Ads, and landing pages",
   },
   "section:academic": {
     path: "section:academic",
@@ -397,6 +477,67 @@ export const DEFAULT_LMS_HIERARCHY = [
     ],
   },
   {
+    id: "section:crm",
+    name: "CRM & LEAD MANAGEMENT",
+    icon: TrendingUp,
+    description: "Inbound student enquiries, lead pipeline, college affiliations, and marketing forms",
+    mainMenus: [
+      {
+        id: "/enquiry-details",
+        name: "Enquiry Details",
+        url: "/enquiry-details",
+        icon: BarChart2,
+        description: "Direct walk-in inquiries, phone queries, and center admission counseling",
+        submenus: [],
+      },
+      {
+        id: "menu:lead-manager",
+        name: "Lead Manager",
+        url: "#",
+        icon: TrendingUp,
+        description: "Centralized lead management, allocations, pipeline stages, and conversion tracking",
+        submenus: [
+          { id: "/lead-manager", name: "Manage Lead", url: "/lead-manager", icon: TrendingUp, permission: "leads:read", description: "Manage all student leads and pipeline" },
+          { id: "/college-leads", name: "College Lead", url: "/college-leads", icon: Building, permission: "leads:read", description: "Partner college applicants and leads" },
+          { id: "/download-question-lead", name: "Download Question Lead", url: "/download-question-lead", icon: FileQuestion, permission: "leads:read", description: "Inquiries from question paper downloads" },
+          { id: "/work-with-us", name: "Work with Us", url: "/work-with-us", icon: Users, permission: "leads:read", description: "Faculty and career applicant inquiries" },
+          { id: "/interest-form", name: "Interested in form", url: "/interest-form", icon: FileText, permission: "leads:read", description: "Website interest registrations" },
+          { id: "/partner-with-us", name: "Partner with Us", url: "/partner-with-us", icon: Sparkles, permission: "leads:read", description: "Institutional collaboration inquiries" },
+          { id: "/scholarship-test", name: "Scholarship Test", url: "/scholarship-test", icon: GraduationCap, permission: "scholarship:read", description: "Scholarship test entrance leads" },
+          { id: "/contact-us", name: "Contact Form Query", url: "/contact-us", icon: Megaphone, permission: "leads:read", description: "General contact and query messages" },
+          { id: "/integration", name: "Lead Integration", url: "/integration", icon: Settings, permission: "settings:manage", description: "Lead webhook and campaign integrations" },
+        ],
+      },
+      {
+        id: "menu:crm-user-access",
+        name: "User Access Control",
+        url: "#",
+        icon: UserPlus,
+        description: "Staff access control and role management",
+        submenus: [
+          { id: "/user-access", name: "Staff & User Access", url: "/user-access", icon: ShieldCheck, permission: "users:manage", description: "Manage staff user accounts and permissions" },
+        ],
+      },
+      {
+        id: "menu:crm-operational-settings",
+        name: "Operational Settings",
+        url: "#",
+        icon: Settings,
+        description: "Lead sources, statuses, sub-stages, and CRM configurations",
+        submenus: [
+          { id: "/settings?tab=lead-source", name: "Lead Source", url: "/settings?tab=lead-source", icon: Settings, permission: "settings:manage", description: "Configure lead sources" },
+          { id: "/settings?tab=lead-status", name: "Lead Status", url: "/settings?tab=lead-status", icon: Settings, permission: "settings:manage", description: "Configure lead statuses" },
+          { id: "/settings?tab=lead-sub-stage", name: "Lead Sub Stage", url: "/settings?tab=lead-sub-stage", icon: Settings, permission: "settings:manage", description: "Configure lead sub stages" },
+          { id: "/settings?tab=branches", name: "Centre Details", url: "/settings?tab=branches", icon: Building, permission: "settings:manage", description: "Centre and branch details" },
+          { id: "/settings?tab=courses", name: "Course Details", url: "/settings?tab=courses", icon: BookOpen, permission: "settings:manage", description: "Course settings" },
+          { id: "/settings?tab=batches", name: "Batch Details", url: "/settings?tab=batches", icon: Users, permission: "settings:manage", description: "Batch settings" },
+          { id: "/settings?tab=website-settings", name: "Website Settings", url: "/settings?tab=website-settings", icon: Globe, permission: "settings:manage", description: "Website settings" },
+          { id: "/integration", name: "Lead Integration", url: "/integration", icon: Sparkles, permission: "settings:manage", description: "Lead integration" },
+        ],
+      },
+    ],
+  },
+  {
     id: "section:academic",
     name: "ACADEMIC & COURSE MANAGEMENT",
     icon: BookOpen,
@@ -678,7 +819,11 @@ export const hydrateHierarchy = (savedHierarchy) => {
   const savedSecIds = new Set(savedHierarchy.map((s) => s.id));
   DEFAULT_LMS_HIERARCHY.forEach((defSec) => {
     if (!savedSecIds.has(defSec.id)) {
-      hydrated.push(defSec);
+      if (defSec.id === "section:crm") {
+        hydrated.splice(1, 0, defSec);
+      } else {
+        hydrated.push(defSec);
+      }
     }
   });
 

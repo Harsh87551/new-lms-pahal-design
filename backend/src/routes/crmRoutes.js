@@ -24,28 +24,6 @@ import {
   createOnlineClass,
   updateOnlineClass,
   deleteOnlineClass,
-  getLiveClasses,
-  createLiveClass,
-  updateLiveClass,
-  changeLiveClassStatus,
-  deleteLiveClass,
-  uploadClassDocument,
-  uploadDocument,
-  bulkLiveClasses,
-  syncLiveClassesFromApi,
-  getLiveStudents,
-  createLiveStudent,
-  updateLiveStudent,
-  changeLiveStudentStatus,
-  deleteLiveStudent,
-  bulkLiveStudents,
-  syncLiveStudentsFromApi,
-  getLectures,
-  createLecture,
-  updateLecture,
-  deleteLecture,
-  generateAiLectureScript,
-  getStaffInstructors,
   getLeadsManager,
   getCollegeLeads,
   allotCollegeLead,
@@ -68,14 +46,9 @@ import {
   createCourse,
   updateCourse,
   deleteCourse,
-  getCourseReport,
-  getStudentReport,
   createBatch,
   updateBatch,
   deleteBatch,
-  bulkBatchesAction,
-  getBatchStudentsReport,
-  saveBatchClassAttendance,
   createLeadSource,
   updateLeadSource,
   deleteLeadSource,
@@ -90,7 +63,6 @@ import {
   updatePageStructure,
   addPageStructure,
   deletePageStructure,
-  reorderPageStructure,
   getMenuIcons,
   getPerformanceReport,
   recordAttendance,
@@ -126,7 +98,6 @@ router.post("/institutes/bulk", bulkInstitutesAction);
 
 // Students Routes
 router.get("/students", getStudents);
-router.get("/students/:id/report", getStudentReport);
 router.post("/students", createStudent);
 router.put("/students/:id", updateStudent);
 router.delete("/students/:id", deleteStudent);
@@ -160,38 +131,6 @@ router.post("/classes", createOnlineClass);
 router.put("/classes/:id", updateOnlineClass);
 router.delete("/classes/:id", deleteOnlineClass);
 
-// Live Interactive Classes (TutorArc & WhiteboardZone)
-router.get("/live-classes", getLiveClasses);
-router.post("/live-classes", createLiveClass);
-router.post("/live-classes/upload-document", uploadClassDocument);
-router.post("/upload-document", uploadDocument);
-router.post("/materials/upload", uploadDocument);
-router.post("/lms/materials/upload", uploadDocument);
-router.put("/live-classes/:id", updateLiveClass);
-router.patch("/live-classes/:id/status", changeLiveClassStatus);
-router.delete("/live-classes/:id", deleteLiveClass);
-router.post("/live-classes/bulk", bulkLiveClasses);
-router.post("/live-classes/sync", syncLiveClassesFromApi);
-
-// Live Students (TutorArc Students)
-router.get("/live-students", getLiveStudents);
-router.post("/live-students", createLiveStudent);
-router.put("/live-students/:id", updateLiveStudent);
-router.patch("/live-students/:id/status", changeLiveStudentStatus);
-router.delete("/live-students/:id", deleteLiveStudent);
-router.post("/live-students/bulk", bulkLiveStudents);
-router.post("/live-students/sync", syncLiveStudentsFromApi);
-
-// Classroom Lectures & AI Lesson Plans
-router.get("/lectures", getLectures);
-router.post("/lectures", createLecture);
-router.put("/lectures/:id", updateLecture);
-router.delete("/lectures/:id", deleteLecture);
-router.post("/lectures/generate-script", generateAiLectureScript);
-
-// Staff Instructors & Teachers
-router.get("/staff-instructors", getStaffInstructors);
-
 // Leads Routes
 router.get("/leads-manager", getLeadsManager);
 router.post("/leads-manager", createLead);
@@ -224,15 +163,8 @@ router.delete("/settings/branches/:id", deleteBranch);
 router.post("/settings/courses", createCourse);
 router.put("/settings/courses/:id", updateCourse);
 router.delete("/settings/courses/:id", deleteCourse);
-router.get("/settings/courses/:id/report", getCourseReport);
-router.get("/courses/:id/report", getCourseReport);
 
 router.post("/settings/batches", createBatch);
-router.post("/settings/batches/bulk", bulkBatchesAction);
-router.get("/settings/batches/:id/report", getBatchStudentsReport);
-router.get("/batches/:id/report", getBatchStudentsReport);
-router.post("/settings/batches/:id/attendance", saveBatchClassAttendance);
-router.post("/batches/:id/attendance", saveBatchClassAttendance);
 router.put("/settings/batches/:id", updateBatch);
 router.delete("/settings/batches/:id", deleteBatch);
 
@@ -253,7 +185,6 @@ router.post("/change-password", changePassword);
 router.get("/sidebar-menu", getSidebarMenu);
 router.get("/page-structure", getPageStructure);
 router.post("/page-structure", addPageStructure);
-router.post("/page-structure/reorder", reorderPageStructure);
 router.put("/page-structure/:id", updatePageStructure);
 router.delete("/page-structure/:id", deletePageStructure);
 router.get("/menu-icons", getMenuIcons);

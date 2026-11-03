@@ -34,6 +34,15 @@ import TestQuestionBankPage from "./pages/TestQuestionBankPage";
 import TestReportsPage from "./pages/TestReportsPage";
 import LmsAttendancePage from "./pages/LmsAttendancePage";
 import LmsAnnouncementsPage from "./pages/LmsAnnouncementsPage";
+import EnquiriesPage from "./pages/EnquiriesPage";
+import LeadManagerPage from "./pages/LeadManagerPage";
+import CollegeLeadsPage from "./pages/CollegeLeadsPage";
+import DownloadQuestionLeadPage from "./pages/DownloadQuestionLeadPage";
+import WorkWithUsPage from "./pages/WorkWithUsPage";
+import InterestFormPage from "./pages/InterestFormPage";
+import PartnerWithUsPage from "./pages/PartnerWithUsPage";
+import ContactUsPage from "./pages/ContactUsPage";
+import LeadIntegrationPage from "./pages/LeadIntegrationPage";
 import { getUserMainLandingRoute } from "./utils/userNavigation";
 
 const ProtectedRoute = ({ children }) => {
@@ -245,16 +254,42 @@ const AppRoutes = () => {
         <Route path="/institute" element={<ProtectedRoute><InstitutePage /></ProtectedRoute>}/>
         <Route path="/change-password" element={<ProtectedRoute><ChangePasswordPage /></ProtectedRoute>}/>
 
-        {/* CRM Fallback Redirects to LMS Equivalents */}
-        <Route path="/lead-manager" element={<Navigate to="/students" replace/>}/>
-        <Route path="/enquiries" element={<Navigate to="/students" replace/>}/>
-        <Route path="/enquiry-details" element={<Navigate to="/students" replace/>}/>
-        <Route path="/enquiry" element={<Navigate to="/students" replace/>}/>
-        <Route path="/lead-details" element={<Navigate to="/students" replace/>}/>
-        <Route path="/integration" element={<Navigate to="/settings" replace/>}/>
-        <Route path="/lead-integration" element={<Navigate to="/settings" replace/>}/>
-        <Route path="/lead-source" element={<Navigate to="/settings" replace/>}/>
-        <Route path="/lead-status" element={<Navigate to="/settings" replace/>}/>
+        {/* CRM Lead & Enquiry Management Routes */}
+        <Route path="/enquiries" element={<ProtectedRoute><EnquiriesPage /></ProtectedRoute>}/>
+        <Route path="/enquiry-details" element={<ProtectedRoute><EnquiriesPage /></ProtectedRoute>}/>
+        <Route path="/enquiry" element={<Navigate to="/enquiry-details" replace/>}/>
+        <Route path="/lead-manager" element={<ProtectedRoute><LeadManagerPage /></ProtectedRoute>}/>
+        <Route path="/lead-details" element={<Navigate to="/lead-manager" replace/>}/>
+        <Route path="/leads" element={<Navigate to="/lead-manager" replace/>}/>
+        <Route path="/college-leads" element={<ProtectedRoute><CollegeLeadsPage /></ProtectedRoute>}/>
+        <Route path="/college-lead" element={<Navigate to="/college-leads" replace/>}/>
+        <Route path="/college-lead-manager" element={<Navigate to="/college-leads" replace/>}/>
+        <Route path="/download-question-lead" element={<ProtectedRoute><DownloadQuestionLeadPage /></ProtectedRoute>}/>
+        <Route path="/download-question-leads" element={<Navigate to="/download-question-lead" replace/>}/>
+        <Route path="/download_question_lead" element={<Navigate to="/download-question-lead" replace/>}/>
+        <Route path="/work-with-us" element={<ProtectedRoute><WorkWithUsPage /></ProtectedRoute>}/>
+        <Route path="/work_with_us" element={<Navigate to="/work-with-us" replace/>}/>
+        <Route path="/workwithus" element={<Navigate to="/work-with-us" replace/>}/>
+        <Route path="/interest-form" element={<ProtectedRoute><InterestFormPage /></ProtectedRoute>}/>
+        <Route path="/interest_form" element={<Navigate to="/interest-form" replace/>}/>
+        <Route path="/interestform" element={<Navigate to="/interest-form" replace/>}/>
+        <Route path="/partner-with-us" element={<ProtectedRoute><PartnerWithUsPage /></ProtectedRoute>}/>
+        <Route path="/partner_with_us" element={<Navigate to="/partner-with-us" replace/>}/>
+        <Route path="/partnerwithus" element={<Navigate to="/partner-with-us" replace/>}/>
+        <Route path="/contact-us" element={<ProtectedRoute><ContactUsPage /></ProtectedRoute>}/>
+        <Route path="/contact_us" element={<Navigate to="/contact-us" replace/>}/>
+        <Route path="/contactus" element={<Navigate to="/contact-us" replace/>}/>
+        <Route path="/contact-for-query" element={<Navigate to="/contact-us" replace/>}/>
+        <Route path="/integration" element={<ProtectedRoute><LeadIntegrationPage /></ProtectedRoute>}/>
+        <Route path="/lead-integration" element={<Navigate to="/integration" replace/>}/>
+        <Route path="/lead_integration" element={<Navigate to="/integration" replace/>}/>
+        <Route path="/leadintegration" element={<Navigate to="/integration" replace/>}/>
+        <Route path="/lead-source" element={<Navigate to="/settings?tab=lead-source" replace/>}/>
+        <Route path="/leadsource" element={<Navigate to="/settings?tab=lead-source" replace/>}/>
+        <Route path="/lead-status" element={<Navigate to="/settings?tab=lead-status" replace/>}/>
+        <Route path="/leadstatus" element={<Navigate to="/settings?tab=lead-status" replace/>}/>
+        <Route path="/lead-sub-stage" element={<Navigate to="/settings?tab=lead-sub-stage" replace/>}/>
+        <Route path="/lead_sub_stage" element={<Navigate to="/settings?tab=lead-sub-stage" replace/>}/>
 
         <Route path="/" element={<RootLandingRedirect />}/>
         <Route path="*" element={<RootLandingRedirect />}/>

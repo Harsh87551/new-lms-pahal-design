@@ -242,3 +242,131 @@ export const filterSingleSelectStyles = createSingleSelectStyles(34, 3, 12);
 export const standard38SelectStyles = createSingleSelectStyles(38, 6, 13);
 export const formSingleSelectStyles = createSingleSelectStyles(38, 6, 13);
 export const drawerSelectStyles = createSingleSelectStyles(34, 4, 12);
+
+export const toolbarFilterSelectStyles = {
+    ...createSingleSelectStyles(40, 8, 13),
+    container: (base) => ({
+        ...base,
+        minWidth: "155px",
+    }),
+    control: (base, state) => ({
+        ...base,
+        minHeight: "40px",
+        height: "40px",
+        borderRadius: "8px",
+        borderColor: state.isFocused ? "#3b82f6" : "#e2e8f0",
+        boxShadow: state.isFocused ? "0 0 0 2px rgba(59, 130, 246, 0.2)" : "none",
+        fontSize: "13px",
+        fontWeight: 500,
+        backgroundColor: state.isFocused ? "#ffffff" : "#f8fafc",
+        cursor: "pointer",
+        "&:hover": {
+            borderColor: state.isFocused ? "#3b82f6" : "#cbd5e1",
+            backgroundColor: "#ffffff",
+        },
+    }),
+    valueContainer: (base) => ({
+        ...base,
+        height: "40px",
+        padding: "0 8px 0 32px",
+    }),
+    singleValue: (base) => ({
+        ...base,
+        fontSize: "13px",
+        color: "#334155",
+        fontWeight: 500,
+    }),
+    indicatorsContainer: (base) => ({
+        ...base,
+        height: "40px",
+    }),
+    dropdownIndicator: (base) => ({
+        ...base,
+        padding: "0 8px",
+        color: "#64748b",
+    }),
+    menuPortal: (base) => ({
+        ...base,
+        zIndex: 99999,
+    }),
+};
+
+export const paginationSelectStyles = {
+    ...createSingleSelectStyles(30, 6, 12),
+    container: (base) => ({
+        ...base,
+        width: "72px",
+        display: "inline-block",
+    }),
+    control: (base, state) => ({
+        ...base,
+        minHeight: "30px",
+        height: "30px",
+        borderRadius: "6px",
+        borderColor: state.isFocused ? "#3b82f6" : "#e2e8f0",
+        backgroundColor: state.isFocused ? "#ffffff" : "#f8fafc",
+        boxShadow: state.isFocused ? "0 0 0 2px rgba(59, 130, 246, 0.2)" : "none",
+        fontSize: "12px",
+        fontWeight: 500,
+        cursor: "pointer",
+        "&:hover": {
+            borderColor: state.isFocused ? "#3b82f6" : "#cbd5e1",
+            backgroundColor: "#ffffff",
+        },
+    }),
+    valueContainer: (base) => ({
+        ...base,
+        height: "30px",
+        padding: "0 6px",
+    }),
+    singleValue: (base) => ({
+        ...base,
+        fontSize: "12px",
+        color: "#334155",
+        fontWeight: 500,
+    }),
+    indicatorsContainer: (base) => ({
+        ...base,
+        height: "30px",
+    }),
+    dropdownIndicator: (base) => ({
+        ...base,
+        padding: "0 4px",
+        color: "#64748b",
+    }),
+    menuPortal: (base) => ({
+        ...base,
+        zIndex: 99999,
+    }),
+};
+
+export const modalFormSelectStyles = {
+    ...createSingleSelectStyles(38, 8, 13),
+    control: (base, state) => ({
+        ...base,
+        minHeight: "38px",
+        height: "38px",
+        borderRadius: "8px",
+        borderColor: state.isFocused ? "#3b82f6" : "#cbd5e1",
+        boxShadow: state.isFocused ? "0 0 0 3px rgba(59, 130, 246, 0.18)" : "none",
+        fontSize: "13px",
+        backgroundColor: "#ffffff",
+        "&:hover": {
+            borderColor: state.isFocused ? "#3b82f6" : "#94a3b8",
+        },
+    }),
+    valueContainer: (base) => ({
+        ...base,
+        height: "38px",
+        padding: "0 10px",
+    }),
+    singleValue: (base) => ({
+        ...base,
+        fontSize: "13px",
+        color: "#0f172a",
+    }),
+    menuPortal: (base) => ({
+        ...base,
+        zIndex: 99999,
+    }),
+};

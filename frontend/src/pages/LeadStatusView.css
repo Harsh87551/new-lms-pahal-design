@@ -1,0 +1,161 @@
+/* ==========================================================================
+   LeadStatusView Modern & Colorful Enterprise Styling
+   Exact UI, layout, and visual elegance replicated from CoursesView
+   ========================================================================== */
+
+/* Remarks / Notes Column */
+.lst-th-remarks {
+  width: 230px;
+  min-width: 190px;
+}
+
+.lst-td-remarks {
+  vertical-align: middle;
+}
+
+/* Remarks Badge (when note exists) */
+.lst-remarks-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
+  color: #0f766e;
+  border: 1px solid #99f6e4;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 220px;
+  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.05);
+  cursor: default;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lst-remarks-badge:hover {
+  background: linear-gradient(135deg, #ccfbf1 0%, #99f6e4 100%);
+  border-color: #5eead4;
+  box-shadow: 0 3px 8px rgba(15, 118, 110, 0.12);
+  transform: translateY(-1px);
+}
+
+.lst-remarks-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: #99f6e4;
+  color: #0f766e;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.lst-remarks-badge:hover .lst-remarks-icon-wrap {
+  transform: scale(1.08);
+}
+
+.lst-remarks-icon {
+  flex-shrink: 0;
+}
+
+.lst-remarks-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+}
+
+/* Empty Remarks Badge */
+.lst-remarks-badge-empty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3.5px 9px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+  color: #94a3b8;
+  border: 1px dashed #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: default;
+  transition: all 0.15s ease;
+}
+
+.lst-remarks-badge-empty:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #64748b;
+}
+
+.lst-remarks-empty-dash {
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.lst-remarks-empty-text {
+  font-style: normal;
+  letter-spacing: -0.01em;
+}
+
+/* Instructions Guidance Card */
+.lst-guidance-card {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 12px;
+  transition: all 0.2s ease;
+}
+
+.lst-guidance-card:hover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.lst-guidance-icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.lst-guidance-icon-blue {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.lst-guidance-icon-green {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.lst-guidance-icon-purple {
+  background: #faf5ff;
+  color: #7e22ce;
+}
+
+.lst-guidance-icon-amber {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.lst-guidance-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 2px;
+}
+
+.lst-guidance-text {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+  margin: 0;
+}

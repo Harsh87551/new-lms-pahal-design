@@ -12,14 +12,14 @@ async function seedBatchClassesAndAttendance() {
   const host = (process.env.DB_HOST || "localhost").replace(/^p:/i, "");
   const user = process.env.DB_USER || "root";
   const password = process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : "";
-  const database = process.env.DB_NAME || "pahal_crm";
+  const database = process.env.DB_NAME || "paha_crm2025";
 
   console.log(`Connecting to MySQL database ${database}...`);
   let conn;
   try {
     conn = await mysql.createConnection({ host, user, password, database });
   } catch (err) {
-    conn = await mysql.createConnection({ host: "localhost", user: "root", password: "", database: "pahal_crm" });
+    conn = await mysql.createConnection({ host: "localhost", user: "root", password: "", database: "paha_crm2025" });
   }
 
   console.log("Connected successfully.");
@@ -27,7 +27,7 @@ async function seedBatchClassesAndAttendance() {
   // Ensure class_id column exists on lms_attendance
   try {
     await conn.query("ALTER TABLE lms_attendance ADD COLUMN class_id INT NULL DEFAULT NULL AFTER batch_id");
-  } catch (_e) {}
+  } catch (_e) { }
 
   // Fetch batches
   const [batches] = await conn.query("SELECT ID, batchname, package, faculty FROM batches WHERE status = 1 OR status IS NULL");
