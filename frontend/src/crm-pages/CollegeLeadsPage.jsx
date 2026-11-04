@@ -46,12 +46,12 @@ const CollegeLeadsPage = () => {
     // Date Range Filters (Start Date: 01-01-2025, End Date: DD-MM-YYYY)
     const [startDate, setStartDate] = useState("01-01-2025");
     const [endDate, setEndDate] = useState(getTodayFormatted);
-    // Colleges matching system list from 25_admin_sr
+    // Colleges matching screenshot list exactly: FLAME University, World University of Design, Arch College of Design and Business, The Design Village Noida, KRMU, Gurugram
     const defaultColleges = [
-        { id: 21, name: "Nalanda College" },
-        { id: 22, name: "The Design Village Noida" },
-        { id: 23, name: "World University of Design" },
         { id: 24, name: "FLAME University" },
+        { id: 23, name: "World University of Design" },
+        { id: 26, name: "Arch College of Design and Business" },
+        { id: 22, name: "The Design Village Noida" },
         { id: 25, name: "KRMU, Gurugram" },
     ];
     const [availableColleges, setAvailableColleges] = useState(defaultColleges);
@@ -109,7 +109,15 @@ const CollegeLeadsPage = () => {
                         id: c.id,
                         name: c.name,
                     }));
-                    setAvailableColleges(fetchedCols);
+                    // Keep default screenshot colleges prioritized
+                    const merged = [...defaultColleges];
+                    fetchedCols.forEach((fc) => {
+                        const exists = merged.some(
+                            (m) => String(m.id) === String(fc.id) || m.name.toLowerCase() === fc.name.toLowerCase()
+                        );
+                        if (!exists) merged.push(fc);
+                    });
+                    setAvailableColleges(merged);
                 }
             }
         }
@@ -178,6 +186,26 @@ const CollegeLeadsPage = () => {
         }
         finally {
             setAssigning(false);
+        }
+    };
+    // Bulk Delete selected leads
+    const handleBulkDelete = async () => {
+        if (selectedIds.length === 0) return;
+        const confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} lead(s)?`, {
+            title: "Confirm Delete",
+            confirmButtonText: "Yes, Delete",
+            isDanger: true,
+        });
+        if (confirmed) {
+            try {
+                await crmAPI.bulkLeads(selectedIds, "Delete");
+                showSuccess(`Deleted ${selectedIds.length} lead(s) successfully.`);
+                setSelectedIds([]);
+                fetchLeads();
+            }
+            catch (err) {
+                showError(err.response?.data?.message || "Failed to delete leads.");
+            }
         }
     };
     // Open single lead college edit popup modal
@@ -322,138 +350,171 @@ const CollegeLeadsPage = () => {
           </div>
         </div>
 
-        {/* Top Count & Numeric Pagination Row */}
-        <div className="college-top-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-          <div className="college-top-left" style={{ display: 'flex', alignItems: 'center', minHeight: '30px' }}>
-            {selectedIds.length > 0 ? (<div style={{ display: "flex", gap: "10px" }}>
-                <button type="button" onClick={async () => {
-                const confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} lead(s)?`, {
-                    title: "Confirm Delete",
-                    confirmButtonText: "Yes, Delete",
-                    isDanger: true,
-                });
-                if (confirmed) {
-                    try {
-                        await crmAPI.bulkLeads(selectedIds, "Delete");
-                        showSuccess(`Deleted ${selectedIds.length} lead(s) successfully.`);
-                        setSelectedIds([]);
-                        fetchLeads();
-                    }
-                    catch (err) {
-                        showError(err.response?.data?.message || "Failed to delete leads.");
-                    }
-                }
-            }} style={{ background: "#FF0000", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FFFFFF", fontWeight: 500, borderRadius: "2px", fontSize: "12px" }}>
-                  Delete
-                </button>
-              </div>) : (<div className="college-all-records" style={{ fontWeight: 600 }}>All Records : {total}</div>)}
+        {/* Top Count & Numeric Pagination Row matching screenshot */}
+        <div className="college-top-bar" style={{ display: 'flex', alignItems: 'center', gap: '28px', margin: '14px 0 10px 0', flexWrap: 'wrap' }}>
+          <div className="college-all-records" style={{ fontSize: '13px', fontWeight: 700, color: '#222', whiteSpace: 'nowrap' }}>
+            All Records : {total}
           </div>
 
-          <div className="college-top-right" style={{ display: "flex", alignItems: "center", gap: "15px" }}>
-            {selectedIds.length > 0 && (<div className="college-all-records" style={{ fontWeight: 600 }}>All Records : {total}</div>)}
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              onClick={handleBulkDelete}
+              style={{
+                background: "#FF0000",
+                border: "1px solid #FF0000",
+                cursor: "pointer",
+                padding: "3px 10px",
+                color: "#FFFFFF",
+                fontWeight: 600,
+                borderRadius: "2px",
+                fontSize: "11px"
+              }}
+            >
+              Delete ({selectedIds.length})
+            </button>
+          )}
+
+          <div style={{ display: "flex", alignItems: "center" }}>
             {renderPaginationButtons()}
           </div>
         </div>
 
-        {/* ASSIGNED COLLEGE Toolbar Row - Only shown to users with Manager role (or Admin) */}
-        {isManager && (<div className="assigned-college-bar" style={{ padding: "4px 0 10px 0", fontSize: "12px", display: "flex", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-            <span className="assigned-college-label" style={{ marginRight: "4px", fontWeight: 600 }}>ASSIGNED COLLEGE :</span>
+        {/* ASSIGNED COLLEGE Toolbar Row matching screenshot */}
+        <div className="assigned-college-bar" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '16px', margin: '10px 0 14px 0', fontSize: '12.5px' }}>
+          <span className="assigned-college-label" style={{ fontWeight: 700, color: '#222', textTransform: 'uppercase', fontSize: '12px', letterSpacing: '0.2px' }}>
+            ASSIGNED COLLEGE :
+          </span>
 
-            {availableColleges.map((col) => {
-                const colIdStr = String(col.id);
-                return (<label key={colIdStr} className="assigned-college-checkbox-item" style={{ display: "inline-flex", alignItems: "center", gap: "4px", cursor: "pointer" }}>
-                  <input type="checkbox" checked={selectedCollegesToAssign.includes(colIdStr)} onChange={() => toggleTopCollegeCheckbox(colIdStr)}/>
-                  <span>{col.name} ({col.id})</span>
-                </label>);
-            })}
+          {availableColleges.map((col) => {
+            const colIdStr = String(col.id);
+            return (
+              <label key={colIdStr} className="assigned-college-checkbox-item" style={{ display: "inline-flex", alignItems: "center", gap: "6px", cursor: "pointer", margin: 0, fontSize: "12.5px", color: "#222" }}>
+                <input
+                  type="checkbox"
+                  checked={selectedCollegesToAssign.includes(colIdStr)}
+                  onChange={() => toggleTopCollegeCheckbox(colIdStr)}
+                  style={{ cursor: "pointer", margin: 0 }}
+                />
+                <span>{col.name}</span>
+              </label>
+            );
+          })}
 
-            <button type="button" className="btn-college-assign-submit" onClick={handleBulkAssignSubmit} disabled={assigning}>
-              {assigning ? "Assigning..." : "Assigned"}
-            </button>
-          </div>)}
-
-        {/* LMS-Style Status Legend Bar */}
-        <div className="lead-table-header-bar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", background: "#f8fafc", border: "1px solid #d2d6de", borderBottom: "none", borderRadius: "4px 4px 0 0", marginTop: "10px" }}>
-          <div className="cv-legend-container">
-            <span className="cv-legend-title">STATUS:</span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-active" /> Touched
-            </span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-disabled" /> Untouched
-            </span>
-          </div>
-          <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
-            Total: <b style={{ color: "#1e293b" }}>{total}</b> Leads
-          </div>
+          <button
+            type="button"
+            className="btn-college-assign-submit"
+            onClick={handleBulkAssignSubmit}
+            disabled={assigning}
+          >
+            {assigning ? "Assigning..." : "Assigned"}
+          </button>
         </div>
 
         {/* Exact Table matching screenshot */}
         <div style={{ overflowX: "auto" }}>
-          {loading ? (<div style={{ textAlign: "center", padding: "50px", color: "#666" }}>
+          {loading ? (
+            <div style={{ textAlign: "center", padding: "50px", color: "#666" }}>
               Loading Lead Details from MySQL database...
-            </div>) : leads.length === 0 ? (<div className="nodata" style={{ textAlign: "center", paddingTop: "100px", paddingBottom: "50px" }}>
+            </div>
+          ) : leads.length === 0 ? (
+            <div className="nodata" style={{ textAlign: "center", paddingTop: "100px", paddingBottom: "50px" }}>
               <p style={{ fontSize: "15px", color: "#777" }}>No lead records available.</p>
-            </div>) : (<table width="100%" border={0} cellPadding={0} cellSpacing={0} align="center" id="tblData" className="lead-table">
+            </div>
+          ) : (
+            <table width="100%" border={0} cellPadding={0} cellSpacing={0} align="center" id="tblData" className="exact-college-table">
               <thead>
-                <tr className="theader">
-                  <td className="col-check" style={{ width: "44px", textAlign: "center", position: "relative" }}>
-                    <input type="checkbox" id="selectall" className="cv-checkbox" title="Select All" style={{ cursor: "pointer" }} checked={leads.length > 0 && selectedIds.length === leads.length} onChange={toggleSelectAll}/>
-                  </td>
-                  <td className="col-sn" style={{ width: "45px", textAlign: "center" }}>SN</td>
-                  <td className="col-name">Name</td>
-                  <td className="col-email">Email</td>
-                  <td className="col-mobile">Mobile</td>
-                  <td className="col-state">State</td>
-                  <td className="col-city">City</td>
-                  {showAllottedCollege && <td className="col-college" style={{ width: "120px" }}>College Id</td>}
+                <tr className="theader" style={{ backgroundColor: "#bebebe", height: "36px" }}>
+                  <th style={{ width: "65px", padding: "8px 12px", textAlign: "left", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>SN</th>
+                  <th style={{ width: "220px", padding: "8px 12px", textAlign: "left", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", margin: 0, cursor: "pointer", fontWeight: 700, color: "#222" }}>
+                      <input
+                        type="checkbox"
+                        id="selectall"
+                        style={{ cursor: "pointer", margin: 0 }}
+                        checked={leads.length > 0 && selectedIds.length === leads.length}
+                        onChange={toggleSelectAll}
+                      />
+                      <span>Name</span>
+                    </label>
+                  </th>
+                  <th style={{ padding: "8px 12px", textAlign: "left", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>Email</th>
+                  <th style={{ width: "130px", padding: "8px 12px", textAlign: "left", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>Mobile</th>
+                  <th style={{ width: "120px", padding: "8px 12px", textAlign: "left", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>State</th>
+                  <th style={{ width: "120px", padding: "8px 12px", textAlign: "left", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>City</th>
+                  {showAllottedCollege && (
+                    <th style={{ width: "120px", padding: "8px 12px", textAlign: "left", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>College Id</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {leads.map((row, idx) => {
-                const snNumber = total - ((page - 1) * pageSize + idx);
-                const collegeIdVal = row.collegelist || "";
-                const isUntouched = String(row.status) === "0" || !row.status || (row.leadstatus || "").toLowerCase() === "untouched";
-                return (<tr key={row.ID || idx} className={`tcontent ${isUntouched ? "untouched" : "touched"}`}>
-                      <td className="col-check" style={{ width: "44px", textAlign: "center", position: "relative" }}>
-                        <span
-                          className="cv-row-status-strip"
-                          style={{
-                            backgroundColor: isUntouched ? "#ef4444" : "#10b981",
-                          }}
-                          title={isUntouched ? "Status: Untouched" : "Status: Touched"}
-                        />
-                        <input type="checkbox" className="td cv-checkbox" style={{ cursor: "pointer" }} checked={selectedIds.includes(row.ID)} onChange={() => toggleSelectRow(row.ID)}/>
-                      </td>
-                      <td className="col-sn" style={{ width: "45px", textAlign: "center" }}>
+                  const snNumber = total - ((page - 1) * pageSize + idx);
+                  const collegeIdVal = row.collegelist || "";
+                  return (
+                    <tr
+                      key={row.ID || idx}
+                      className="tcontent"
+                      style={{
+                        height: "36px",
+                        borderBottom: "1px solid #ebebeb",
+                        backgroundColor: idx % 2 === 1 ? "#fafafa" : "#ffffff",
+                      }}
+                    >
+                      <td style={{ padding: "8px 12px", textAlign: "left" }}>
                         <b>{snNumber}</b>
                       </td>
-                      <td className="col-name">
-                        <span style={{ color: "#337ab7", fontWeight: 500, cursor: isManager ? "pointer" : "default" }} onClick={() => {
-                        if (isManager)
-                            openSingleCollegeEdit(row);
-                    }} title={isManager ? `Click to view/edit college allotment (Assigned: ${row.collegeNames || 'None'})` : ""}>
-                          {row.name || "N/A"}
-                        </span>
+                      <td style={{ padding: "8px 12px", textAlign: "left" }}>
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                          <input
+                            type="checkbox"
+                            style={{ cursor: "pointer", margin: 0 }}
+                            checked={selectedIds.includes(row.ID)}
+                            onChange={() => toggleSelectRow(row.ID)}
+                          />
+                          <span
+                            style={{ color: "#337ab7", fontWeight: 500, cursor: isManager ? "pointer" : "default" }}
+                            onClick={() => {
+                              if (isManager) openSingleCollegeEdit(row);
+                            }}
+                            title={isManager ? `Click to view/edit college allotment (Assigned: ${row.collegeNames || 'None'})` : ""}
+                          >
+                            {row.name || "N/A"}
+                          </span>
+                        </div>
                       </td>
-                      <td className="col-email">{row.email || "N/A"}</td>
-                      <td className="col-mobile">{row.contact || "N/A"}</td>
-                      <td className="col-state">{row.state || ""}</td>
-                      <td className="col-city">{row.city || ""}</td>
-                      {showAllottedCollege && (<td className="col-college">
+                      <td style={{ padding: "8px 12px" }}>{row.email || "N/A"}</td>
+                      <td style={{ padding: "8px 12px" }}>{row.contact || "N/A"}</td>
+                      <td style={{ padding: "8px 12px" }}>{row.state || ""}</td>
+                      <td style={{ padding: "8px 12px" }}>{row.city || ""}</td>
+                      {showAllottedCollege && (
+                        <td style={{ padding: "8px 12px" }}>
                           <div className="college-id-cell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                            <span style={{ fontSize: '12.5px', fontWeight: collegeIdVal ? 600 : 400, color: collegeIdVal ? '#111' : '#999' }} title={row.collegeNames ? `Assigned Colleges: ${row.collegeNames}` : "No college assigned"}>
+                            <span
+                              style={{ fontSize: '12.5px', fontWeight: collegeIdVal ? 600 : 400, color: collegeIdVal ? '#111' : '#999' }}
+                              title={row.collegeNames ? `Assigned Colleges: ${row.collegeNames}` : "No college assigned"}
+                            >
                               {collegeIdVal || "-"}
                             </span>
-                            {isManager && (<button type="button" onClick={() => openSingleCollegeEdit(row)} title={`Edit College Allotment (${row.collegeNames || 'None'})`} style={{ background: 'none', border: 'none', color: '#17a2b8', cursor: 'pointer', padding: '2px', display: 'inline-flex', alignItems: 'center' }}>
-                                <Pencil size={13} color="#17a2b8"/>
-                              </button>)}
+                            {isManager && (
+                              <button
+                                type="button"
+                                onClick={() => openSingleCollegeEdit(row)}
+                                title={`Edit College Allotment (${row.collegeNames || 'None'})`}
+                                style={{ background: 'none', border: 'none', color: '#17a2b8', cursor: 'pointer', padding: '2px', display: 'inline-flex', alignItems: 'center' }}
+                              >
+                                <Pencil size={13} color="#17a2b8" />
+                              </button>
+                            )}
                           </div>
-                        </td>)}
-                    </tr>);
-            })}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
-            </table>)}
+            </table>
+          )}
         </div>
 
         {/* ================= EXACT POPUP: COLLEGE DETAILS MODAL ================= */}

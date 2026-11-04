@@ -6,13 +6,8 @@
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
-  # If request starts with /lms/, rewrite to /lms/index.html
-  RewriteCond %{REQUEST_URI} ^/lms/ [NC]
-  RewriteRule ^ /lms/index.html [L]
-
-  # Root fallback
+  # Root SPA fallback
   RewriteRule ^ index.html [L]
 </IfModule>
 
 Options -Indexes
-
