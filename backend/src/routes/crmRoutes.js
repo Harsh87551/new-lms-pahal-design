@@ -85,6 +85,32 @@ import {
   getLogFiles,
   clearLogFiles,
 } from "../controllers/crmController.js";
+import {
+  getLiveClasses,
+  createLiveClass,
+  updateLiveClass,
+  changeLiveClassStatus,
+  deleteLiveClass,
+  bulkLiveClasses,
+  syncLiveClassesFromApi,
+  uploadClassDocument,
+  uploadDocument,
+  getLiveStudents,
+  createLiveStudent,
+  updateLiveStudent,
+  changeLiveStudentStatus,
+  deleteLiveStudent,
+  bulkLiveStudents,
+  syncLiveStudentsFromApi,
+  getLectures,
+  createLecture,
+  updateLecture,
+  deleteLecture,
+  generateAiLectureScript,
+  getStaffInstructors,
+  getClassAttendanceReport,
+  saveClassAttendance,
+} from "../controllers/liveClassesController.js";
 
 const router = express.Router();
 
@@ -125,11 +151,43 @@ router.post("/fees/receipt", recordFeeReceipt);
 router.put("/fees/:id", updateFeeRecord);
 router.delete("/fees/:id", deleteFeeRecord);
 
-// Classes Routes
+// Classes Routes (CRM Online Classes)
 router.get("/classes", getOnlineClasses);
 router.post("/classes", createOnlineClass);
 router.put("/classes/:id", updateOnlineClass);
 router.delete("/classes/:id", deleteOnlineClass);
+
+// Live Interactive Whiteboard Classes
+router.get("/live-classes", getLiveClasses);
+router.post("/live-classes", createLiveClass);
+router.get("/live-classes/:id/attendance-report", getClassAttendanceReport);
+router.post("/live-classes/:id/attendance", saveClassAttendance);
+router.put("/live-classes/:id", updateLiveClass);
+router.patch("/live-classes/:id/status", changeLiveClassStatus);
+router.delete("/live-classes/:id", deleteLiveClass);
+router.post("/live-classes/bulk", bulkLiveClasses);
+router.post("/live-classes/sync", syncLiveClassesFromApi);
+router.post("/live-classes/upload-document", uploadClassDocument);
+router.post("/upload-document", uploadDocument);
+
+// Live Classroom Students
+router.get("/live-students", getLiveStudents);
+router.post("/live-students", createLiveStudent);
+router.put("/live-students/:id", updateLiveStudent);
+router.patch("/live-students/:id/status", changeLiveStudentStatus);
+router.delete("/live-students/:id", deleteLiveStudent);
+router.post("/live-students/bulk", bulkLiveStudents);
+router.post("/live-students/sync", syncLiveStudentsFromApi);
+
+// Curriculum Lectures & AI Whiteboard Scripts
+router.get("/lectures", getLectures);
+router.post("/lectures", createLecture);
+router.put("/lectures/:id", updateLecture);
+router.delete("/lectures/:id", deleteLecture);
+router.post("/lectures/generate-script", generateAiLectureScript);
+
+// Staff Instructors & Mentors Directory
+router.get("/staff-instructors", getStaffInstructors);
 
 // Leads Routes
 router.get("/leads-manager", getLeadsManager);

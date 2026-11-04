@@ -553,26 +553,43 @@ export const submitQuizAttempt = async (req, res) => {
 // ==========================================
 export const getBatchAttendance = async (req, res) => {
   try {
-    const { batch_id, class_date } = req.query;
-    if (!batch_id) {
-      return res.status(400).json({ success: false, message: "Batch ID is required." });
-    }
+    const { batch_id, course_id, class_date } = req.query;
+    let whereClause = "WHERE s.status = 1";
 
     const dateStr = class_date || new Date().toISOString().split("T")[0];
+    const params = [dateStr];
+    if (batch_id && batch_id !== "all") {
+      whereClause += " AND (s.batchid = ? OR s.ID IN (SELECT student_id FROM course_enrollments WHERE batch_id = ?))";
+      params.push(batch_id, batch_id);
+    }
+    if (course_id && course_id !== "all") {
+      whereClause += " AND (s.course = ? OR s.course IN (SELECT coursename FROM course WHERE ID = ?))";
+      params.push(course_id, course_id);
+    }
+    /*
+    }
+    }
 
+
+
+    */
     // Fetch enrolled students for this batch
     const [students] = await pool.query(
-      `SELECT s.ID as student_id, s.studentname, s.fathername, s.phonenumber, s.branch,
+      `SELECT s.ID as student_id, s.name as student_name, s.father_name, s.contact as phonenumber, s.branchid as branch, s.batchname, s.course as coursename,
               a.status as attendance_status, a.remarks
        FROM students s
-       LEFT JOIN lms_attendance a ON s.ID = a.student_id AND a.batch_id = ? AND a.class_date = ?
-       WHERE (s.batch = ? OR s.ID IN (SELECT student_id FROM course_enrollments WHERE batch_id = ?))
-         AND s.status = 1
-       ORDER BY s.studentname ASC`,
-      [batch_id, dateStr, batch_id, batch_id]
+       LEFT JOIN lms_attendance a ON s.ID = a.student_id AND a.class_date = ?
+       ${whereClause}
+
+       ORDER BY s.name ASC`,
+      params
     );
 
-    res.json({ success: true, class_date: dateStr, students });
+    const total = students.length;
+    const present = students.filter(s => s.attendance_status === "Present").length;
+    const absent = students.filter(s => s.attendance_status === "Absent").length;
+    const is_recorded = students.some(s => s.attendance_status !== null);
+    res.json({ success: true, class_date: dateStr, students, summary: { total, present, absent, is_recorded } });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

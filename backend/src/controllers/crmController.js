@@ -844,6 +844,10 @@ export const createOnlineClass = async (req, res) => {
       return res.status(400).json({ success: false, message: "Class name is required" });
     }
 
+    const cleanBatchlist = Array.isArray(batchlist)
+      ? batchlist.map(b => (typeof b === "object" && b !== null ? b.value || b.batchname || b.name || b.label : String(b))).filter(Boolean).join(", ")
+      : String(batchlist || "");
+
     const now = new Date();
     const createdon = now.toLocaleString("en-GB", {
       day: "2-digit",
@@ -861,7 +865,7 @@ export const createOnlineClass = async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '2')`,
       [
         classname,
-        batchlist || "",
+        cleanBatchlist,
         faculty || "",
         startdate || "",
         starttime || "",
@@ -913,8 +917,11 @@ export const updateOnlineClass = async (req, res) => {
       params.push(classname);
     }
     if (batchlist !== undefined) {
+      const cleanBatchlist = Array.isArray(batchlist)
+        ? batchlist.map(b => (typeof b === "object" && b !== null ? b.value || b.batchname || b.name || b.label : String(b))).filter(Boolean).join(", ")
+        : String(batchlist || "");
       updates.push("batchlist = ?");
-      params.push(batchlist);
+      params.push(cleanBatchlist);
     }
     if (faculty !== undefined) {
       updates.push("faculty = ?");

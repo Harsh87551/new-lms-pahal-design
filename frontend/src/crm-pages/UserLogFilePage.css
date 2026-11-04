@@ -10,6 +10,17 @@
   color: #1e293b;
 }
 
+.audit-log-page.embedded-audit-page {
+  padding: 4px 0 0 0;
+  background-color: transparent;
+  min-height: auto;
+}
+
+.audit-log-page.embedded-audit-page .audit-banner-card {
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+
 /* 1. Header Banner */
 .audit-banner-card {
   background: linear-gradient(135deg, #1f4068 0%, #162447 100%);

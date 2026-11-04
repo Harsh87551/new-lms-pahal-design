@@ -1,1550 +1,520 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
-import {
-  Search,
-  Plus,
-  Pencil,
-  Clock,
-  X,
-  CheckCircle2,
-  AlertCircle,
-  Save,
-  RotateCw,
-  XCircle,
-  Trash2,
-  Power,
-  Layers,
-  ChevronLeft,
-  ChevronRight,
-  Filter,
-  ArrowUpDown,
-  TrendingUp,
-  Sparkles,
-  Hash,
-  Share2,
-  ShieldCheck,
-  ShieldAlert,
-} from "lucide-react";
+import React, { useState, useEffect, useMemo } from "react";
+import { ThumbsUp, Info, Search, Plus, Pencil, Clock, X, CheckCircle, AlertCircle, } from "lucide-react";
 import { crmAPI } from "../services/api";
-import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import Select from "react-select";
-import {
-  toolbarFilterSelectStyles,
-  paginationSelectStyles,
-  modalFormSelectStyles,
-} from "../components/common/ReactSelectStyles";
-import "./CoursesView.css";
+import { filterSingleSelectStyles } from "../components/common/ReactSelectStyles";
+import useDebounce from "../hooks/useDebounce";
 import "./LeadSourceView.css";
-
-// Select dropdown static configurations
-const STATUS_FILTER_OPTIONS = [
-  { value: "all", label: "All Statuses" },
-  { value: "active", label: "Active Only" },
-  { value: "inactive", label: "Inactive Only" },
-];
-
-const AUTH_FILTER_OPTIONS = [
-  { value: "all", label: "All Authenticity" },
-  { value: "authenticated", label: "Verified Only" },
-  { value: "unauthenticated", label: "Unverified Only" },
-];
-
-const SORT_OPTIONS = [
-  { value: "id-desc", label: "Latest First (ID)" },
-  { value: "id-asc", label: "Oldest First (ID)" },
-  { value: "order-asc", label: "Order (Low to High)" },
-  { value: "order-desc", label: "Order (High to Low)" },
-  { value: "name-asc", label: "Source Name (A-Z)" },
-  { value: "name-desc", label: "Source Name (Z-A)" },
-];
-
-const PAGE_SIZE_OPTIONS = [
-  { value: 10, label: "10" },
-  { value: 15, label: "15" },
-  { value: 25, label: "25" },
-  { value: 50, label: "50" },
-];
-
-const MODAL_STATUS_OPTIONS = [
-  { value: 1, label: "Active" },
-  { value: 0, label: "Inactive" },
-];
-
-const MODAL_AUTH_OPTIONS = [
-  { value: 1, label: "Verified Channel (Authenticated)" },
-  { value: 0, label: "Unverified Channel (General)" },
-];
-
-// Diverse, harmonious pastel color palettes for initials badges
-const AVATAR_PALETTES = [
-  { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" }, // Royal Blue
-  { bg: "#ecfdf5", color: "#047857", border: "#a7f3d0" }, // Emerald Green
-  { bg: "#faf5ff", color: "#7e22ce", border: "#e9d5ff" }, // Electric Purple
-  { bg: "#fff7ed", color: "#c2410c", border: "#fed7aa" }, // Coral Orange
-  { bg: "#fdf2f8", color: "#be185d", border: "#fbcfe8" }, // Berry Pink
-  { bg: "#f0fdfa", color: "#0f766e", border: "#99f6e4" }, // Teal
-  { bg: "#fefce8", color: "#a16207", border: "#fef08a" }, // Amber Gold
-  { bg: "#eef2ff", color: "#4338ca", border: "#c7d2fe" }, // Indigo
-  { bg: "#fff1f2", color: "#be123c", border: "#fecdd3" }, // Crimson Rose
-  { bg: "#ecfeff", color: "#0e7490", border: "#a5f3fc" }, // Cyan Ocean
-];
-
-const getAvatarStyle = (name, id) => {
-  let hash = Number(id) || 0;
-  if (!hash && name) {
-    for (let i = 0; i < name.length; i++) {
-      hash = name.charCodeAt(i) + ((hash << 5) - hash);
-    }
-  }
-  const index = Math.abs(hash) % AVATAR_PALETTES.length;
-  return AVATAR_PALETTES[index];
-};
-
-const getInitials = (title) => {
-  if (!title) return "LS";
-  const parts = title.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[1][0]).toUpperCase();
-  }
-  return title.slice(0, 2).toUpperCase();
-};
-
 export const LeadSourceView = ({ onRefresh }) => {
-  const [sources, setSources] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  // Search & Filter states
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounce(search, 300);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [authFilter, setAuthFilter] = useState("all");
-  const [sortBy, setSortBy] = useState("id-desc");
-  const [selectedIds, setSelectedIds] = useState([]);
-
-  // Pagination states
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-
-  // Modal states
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [createMode, setCreateMode] = useState("single"); // 'single' | 'bulk'
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
-
-  // Form states
-  const [formSource, setFormSource] = useState("");
-  const [formSortOrder, setFormSortOrder] = useState(0);
-  const [formStatus, setFormStatus] = useState(1);
-  const [formAuthStatus, setFormAuthStatus] = useState(1);
-  const [bulkSourcesText, setBulkSourcesText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  // Toast notification
-  const [toast, setToast] = useState(null);
-  const showToast = useCallback((type, message) => {
-    setToast({ type, message });
-    setTimeout(() => setToast(null), 3500);
-  }, []);
-
-  // Fetch lead sources
-  const fetchSources = useCallback(
-    async (isManualRefresh = false) => {
-      if (isManualRefresh) setRefreshing(true);
-      else setLoading(true);
-
-      try {
-        const res = await crmAPI.getOperationalSettings();
-        if (res.data?.success && res.data?.sources) {
-          const list = [...res.data.sources];
-          list.sort((a, b) => b.ID - a.ID);
-          setSources(list);
-          if (isManualRefresh) {
-            showToast("success", "Lead sources refreshed successfully");
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load lead sources:", err);
-        showToast("error", "Failed to load lead sources from database");
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [showToast]
-  );
-
-  useEffect(() => {
-    const load = async () => {
-      await fetchSources();
+    const [sources, setSources] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [search, setSearch] = useState("");
+    const debouncedSearch = useDebounce(search, 300);
+    const [filterStatus, setFilterStatus] = useState("all");
+    const [selectedIds, setSelectedIds] = useState([]);
+    // Modal states
+    const [showInstructionsModal, setShowInstructionsModal] = useState(false);
+    const [showAddEditModal, setShowAddEditModal] = useState(false);
+    const [editingItem, setEditingItem] = useState(null);
+    // Form states
+    const [formSource, setFormSource] = useState("");
+    const [formSortOrder, setFormSortOrder] = useState(0);
+    const [formStatus, setFormStatus] = useState(1);
+    const [formAuthStatus, setFormAuthStatus] = useState(1);
+    const [submitting, setSubmitting] = useState(false);
+    // Toast
+    const [toast, setToast] = useState(null);
+    const showToast = (type, message) => {
+        setToast({ type, message });
+        setTimeout(() => setToast(null), 3000);
     };
-    load();
-  }, [fetchSources]);
+    const fetchSources = async () => {
+        setLoading(true);
+        try {
+            const res = await crmAPI.getOperationalSettings();
+            if (res.data?.success && res.data?.sources) {
+                setSources(res.data.sources);
+            }
+        }
+        catch (err) {
+            console.error("Failed to load lead sources:", err);
+            showToast("error", "Failed to load lead sources");
+        }
+        finally {
+            setLoading(false);
+        }
+    };
+    useEffect(() => {
+        fetchSources();
+    }, []);
+    // Compute counts
+    const totalCount = sources.length;
+    const activeCount = sources.filter((s) => Number(s.status) === 1).length;
+    const inactiveCount = sources.filter((s) => Number(s.status) === 0).length;
+    // Filtered list
+    const filteredSources = useMemo(() => {
+        return sources.filter((item) => {
+            // Status filter
+            if (filterStatus === "active" && Number(item.status) !== 1)
+                return false;
+            if (filterStatus === "inactive" && Number(item.status) !== 0)
+                return false;
+            // Search filter
+            if (debouncedSearch.trim() !== "") {
+                const query = debouncedSearch.toLowerCase().trim();
+                const matchesName = (item.source || "").toLowerCase().includes(query);
+                const matchesId = String(item.ID).includes(query);
+                return matchesName || matchesId;
+            }
+            return true;
+        });
+    }, [sources, filterStatus, debouncedSearch]);
+    // Handle select all
+    const handleSelectAll = (e) => {
+        if (e.target.checked) {
+            setSelectedIds(filteredSources.map((s) => s.ID));
+        }
+        else {
+            setSelectedIds([]);
+        }
+    };
+    // Handle select individual
+    const handleSelectOne = (id) => {
+        setSelectedIds((prev) => prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]);
+    };
+    // Open Create Modal
+    const openCreateModal = () => {
+        setEditingItem(null);
+        setFormSource("");
+        // Default next order
+        const maxOrder = sources.reduce((max, s) => Math.max(max, Number(s.sortorder || 0)), 0);
+        setFormSortOrder(maxOrder + 1);
+        setFormStatus(1);
+        setFormAuthStatus(1);
+        setShowAddEditModal(true);
+    };
+    // Open Edit Modal
+    const openEditModal = (item) => {
+        setEditingItem(item);
+        setFormSource(item.source);
+        setFormSortOrder(item.sortorder ?? 0);
+        setFormStatus(Number(item.status));
+        setFormAuthStatus(Number(item.authstatus ?? 1));
+        setShowAddEditModal(true);
+    };
+    // Save or Update Lead Source
+    const handleSave = async (e) => {
+        e.preventDefault();
+        if (!formSource.trim()) {
+            showToast("error", "Source Name is required");
+            return;
+        }
+        setSubmitting(true);
+        try {
+            if (editingItem) {
+                // Update
+                const res = await crmAPI.updateLeadSource(editingItem.ID, {
+                    source: formSource.trim(),
+                    sortorder: Number(formSortOrder),
+                    status: Number(formStatus),
+                    authstatus: Number(formAuthStatus),
+                });
+                if (res.data?.success) {
+                    showToast("success", "Lead source updated successfully");
+                    setShowAddEditModal(false);
+                    await fetchSources();
+                    if (onRefresh)
+                        onRefresh();
+                }
+                else {
+                    showToast("error", res.data?.message || "Failed to update");
+                }
+            }
+            else {
+                // Create
+                const res = await crmAPI.createLeadSource({
+                    source: formSource.trim(),
+                    sortorder: Number(formSortOrder),
+                    status: Number(formStatus),
+                    authstatus: Number(formAuthStatus),
+                });
+                if (res.data?.success) {
+                    showToast("success", "Lead source created successfully");
+                    setShowAddEditModal(false);
+                    await fetchSources();
+                    if (onRefresh)
+                        onRefresh();
+                }
+                else {
+                    showToast("error", res.data?.message || "Failed to create");
+                }
+            }
+        }
+        catch (err) {
+            console.error("Save lead source error:", err);
+            showToast("error", err.response?.data?.message || "Error saving record");
+        }
+        finally {
+            setSubmitting(false);
+        }
+    };
+    // Inline toggle for Lead Authenticity
+    const handleToggleAuthenticity = async (item) => {
+        const newAuthStatus = Number(item.authstatus) === 1 ? 0 : 1;
+        // Optimistic UI update
+        setSources((prev) => prev.map((s) => (s.ID === item.ID ? { ...s, authstatus: newAuthStatus } : s)));
+        try {
+            await crmAPI.updateLeadSource(item.ID, { authstatus: newAuthStatus });
+            showToast("success", `Authenticity for "${item.source}" set to ${newAuthStatus === 1 ? "Active" : "Inactive"}`);
+        }
+        catch (err) {
+            console.error("Toggle authenticity error:", err);
+            // Revert on failure
+            setSources((prev) => prev.map((s) => (s.ID === item.ID ? { ...s, authstatus: item.authstatus } : s)));
+            showToast("error", "Failed to update authenticity status");
+        }
+    };
+    // Inline update for Sort Order
+    const handleOrderBlur = async (id, currentOrder, newOrderStr) => {
+        const newOrder = parseInt(newOrderStr, 10);
+        if (isNaN(newOrder) || newOrder === currentOrder)
+            return;
+        try {
+            await crmAPI.updateLeadSource(id, { sortorder: newOrder });
+            setSources((prev) => prev.map((s) => (s.ID === id ? { ...s, sortorder: newOrder } : s)));
+            showToast("success", "Sort order updated");
+        }
+        catch (err) {
+            console.error("Update sortorder error:", err);
+            showToast("error", "Failed to update sort order");
+        }
+    };
+    // Bulk Actions
+    const handleBulkStatus = async (newStatus) => {
+        if (selectedIds.length === 0)
+            return;
+        const actionText = newStatus === 1 ? "Active" : "Inactive";
+        const confirmed = await showConfirm(`Are you sure you want to set ${selectedIds.length} lead source(s) to ${actionText}?`, {
+            title: `Confirm ${actionText}`,
+            confirmButtonText: `Yes, Set ${actionText}`,
+            isDanger: newStatus === 0,
+        });
+        if (!confirmed)
+            return;
+        try {
+            await Promise.all(selectedIds.map((id) => crmAPI.updateLeadSource(id, { status: newStatus })));
+            showSuccess(`Updated status to ${actionText} for ${selectedIds.length} lead source(s)`);
+            setSelectedIds([]);
+            await fetchSources();
+            if (onRefresh)
+                onRefresh();
+        }
+        catch (err) {
+            showError("Failed to update selected records");
+        }
+    };
+    const handleBulkDelete = async () => {
+        if (selectedIds.length === 0)
+            return;
+        const confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} selected lead source(s)?`, {
+            title: "Confirm Delete",
+            confirmButtonText: "Yes, Delete",
+            isDanger: true,
+        });
+        if (!confirmed)
+            return;
+        try {
+            await Promise.all(selectedIds.map((id) => crmAPI.deleteLeadSource(id)));
+            showSuccess(`Successfully deleted ${selectedIds.length} lead source(s)`);
+            setSelectedIds([]);
+            await fetchSources();
+            if (onRefresh)
+                onRefresh();
+        }
+        catch (err) {
+            showError("Failed to delete selected records");
+        }
+    };
+    return (<div className="ls-container">
+      {/* Toast Notification */}
+      {toast && (<div style={{
+                position: "fixed",
+                top: "20px",
+                right: "20px",
+                zIndex: 9999,
+                backgroundColor: toast.type === "success" ? "#d4edda" : "#f8d7da",
+                color: toast.type === "success" ? "#155724" : "#721c24",
+                border: `1px solid ${toast.type === "success" ? "#c3e6cb" : "#f5c6cb"}`,
+                padding: "10px 16px",
+                borderRadius: "4px",
+                boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                fontSize: "13px",
+            }}>
+          {toast.type === "success" ? <CheckCircle size={16}/> : <AlertCircle size={16}/>}
+          <span>{toast.message}</span>
+        </div>)}
 
-  // Compute KPI metrics
-  const totalCount = sources.length;
-  const activeCount = useMemo(
-    () => sources.filter((s) => Number(s.status) === 1).length,
-    [sources]
-  );
-  const inactiveCount = useMemo(
-    () => sources.filter((s) => Number(s.status) === 0).length,
-    [sources]
-  );
-  const authCount = useMemo(
-    () => sources.filter((s) => Number(s.authstatus ?? 1) === 1).length,
-    [sources]
-  );
-
-  // Filtered & Sorted list
-  const filteredSources = useMemo(() => {
-    let result = sources.filter((item) => {
-      // Status filter
-      if (statusFilter === "active" && Number(item.status) !== 1) return false;
-      if (statusFilter === "inactive" && Number(item.status) !== 0) return false;
-
-      // Authenticity filter
-      if (authFilter === "authenticated" && Number(item.authstatus ?? 1) !== 1) return false;
-      if (authFilter === "unauthenticated" && Number(item.authstatus ?? 1) !== 0) return false;
-
-      // Search query
-      if (debouncedSearch.trim() !== "") {
-        const query = debouncedSearch.toLowerCase().trim();
-        const matchesName = (item.source || "").toLowerCase().includes(query);
-        const matchesId = String(item.ID).includes(query);
-        return matchesName || matchesId;
-      }
-      return true;
-    });
-
-    result.sort((a, b) => {
-      if (sortBy === "id-desc") return (b.ID || 0) - (a.ID || 0);
-      if (sortBy === "id-asc") return (a.ID || 0) - (b.ID || 0);
-      if (sortBy === "order-asc") return (a.sortorder ?? 0) - (b.sortorder ?? 0);
-      if (sortBy === "order-desc") return (b.sortorder ?? 0) - (a.sortorder ?? 0);
-      if (sortBy === "name-asc") return (a.source || "").localeCompare(b.source || "");
-      if (sortBy === "name-desc") return (b.source || "").localeCompare(a.source || "");
-      return 0;
-    });
-
-    return result;
-  }, [sources, statusFilter, authFilter, debouncedSearch, sortBy]);
-
-  // Pagination calculation
-  const totalPages = Math.max(1, Math.ceil(filteredSources.length / pageSize));
-  const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedSources = useMemo(() => {
-    const start = (safeCurrentPage - 1) * pageSize;
-    return filteredSources.slice(start, start + pageSize);
-  }, [filteredSources, safeCurrentPage, pageSize]);
-
-  // Select all handlers
-  const handleSelectAll = (e) => {
-    if (e.target.checked) {
-      setSelectedIds(filteredSources.map((s) => s.ID));
-    } else {
-      setSelectedIds([]);
-    }
-  };
-
-  const handleSelectOne = (id) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
-  };
-
-  // Card filter click
-  const handleCardFilterClick = (filterType) => {
-    setCurrentPage(1);
-    if (filterType === "all") {
-      setStatusFilter("all");
-      setAuthFilter("all");
-    } else if (filterType === "active") {
-      setStatusFilter((prev) => (prev === "active" ? "all" : "active"));
-    } else if (filterType === "inactive") {
-      setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"));
-    } else if (filterType === "authenticated") {
-      setAuthFilter((prev) => (prev === "authenticated" ? "all" : "authenticated"));
-    }
-  };
-
-  // Open Create Modal
-  const openCreateModal = (mode = "single") => {
-    setCreateMode(mode);
-    setEditingItem(null);
-    setFormSource("");
-    const maxOrder = sources.reduce(
-      (max, s) => Math.max(max, Number(s.sortorder || 0)),
-      0
-    );
-    setFormSortOrder(maxOrder + 1);
-    setFormStatus(1);
-    setFormAuthStatus(1);
-    setBulkSourcesText("");
-    setShowCreateModal(true);
-  };
-
-  // Open Edit Modal
-  const openEditModal = (item) => {
-    setEditingItem(item);
-    setFormSource(item.source);
-    setFormSortOrder(item.sortorder ?? 0);
-    setFormStatus(Number(item.status));
-    setFormAuthStatus(Number(item.authstatus ?? 1));
-    setShowEditModal(true);
-  };
-
-  // Single Create Handler
-  const handleCreateSingle = async (e) => {
-    e.preventDefault();
-    if (!formSource.trim()) {
-      showToast("error", "Source Name is required");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await crmAPI.createLeadSource({
-        source: formSource.trim(),
-        sortorder: Number(formSortOrder),
-        status: Number(formStatus),
-        authstatus: Number(formAuthStatus),
-      });
-
-      if (res.data?.success) {
-        showSuccess(`Lead source "${formSource.trim()}" created successfully`);
-        setShowCreateModal(false);
-        await fetchSources();
-        if (onRefresh) onRefresh();
-      } else {
-        showError(res.data?.message || "Failed to create lead source");
-      }
-    } catch (err) {
-      console.error("Create source error:", err);
-      showError(err.response?.data?.message || "Error creating lead source");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Bulk Create Handler
-  const handleBulkCreate = async (e) => {
-    e.preventDefault();
-    const lines = bulkSourcesText
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    if (lines.length === 0) {
-      showToast("error", "Please enter at least one source name");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const maxOrder = sources.reduce(
-        (max, s) => Math.max(max, Number(s.sortorder || 0)),
-        0
-      );
-      await Promise.all(
-        lines.map((sourceName, idx) =>
-          crmAPI.createLeadSource({
-            source: sourceName,
-            sortorder: maxOrder + idx + 1,
-            status: 1,
-            authstatus: 1,
-          })
-        )
-      );
-      showSuccess(`Successfully added ${lines.length} lead source(s)`);
-      setShowCreateModal(false);
-      setBulkSourcesText("");
-      await fetchSources();
-      if (onRefresh) onRefresh();
-    } catch (err) {
-      console.error("Bulk create error:", err);
-      showError("Failed to upload bulk lead sources");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Edit Save Handler
-  const handleEditSave = async (e) => {
-    e.preventDefault();
-    if (!formSource.trim()) {
-      showToast("error", "Source Name is required");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await crmAPI.updateLeadSource(editingItem.ID, {
-        source: formSource.trim(),
-        sortorder: Number(formSortOrder),
-        status: Number(formStatus),
-        authstatus: Number(formAuthStatus),
-      });
-
-      if (res.data?.success) {
-        showSuccess(`Lead source "${formSource.trim()}" updated successfully`);
-        setShowEditModal(false);
-        await fetchSources();
-        if (onRefresh) onRefresh();
-      } else {
-        showError(res.data?.message || "Failed to update lead source");
-      }
-    } catch (err) {
-      console.error("Update source error:", err);
-      showError(err.response?.data?.message || "Error updating lead source");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Toggle Single Status (Active / Inactive)
-  const handleToggleStatus = async (item) => {
-    const nextStatus = Number(item.status) === 1 ? 0 : 1;
-    const actionText = nextStatus === 1 ? "Active" : "Inactive";
-
-    // Optimistic UI update
-    setSources((prev) =>
-      prev.map((s) => (s.ID === item.ID ? { ...s, status: nextStatus } : s))
-    );
-
-    try {
-      const res = await crmAPI.updateLeadSource(item.ID, {
-        source: item.source,
-        sortorder: item.sortorder,
-        status: nextStatus,
-        authstatus: item.authstatus,
-      });
-
-      if (res.data?.success) {
-        showToast("success", `Lead source marked as ${actionText}`);
-        if (onRefresh) onRefresh();
-      } else {
-        // Revert
-        setSources((prev) =>
-          prev.map((s) => (s.ID === item.ID ? { ...s, status: item.status } : s))
-        );
-        showToast("error", "Failed to update lead source status");
-      }
-    } catch (err) {
-      console.error("Status toggle error:", err);
-      setSources((prev) =>
-        prev.map((s) => (s.ID === item.ID ? { ...s, status: item.status } : s))
-      );
-      showToast("error", "Error changing lead source status");
-    }
-  };
-
-  // Toggle Authenticity (Verified / Unverified)
-  const handleToggleAuthenticity = async (item) => {
-    const nextAuth = Number(item.authstatus ?? 1) === 1 ? 0 : 1;
-    const actionText = nextAuth === 1 ? "Verified Channel" : "Unverified Channel";
-
-    // Optimistic UI update
-    setSources((prev) =>
-      prev.map((s) => (s.ID === item.ID ? { ...s, authstatus: nextAuth } : s))
-    );
-
-    try {
-      const res = await crmAPI.updateLeadSource(item.ID, {
-        source: item.source,
-        sortorder: item.sortorder,
-        status: item.status,
-        authstatus: nextAuth,
-      });
-
-      if (res.data?.success) {
-        showToast("success", `Channel authenticity set to ${actionText}`);
-        if (onRefresh) onRefresh();
-      } else {
-        // Revert
-        setSources((prev) =>
-          prev.map((s) => (s.ID === item.ID ? { ...s, authstatus: item.authstatus } : s))
-        );
-        showToast("error", "Failed to update channel authenticity");
-      }
-    } catch (err) {
-      console.error("Auth toggle error:", err);
-      setSources((prev) =>
-        prev.map((s) => (s.ID === item.ID ? { ...s, authstatus: item.authstatus } : s))
-      );
-      showToast("error", "Error changing channel authenticity");
-    }
-  };
-
-  // Inline Sort Order Blur Handler
-  const handleOrderBlur = async (id, currentOrder, newOrderStr) => {
-    const newOrder = parseInt(newOrderStr, 10);
-    if (isNaN(newOrder) || newOrder === currentOrder) return;
-
-    try {
-      const target = sources.find((s) => s.ID === id);
-      await crmAPI.updateLeadSource(id, {
-        source: target?.source,
-        status: target?.status,
-        authstatus: target?.authstatus,
-        sortorder: newOrder,
-      });
-      setSources((prev) =>
-        prev.map((s) => (s.ID === id ? { ...s, sortorder: newOrder } : s))
-      );
-      showToast("success", "Display sort order updated");
-      if (onRefresh) onRefresh();
-    } catch (err) {
-      console.error("Update sortorder error:", err);
-      showToast("error", "Failed to update sort order");
-    }
-  };
-
-  // Delete Single Source
-  const handleDeleteSingle = async (item) => {
-    const confirmed = await showConfirm(
-      `Are you sure you want to delete lead source "${item.source}"? This action cannot be undone.`,
-      {
-        title: "Delete Lead Source",
-        confirmButtonText: "Yes, Delete",
-        isDanger: true,
-      }
-    );
-    if (!confirmed) return;
-
-    try {
-      const res = await crmAPI.deleteLeadSource(item.ID);
-      if (res.data?.success) {
-        showSuccess(`Lead source "${item.source}" deleted successfully`);
-        await fetchSources();
-        if (onRefresh) onRefresh();
-      } else {
-        showError(res.data?.message || "Failed to delete lead source");
-      }
-    } catch (err) {
-      console.error("Delete error:", err);
-      showError("Error deleting lead source from database");
-    }
-  };
-
-  // Bulk Status Change
-  const handleBulkStatus = async (newStatus) => {
-    if (selectedIds.length === 0) return;
-    const actionText = newStatus === 1 ? "Active" : "Inactive";
-    const confirmed = await showConfirm(
-      `Set ${selectedIds.length} selected lead source(s) to ${actionText}?`,
-      {
-        title: `Confirm ${actionText}`,
-        confirmButtonText: `Yes, Set ${actionText}`,
-        isDanger: newStatus === 0,
-      }
-    );
-    if (!confirmed) return;
-
-    try {
-      await Promise.all(
-        selectedIds.map((id) => {
-          const item = sources.find((s) => s.ID === id);
-          return crmAPI.updateLeadSource(id, {
-            source: item?.source,
-            sortorder: item?.sortorder,
-            authstatus: item?.authstatus,
-            status: newStatus,
-          });
-        })
-      );
-      showSuccess(`Updated ${selectedIds.length} lead source(s) to ${actionText}`);
-      setSelectedIds([]);
-      await fetchSources();
-      if (onRefresh) onRefresh();
-    } catch {
-      showError("Failed to update selected records");
-    }
-  };
-
-  // Bulk Delete
-  const handleBulkDelete = async () => {
-    if (selectedIds.length === 0) return;
-    const confirmed = await showConfirm(
-      `Are you sure you want to delete ${selectedIds.length} selected lead source(s)? This action cannot be undone.`,
-      {
-        title: "Confirm Delete",
-        confirmButtonText: "Yes, Delete",
-        isDanger: true,
-      }
-    );
-    if (!confirmed) return;
-
-    try {
-      await Promise.all(selectedIds.map((id) => crmAPI.deleteLeadSource(id)));
-      showSuccess(`Successfully deleted ${selectedIds.length} lead source(s)`);
-      setSelectedIds([]);
-      await fetchSources();
-      if (onRefresh) onRefresh();
-    } catch {
-      showError("Failed to delete selected records");
-    }
-  };
-
-  return (
-    <div className="cv-modern-container">
-      {/* Toast Notification matching Course Page */}
-      {toast && (
-        <div className={`cv-toast cv-toast-${toast.type}`}>
-          {toast.type === "success" ? (
-            <CheckCircle2 size={18} className="cv-toast-icon" />
-          ) : (
-            <AlertCircle size={18} className="cv-toast-icon" />
-          )}
-          <span className="cv-toast-msg">{toast.message}</span>
-          <button
-            type="button"
-            className="cv-toast-close"
-            onClick={() => setToast(null)}
-            title="Close notification"
-          >
-            <X size={14} />
-          </button>
+      {/* Sub-header Toolbar */}
+      <div className="ls-toolbar">
+        {/* Left: Important Instructions */}
+        <div className="ls-instructions-btn" onClick={() => setShowInstructionsModal(true)}>
+          <ThumbsUp size={15}/>
+          <span>IMPORTANT INSTRUCTIONS</span>
+          <Info size={15} className="ls-instructions-info-icon"/>
         </div>
-      )}
 
-      {/* Top Header Row matching Course Page */}
-      <div className="cv-page-header">
-        <div className="cv-header-title-block">
-          <div className="cv-header-title-row">
-            <div className="cv-title-icon-badge">
-              <Share2 size={20} />
-            </div>
-            <div>
-              <h1 className="cv-page-title" style={{ fontSize: "1.25rem", fontWeight: 700 }}>
-                Lead Source Management
-              </h1>
-              <p className="cv-page-subtitle">
-                Manage acquisition channels, tracking origins, channel authenticity, and order.
-              </p>
-            </div>
+        {/* Center: Status Pills */}
+        <div className="ls-filter-pills">
+          <div className={`ls-pill ${filterStatus === "all" ? "active" : ""}`} onClick={() => setFilterStatus("all")}>
+            ALL : {totalCount}
+          </div>
+          <div className={`ls-pill ${filterStatus === "active" ? "active" : ""}`} onClick={() => setFilterStatus("active")}>
+            ACTIVE : {activeCount}
+          </div>
+          <div className={`ls-pill ${filterStatus === "inactive" ? "active" : ""}`} onClick={() => setFilterStatus("inactive")}>
+            INACTIVE : {inactiveCount}
           </div>
         </div>
-        <div className="cv-header-actions">
-          <button
-            type="button"
-            className="cv-btn-secondary"
-            onClick={() => openCreateModal("bulk")}
-            title="Bulk add multiple lead sources"
-          >
-            <Layers size={15} className="cv-btn-icon-green" />
-            <span>Bulk Upload</span>
-          </button>
-          <button
-            type="button"
-            className="cv-btn-primary"
-            onClick={() => openCreateModal("single")}
-          >
-            <Plus size={16} />
-            <span>Create Source</span>
+
+        {/* Right: Search Input */}
+        <div className="ls-search-wrapper">
+          <input type="text" className="ls-search-input" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)}/>
+          <Search size={14} className="ls-search-icon"/>
+        </div>
+      </div>
+
+      {/* Records Count & Action Row */}
+      <div className="ls-action-row">
+        <div className="ls-records-count">All Records : {filteredSources.length}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {selectedIds.length > 0 && (<div className="ls-bulk-actions">
+              <button type="button" className="ls-btn-bulk-delete" onClick={handleBulkDelete}>
+                Delete ({selectedIds.length})
+              </button>
+              <button type="button" className="ls-btn-bulk-active" onClick={() => handleBulkStatus(1)}>
+                Set Active
+              </button>
+              <button type="button" className="ls-btn-bulk-inactive" onClick={() => handleBulkStatus(0)}>
+                Set Inactive
+              </button>
+            </div>)}
+          <button type="button" className="ls-btn-create" onClick={openCreateModal}>
+            <Plus size={14}/> Create New
           </button>
         </div>
       </div>
 
-      {/* 4 KPI Summary Cards Grid with Balanced Horizontal Alignment */}
-      <div className="cv-kpi-grid">
-        {/* Card 1: TOTAL SOURCES */}
-        <div
-          className={`cv-kpi-card cv-card-blue ${
-            statusFilter === "all" && authFilter === "all" ? "cv-card-selected" : ""
-          }`}
-          onClick={() => handleCardFilterClick("all")}
-          role="button"
-          tabIndex={0}
-          title="Click to view all lead sources (clear filters)"
-        >
-          <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">TOTAL SOURCES</span>
-            <span className="cv-kpi-chip cv-chip-blue">
-              <Layers size={11} /> All Channels
-            </span>
-          </div>
-          <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value">{totalCount}</div>
-            <div className="cv-kpi-icon-box cv-box-blue">
-              <Share2 size={20} />
-            </div>
-          </div>
-        </div>
+      {/* Lead Source Table */}
+      <div className="ls-table-wrap">
+        <table className="ls-table">
+          <thead>
+            <tr>
+              <th className="ls-th-sn">SN</th>
+              <th className="ls-th-cb">
+                <input type="checkbox" checked={filteredSources.length > 0 &&
+            selectedIds.length === filteredSources.length} onChange={handleSelectAll}/>
+              </th>
+              <th className="ls-th-status">Status</th>
+              <th className="ls-th-order">Order</th>
+              <th className="ls-th-auth">Lead Authenticity</th>
+              <th className="ls-th-name">Source Name</th>
+              <th className="ls-th-date">Created Date &amp; Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (<tr>
+                <td colSpan={7} style={{ textAlign: "center", padding: "30px 0", color: "#888" }}>
+                  Loading lead sources from MySQL database...
+                </td>
+              </tr>) : filteredSources.length === 0 ? (<tr>
+                <td colSpan={7} style={{ textAlign: "center", padding: "30px 0", color: "#888" }}>
+                  No lead sources found
+                </td>
+              </tr>) : (filteredSources.map((item) => {
+            const isSelected = selectedIds.includes(item.ID);
+            const isActive = Number(item.status) === 1;
+            const isAuth = Number(item.authstatus ?? 1) === 1;
+            return (<tr key={item.ID} style={{ backgroundColor: isSelected ? "#f0f7fd" : undefined }}>
+                    {/* SN */}
+                    <td className="ls-td-sn">{item.ID}</td>
 
-        {/* Card 2: ACTIVE SOURCES */}
-        <div
-          className={`cv-kpi-card cv-card-green ${
-            statusFilter === "active" ? "cv-card-selected-green" : ""
-          }`}
-          onClick={() => handleCardFilterClick("active")}
-          role="button"
-          tabIndex={0}
-          title="Click to filter active sources"
-        >
-          <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">ACTIVE SOURCES</span>
-            <span className="cv-kpi-chip cv-chip-green">
-              <TrendingUp size={11} />{" "}
-              {totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 100}% Active
-            </span>
-          </div>
-          <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-green">{activeCount}</div>
-            <div className="cv-kpi-icon-box cv-box-green">
-              <CheckCircle2 size={20} />
-            </div>
-          </div>
-        </div>
+                    {/* Checkbox */}
+                    <td className="ls-td-cb">
+                      <input type="checkbox" checked={isSelected} onChange={() => handleSelectOne(item.ID)}/>
+                    </td>
 
-        {/* Card 3: DISABLED SOURCES */}
-        <div
-          className={`cv-kpi-card cv-card-red ${
-            statusFilter === "inactive" ? "cv-card-selected-red" : ""
-          }`}
-          onClick={() => handleCardFilterClick("inactive")}
-          role="button"
-          tabIndex={0}
-          title="Click to filter disabled sources"
-        >
-          <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">DISABLED SOURCES</span>
-            <span className="cv-kpi-chip cv-chip-red">
-              <AlertCircle size={11} /> {inactiveCount} Inactive
-            </span>
-          </div>
-          <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
-            <div className="cv-kpi-icon-box cv-box-red">
-              <XCircle size={20} />
-            </div>
-          </div>
-        </div>
+                    {/* Status */}
+                    <td className="ls-td-status">
+                      {isActive ? (<span className="ls-status-active">
+                          <span className="ls-status-dot">●</span> Active
+                        </span>) : (<span className="ls-status-inactive">
+                          <span className="ls-status-dot">●</span> Inactive
+                        </span>)}
+                    </td>
 
-        {/* Card 4: AUTHENTICATED CHANNELS */}
-        <div
-          className={`cv-kpi-card cv-card-purple ${
-            authFilter === "authenticated" ? "cv-card-selected-purple" : ""
-          }`}
-          onClick={() => handleCardFilterClick("authenticated")}
-          role="button"
-          tabIndex={0}
-          title="Click to filter verified authenticity sources"
-        >
-          <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">AUTHENTICATED</span>
-            <span className="cv-kpi-chip cv-chip-purple">
-              <Sparkles size={11} /> {authCount} Verified
-            </span>
-          </div>
-          <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{authCount}</div>
-            <div className="cv-kpi-icon-box cv-box-purple">
-              <ShieldCheck size={20} />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter & Search Toolbar with React Select */}
-      <div className="cv-toolbar-card">
-        {/* Left: Search box */}
-        <div className="cv-search-container">
-          <Search size={16} className="cv-search-magnifier" />
-          <input
-            type="text"
-            className="cv-search-control"
-            placeholder="Search source name, ID..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setCurrentPage(1);
-            }}
-          />
-          {search ? (
-            <button
-              type="button"
-              className="cv-search-clear"
-              onClick={() => {
-                setSearch("");
-                setCurrentPage(1);
-              }}
-              title="Clear search"
-            >
-              <X size={14} />
-            </button>
-          ) : (
-            <span className="cv-search-badge">Search</span>
-          )}
-        </div>
-
-        {/* Right: Filters & Controls */}
-        <div className="cv-controls-group">
-          {/* Status Dropdown */}
-          <div className="cv-select-wrap">
-            <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
-            <Select
-              options={STATUS_FILTER_OPTIONS}
-              value={
-                STATUS_FILTER_OPTIONS.find((opt) => opt.value === statusFilter) ||
-                STATUS_FILTER_OPTIONS[0]
-              }
-              onChange={(opt) => {
-                setStatusFilter(opt ? opt.value : "all");
-                setCurrentPage(1);
-              }}
-              isSearchable={false}
-              styles={toolbarFilterSelectStyles}
-              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-            />
-          </div>
-
-          {/* Authenticity Dropdown */}
-          <div className="cv-select-wrap">
-            <ShieldCheck size={13} className="cv-select-lead-icon cv-lead-purple" />
-            <Select
-              options={AUTH_FILTER_OPTIONS}
-              value={
-                AUTH_FILTER_OPTIONS.find((opt) => opt.value === authFilter) ||
-                AUTH_FILTER_OPTIONS[0]
-              }
-              onChange={(opt) => {
-                setAuthFilter(opt ? opt.value : "all");
-                setCurrentPage(1);
-              }}
-              isSearchable={false}
-              styles={toolbarFilterSelectStyles}
-              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-            />
-          </div>
-
-          {/* Sort By Dropdown */}
-          <div className="cv-select-wrap">
-            <ArrowUpDown size={13} className="cv-select-lead-icon cv-lead-blue" />
-            <Select
-              options={SORT_OPTIONS}
-              value={SORT_OPTIONS.find((opt) => opt.value === sortBy) || SORT_OPTIONS[0]}
-              onChange={(opt) => {
-                setSortBy(opt ? opt.value : "id-desc");
-                setCurrentPage(1);
-              }}
-              isSearchable={false}
-              styles={toolbarFilterSelectStyles}
-              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-            />
-          </div>
-
-          {/* Refresh Button */}
-          <button
-            type="button"
-            className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
-            onClick={() => fetchSources(true)}
-            title="Refresh lead sources"
-          >
-            <RotateCw size={16} />
-          </button>
-        </div>
-      </div>
-
-      {/* Bulk Action Bar (Visible when items are checked) */}
-      {selectedIds.length > 0 && (
-        <div className="cv-bulk-banner">
-          <div className="cv-bulk-info">
-            <span className="cv-bulk-pill">{selectedIds.length}</span>
-            <span>Lead Source(s) selected</span>
-          </div>
-          <div className="cv-bulk-buttons">
-            <button
-              type="button"
-              className="cv-btn-bulk cv-btn-bulk-active"
-              onClick={() => handleBulkStatus(1)}
-            >
-              <CheckCircle2 size={14} /> Set Active
-            </button>
-            <button
-              type="button"
-              className="cv-btn-bulk cv-btn-bulk-inactive"
-              onClick={() => handleBulkStatus(0)}
-            >
-              <XCircle size={14} /> Set Inactive
-            </button>
-            <button
-              type="button"
-              className="cv-btn-bulk cv-btn-bulk-delete"
-              onClick={handleBulkDelete}
-            >
-              <Trash2 size={14} /> Delete Selected
-            </button>
-            <button
-              type="button"
-              className="cv-btn-bulk-clear"
-              onClick={() => setSelectedIds([])}
-            >
-              Deselect All
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Main Table Card with Rich Column Headers & Badges */}
-      <div className="cv-table-card">
-        <div className="cv-table-responsive">
-          <table className="cv-modern-table">
-            <thead>
-              <tr>
-                <th className="cv-th-select">
-                  <input
-                    type="checkbox"
-                    className="cv-checkbox"
-                    checked={
-                      filteredSources.length > 0 &&
-                      selectedIds.length === filteredSources.length
+                    {/* Order */}
+                    <td className="ls-td-order">
+                      <input type="number" className="ls-order-input" defaultValue={item.sortorder ?? 0} onBlur={(e) => handleOrderBlur(item.ID, item.sortorder ?? 0, e.target.value)} onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                        e.target.blur();
                     }
-                    onChange={handleSelectAll}
-                    aria-label="Select all lead sources"
-                  />
-                </th>
-                <th className="cv-th-course-info">
-                  <span className="cv-th-content">
-                    <Share2 size={13} className="cv-th-icon cv-icon-blue" />
-                    SOURCE INFO
-                  </span>
-                </th>
-                <th className="ls-th-auth">
-                  <span className="cv-th-content">
-                    <ShieldCheck size={13} className="cv-th-icon cv-icon-green" />
-                    AUTHENTICITY
-                  </span>
-                </th>
-                <th className="cv-th-order">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                    <ArrowUpDown size={13} className="cv-th-icon cv-icon-amber" />
-                    ORDER
-                  </span>
-                </th>
-                <th className="cv-th-status">
-                  <span className="cv-th-content">
-                    <CheckCircle2 size={13} className="cv-th-icon cv-icon-teal" />
-                    STATUS
-                  </span>
-                </th>
-                <th className="cv-th-created">
-                  <span className="cv-th-content">
-                    <Clock size={13} className="cv-th-icon cv-icon-indigo" />
-                    CREATED DATE
-                  </span>
-                </th>
-                <th className="cv-th-actions">
-                  <span className="cv-th-content" style={{ justifyContent: "flex-end" }}>
-                    <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
-                    ACTIONS
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="cv-loading-cell">
-                    <div className="cv-skeleton-loader">
-                      <div className="cv-skeleton-row" />
-                      <div className="cv-skeleton-row" />
-                      <div className="cv-skeleton-row" />
-                      <div className="cv-skeleton-row" />
-                    </div>
-                  </td>
-                </tr>
-              ) : filteredSources.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="cv-empty-cell">
-                    <div className="cv-empty-state">
-                      <div className="cv-empty-icon-wrapper">
-                        <Share2 size={36} className="cv-empty-icon" />
+                }}/>
+                    </td>
+
+                    {/* Lead Authenticity Toggle */}
+                    <td className="ls-td-auth">
+                      <label className="ls-toggle-switch">
+                        <input type="checkbox" checked={isAuth} onChange={() => handleToggleAuthenticity(item)}/>
+                        <span className="ls-toggle-slider"></span>
+                      </label>
+                    </td>
+
+                    {/* Source Name + Edit Pencil */}
+                    <td className="ls-td-name">
+                      <div className="ls-source-name-cell">
+                        <span>{item.source}</span>
+                        <Pencil size={12} className="ls-edit-icon" onClick={() => openEditModal(item)}/>
                       </div>
-                      <h4>No Lead Sources Found</h4>
-                      <p>Try adjusting your search query or filter criteria.</p>
-                      {(search || statusFilter !== "all" || authFilter !== "all") && (
-                        <button
-                          type="button"
-                          className="cv-btn-reset-filters"
-                          onClick={() => {
-                            setSearch("");
-                            setStatusFilter("all");
-                            setAuthFilter("all");
-                          }}
-                        >
-                          <RotateCw size={13} />
-                          <span>Reset All Filters</span>
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                paginatedSources.map((item, idx) => {
-                  const isSelected = selectedIds.includes(item.ID);
-                  const isActive = Number(item.status) === 1;
-                  const isAuth = Number(item.authstatus ?? 1) === 1;
-                  const initials = getInitials(item.source);
-                  const snNumber = (safeCurrentPage - 1) * pageSize + idx + 1;
-                  const avatarStyle = getAvatarStyle(item.source, item.ID);
+                    </td>
 
-                  return (
-                    <tr
-                      key={item.ID}
-                      className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
-                    >
-                      {/* Checkbox */}
-                      <td className="cv-td-select">
-                        <input
-                          type="checkbox"
-                          className="cv-checkbox"
-                          checked={isSelected}
-                          onChange={() => handleSelectOne(item.ID)}
-                          aria-label={`Select ${item.source}`}
-                        />
-                      </td>
-
-                      {/* Source Info with Colorful Avatar */}
-                      <td className="cv-td-course-info">
-                        <div className="cv-course-info-wrap">
-                          <div
-                            className="cv-avatar-badge"
-                            style={{
-                              backgroundColor: avatarStyle.bg,
-                              color: avatarStyle.color,
-                              borderColor: avatarStyle.border,
-                            }}
-                            title={item.source}
-                          >
-                            {initials}
-                          </div>
-                          <div className="cv-course-details">
-                            <span className="cv-course-name" title={item.source}>
-                              {item.source}
-                            </span>
-                            <div className="cv-course-meta">
-                              <span
-                                className="cv-meta-pill"
-                                style={{
-                                  backgroundColor: avatarStyle.bg,
-                                  color: avatarStyle.color,
-                                  borderColor: avatarStyle.border,
-                                }}
-                              >
-                                <Hash size={10} /> ID {item.ID}
-                              </span>
-                              <span className="cv-meta-separator">•</span>
-                              <span className="cv-meta-text">
-                                SN: #{snNumber}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Channel Authenticity Badge */}
-                      <td className="ls-td-auth">
-                        {isAuth ? (
-                          <div
-                            className="ls-auth-badge ls-auth-verified"
-                            title="Authenticated Marketing Channel (Click to toggle)"
-                            onClick={() => handleToggleAuthenticity(item)}
-                          >
-                            <span className="ls-auth-icon-wrap-verified">
-                              <ShieldCheck size={12} />
-                            </span>
-                            <span>Verified Channel</span>
-                          </div>
-                        ) : (
-                          <div
-                            className="ls-auth-badge ls-auth-unverified"
-                            title="Unverified / General Channel (Click to toggle)"
-                            onClick={() => handleToggleAuthenticity(item)}
-                          >
-                            <span className="ls-auth-icon-wrap-unverified">
-                              <ShieldAlert size={12} />
-                            </span>
-                            <span>Unverified</span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Order Input */}
-                      <td className="cv-td-order">
-                        <div
-                          className="cv-order-wrapper"
-                          title="Click to edit display sort order (Enter to save)"
-                        >
-                          <span className="cv-order-icon-badge">
-                            <ArrowUpDown size={11} />
-                          </span>
-                          <input
-                            type="number"
-                            className="cv-order-control"
-                            defaultValue={item.sortorder ?? 0}
-                            onBlur={(e) =>
-                              handleOrderBlur(
-                                item.ID,
-                                item.sortorder ?? 0,
-                                e.target.value
-                              )
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.target.blur();
-                              }
-                            }}
-                          />
-                        </div>
-                      </td>
-
-                      {/* Status (Glowing Dot Pill) */}
-                      <td className="cv-td-status">
-                        {isActive ? (
-                          <span
-                            className="cv-status-pill cv-status-pill-active"
-                            title="Click to toggle status"
-                            onClick={() => handleToggleStatus(item)}
-                          >
-                            <span className="cv-status-dot-active" />
-                            <span>Active</span>
-                          </span>
-                        ) : (
-                          <span
-                            className="cv-status-pill cv-status-pill-inactive"
-                            title="Click to toggle status"
-                            onClick={() => handleToggleStatus(item)}
-                          >
-                            <span className="cv-status-dot-inactive" />
-                            <span>Inactive</span>
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Created Date */}
-                      <td className="cv-td-created">
-                        <div className="cv-date-badge">
-                          <Clock size={13} className="cv-date-icon cv-date-icon-colored" />
-                          <span>{item.createdon || "18/07/2025, 10:47:00 PM"}</span>
-                        </div>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="cv-td-actions">
-                        <div className="cv-actions-row">
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-edit"
-                            onClick={() => openEditModal(item)}
-                            title="Edit lead source"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className={`cv-action-btn ${
-                              isActive
-                                ? "cv-action-power-active"
-                                : "cv-action-power-inactive"
-                            }`}
-                            onClick={() => handleToggleStatus(item)}
-                            title={isActive ? "Disable lead source" : "Activate lead source"}
-                          >
-                            <Power size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-delete"
-                            onClick={() => handleDeleteSingle(item)}
-                            title="Delete lead source"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Table Footer / Pagination */}
-        {!loading && filteredSources.length > 0 && (
-          <div className="cv-table-footer">
-            <div className="cv-footer-left">
-              <span>
-                Showing <b>{(safeCurrentPage - 1) * pageSize + 1}</b> to{" "}
-                <b>
-                  {Math.min(safeCurrentPage * pageSize, filteredSources.length)}
-                </b>{" "}
-                of <b>{filteredSources.length}</b> lead sources
-              </span>
-              <div className="cv-page-size-selector">
-                <span>Per page:</span>
-                <Select
-                  options={PAGE_SIZE_OPTIONS}
-                  value={
-                    PAGE_SIZE_OPTIONS.find((opt) => opt.value === pageSize) ||
-                    PAGE_SIZE_OPTIONS[0]
-                  }
-                  onChange={(opt) => {
-                    if (opt) {
-                      setPageSize(Number(opt.value));
-                      setCurrentPage(1);
-                    }
-                  }}
-                  isSearchable={false}
-                  styles={paginationSelectStyles}
-                  menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                />
-              </div>
-            </div>
-
-            <div className="cv-pagination-nav">
-              <button
-                type="button"
-                className="cv-page-btn"
-                disabled={safeCurrentPage === 1}
-                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-              >
-                <ChevronLeft size={16} />
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1)
-                .filter(
-                  (p) =>
-                    p === 1 ||
-                    p === totalPages ||
-                    Math.abs(p - safeCurrentPage) <= 1
-                )
-                .map((p, idx, arr) => {
-                  const prev = arr[idx - 1];
-                  return (
-                    <div key={p} style={{ display: "inline-flex", alignItems: "center" }}>
-                      {prev && p - prev > 1 && (
-                        <span className="cv-page-ellipsis">...</span>
-                      )}
-                      <button
-                        type="button"
-                        className={`cv-page-btn ${
-                          safeCurrentPage === p ? "cv-page-btn-active" : ""
-                        }`}
-                        onClick={() => setCurrentPage(p)}
-                      >
-                        {p}
-                      </button>
-                    </div>
-                  );
-                })}
-              <button
-                type="button"
-                className="cv-page-btn"
-                disabled={safeCurrentPage === totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-        )}
+                    {/* Created Date & Time */}
+                    <td className="ls-td-date">
+                      <div className="ls-date-cell">
+                        <Clock size={13} className="ls-date-icon"/>
+                        <span>{item.createdon || "18/07/2025, 10:47:00 PM"}</span>
+                      </div>
+                    </td>
+                  </tr>);
+        }))}
+          </tbody>
+        </table>
       </div>
 
-      {/* Create / Bulk Add Lead Source Modal */}
-      {showCreateModal && (
-        <div className="cv-modal-backdrop" onClick={() => setShowCreateModal(false)}>
-          <div
-            className="cv-modal-dialog"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="cv-modal-header">
-              <div className="cv-modal-title-group">
-                <div className="cv-modal-icon-badge cv-icon-badge-blue">
-                  <Plus size={18} />
-                </div>
-                <div>
-                  <h3 className="cv-modal-title">
-                    {createMode === "single"
-                      ? "Create New Lead Source"
-                      : "Bulk Upload Lead Sources"}
-                  </h3>
-                  <p className="cv-modal-subtitle">
-                    {createMode === "single"
-                      ? "Add a single lead source with authenticity and display order."
-                      : "Add multiple lead sources at once by entering one per line."}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="cv-modal-close"
-                onClick={() => setShowCreateModal(false)}
-                title="Close dialog"
-              >
-                <X size={18} />
+      {/* Instructions Drawer */}
+      {showInstructionsModal && (<div className="ls-drawer-overlay" onClick={() => setShowInstructionsModal(false)}>
+          <div className="ls-drawer-container" onClick={(e) => e.stopPropagation()}>
+            <div className="ls-drawer-header">
+              <h4>Lead Source Instructions</h4>
+              <button type="button" className="ls-drawer-close-btn" onClick={() => setShowInstructionsModal(false)}>
+                <X size={18}/>
               </button>
             </div>
-
-            {/* Mode Switcher Tabs */}
-            <div className="cv-modal-tabs">
-              <button
-                type="button"
-                className={`cv-modal-tab ${createMode === "bulk" ? "active" : ""}`}
-                onClick={() => setCreateMode("bulk")}
-              >
-                <Layers size={14} className="cv-btn-icon-green" /> Bulk Upload
-              </button>
-              <button
-                type="button"
-                className={`cv-modal-tab ${createMode === "single" ? "active" : ""}`}
-                onClick={() => setCreateMode("single")}
-              >
-                <Share2 size={14} /> Single Source
+            <div className="ls-drawer-body">
+              <p style={{ fontWeight: 600, color: "#1e293b", marginBottom: "12px", fontSize: "14px" }}>
+                Lead Source Configuration Guidelines:
+              </p>
+              <ul style={{ paddingLeft: "20px", margin: "8px 0", lineHeight: "1.8", fontSize: "13px", color: "#475569" }}>
+                <li><b>Source Name:</b> Defines the origin of student leads (e.g. Website, College Leads, Referral, Walk In).</li>
+                <li><b>Order:</b> Controls the sort position in lead forms and dropdown menus across the CRM.</li>
+                <li><b>Lead Authenticity:</b> Toggle ON to mark leads originating from this source as verified authentic channels.</li>
+                <li><b>Status:</b> Only Active lead sources will appear on public inquiry forms and staff dashboards.</li>
+              </ul>
+            </div>
+            <div className="ls-drawer-footer">
+              <button type="button" className="ls-btn-create" onClick={() => setShowInstructionsModal(false)} style={{ padding: "7px 18px", fontSize: "13px" }}>
+                Understood
               </button>
             </div>
-
-            {createMode === "single" ? (
-              <form onSubmit={handleCreateSingle} className="cv-modal-form">
-                <div className="cv-modal-body">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Source Name <span className="cv-required">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      className="cv-form-input"
-                      placeholder="e.g. Google Ads, WhatsApp, Exhibition, Walk-in"
-                      value={formSource}
-                      onChange={(e) => setFormSource(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Display Order</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formSortOrder}
-                        onChange={(e) => setFormSortOrder(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Publishing Status</label>
-                      <Select
-                        options={MODAL_STATUS_OPTIONS}
-                        value={
-                          MODAL_STATUS_OPTIONS.find((opt) => opt.value === formStatus) ||
-                          MODAL_STATUS_OPTIONS[0]
-                        }
-                        onChange={(opt) => setFormStatus(opt ? Number(opt.value) : 1)}
-                        isSearchable={false}
-                        styles={modalFormSelectStyles}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Channel Authenticity</label>
-                    <Select
-                      options={MODAL_AUTH_OPTIONS}
-                      value={
-                        MODAL_AUTH_OPTIONS.find((opt) => opt.value === formAuthStatus) ||
-                        MODAL_AUTH_OPTIONS[0]
-                      }
-                      onChange={(opt) => setFormAuthStatus(opt ? Number(opt.value) : 1)}
-                      isSearchable={false}
-                      styles={modalFormSelectStyles}
-                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                    />
-                  </div>
-                </div>
-
-                <div className="cv-modal-footer">
-                  <button
-                    type="button"
-                    className="cv-btn-modal-cancel"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="cv-btn-modal-submit"
-                  >
-                    <Save size={15} />
-                    <span>{submitting ? "Creating..." : "Save Lead Source"}</span>
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleBulkCreate} className="cv-modal-form">
-                <div className="cv-modal-body">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Source Names (One per line) <span className="cv-required">*</span>
-                    </label>
-                    <p className="cv-form-hint">
-                      Paste or type each source name on a new line. They will be added with active status and verified authenticity.
-                    </p>
-                    <textarea
-                      required
-                      className="cv-form-textarea"
-                      value={bulkSourcesText}
-                      onChange={(e) => setBulkSourcesText(e.target.value)}
-                      placeholder={`Google Ads Search\nFacebook Campaign\nInstagram DM\nCollege Campus Drive\nFriend Referral`}
-                      rows={8}
-                      autoFocus
-                    />
-                  </div>
-                </div>
-
-                <div className="cv-modal-footer">
-                  <button
-                    type="button"
-                    className="cv-btn-modal-cancel"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="cv-btn-modal-submit"
-                  >
-                    <Save size={15} />
-                    <span>
-                      {submitting ? "Uploading Sources..." : "Upload Sources"}
-                    </span>
-                  </button>
-                </div>
-              </form>
-            )}
           </div>
-        </div>
-      )}
+        </div>)}
 
-      {/* Edit Lead Source Modal */}
-      {showEditModal && editingItem && (
-        <div className="cv-modal-backdrop" onClick={() => setShowEditModal(false)}>
-          <div
-            className="cv-modal-dialog"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="cv-modal-header">
-              <div className="cv-modal-title-group">
-                <div className="cv-modal-icon-badge cv-icon-badge-amber">
-                  <Pencil size={18} />
-                </div>
-                <div>
-                  <h3 className="cv-modal-title">Edit Lead Source</h3>
-                  <p className="cv-modal-subtitle">
-                    Update acquisition channel name, authenticity verification, and order.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="cv-modal-close"
-                onClick={() => setShowEditModal(false)}
-                title="Close dialog"
-              >
-                <X size={18} />
+      {/* Add / Edit Drawer */}
+      {showAddEditModal && (<div className="ls-drawer-overlay" onClick={() => setShowAddEditModal(false)}>
+          <div className="ls-drawer-container" onClick={(e) => e.stopPropagation()}>
+            <div className="ls-drawer-header">
+              <h4>{editingItem ? `Edit Lead Source` : `Create New Lead Source`}</h4>
+              <button type="button" className="ls-drawer-close-btn" onClick={() => setShowAddEditModal(false)}>
+                <X size={18}/>
               </button>
             </div>
-
-            <form onSubmit={handleEditSave} className="cv-modal-form">
-              <div className="cv-modal-body">
-                <div className="cv-form-group">
-                  <label className="cv-form-label">
-                    Source Name <span className="cv-required">*</span>
+            <form onSubmit={handleSave} className="ls-drawer-form">
+              <div className="ls-drawer-body">
+                <div style={{ marginBottom: "16px" }}>
+                  <label style={{ display: "block", fontWeight: 600, marginBottom: "5px", fontSize: "13px" }}>
+                    Source Name <span style={{ color: "#dd4b39" }}>*</span>
                   </label>
-                  <input
-                    type="text"
-                    required
-                    className="cv-form-input"
-                    value={formSource}
-                    onChange={(e) => setFormSource(e.target.value)}
-                    autoFocus
-                  />
+                  <input type="text" required value={formSource} onChange={(e) => setFormSource(e.target.value)} placeholder="e.g. Google Ads, WhatsApp, Exhibition" style={{
+                width: "100%",
+                height: "34px",
+                padding: "6px 10px",
+                border: "1px solid #ccc",
+                borderRadius: "3px",
+                boxSizing: "border-box",
+                fontSize: "13px",
+            }}/>
                 </div>
 
-                <div className="cv-form-row">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Display Order</label>
-                    <input
-                      type="number"
-                      className="cv-form-input"
-                      value={formSortOrder}
-                      onChange={(e) => setFormSortOrder(e.target.value)}
-                    />
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "16px" }}>
+                  <div>
+                    <label style={{ display: "block", fontWeight: 600, marginBottom: "5px", fontSize: "13px" }}>
+                      Sort Order
+                    </label>
+                    <input type="number" value={formSortOrder} onChange={(e) => setFormSortOrder(e.target.value)} style={{
+                width: "100%",
+                height: "34px",
+                padding: "4px 8px",
+                border: "1px solid #ccc",
+                borderRadius: "3px",
+                boxSizing: "border-box",
+                fontSize: "13px",
+            }}/>
                   </div>
 
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Publishing Status</label>
-                    <Select
-                      options={MODAL_STATUS_OPTIONS}
-                      value={
-                        MODAL_STATUS_OPTIONS.find((opt) => opt.value === formStatus) ||
-                        MODAL_STATUS_OPTIONS[0]
-                      }
-                      onChange={(opt) => setFormStatus(opt ? Number(opt.value) : 1)}
-                      isSearchable={false}
-                      styles={modalFormSelectStyles}
-                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                    />
+                  <div>
+                    <label style={{ display: "block", fontWeight: 600, marginBottom: "5px", fontSize: "13px" }}>
+                      Status
+                    </label>
+                    <Select value={{
+                value: String(formStatus),
+                label: formStatus === 1 ? "Active" : "Inactive",
+            }} onChange={(opt) => {
+                if (opt)
+                    setFormStatus(Number(opt.value));
+            }} options={[
+                { value: "1", label: "Active" },
+                { value: "0", label: "Inactive" },
+            ]} styles={filterSingleSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} isSearchable={false}/>
                   </div>
                 </div>
 
-                <div className="cv-form-group">
-                  <label className="cv-form-label">Channel Authenticity</label>
-                  <Select
-                    options={MODAL_AUTH_OPTIONS}
-                    value={
-                      MODAL_AUTH_OPTIONS.find((opt) => opt.value === formAuthStatus) ||
-                      MODAL_AUTH_OPTIONS[0]
-                    }
-                    onChange={(opt) => setFormAuthStatus(opt ? Number(opt.value) : 1)}
-                    isSearchable={false}
-                    styles={modalFormSelectStyles}
-                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                  />
+                <div style={{ marginBottom: "16px" }}>
+                  <label style={{ display: "block", fontWeight: 600, marginBottom: "8px", fontSize: "13px" }}>
+                    Lead Authenticity
+                  </label>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
+                    <div className="ls-toggle-switch">
+                      <input type="checkbox" checked={formAuthStatus === 1} onChange={(e) => setFormAuthStatus(e.target.checked ? 1 : 0)}/>
+                      <span className="ls-toggle-slider"></span>
+                    </div>
+                    <span style={{ fontSize: "13px", color: "#334155" }}>
+                      {formAuthStatus === 1 ? "Authenticated Channel (ON)" : "Unauthenticated Channel (OFF)"}
+                    </span>
+                  </label>
                 </div>
               </div>
 
-              <div className="cv-modal-footer">
-                <button
-                  type="button"
-                  className="cv-btn-modal-cancel"
-                  onClick={() => setShowEditModal(false)}
-                >
+              <div className="ls-drawer-footer">
+                <button type="button" onClick={() => setShowAddEditModal(false)} style={{
+                padding: "7px 16px",
+                border: "1px solid #ccc",
+                background: "#fff",
+                borderRadius: "3px",
+                cursor: "pointer",
+                fontSize: "13px",
+            }}>
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="cv-btn-modal-submit"
-                >
-                  <Save size={15} />
-                  <span>{submitting ? "Saving..." : "Save Changes"}</span>
+                <button type="submit" disabled={submitting} className="ls-btn-create" style={{ padding: "7px 18px", fontSize: "13px" }}>
+                  {submitting ? "Saving..." : editingItem ? "Update Record in MySQL" : "Save Record to MySQL"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
-      )}
-    </div>
-  );
+        </div>)}
+    </div>);
 };
-
 export default LeadSourceView;

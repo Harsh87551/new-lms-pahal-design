@@ -10,7 +10,7 @@ const resolveApiBase = () => {
             if (import.meta.env.VITE_API_BASE && (import.meta.env.VITE_API_BASE.includes("localhost") || import.meta.env.VITE_API_BASE.includes("127.0.0.1"))) {
                 return import.meta.env.VITE_API_BASE.replace(/\/+$/, "");
             }
-            return "http://localhost:3009/api";
+            return "http://localhost:5001/api";
         }
 
         // When hosted on live domain
@@ -25,7 +25,7 @@ const resolveApiBase = () => {
     }
 
     // 3. Local fallback (matching backend port 3009)
-    return "http://localhost:3009/api";
+    return "http://localhost:5001/api";
 };
 export const API_BASE = resolveApiBase();
 const api = axios.create({
@@ -102,6 +102,8 @@ export const crmAPI = {
 
     // Live Classes (TutorArc & WhiteboardZone)
     getLiveClasses: (params) => api.get("/live-classes", { params }),
+    getClassAttendanceReport: (id, params) => api.get(`/live-classes/${id}/attendance-report`, { params }),
+    saveClassAttendance: (id, data) => api.post(`/live-classes/${id}/attendance`, data),
     createLiveClass: (data) => api.post("/live-classes", data),
     updateLiveClass: (id, data) => api.put(`/live-classes/${id}`, data),
     changeLiveClassStatus: (id, status) => api.patch(`/live-classes/${id}/status`, { status }),

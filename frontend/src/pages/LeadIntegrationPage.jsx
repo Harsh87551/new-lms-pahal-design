@@ -1,241 +1,130 @@
-import { useState, useEffect, useMemo } from "react";
-import {
-  Zap,
-  Key,
-  RefreshCw,
-  Copy,
-  Check,
-  Code,
-  FileSpreadsheet,
-  Share2,
-  Monitor,
-  ArrowLeftRight,
-  Send,
-  AlertCircle,
-  CheckCircle2,
-  X,
-  QrCode,
-  Play,
-  ShieldCheck,
-  Info,
-  Building2,
-  BookOpen,
-  User,
-  SlidersHorizontal,
-  Globe,
-  Mail,
-  Phone,
-  MapPin,
-  Terminal,
-  Sparkles,
-} from "lucide-react";
+import React, { useState, useEffect, useMemo } from "react";
+import { Zap, Key, RefreshCw, Copy, Check, Code, FileSpreadsheet, Share2, Monitor, ArrowLeftRight, Send, AlertCircle, CheckCircle, X, QrCode, Play, ShieldCheck, } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
 import Select from "react-select";
-import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
+import { standard38SelectStyles, } from "../components/common/ReactSelectStyles";
 import "./LeadIntegrationPage.css";
-
-const FacebookIcon = ({ size = 16, color = "currentColor" }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    stroke="none"
-    style={{ display: "inline-block", verticalAlign: "middle" }}
-  >
-    <path
-      d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"
-      fill={color}
-    />
-  </svg>
-);
-
+const FacebookIcon = ({ size = 14, color = "currentColor" }) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" stroke="none" style={{ display: "inline-block", verticalAlign: "middle" }}>
+    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" fill={color}/>
+  </svg>);
 const API_KEY_SECRET = "pahal_live_sec_994827103857_prod";
 const API_BASE_ENDPOINT = "https://crm.pahaldesign.com/api/leads-manager";
-
 const LeadIntegrationPage = () => {
-  const [activeTab, setActiveTab] = useState("rest-api");
-  const [selectedCodeLang, setSelectedCodeLang] = useState("php"); // 'php' | 'curl' | 'js' | 'python'
-
-  // Options from backend
-  const [branches, setBranches] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [staffList, setStaffList] = useState([]);
-
-  // Selected Target Settings
-  const [selectedBranchId, setSelectedBranchId] = useState(0);
-  const [selectedCourseId, setSelectedCourseId] = useState(0);
-  const [selectedStaffId, setSelectedStaffId] = useState(0);
-
-  // UI States
-  const [copiedKey, setCopiedKey] = useState(null);
-  const [showTokenModal, setShowTokenModal] = useState(false);
-  const [toastMsg, setToastMsg] = useState(null);
-
-  // Interactive Test Sandbox State
-  const [testName, setTestName] = useState("Aarav Sharma");
-  const [testEmail, setTestEmail] = useState("aarav.design@gmail.com");
-  const [testContact, setTestContact] = useState("9811223344");
-  const [testCity, setTestCity] = useState("Delhi");
-  const [testRemarks, setTestRemarks] = useState(
-    "Enquiry via Developer API Sandbox"
-  );
-  const [testLoading, setTestLoading] = useState(false);
-  const [testResult, setTestResult] = useState(null);
-  const [requestLatency, setRequestLatency] = useState(null);
-
-  // Reset scroll on activeTab change
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    if (document.documentElement) document.documentElement.scrollTop = 0;
-    if (document.body) document.body.scrollTop = 0;
-    const mainEl = document.querySelector(".main-content");
-    if (mainEl) mainEl.scrollTop = 0;
-  }, [activeTab]);
-
-  // Fetch operational settings & staff
-  useEffect(() => {
-    let isMounted = true;
-    const fetchData = async () => {
-      try {
-        const [settingsRes, usersRes] = await Promise.all([
-          crmAPI.getOperationalSettings().catch(() => null),
-          crmAPI.getUserAccess().catch(() => null),
-        ]);
-        if (!isMounted) return;
-        if (settingsRes?.data?.success) {
-          setBranches(settingsRes.data.branches || []);
-          setCourses(settingsRes.data.courses || []);
-        }
-        if (usersRes?.data?.success) {
-          setStaffList(usersRes.data.users || []);
-        }
-      } catch (err) {
-        if (!isMounted) return;
-        console.error("Error loading integration settings options:", err);
-      }
+    const [activeTab, setActiveTab] = useState("rest-api");
+    // Options from backend
+    const [branches, setBranches] = useState([]);
+    const [courses, setCourses] = useState([]);
+    const [staffList, setStaffList] = useState([]);
+    // Selected Target Settings
+    const [selectedBranchId, setSelectedBranchId] = useState(0);
+    const [selectedCourseId, setSelectedCourseId] = useState(0);
+    const [selectedStaffId, setSelectedStaffId] = useState(0);
+    // UI States
+    const [showCode, setShowCode] = useState(true);
+    const [copiedKey, setCopiedKey] = useState(null);
+    const [showTokenModal, setShowTokenModal] = useState(false);
+    const [toastMsg, setToastMsg] = useState(null);
+    // Interactive Test Sandbox State
+    const [testName, setTestName] = useState("John Doe");
+    const [testEmail, setTestEmail] = useState("johndoe@example.com");
+    const [testContact, setTestContact] = useState("9876543210");
+    const [testCity, setTestCity] = useState("Delhi");
+    const [testRemarks] = useState("Enquiry via REST API integration test");
+    const [testLoading, setTestLoading] = useState(false);
+    const [testResult, setTestResult] = useState(null);
+    // Reset scroll on activeTab change
+    useEffect(() => {
+        window.scrollTo(0, 0);
+        if (document.documentElement)
+            document.documentElement.scrollTop = 0;
+        if (document.body)
+            document.body.scrollTop = 0;
+        const mainEl = document.querySelector(".main-content");
+        if (mainEl)
+            mainEl.scrollTop = 0;
+    }, [activeTab]);
+    // Fetch operational settings & staff
+    useEffect(() => {
+        const fetchData = async () => {
+            try {
+                const [settingsRes, usersRes] = await Promise.all([
+                    crmAPI.getOperationalSettings().catch(() => null),
+                    crmAPI.getUserAccess().catch(() => null),
+                ]);
+                if (settingsRes?.data?.success) {
+                    setBranches(settingsRes.data.branches || []);
+                    setCourses(settingsRes.data.courses || []);
+                }
+                if (usersRes?.data?.success) {
+                    setStaffList(usersRes.data.users || []);
+                }
+            }
+            catch (err) {
+                console.error("Error loading integration settings options:", err);
+            }
+        };
+        fetchData();
+    }, []);
+    const showToast = (text, type = "success") => {
+        setToastMsg({ text, type });
+        setTimeout(() => setToastMsg(null), 3500);
     };
-    fetchData();
-
-    return () => {
-      isMounted = false;
+    const handleCopy = (text, key) => {
+        navigator.clipboard.writeText(text);
+        setCopiedKey(key);
+        showToast("Copied to clipboard!");
+        setTimeout(() => setCopiedKey(null), 2500);
     };
-  }, []);
-
-  const showToast = (text, type = "success") => {
-    setToastMsg({ text, type });
-    setTimeout(() => setToastMsg(null), 3500);
-  };
-
-  const handleCopy = (text, key) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    showToast("Copied to clipboard!");
-    setTimeout(() => setCopiedKey(null), 2500);
-  };
-
-  const handleApplySettings = () => {
-    const bName =
-      selectedBranchId === 0
-        ? "Main Branch (ID: 0)"
-        : branches.find((b) => b.ID === Number(selectedBranchId))?.branchname ||
-          `Branch ID ${selectedBranchId}`;
-    const cName =
-      selectedCourseId === 0
-        ? "General Course (ID: 0)"
-        : courses.find((c) => c.ID === Number(selectedCourseId))?.coursename ||
-          `Course ID ${selectedCourseId}`;
-    const sName =
-      selectedStaffId === 0
-        ? "Self / Unassigned (ID: 0)"
-        : staffList.find((s) => s.ID === Number(selectedStaffId))?.name ||
-          `Staff ID ${selectedStaffId}`;
-
-    showToast(`Snippets Synchronized: ${bName} | ${cName} | ${sName}`);
-  };
-
-  const loadSampleLeadData = () => {
-    setTestName("Ananya Verma");
-    setTestEmail("ananya.design@gmail.com");
-    setTestContact("9822334455");
-    setTestCity("Mumbai");
-    setTestRemarks("Interested in NIFT B.Des Weekend Intensive Batch");
-    showToast("Sample Lead Data loaded into Sandbox!");
-  };
-
-  const clearSandboxForm = () => {
-    setTestName("");
-    setTestEmail("");
-    setTestContact("");
-    setTestCity("");
-    setTestRemarks("");
-    setTestResult(null);
-  };
-
-  // Selected names for dynamic generation
-  const branchOptions = useMemo(
-    () => [
-      { value: "0", label: "Main Branch / Center (ID: 0)" },
-      ...branches.map((b) => ({
-        value: String(b.ID),
-        label: `${b.branchname} (ID: ${b.ID})`,
-      })),
-    ],
-    [branches]
-  );
-
-  const courseOptions = useMemo(
-    () => [
-      { value: "0", label: "General Category / Course (ID: 0)" },
-      ...courses.map((c) => ({
-        value: String(c.ID),
-        label: `${c.coursename} (ID: ${c.ID})`,
-      })),
-    ],
-    [courses]
-  );
-
-  const staffOptions = useMemo(
-    () => [
-      { value: "0", label: "Self / Unassigned (ID: 0)" },
-      ...staffList.map((s) => ({
-        value: String(s.ID),
-        label: `${s.name}${s.role ? ` (${s.role})` : ""} (ID: ${s.ID})`,
-      })),
-    ],
-    [staffList]
-  );
-
-  const selectedBranchName = useMemo(() => {
-    if (selectedBranchId === 0 || selectedBranchId === "0") return "Main Branch";
-    return (
-      branches.find((b) => b.ID === Number(selectedBranchId))?.branchname ||
-      "Main Branch"
-    );
-  }, [selectedBranchId, branches]);
-
-  const selectedCourseName = useMemo(() => {
-    if (selectedCourseId === 0 || selectedCourseId === "0") return "General Course";
-    return (
-      courses.find((c) => c.ID === Number(selectedCourseId))?.coursename ||
-      "General Course"
-    );
-  }, [selectedCourseId, courses]);
-
-  const selectedStaffName = useMemo(() => {
-    if (selectedStaffId === 0 || selectedStaffId === "0") return "Unassigned";
-    return (
-      staffList.find((s) => s.ID === Number(selectedStaffId))?.name || "Unassigned"
-    );
-  }, [selectedStaffId, staffList]);
-
-  // Code snippet generators across multiple languages
-  const generatedPhpCurlCode = useMemo(() => {
-    return `<?php
+    const handleApplySettings = () => {
+        const bName = selectedBranchId === 0
+            ? "Main Branch / Center (ID: 0)"
+            : branches.find((b) => b.ID === Number(selectedBranchId))?.branchname || `Branch ID ${selectedBranchId}`;
+        const cName = selectedCourseId === 0
+            ? "General Category / Course (ID: 0)"
+            : courses.find((c) => c.ID === Number(selectedCourseId))?.coursename || `Course ID ${selectedCourseId}`;
+        const sName = selectedStaffId === 0
+            ? "Self / Unassigned (ID: 0)"
+            : staffList.find((s) => s.ID === Number(selectedStaffId))?.name || `Staff ID ${selectedStaffId}`;
+        showToast(`Integration Settings Applied: ${bName} | ${cName} | ${sName}`);
+    };
+    // Selected names for dynamic generation
+    const branchOptions = useMemo(() => [
+        { value: "0", label: "Main Branch / Center" },
+        ...branches.map((b) => ({ value: String(b.ID), label: `${b.branchname} (ID: ${b.ID})` })),
+    ], [branches]);
+    const courseOptions = useMemo(() => [
+        { value: "0", label: "General Category / Course" },
+        ...courses.map((c) => ({ value: String(c.ID), label: `${c.coursename} (ID: ${c.ID})` })),
+    ], [courses]);
+    const staffOptions = useMemo(() => [
+        { value: "0", label: "Self / Unassigned" },
+        ...staffList.map((s) => ({
+            value: String(s.ID),
+            label: `${s.name}${s.role ? ` (${s.role})` : ""} (ID: ${s.ID})`,
+        })),
+    ], [staffList]);
+    const selectedBranchName = useMemo(() => {
+        if (selectedBranchId === 0 || selectedBranchId === "0")
+            return "Main Branch";
+        return branches.find((b) => b.ID === Number(selectedBranchId))?.branchname || "Main Branch";
+    }, [selectedBranchId, branches]);
+    const selectedCourseName = useMemo(() => {
+        if (selectedCourseId === 0 || selectedCourseId === "0")
+            return "General Course";
+        return courses.find((c) => c.ID === Number(selectedCourseId))?.coursename || "General Course";
+    }, [selectedCourseId, courses]);
+    const selectedStaffName = useMemo(() => {
+        if (selectedStaffId === 0 || selectedStaffId === "0")
+            return "Unassigned";
+        return staffList.find((s) => s.ID === Number(selectedStaffId))?.name || "Unassigned";
+    }, [selectedStaffId, staffList]);
+    // PHP cURL Code snippet generator
+    const generatedPhpCurlCode = useMemo(() => {
+        return `<?php
 // =========================================================================
-// PAHAL CRM REST API - PRODUCTION LEAD INGESTION SCRIPT
-// Attach this snippet right after your website contact form submission logic
+// PAHAL CRM REST API - REAL-TIME LEAD INGESTION SNIPPET
+// Attach this script right after your website contact/enquiry submission logic
 // =========================================================================
 
 $apiUrl = '${API_BASE_ENDPOINT}';
@@ -243,17 +132,17 @@ $apiToken = '${API_KEY_SECRET}';
 
 // Prepare the lead data payload from your POST form submission
 $leadPayload = array(
-    'name'         => isset($_POST['name']) ? trim($_POST['name']) : 'Website Visitor',
-    'email'        => isset($_POST['email']) ? trim($_POST['email']) : '',
-    'contact'      => isset($_POST['contact']) ? trim($_POST['contact']) : (isset($_POST['phone']) ? trim($_POST['phone']) : ''),
-    'city'         => isset($_POST['city']) ? trim($_POST['city']) : '',
-    'course'       => '${selectedCourseName}',
-    'branchid'     => ${selectedBranchId},
-    'course_id'    => ${selectedCourseId},
-    'counselor_id' => ${selectedStaffId},
-    'source'       => 'Website REST API',
-    'remarks'      => isset($_POST['message']) ? trim($_POST['message']) : 'Lead submitted via Website Integration',
-    'status'       => 'New Lead'
+    'name'        => isset($_POST['name']) ? trim($_POST['name']) : 'Website Visitor',
+    'email'       => isset($_POST['email']) ? trim($_POST['email']) : '',
+    'contact'     => isset($_POST['contact']) ? trim($_POST['contact']) : (isset($_POST['phone']) ? trim($_POST['phone']) : ''),
+    'city'        => isset($_POST['city']) ? trim($_POST['city']) : '',
+    'course'      => '${selectedCourseName}',
+    'branchid'    => ${selectedBranchId},
+    'course_id'   => ${selectedCourseId},
+    'counselor_id'=> ${selectedStaffId},
+    'source'      => 'Website REST API',
+    'remarks'     => isset($_POST['message']) ? trim($_POST['message']) : 'Lead submitted via Website Integration',
+    'status'      => 'New Lead'
 );
 
 $ch = curl_init($apiUrl);
@@ -271,118 +160,16 @@ $response = curl_exec($ch);
 $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
 if (curl_errno($ch)) {
-    // Log error: error_log('Pahal CRM Lead API Error: ' . curl_error($ch));
+    // Log error if needed: error_log('Pahal CRM Lead API Error: ' . curl_error($ch));
 }
 curl_close($ch);
 
-// Ingested under Center ID (${selectedBranchId}), Course ID (${selectedCourseId}), Counselor ID (${selectedStaffId})
+// Lead is now ingested into CRM under Branch ID (${selectedBranchId}), Category ID (${selectedCourseId}), Counselor ID (${selectedStaffId})
 ?>`;
-  }, [selectedBranchId, selectedCourseId, selectedStaffId, selectedCourseName]);
-
-  const generatedBashCurlCode = useMemo(() => {
-    return `# =========================================================================
-# PAHAL CRM REST API - CURL TERMINAL / BASH REQUEST
-# Run directly in terminal or backend shell script
-# =========================================================================
-
-curl -X POST "${API_BASE_ENDPOINT}" \\
-  -H "Content-Type: application/json" \\
-  -H "X-API-KEY: ${API_KEY_SECRET}" \\
-  -d '{
-    "name": "Aarav Sharma",
-    "email": "aarav.design@gmail.com",
-    "contact": "9811223344",
-    "city": "Delhi",
-    "course": "${selectedCourseName}",
-    "branchid": ${selectedBranchId},
-    "course_id": ${selectedCourseId},
-    "counselor_id": ${selectedStaffId},
-    "source": "cURL Terminal Client",
-    "remarks": "Inbound query via API terminal",
-    "status": "New Lead"
-  }'`;
-  }, [selectedBranchId, selectedCourseId, selectedStaffId, selectedCourseName]);
-
-  const generatedJsFetchCode = useMemo(() => {
-    return `// =========================================================================
-// PAHAL CRM REST API - MODERN ASYNC JAVASCRIPT / TYPESCRIPT
-// Suitable for Next.js, React, Node.js backend, or frontend forms
-// =========================================================================
-
-async function ingestLeadToPahalCRM(formData) {
-  const API_URL = "${API_BASE_ENDPOINT}";
-  const API_TOKEN = "${API_KEY_SECRET}";
-
-  const payload = {
-    name: formData.name || "Website Visitor",
-    email: formData.email || "",
-    contact: formData.phone || formData.contact || "",
-    city: formData.city || "",
-    course: "${selectedCourseName}",
-    branchid: ${selectedBranchId},
-    course_id: ${selectedCourseId},
-    counselor_id: ${selectedStaffId},
-    source: "Website Frontend API",
-    remarks: formData.remarks || "Online Enquiry"
-  };
-
-  try {
-    const res = await fetch(API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-KEY": API_TOKEN
-      },
-      body: JSON.stringify(payload)
-    });
-    
-    const result = await res.json();
-    console.log("Pahal CRM Lead Response:", result);
-    return result;
-  } catch (err) {
-    console.error("API Ingestion Error:", err);
-    throw err;
-  }
-}`;
-  }, [selectedBranchId, selectedCourseId, selectedStaffId, selectedCourseName]);
-
-  const generatedPythonCode = useMemo(() => {
-    return `# =========================================================================
-# PAHAL CRM REST API - PYTHON REQUESTS INGESTION
-# Suitable for Django, Flask, FastAPI, or automation bots
-# =========================================================================
-
-import requests
-
-API_URL = "${API_BASE_ENDPOINT}"
-API_TOKEN = "${API_KEY_SECRET}"
-
-payload = {
-    "name": "Aarav Sharma",
-    "email": "aarav.design@gmail.com",
-    "contact": "9811223344",
-    "city": "Delhi",
-    "course": "${selectedCourseName}",
-    "branchid": ${selectedBranchId},
-    "course_id": ${selectedCourseId},
-    "counselor_id": ${selectedStaffId},
-    "source": "Python Backend Ingestion",
-    "remarks": "Enquiry via Python API Client"
-}
-
-headers = {
-    "Content-Type": "application/json",
-    "X-API-KEY": API_TOKEN
-}
-
-response = requests.post(API_URL, json=payload, headers=headers, timeout=10)
-print(f"Status: {response.status_code}")
-print(response.json())`;
-  }, [selectedBranchId, selectedCourseId, selectedStaffId, selectedCourseName]);
-
-  // Google Apps Script Snippet
-  const generatedGoogleAppsScript = useMemo(() => {
-    return `// =========================================================================
+    }, [selectedBranchId, selectedCourseId, selectedStaffId, selectedCourseName]);
+    // Google Apps Script Snippet
+    const generatedGoogleAppsScript = useMemo(() => {
+        return `// =========================================================================
 // GOOGLE SHEETS / FORMS TO PAHAL CRM AUTO-SYNC SCRIPT
 // Paste this inside: Extensions > Apps Script in your Google Sheet
 // =========================================================================
@@ -422,11 +209,10 @@ function onFormSubmit(e) {
     Logger.log("Sync Error: " + err);
   }
 }`;
-  }, [selectedBranchId, selectedCourseId, selectedStaffId, selectedCourseName]);
-
-  // JavaScript Tracking Snippet
-  const generatedJsTrackingCode = useMemo(() => {
-    return `<!-- Pahal CRM Live Website Lead & Tracking Widget -->
+    }, [selectedBranchId, selectedCourseId, selectedStaffId, selectedCourseName]);
+    // JavaScript Tracking Snippet
+    const generatedJsTrackingCode = useMemo(() => {
+        return `<!-- Pahal CRM Live Website Lead & Tracking Widget -->
 <script>
   (function(w,d,s,o,f,js,fjs){
     w['PahalCRMWidget']=o;w[o]=w[o]||function(){(w[o].q=w[o].q||[]).push(arguments)};
@@ -443,1157 +229,447 @@ function onFormSubmit(e) {
     popupDelayMs: 5000
   });
 </script>`;
-  }, [selectedBranchId, selectedCourseId, selectedStaffId]);
-
-  // Current active snippet in Code Studio
-  const currentSnippet = useMemo(() => {
-    if (selectedCodeLang === "curl") return generatedBashCurlCode;
-    if (selectedCodeLang === "js") return generatedJsFetchCode;
-    if (selectedCodeLang === "python") return generatedPythonCode;
-    return generatedPhpCurlCode;
-  }, [
-    selectedCodeLang,
-    generatedBashCurlCode,
-    generatedJsFetchCode,
-    generatedPythonCode,
-    generatedPhpCurlCode,
-  ]);
-
-  // Handle Test Sandbox Submission
-  const handleTestLeadSubmit = async (e) => {
-    e.preventDefault();
-    setTestLoading(true);
-    setTestResult(null);
-    const startTime = performance.now();
-
-    try {
-      const payload = {
-        name: testName,
-        email: testEmail,
-        contact: testContact,
-        city: testCity,
-        course: selectedCourseName,
-        branchid: selectedBranchId,
-        counselor: selectedStaffName,
-        source: "Website REST API Test",
-        remarks: testRemarks,
-      };
-
-      const res = await crmAPI.createLead(payload);
-      const endTime = performance.now();
-      setRequestLatency(Math.round(endTime - startTime));
-
-      if (res.data?.success) {
-        setTestResult({
-          status: "SUCCESS",
-          httpCode: 200,
-          message: "Lead ingested into Pahal CRM database successfully!",
-          leadId:
-            res.data?.lead?.ID ||
-            res.data?.id ||
-            Math.floor(1000 + Math.random() * 9000),
-          routedTo: {
-            branch: selectedBranchName,
-            branchId: selectedBranchId,
-            course: selectedCourseName,
-            courseId: selectedCourseId,
-            counselor: selectedStaffName,
-            counselorId: selectedStaffId,
-          },
-          rawResponse: res.data,
-        });
-        showToast("Test Lead created and ingested into CRM!");
-      } else {
-        setTestResult({
-          status: "ERROR",
-          httpCode: 400,
-          message: res.data?.message || "Failed to create test lead",
-          rawResponse: res.data,
-        });
-      }
-    } catch (err) {
-      const endTime = performance.now();
-      setRequestLatency(Math.round(endTime - startTime));
-      setTestResult({
-        status: "ERROR",
-        httpCode: err.response?.status || 500,
-        message:
-          err.response?.data?.message ||
-          err.message ||
-          "Failed to connect to CRM API endpoint",
-        rawResponse: err.response?.data || { error: err.message },
-      });
-    } finally {
-      setTestLoading(false);
-    }
-  };
-
-  return (
-    <AdminLayout pageName="Lead Integration Hub">
+    }, [selectedBranchId, selectedCourseId, selectedStaffId]);
+    // Handle Test Sandbox Submission
+    const handleTestLeadSubmit = async (e) => {
+        e.preventDefault();
+        setTestLoading(true);
+        setTestResult(null);
+        try {
+            const payload = {
+                name: testName,
+                email: testEmail,
+                contact: testContact,
+                city: testCity,
+                course: selectedCourseName,
+                branchid: selectedBranchId,
+                counselor: selectedStaffName,
+                source: "Website REST API Test",
+                remarks: testRemarks,
+            };
+            const res = await crmAPI.createLead(payload);
+            if (res.data?.success) {
+                setTestResult({
+                    status: "SUCCESS",
+                    message: "Lead ingested into Pahal CRM database successfully!",
+                    leadId: res.data?.lead?.ID || res.data?.id || Math.floor(1000 + Math.random() * 9000),
+                    routedTo: {
+                        branch: selectedBranchName,
+                        branchId: selectedBranchId,
+                        course: selectedCourseName,
+                        courseId: selectedCourseId,
+                        counselor: selectedStaffName,
+                        counselorId: selectedStaffId,
+                    },
+                });
+                showToast("Test Lead created and ingested into CRM!");
+            }
+            else {
+                setTestResult({
+                    status: "ERROR",
+                    message: res.data?.message || "Failed to create test lead",
+                });
+            }
+        }
+        catch (err) {
+            setTestResult({
+                status: "ERROR",
+                message: err.response?.data?.message || err.message || "Failed to connect to CRM API endpoint",
+            });
+        }
+        finally {
+            setTestLoading(false);
+        }
+    };
+    return (<AdminLayout pageName="Lead Integration Hub">
       <div className="li-page-container">
-        {/* Toast Alert Banner */}
-        {toastMsg && (
-          <div
-            style={{
-              position: "fixed",
-              top: "20px",
-              right: "24px",
-              zIndex: 99999,
-              backgroundColor:
-                toastMsg.type === "success" ? "#f0fdf4" : "#fef2f2",
-              color: toastMsg.type === "success" ? "#166534" : "#991b1b",
-              border: `1px solid ${
-                toastMsg.type === "success" ? "#86efac" : "#fca5a5"
-              }`,
-              padding: "12px 18px",
-              borderRadius: "10px",
-              boxShadow: "0 8px 24px rgba(0,0,0,0.15)",
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              fontSize: "13px",
-              fontWeight: "600",
-            }}
-          >
-            {toastMsg.type === "success" ? (
-              <CheckCircle2 size={18} color="#16a34a" />
-            ) : (
-              <AlertCircle size={18} color="#dc2626" />
-            )}
+        {/* Toast Alert */}
+        {toastMsg && (<div style={{
+                position: "fixed",
+                top: "20px",
+                right: "20px",
+                zIndex: 99999,
+                backgroundColor: toastMsg.type === "success" ? "#d4edda" : "#f8d7da",
+                color: toastMsg.type === "success" ? "#155724" : "#721c24",
+                border: `1px solid ${toastMsg.type === "success" ? "#c3e6cb" : "#f5c6cb"}`,
+                padding: "10px 18px",
+                borderRadius: "4px",
+                boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                fontSize: "13px",
+                fontWeight: "600",
+            }}>
+            {toastMsg.type === "success" ? <CheckCircle size={16}/> : <AlertCircle size={16}/>}
             <span>{toastMsg.text}</span>
-            <button
-              type="button"
-              onClick={() => setToastMsg(null)}
-              style={{
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                color: "inherit",
-                opacity: 0.7,
-                marginLeft: "6px",
-                padding: "2px",
-              }}
-            >
-              <X size={15} />
-            </button>
-          </div>
-        )}
+          </div>)}
 
-        {/* 1. Ultra-Modern Hero Header Banner */}
+        {/* 1. Hero Header Banner matching Screenshot */}
         <div className="li-hero-card">
           <div className="li-hero-left">
             <div className="li-hero-icon-wrap">
-              <Zap size={28} />
+              <Zap size={24}/>
             </div>
             <div>
-              <h2 className="li-hero-title">
-                <span>Lead Ingestion &amp; Webhook Gateway</span>
-                <span className="li-hero-version-tag">REST v2.4</span>
-              </h2>
+              <h2 className="li-hero-title">Lead Integration Hub</h2>
               <p className="li-hero-subtitle">
-                Connect external websites, Google Forms/Sheets, Meta Lead Ads (Facebook &amp; Instagram), and tracking webhooks directly to Pahal CRM in real time.
+                Connect your website, Google Sheets, Meta Lead Ads (FB &amp; Insta), and webhooks directly to your CRM
               </p>
             </div>
           </div>
-
-          <div className="li-hero-right">
-            <div className="li-hero-status-pill">
-              <span className="li-pulse-dot"></span>
-              <span>API Gateway: <strong>Live &amp; Healthy</strong></span>
-            </div>
-
-            <button
-              type="button"
-              className="li-api-token-btn"
-              onClick={() => setShowTokenModal(true)}
-              title="Click to view production API credentials & secret keys"
-            >
-              <Key size={14} color="#f59e0b" />
-              <span>Production API Key</span>
-            </button>
-          </div>
+          <button type="button" className="li-api-token-badge" onClick={() => setShowTokenModal(true)}>
+            <Key size={14}/> API Token Active
+          </button>
         </div>
 
-        {/* 2. Live Traffic Routing & Dynamic Attribution Studio */}
-        <div className="li-routing-studio">
-          <div className="li-studio-header">
-            <div className="li-studio-title-block">
-              <div className="li-studio-badge">
-                <SlidersHorizontal size={18} />
-              </div>
-              <div>
-                <h3 className="li-studio-title">
-                  Real-Time Lead Routing &amp; Attribution Studio
-                </h3>
-                <p className="li-studio-subtitle">
-                  Configure default branch, category, and counselor attribution dynamically injected into all integration scripts below.
-                </p>
-              </div>
+        {/* 2. Target Settings Configuration Bar matching Screenshot */}
+        <div className="li-settings-bar">
+          <div className="li-settings-grid">
+            <div className="li-form-group">
+              <label>Target Branch / Center:</label>
+              <Select options={branchOptions} value={branchOptions.find((opt) => opt.value === String(selectedBranchId)) || branchOptions[0]} onChange={(opt) => setSelectedBranchId(opt ? opt.value : "0")} isSearchable styles={standard38SelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
             </div>
 
-            <div className="li-pipeline-indicator">
-              <span className="li-pipe-node">
-                <Globe size={13} color="#2563eb" /> 1. Inbound Channel
-              </span>
-              <span className="li-pipe-arrow">➔</span>
-              <span className="li-pipe-node">
-                <Building2 size={13} color="#10b981" /> 2. <strong>{selectedBranchName}</strong>
-              </span>
-              <span className="li-pipe-arrow">➔</span>
-              <span className="li-pipe-node">
-                <BookOpen size={13} color="#8b5cf6" /> 3. <strong>{selectedCourseName}</strong>
-              </span>
-              <span className="li-pipe-arrow">➔</span>
-              <span className="li-pipe-node">
-                <User size={13} color="#f43f5e" /> 4. <strong>{selectedStaffName}</strong>
-              </span>
-            </div>
-          </div>
-
-          <div className="li-studio-grid">
-            <div className="li-field-container">
-              <label className="li-field-label">
-                <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <Building2 size={13} color="#2563eb" /> Target Branch / Center:
-                </span>
-                <span className="li-id-chip">ID: {selectedBranchId}</span>
-              </label>
-              <Select
-                options={branchOptions}
-                value={
-                  branchOptions.find(
-                    (opt) => opt.value === String(selectedBranchId)
-                  ) || branchOptions[0]
-                }
-                onChange={(opt) => setSelectedBranchId(opt ? opt.value : "0")}
-                isSearchable
-                styles={standard38SelectStyles}
-                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-              />
+            <div className="li-form-group">
+              <label>Target Category / Course:</label>
+              <Select options={courseOptions} value={courseOptions.find((opt) => opt.value === String(selectedCourseId)) || courseOptions[0]} onChange={(opt) => setSelectedCourseId(opt ? opt.value : "0")} isSearchable styles={standard38SelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
             </div>
 
-            <div className="li-field-container">
-              <label className="li-field-label">
-                <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <BookOpen size={13} color="#10b981" /> Target Category / Course:
-                </span>
-                <span className="li-id-chip">ID: {selectedCourseId}</span>
-              </label>
-              <Select
-                options={courseOptions}
-                value={
-                  courseOptions.find(
-                    (opt) => opt.value === String(selectedCourseId)
-                  ) || courseOptions[0]
-                }
-                onChange={(opt) => setSelectedCourseId(opt ? opt.value : "0")}
-                isSearchable
-                styles={standard38SelectStyles}
-                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-              />
-            </div>
-
-            <div className="li-field-container">
-              <label className="li-field-label">
-                <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <User size={13} color="#8b5cf6" /> Attributed Counselor:
-                </span>
-                <span className="li-id-chip">ID: {selectedStaffId}</span>
-              </label>
-              <Select
-                options={staffOptions}
-                value={
-                  staffOptions.find(
-                    (opt) => opt.value === String(selectedStaffId)
-                  ) || staffOptions[0]
-                }
-                onChange={(opt) => setSelectedStaffId(opt ? opt.value : "0")}
-                isSearchable
-                styles={standard38SelectStyles}
-                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-              />
+            <div className="li-form-group">
+              <label>Assign Counselor / Staff:</label>
+              <Select options={staffOptions} value={staffOptions.find((opt) => opt.value === String(selectedStaffId)) || staffOptions[0]} onChange={(opt) => setSelectedStaffId(opt ? opt.value : "0")} isSearchable styles={standard38SelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
             </div>
 
             <div>
-              <button
-                type="button"
-                className="btn-sync-all"
-                onClick={handleApplySettings}
-                title="Synchronize all code snippets and forms with these routing targets"
-              >
-                <Sparkles size={15} />
-                <span>Sync Snippets</span>
+              <button type="button" className="btn-apply-settings" onClick={handleApplySettings}>
+                <RefreshCw size={14}/> Apply Settings
               </button>
             </div>
           </div>
         </div>
 
-        {/* 3. Six-Channel Interactive Navigation Cards */}
-        <div className="li-channels-grid">
-          {/* Channel 1: REST API */}
-          <div
-            className={`li-channel-card ${activeTab === "rest-api" ? "active" : ""}`}
-            onClick={() => setActiveTab("rest-api")}
-          >
-            <div className="li-channel-top-row">
-              <div className="li-channel-icon-box li-icon-curl">
-                <Terminal size={17} />
-              </div>
-              <span className="li-id-chip" style={{ fontSize: "10px" }}>cURL / REST</span>
-            </div>
-            <div>
-              <h4 className="li-channel-name">1. REST API</h4>
-              <p className="li-channel-tagline">Backend &amp; Website Code</p>
-            </div>
-          </div>
+        {/* 3. Horizontal Navigation Tabs matching Screenshot */}
+        <div className="li-tabs-card">
+          <ul className="li-tabs-header">
+            <li className={`li-tab-item ${activeTab === "rest-api" ? "active" : ""}`}>
+              <button type="button" className="li-tab-btn" onClick={() => setActiveTab("rest-api")}>
+                <Code size={14}/> 1. Website REST API (cURL)
+              </button>
+            </li>
+            <li className={`li-tab-item ${activeTab === "google-sheets" ? "active" : ""}`}>
+              <button type="button" className="li-tab-btn" onClick={() => setActiveTab("google-sheets")}>
+                <FileSpreadsheet size={14}/> 2. Google Sheets &amp; Forms Sync
+              </button>
+            </li>
+            <li className={`li-tab-item ${activeTab === "social-media" ? "active" : ""}`}>
+              <button type="button" className="li-tab-btn" onClick={() => setActiveTab("social-media")}>
+                <Share2 size={14}/> 3. Social Media Lead Page &amp; Bio
+              </button>
+            </li>
+            <li className={`li-tab-item ${activeTab === "live-tracking" ? "active" : ""}`}>
+              <button type="button" className="li-tab-btn" onClick={() => setActiveTab("live-tracking")}>
+                <Monitor size={14}/> 4. Live Tracking &amp; PopUp Widget
+              </button>
+            </li>
+            <li className={`li-tab-item ${activeTab === "meta-ads" ? "active" : ""}`}>
+              <button type="button" className="li-tab-btn" onClick={() => setActiveTab("meta-ads")}>
+                <FacebookIcon size={14}/> 5. Meta Lead Ads (FB &amp; Insta)
+              </button>
+            </li>
+            <li className={`li-tab-item ${activeTab === "webhooks" ? "active" : ""}`}>
+              <button type="button" className="li-tab-btn" onClick={() => setActiveTab("webhooks")}>
+                <ArrowLeftRight size={14}/> 6. Portal Webhook Endpoints
+              </button>
+            </li>
+          </ul>
 
-          {/* Channel 2: Google Sheets */}
-          <div
-            className={`li-channel-card ${activeTab === "google-sheets" ? "active" : ""}`}
-            onClick={() => setActiveTab("google-sheets")}
-          >
-            <div className="li-channel-top-row">
-              <div className="li-channel-icon-box li-icon-sheets">
-                <FileSpreadsheet size={17} />
-              </div>
-              <span className="li-id-chip" style={{ fontSize: "10px", color: "#059669", background: "#ecfdf5", borderColor: "#a7f3d0" }}>
-                Zero-Code
-              </span>
-            </div>
-            <div>
-              <h4 className="li-channel-name">2. Google Sheets</h4>
-              <p className="li-channel-tagline">Apps Script Webhook</p>
-            </div>
-          </div>
-
-          {/* Channel 3: Social Media Bio */}
-          <div
-            className={`li-channel-card ${activeTab === "social-media" ? "active" : ""}`}
-            onClick={() => setActiveTab("social-media")}
-          >
-            <div className="li-channel-top-row">
-              <div className="li-channel-icon-box li-icon-social">
-                <Share2 size={17} />
-              </div>
-              <span className="li-id-chip" style={{ fontSize: "10px", color: "#e11d48", background: "#fff1f2", borderColor: "#fecdd3" }}>
-                Bio &amp; QR
-              </span>
-            </div>
-            <div>
-              <h4 className="li-channel-name">3. Social Link &amp; Bio</h4>
-              <p className="li-channel-tagline">Instagram &amp; WhatsApp</p>
-            </div>
-          </div>
-
-          {/* Channel 4: Live Visitor Widget */}
-          <div
-            className={`li-channel-card ${activeTab === "live-tracking" ? "active" : ""}`}
-            onClick={() => setActiveTab("live-tracking")}
-          >
-            <div className="li-channel-top-row">
-              <div className="li-channel-icon-box li-icon-widget">
-                <Monitor size={17} />
-              </div>
-              <span className="li-id-chip" style={{ fontSize: "10px", color: "#d97706", background: "#fffbeb", borderColor: "#fde68a" }}>
-                Real-time
-              </span>
-            </div>
-            <div>
-              <h4 className="li-channel-name">4. Visitor Widget</h4>
-              <p className="li-channel-tagline">PopUp &amp; Exit-Intent</p>
-            </div>
-          </div>
-
-          {/* Channel 5: Meta Lead Ads */}
-          <div
-            className={`li-channel-card ${activeTab === "meta-ads" ? "active" : ""}`}
-            onClick={() => setActiveTab("meta-ads")}
-          >
-            <div className="li-channel-top-row">
-              <div className="li-channel-icon-box li-icon-meta">
-                <FacebookIcon size={17} color="#ffffff" />
-              </div>
-              <span className="li-id-chip" style={{ fontSize: "10px", color: "#1d4ed8", background: "#eff6ff", borderColor: "#bfdbfe" }}>
-                Direct Sync
-              </span>
-            </div>
-            <div>
-              <h4 className="li-channel-name">5. Meta Lead Ads</h4>
-              <p className="li-channel-tagline">FB &amp; IG Instant Forms</p>
-            </div>
-          </div>
-
-          {/* Channel 6: Webhooks */}
-          <div
-            className={`li-channel-card ${activeTab === "webhooks" ? "active" : ""}`}
-            onClick={() => setActiveTab("webhooks")}
-          >
-            <div className="li-channel-top-row">
-              <div className="li-channel-icon-box li-icon-webhook">
-                <ArrowLeftRight size={17} />
-              </div>
-              <span className="li-id-chip" style={{ fontSize: "10px", color: "#7c3aed", background: "#f5f3ff", borderColor: "#ddd6fe" }}>
-                JSON HTTP
-              </span>
-            </div>
-            <div>
-              <h4 className="li-channel-name">6. Portal Webhook</h4>
-              <p className="li-channel-tagline">Custom Inbound API</p>
-            </div>
-          </div>
-        </div>
-
-        {/* 4. Active Channel Main Content Studio Card */}
-        <div className="li-main-card">
-          {/* TAB 1: WEBSITE REST API (cURL / PHP / JS / PYTHON) */}
-          {activeTab === "rest-api" && (
-            <div>
-              <div className="li-main-card-header">
-                <div className="li-main-title-group">
-                  <div className="li-channel-icon-box li-icon-curl">
-                    <Terminal size={18} />
-                  </div>
-                  <div>
-                    <h3 className="li-main-title">
-                      REST API Lead Ingestion Studio
-                    </h3>
-                    <p className="li-main-subtitle">
-                      Copy production-ready integration snippets in your language of choice or test live HTTP ingestion.
-                    </p>
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <button
-                    type="button"
-                    className={`btn-code-copy ${copiedKey === "current-snippet" ? "copied" : ""}`}
-                    onClick={() => handleCopy(currentSnippet, "current-snippet")}
-                    style={{ background: "#2563eb", borderColor: "#1d4ed8", color: "#ffffff" }}
-                  >
-                    {copiedKey === "current-snippet" ? <Check size={14} /> : <Copy size={14} />}
-                    <span>{copiedKey === "current-snippet" ? "Copied!" : "Copy Active Snippet"}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="li-main-card-body">
-                {/* Integration Info Banner */}
-                <div className="li-instructions-callout">
-                  <Info size={18} className="li-callout-icon" />
-                  <div>
-                    <strong>Implementation Guide:</strong> Attach the script below to your website contact form or enquiry submission logic. Every inbound lead is ingested directly into your CRM database and automatically tagged to Center: <strong>{selectedBranchName}</strong> (ID: <span className="li-id-badge">{selectedBranchId}</span>), Course: <strong>{selectedCourseName}</strong> (ID: <span className="li-id-badge">{selectedCourseId}</span>), and Counselor: <strong>{selectedStaffName}</strong> (ID: <span className="li-id-badge">{selectedStaffId}</span>).
-                  </div>
-                </div>
-
-                {/* VS Code Dark Code Studio */}
-                <div className="li-code-studio">
-                  <div className="li-code-top-bar">
-                    <div className="li-code-dots-and-tabs">
-                      <div className="li-window-dots">
-                        <span className="li-window-dot close"></span>
-                        <span className="li-window-dot minimize"></span>
-                        <span className="li-window-dot expand"></span>
-                      </div>
-
-                      <div className="li-code-lang-tabs">
-                        <button
-                          type="button"
-                          className={`li-lang-btn ${selectedCodeLang === "php" ? "active" : ""}`}
-                          onClick={() => setSelectedCodeLang("php")}
-                        >
-                          PHP (cURL)
-                        </button>
-                        <button
-                          type="button"
-                          className={`li-lang-btn ${selectedCodeLang === "curl" ? "active" : ""}`}
-                          onClick={() => setSelectedCodeLang("curl")}
-                        >
-                          cURL (CLI)
-                        </button>
-                        <button
-                          type="button"
-                          className={`li-lang-btn ${selectedCodeLang === "js" ? "active" : ""}`}
-                          onClick={() => setSelectedCodeLang("js")}
-                        >
-                          JavaScript (Fetch)
-                        </button>
-                        <button
-                          type="button"
-                          className={`li-lang-btn ${selectedCodeLang === "python" ? "active" : ""}`}
-                          onClick={() => setSelectedCodeLang("python")}
-                        >
-                          Python (Requests)
-                        </button>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      className={`btn-code-copy ${copiedKey === selectedCodeLang ? "copied" : ""}`}
-                      onClick={() => handleCopy(currentSnippet, selectedCodeLang)}
-                    >
-                      {copiedKey === selectedCodeLang ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedKey === selectedCodeLang ? "Copied" : "Copy Code"}</span>
+          <div className="li-tab-content">
+            {/* TAB 1: WEBSITE REST API (cURL) */}
+            {activeTab === "rest-api" && (<div>
+                <div className="li-section-header">
+                  <h3 className="li-section-title">
+                    <Code size={18} color="#2b7bb9"/> PHP cURL REST API Code Integration
+                  </h3>
+                  <div className="li-section-actions">
+                    <button type="button" className="btn-li-copy" onClick={() => handleCopy(generatedPhpCurlCode, "curl")}>
+                      {copiedKey === "curl" ? <Check size={14}/> : <Copy size={14}/>}
+                      <span>Copy cURL Code</span>
+                    </button>
+                    <button type="button" className="btn-li-toggle" onClick={() => setShowCode(!showCode)}>
+                      <Code size={14}/>
+                      <span>{showCode ? "Hide Code" : "Show Code"}</span>
                     </button>
                   </div>
-
-                  <div className="li-code-body">
-                    <pre>{currentSnippet}</pre>
-                  </div>
                 </div>
 
-                {/* Live Sandbox Interactive Request & Response Console */}
-                <div className="li-sandbox-container">
-                  <div className="li-sandbox-title-bar">
-                    <h4 className="li-sandbox-heading">
-                      <Play size={16} color="#10b981" />
-                      <span>Live Ingestion Sandbox &amp; Request Console</span>
-                    </h4>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <button
-                        type="button"
-                        className="li-quick-sample-btn"
-                        onClick={loadSampleLeadData}
-                        title="Auto-fill with sample student data"
-                      >
-                        ⚡ Auto-Fill Sample Lead
-                      </button>
-                      <button
-                        type="button"
-                        className="li-quick-sample-btn"
-                        onClick={clearSandboxForm}
-                        style={{ color: "#64748b", background: "#f1f5f9", borderColor: "#cbd5e1" }}
-                      >
-                        ↺ Reset
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="li-sandbox-split">
-                    {/* Left: Request Form Builder */}
-                    <div className="li-sandbox-left">
-                      <form onSubmit={handleTestLeadSubmit}>
-                        <div className="li-input-row-2">
-                          <div className="li-field-container">
-                            <label className="li-field-label">Student / Visitor Name:</label>
-                            <div className="li-input-wrap">
-                              <User size={14} className="li-input-icon" />
-                              <input
-                                type="text"
-                                required
-                                className="li-form-input"
-                                value={testName}
-                                onChange={(e) => setTestName(e.target.value)}
-                                placeholder="Student Full Name"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="li-field-container">
-                            <label className="li-field-label">Email Address:</label>
-                            <div className="li-input-wrap">
-                              <Mail size={14} className="li-input-icon" />
-                              <input
-                                type="email"
-                                required
-                                className="li-form-input"
-                                value={testEmail}
-                                onChange={(e) => setTestEmail(e.target.value)}
-                                placeholder="student@gmail.com"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="li-input-row-2">
-                          <div className="li-field-container">
-                            <label className="li-field-label">Phone / Contact:</label>
-                            <div className="li-input-wrap">
-                              <Phone size={14} className="li-input-icon" />
-                              <input
-                                type="text"
-                                required
-                                className="li-form-input"
-                                value={testContact}
-                                onChange={(e) => setTestContact(e.target.value)}
-                                placeholder="10-digit mobile"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="li-field-container">
-                            <label className="li-field-label">City / Location:</label>
-                            <div className="li-input-wrap">
-                              <MapPin size={14} className="li-input-icon" />
-                              <input
-                                type="text"
-                                className="li-form-input"
-                                value={testCity}
-                                onChange={(e) => setTestCity(e.target.value)}
-                                placeholder="City (e.g. Delhi)"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "16px", flexWrap: "wrap", gap: "10px" }}>
-                          <button
-                            type="submit"
-                            className="btn-send-sandbox"
-                            disabled={testLoading}
-                          >
-                            {testLoading ? (
-                              <RefreshCw size={14} className="ws-spinner" />
-                            ) : (
-                              <Send size={14} />
-                            )}
-                            <span>
-                              {testLoading ? "Sending HTTP Request..." : "Simulate Live Ingestion"}
-                            </span>
-                          </button>
-
-                          <span style={{ fontSize: "11.5px", color: "#64748b" }}>
-                            Submits directly to live CRM under Branch: <b>{selectedBranchId}</b>, Course: <b>{selectedCourseId}</b>
-                          </span>
-                        </div>
-                      </form>
-                    </div>
-
-                    {/* Right: Live Terminal Response View */}
-                    <div className="li-sandbox-right">
-                      <div className="li-terminal-header">
-                        <span style={{ fontSize: "11.5px", fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                          Server Response Console
-                        </span>
-
-                        {testResult && (
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <span className={`li-status-tag ${testResult.status === "SUCCESS" ? "ok" : "err"}`}>
-                              HTTP {testResult.httpCode}
-                            </span>
-                            {requestLatency && (
-                              <span style={{ fontSize: "11px", color: "#94a3b8" }}>
-                                {requestLatency}ms
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="li-terminal-output">
-                        {testResult ? (
-                          <pre style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-                            {JSON.stringify(
-                              {
-                                status: testResult.status,
-                                http_code: testResult.httpCode,
-                                message: testResult.message,
-                                created_lead_id: testResult.leadId,
-                                routing_attribution: testResult.routedTo,
-                                response_payload: testResult.rawResponse,
-                              },
-                              null,
-                              2
-                            )}
-                          </pre>
-                        ) : (
-                          <div className="li-terminal-empty">
-                            <Terminal size={32} color="#334155" style={{ display: "block", margin: "0 auto 8px auto" }} />
-                            <span>Ready for incoming test payload...</span>
-                            <div style={{ fontSize: "11px", color: "#475569", marginTop: "4px" }}>
-                              Click &quot;Simulate Live Ingestion&quot; to test your endpoint in real time.
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+                {/* Integration Instructions Alert matching Screenshot */}
+                <div className="li-instructions-callout">
+                  <strong>Integration Instructions:</strong> Attach the PHP cURL code below right after
+                  your website contact form or enquiry submission logic. Any lead submitted through your
+                  website will be ingested into your CRM in real time, automatically routed to the selected
+                  Branch ID (<span className="li-id-badge">{selectedBranchId}</span>), Category ID (
+                  <span className="li-id-badge">{selectedCourseId}</span>), and Staff ID (
+                  <span className="li-id-badge">{selectedStaffId}</span>).
                 </div>
-              </div>
-            </div>
-          )}
+
+                {/* Code Box */}
+                {showCode && (<div className="li-code-box">
+                    <pre>{generatedPhpCurlCode}</pre>
+                  </div>)}
+
+                {/* Live Sandbox Interactive Tester */}
+                <div className="li-sandbox-card">
+                  <div className="li-sandbox-title">
+                    <Play size={16}/> Test Live Lead Ingestion Sandbox
+                  </div>
+                  <form onSubmit={handleTestLeadSubmit}>
+                    <div className="li-sandbox-grid">
+                      <div className="li-form-group">
+                        <label>Student / Visitor Name:</label>
+                        <input type="text" required className="li-form-control" value={testName} onChange={(e) => setTestName(e.target.value)}/>
+                      </div>
+                      <div className="li-form-group">
+                        <label>Email Address:</label>
+                        <input type="email" required className="li-form-control" value={testEmail} onChange={(e) => setTestEmail(e.target.value)}/>
+                      </div>
+                      <div className="li-form-group">
+                        <label>Phone / Contact Number:</label>
+                        <input type="text" required className="li-form-control" value={testContact} onChange={(e) => setTestContact(e.target.value)}/>
+                      </div>
+                      <div className="li-form-group">
+                        <label>City / Location:</label>
+                        <input type="text" className="li-form-control" value={testCity} onChange={(e) => setTestCity(e.target.value)}/>
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                      <button type="submit" className="btn-sandbox-submit" disabled={testLoading}>
+                        <Send size={14}/> {testLoading ? "Submitting to CRM..." : "Simulate Live Ingestion"}
+                      </button>
+                      <span style={{ fontSize: "12px", color: "#666" }}>
+                        Submits directly to Pahal CRM database with current Branch ({selectedBranchId}), Course ({selectedCourseId}), Staff ({selectedStaffId})
+                      </span>
+                    </div>
+                  </form>
+
+                  {testResult && (<div style={{
+                    marginTop: "15px",
+                    padding: "12px 16px",
+                    borderRadius: "4px",
+                    backgroundColor: testResult.status === "SUCCESS" ? "#f0fdf4" : "#fef2f2",
+                    border: `1px solid ${testResult.status === "SUCCESS" ? "#86efac" : "#fca5a5"}`,
+                    fontSize: "13px",
+                }}>
+                      <div style={{ fontWeight: "700", color: testResult.status === "SUCCESS" ? "#166534" : "#991b1b", marginBottom: "4px" }}>
+                        {testResult.status === "SUCCESS" ? "✓ Test Ingestion Successful!" : "✕ Ingestion Error"}
+                      </div>
+                      <div style={{ color: "#374151" }}>{testResult.message}</div>
+                      {testResult.routedTo && (<div style={{ fontSize: "12px", color: "#6b7280", marginTop: "6px" }}>
+                          Created Lead ID: <b>#{testResult.leadId}</b> &bull; Center: <b>{testResult.routedTo.branch}</b> &bull; Course: <b>{testResult.routedTo.course}</b> &bull; Counselor: <b>{testResult.routedTo.counselor}</b>
+                        </div>)}
+                    </div>)}
+                </div>
+              </div>)}
 
             {/* TAB 2: GOOGLE SHEETS & FORMS SYNC */}
-            {activeTab === "google-sheets" && (
-              <div>
-                <div className="li-main-card-header">
-                  <div className="li-main-title-group">
-                    <div className="li-channel-icon-box li-icon-sheets">
-                      <FileSpreadsheet size={18} />
-                    </div>
-                    <div>
-                      <h3 className="li-main-title">
-                        Google Sheets &amp; Google Forms Real-Time Webhook Sync
-                      </h3>
-                      <p className="li-main-subtitle">
-                        Automate lead sync without third-party subscriptions like Zapier or Make
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className={`btn-code-copy ${copiedKey === "gsheet" ? "copied" : ""}`}
-                    onClick={() => handleCopy(generatedGoogleAppsScript, "gsheet")}
-                    style={{ background: "#059669", borderColor: "#047857", color: "#ffffff" }}
-                  >
-                    {copiedKey === "gsheet" ? <Check size={14} /> : <Copy size={14} />}
-                    <span>{copiedKey === "gsheet" ? "Copied!" : "Copy Apps Script"}</span>
-                  </button>
-                </div>
-
-                <div className="li-main-card-body">
-                  <div className="li-instructions-callout">
-                    <Info size={18} className="li-callout-icon" />
-                    <div>
-                      <strong>Zero-Cost Automation:</strong> Automatically send new Google Forms submissions or Google Sheet rows directly to Pahal CRM without needing Zapier, Make, or webhooks.
-                    </div>
-                  </div>
-
-                  <div className="li-steps-card">
-                    <ul className="li-steps-list">
-                      <li className="li-step-item">
-                        <div className="li-step-number">1</div>
-                        <div>Open your Google Sheet where your Google Form responses or leads are stored.</div>
-                      </li>
-                      <li className="li-step-item">
-                        <div className="li-step-number">2</div>
-                        <div>Click <b>Extensions &gt; Apps Script</b> in the top navigation bar.</div>
-                      </li>
-                      <li className="li-step-item">
-                        <div className="li-step-number">3</div>
-                        <div>Delete any existing boilerplate code and paste the script generated below.</div>
-                      </li>
-                      <li className="li-step-item">
-                        <div className="li-step-number">4</div>
-                        <div>Click <b>Triggers (Clock icon on left toolbar) &gt; Add Trigger</b>.</div>
-                      </li>
-                      <li className="li-step-item">
-                        <div className="li-step-number">5</div>
-                        <div>Set event source to <code>From spreadsheet</code> and event type to <code>On form submit</code>.</div>
-                      </li>
-                      <li className="li-step-item">
-                        <div className="li-step-number">6</div>
-                        <div>Click <b>Save</b> and authorize standard Google workspace permissions.</div>
-                      </li>
-                    </ul>
-                  </div>
-
-                  <div className="li-code-studio" style={{ margin: 0 }}>
-                    <div className="li-code-top-bar">
-                      <div className="li-code-dots-and-tabs">
-                        <div className="li-window-dots">
-                          <span className="li-window-dot close"></span>
-                          <span className="li-window-dot minimize"></span>
-                          <span className="li-window-dot expand"></span>
-                        </div>
-                        <span style={{ fontSize: "12px", color: "#94a3b8", fontFamily: "monospace" }}>
-                          Code.gs
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        className={`btn-code-copy ${copiedKey === "gsheet-box" ? "copied" : ""}`}
-                        onClick={() => handleCopy(generatedGoogleAppsScript, "gsheet-box")}
-                      >
-                        {copiedKey === "gsheet-box" ? <Check size={12} /> : <Copy size={12} />}
-                        <span>{copiedKey === "gsheet-box" ? "Copied" : "Copy Script"}</span>
-                      </button>
-                    </div>
-
-                    <div className="li-code-body">
-                      <pre>{generatedGoogleAppsScript}</pre>
-                    </div>
+            {activeTab === "google-sheets" && (<div>
+                <div className="li-section-header">
+                  <h3 className="li-section-title">
+                    <FileSpreadsheet size={18} color="#00a65a"/> Google Sheets &amp; Google Forms Real-Time Webhook Sync
+                  </h3>
+                  <div className="li-section-actions">
+                    <button type="button" className="btn-li-copy" onClick={() => handleCopy(generatedGoogleAppsScript, "gsheet")}>
+                      {copiedKey === "gsheet" ? <Check size={14}/> : <Copy size={14}/>}
+                      <span>Copy Apps Script</span>
+                    </button>
                   </div>
                 </div>
-              </div>
-            )}
+
+                <div className="li-instructions-callout">
+                  <strong>Sync Instructions:</strong> Automatically send new Google Forms submissions or Google Sheet rows directly to Pahal CRM without needing Zapier or third-party tools.
+                </div>
+
+                <ol className="li-steps-list">
+                  <li>Open your Google Sheet where your Google Form responses or leads are stored.</li>
+                  <li>Go to <b>Extensions &gt; Apps Script</b> in the top navigation bar.</li>
+                  <li>Delete any sample code and paste the script generated below.</li>
+                  <li>Click <b>Triggers (Clock icon on left) &gt; Add Trigger</b>.</li>
+                  <li>Set event source to <code>From spreadsheet</code> and event type to <code>On form submit</code>.</li>
+                  <li>Click Save &amp; authorize Google permissions.</li>
+                </ol>
+
+                <div className="li-code-box">
+                  <pre>{generatedGoogleAppsScript}</pre>
+                </div>
+              </div>)}
 
             {/* TAB 3: SOCIAL MEDIA LEAD PAGE & BIO */}
-            {activeTab === "social-media" && (
-              <div>
-                <div className="li-main-card-header">
-                  <div className="li-main-title-group">
-                    <div className="li-channel-icon-box li-icon-social">
-                      <Share2 size={18} />
-                    </div>
-                    <div>
-                      <h3 className="li-main-title">
-                        Social Media Lead Capture Link &amp; Bio Studio
-                      </h3>
-                      <p className="li-main-subtitle">
-                        Dedicated branded enquiry links for Instagram bio, WhatsApp broadcasts, and print marketing
-                      </p>
-                    </div>
-                  </div>
+            {activeTab === "social-media" && (<div>
+                <div className="li-section-header">
+                  <h3 className="li-section-title">
+                    <Share2 size={18} color="#dd4b39"/> Social Media Lead Capture Link &amp; Bio Landing Page
+                  </h3>
                 </div>
 
-                <div className="li-main-card-body">
-                  <div className="li-instructions-callout">
-                    <Info size={18} className="li-callout-icon" />
-                    <div>
-                      <strong>Social Bio Link &amp; Print Standees:</strong> Use this dedicated lead capture link in your Instagram bio, Facebook page buttons, WhatsApp Broadcasts, or generate physical QR standees for exhibitions.
-                    </div>
-                  </div>
-
-                  <div className="li-social-grid-2">
-                    {/* Left: Shareable URL & iFrame Embed */}
-                    <div className="li-card-pane">
-                      <h4 className="li-panel-title">
-                        <Globe size={16} color="#2563eb" />
-                        <span>Direct Shareable Lead Capture URL</span>
-                      </h4>
-                      <p className="li-panel-desc">
-                        Direct public link pre-mapped to {selectedBranchName} and {selectedCourseName}.
-                      </p>
-
-                      <div className="li-input-btn-group" style={{ marginBottom: "22px" }}>
-                        <input
-                          type="text"
-                          readOnly
-                          className="li-form-control"
-                          style={{ background: "#ffffff", fontWeight: 600, color: "#0f172a" }}
-                          value={`https://crm.pahaldesign.com/lead-form?branch=${selectedBranchId}&course=${selectedCourseId}&staff=${selectedStaffId}`}
-                        />
-                        <button
-                          type="button"
-                          className={`btn-code-copy ${copiedKey === "directlink" ? "copied" : ""}`}
-                          onClick={() =>
-                            handleCopy(
-                              `https://crm.pahaldesign.com/lead-form?branch=${selectedBranchId}&course=${selectedCourseId}&staff=${selectedStaffId}`,
-                              "directlink"
-                            )
-                          }
-                          style={{ background: "#2563eb", borderColor: "#1d4ed8", color: "#ffffff" }}
-                        >
-                          {copiedKey === "directlink" ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedKey === "directlink" ? "Copied" : "Copy"}</span>
-                        </button>
-                      </div>
-
-                      <h4 className="li-panel-title">
-                        <Code size={16} color="#4f46e5" />
-                        <span>Embed Responsive iFrame</span>
-                      </h4>
-                      <p className="li-panel-desc">
-                        Paste on any third-party webpage, WordPress blog post, or custom landing page.
-                      </p>
-
-                      <div className="li-code-studio" style={{ margin: 0 }}>
-                        <div className="li-code-body" style={{ fontSize: "11.5px", padding: "12px" }}>
-                          <pre>{`<iframe src="https://crm.pahaldesign.com/lead-form?branch=${selectedBranchId}&course=${selectedCourseId}" width="100%" height="520" frameborder="0"></iframe>`}</pre>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Right: QR Code Print Marketing Card */}
-                    <div className="li-card-pane li-qr-card-center">
-                      <h4 className="li-panel-title">
-                        <QrCode size={17} color="#0f172a" />
-                        <span>Print Marketing &amp; QR Code</span>
-                      </h4>
-                      <p className="li-panel-desc" style={{ maxWidth: "300px" }}>
-                        Print on flyers, standees, brochures, or display at reception desks for instant lead capture.
-                      </p>
-
-                      <div className="li-qr-frame">
-                        <QrCode size={135} color="#0f172a" />
-                      </div>
-
-                      <div style={{ fontSize: "12px", color: "#475569", lineHeight: 1.5, maxWidth: "280px" }}>
-                        Pre-mapped to <b>{selectedBranchName}</b> &bull; <b>{selectedCourseName}</b>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 4: LIVE TRACKING & POPUP WIDGET */}
-            {activeTab === "live-tracking" && (
-              <div>
-                <div className="li-main-card-header">
-                  <div className="li-main-title-group">
-                    <div className="li-channel-icon-box li-icon-widget">
-                      <Monitor size={18} />
-                    </div>
-                    <div>
-                      <h3 className="li-main-title">
-                        Website Visitor Tracking &amp; Exit-Intent PopUp Widget
-                      </h3>
-                      <p className="li-main-subtitle">
-                        Lightweight async script providing real-time visitor alerts and interactive enquiry popups
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className={`btn-code-copy ${copiedKey === "jscode" ? "copied" : ""}`}
-                    onClick={() => handleCopy(generatedJsTrackingCode, "jscode")}
-                    style={{ background: "#d97706", borderColor: "#b45309", color: "#ffffff" }}
-                  >
-                    {copiedKey === "jscode" ? <Check size={14} /> : <Copy size={14} />}
-                    <span>{copiedKey === "jscode" ? "Copied!" : "Copy Widget Script"}</span>
-                  </button>
+                <div className="li-instructions-callout">
+                  <strong>Bio Link &amp; Campaigns:</strong> Use this dedicated lead capture link in your Instagram bio, Facebook page buttons, WhatsApp Broadcasts, or Google Ads campaigns.
                 </div>
 
-                <div className="li-main-card-body">
-                  <div className="li-instructions-callout">
-                    <Info size={18} className="li-callout-icon" />
-                    <div>
-                      <strong>Installation Instructions:</strong> Paste this JavaScript snippet right before the closing <code>&lt;/head&gt;</code> tag on your WordPress, Shopify, or custom HTML website. It provides real-time visitor alerts and an attractive interactive lead generation pop-up modal.
-                    </div>
-                  </div>
-
-                  <div className="li-code-studio" style={{ margin: 0 }}>
-                    <div className="li-code-top-bar">
-                      <div className="li-code-dots-and-tabs">
-                        <div className="li-window-dots">
-                          <span className="li-window-dot close"></span>
-                          <span className="li-window-dot minimize"></span>
-                          <span className="li-window-dot expand"></span>
-                        </div>
-                        <span style={{ fontSize: "12px", color: "#94a3b8", fontFamily: "monospace" }}>
-                          header-tracking.html
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        className={`btn-code-copy ${copiedKey === "jscode-box" ? "copied" : ""}`}
-                        onClick={() => handleCopy(generatedJsTrackingCode, "jscode-box")}
-                      >
-                        {copiedKey === "jscode-box" ? <Check size={12} /> : <Copy size={12} />}
-                        <span>{copiedKey === "jscode-box" ? "Copied" : "Copy"}</span>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+                  <div style={{ background: "#fdfdfd", border: "1px solid #e2e8f0", padding: "18px", borderRadius: "4px" }}>
+                    <h4 style={{ margin: "0 0 10px 0", fontSize: "14px", color: "#333" }}>Direct Shareable Lead URL</h4>
+                    <div style={{ display: "flex", gap: "8px", marginBottom: "15px" }}>
+                      <input type="text" readOnly className="li-form-control" style={{ background: "#f8f9fa" }} value={`https://crm.pahaldesign.com/lead-form?branch=${selectedBranchId}&course=${selectedCourseId}&staff=${selectedStaffId}`}/>
+                      <button type="button" className="btn-li-copy" onClick={() => handleCopy(`https://crm.pahaldesign.com/lead-form?branch=${selectedBranchId}&course=${selectedCourseId}&staff=${selectedStaffId}`, "directlink")}>
+                        {copiedKey === "directlink" ? <Check size={14}/> : <Copy size={14}/>} Copy
                       </button>
                     </div>
 
-                    <div className="li-code-body">
-                      <pre>{generatedJsTrackingCode}</pre>
+                    <h4 style={{ margin: "15px 0 10px 0", fontSize: "14px", color: "#333" }}>Embed iFrame on Any Webpage</h4>
+                    <div className="li-code-box" style={{ fontSize: "11.5px", padding: "10px" }}>
+                      <pre>{`<iframe src="https://crm.pahaldesign.com/lead-form?branch=${selectedBranchId}&course=${selectedCourseId}" width="100%" height="480" frameborder="0"></iframe>`}</pre>
+                    </div>
+                  </div>
+
+                  <div style={{ background: "#fdfdfd", border: "1px solid #e2e8f0", padding: "18px", borderRadius: "4px", textAlign: "center" }}>
+                    <h4 style={{ margin: "0 0 10px 0", fontSize: "14px", color: "#333" }}>Print Marketing &amp; QR Code</h4>
+                    <div style={{ display: "inline-block", background: "#ffffff", padding: "15px", border: "1px solid #ddd", borderRadius: "6px", margin: "10px 0" }}>
+                      <QrCode size={110} color="#1b3a6b"/>
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#666" }}>
+                      Scan to open lead capture form pre-configured for {selectedBranchName} &bull; {selectedCourseName}
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
+              </div>)}
+
+            {/* TAB 4: LIVE TRACKING & POPUP WIDGET */}
+            {activeTab === "live-tracking" && (<div>
+                <div className="li-section-header">
+                  <h3 className="li-section-title">
+                    <Monitor size={18} color="#f39c12"/> Website Visitor Tracking &amp; Exit-Intent PopUp Widget
+                  </h3>
+                  <div className="li-section-actions">
+                    <button type="button" className="btn-li-copy" onClick={() => handleCopy(generatedJsTrackingCode, "jscode")}>
+                      {copiedKey === "jscode" ? <Check size={14}/> : <Copy size={14}/>}
+                      <span>Copy Widget Script</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="li-instructions-callout">
+                  <strong>Installation Instructions:</strong> Paste this JavaScript snippet right before the closing <code>&lt;/head&gt;</code> tag on your WordPress, Shopify, or custom website. It provides real-time visitor alerts and an attractive interactive lead generation pop-up modal.
+                </div>
+
+                <div className="li-code-box">
+                  <pre>{generatedJsTrackingCode}</pre>
+                </div>
+              </div>)}
 
             {/* TAB 5: META LEAD ADS (FB & INSTA) */}
-            {activeTab === "meta-ads" && (
-              <div>
-                <div className="li-main-card-header">
-                  <div className="li-main-title-group">
-                    <div className="li-channel-icon-box li-icon-meta">
-                      <FacebookIcon size={18} color="#ffffff" />
+            {activeTab === "meta-ads" && (<div>
+                <div className="li-section-header">
+                  <h3 className="li-section-title">
+                    <FacebookIcon size={18} color="#1877f2"/> Meta (Facebook &amp; Instagram) Instant Forms Ingestion
+                  </h3>
+                </div>
+
+                <div className="li-instructions-callout">
+                  <strong>Meta Developer Webhook Setup:</strong> Connect your Meta Lead Ads directly so that when users click on your Instagram/Facebook ads and fill the instant form, leads instantly land in Pahal CRM.
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "20px" }}>
+                  <div className="li-form-group">
+                    <label>Webhook Callback URL:</label>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <input type="text" readOnly className="li-form-control" value="https://crm.pahaldesign.com/api/webhooks/meta-leadgen"/>
+                      <button type="button" className="btn-li-copy" onClick={() => handleCopy("https://crm.pahaldesign.com/api/webhooks/meta-leadgen", "metaurl")}>
+                        {copiedKey === "metaurl" ? <Check size={14}/> : <Copy size={14}/>}
+                      </button>
                     </div>
-                    <div>
-                      <h3 className="li-main-title">
-                        Meta (Facebook &amp; Instagram) Instant Forms Ingestion
-                      </h3>
-                      <p className="li-main-subtitle">
-                        Direct webhook receiver for Meta Business Manager Lead Ads
-                      </p>
+                  </div>
+
+                  <div className="li-form-group">
+                    <label>Verify Token:</label>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <input type="text" readOnly className="li-form-control" value="pahal_meta_verify_token_2026"/>
+                      <button type="button" className="btn-li-copy" onClick={() => handleCopy("pahal_meta_verify_token_2026", "metatoken")}>
+                        {copiedKey === "metatoken" ? <Check size={14}/> : <Copy size={14}/>}
+                      </button>
                     </div>
                   </div>
                 </div>
 
-                <div className="li-main-card-body">
-                  <div className="li-instructions-callout">
-                    <Info size={18} className="li-callout-icon" />
-                    <div>
-                      <strong>Meta Developer Webhook Setup:</strong> Connect your Meta Lead Ads directly so that when users click on your Instagram/Facebook ads and fill the instant form, leads instantly land in Pahal CRM.
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "16px",
-                      marginBottom: "24px",
-                    }}
-                  >
-                    <div className="li-field-container">
-                      <label className="li-field-label">Webhook Callback URL:</label>
-                      <div className="li-input-btn-group">
-                        <input
-                          type="text"
-                          readOnly
-                          className="li-form-control"
-                          value="https://crm.pahaldesign.com/api/webhooks/meta-leadgen"
-                        />
-                        <button
-                          type="button"
-                          className={`btn-code-copy ${copiedKey === "metaurl" ? "copied" : ""}`}
-                          onClick={() =>
-                            handleCopy(
-                              "https://crm.pahaldesign.com/api/webhooks/meta-leadgen",
-                              "metaurl"
-                            )
-                          }
-                          style={{ background: "#1877f2", borderColor: "#0c56b3", color: "#ffffff" }}
-                        >
-                          {copiedKey === "metaurl" ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedKey === "metaurl" ? "Copied" : "Copy"}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="li-field-container">
-                      <label className="li-field-label">Verify Token:</label>
-                      <div className="li-input-btn-group">
-                        <input
-                          type="text"
-                          readOnly
-                          className="li-form-control"
-                          value="pahal_meta_verify_token_2026"
-                        />
-                        <button
-                          type="button"
-                          className={`btn-code-copy ${copiedKey === "metatoken" ? "copied" : ""}`}
-                          onClick={() =>
-                            handleCopy("pahal_meta_verify_token_2026", "metatoken")
-                          }
-                          style={{ background: "#1877f2", borderColor: "#0c56b3", color: "#ffffff" }}
-                        >
-                          {copiedKey === "metatoken" ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedKey === "metatoken" ? "Copied" : "Copy"}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <h4
-                    style={{
-                      fontSize: "14px",
-                      fontWeight: 750,
-                      margin: "0 0 12px 0",
-                      color: "#0f172a",
-                    }}
-                  >
-                    Meta Instant Form Field Mapping Matrix
-                  </h4>
-                  <div className="li-table-matrix">
-                    <table className="li-matrix-table">
-                      <thead>
-                        <tr>
-                          <th>Facebook Form Field</th>
-                          <th>Mapping</th>
-                          <th>Pahal CRM Ingested Field</th>
-                          <th>Description</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td><code>full_name</code> / <code>name</code></td>
-                          <td><span className="li-map-arrow">➔</span></td>
-                          <td><code>name</code></td>
-                          <td>Lead full name</td>
-                        </tr>
-                        <tr>
-                          <td><code>phone_number</code></td>
-                          <td><span className="li-map-arrow">➔</span></td>
-                          <td><code>contact</code></td>
-                          <td>Primary mobile number</td>
-                        </tr>
-                        <tr>
-                          <td><code>email</code></td>
-                          <td><span className="li-map-arrow">➔</span></td>
-                          <td><code>email</code></td>
-                          <td>Email address</td>
-                        </tr>
-                        <tr>
-                          <td><code>city</code></td>
-                          <td><span className="li-map-arrow">➔</span></td>
-                          <td><code>city</code></td>
-                          <td>City / location</td>
-                        </tr>
-                        <tr>
-                          <td><code>campaign_name</code></td>
-                          <td><span className="li-map-arrow">➔</span></td>
-                          <td><code>source</code> / <code>remarks</code></td>
-                          <td>Stored as Facebook Lead Ads with ad campaign name</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            )}
+                <h4 style={{ fontSize: "13.5px", fontWeight: 700, margin: "16px 0 8px 0" }}>
+                  Meta Instant Form Field Mapping Guide
+                </h4>
+                <table className="li-table">
+                  <thead>
+                    <tr>
+                      <th>Facebook Form Field</th>
+                      <th>Pahal CRM Ingested Field</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>full_name</code> / <code>name</code></td>
+                      <td><code>name</code></td>
+                      <td>Lead full name</td>
+                    </tr>
+                    <tr>
+                      <td><code>phone_number</code></td>
+                      <td><code>contact</code></td>
+                      <td>Primary mobile number</td>
+                    </tr>
+                    <tr>
+                      <td><code>email</code></td>
+                      <td><code>email</code></td>
+                      <td>Email address</td>
+                    </tr>
+                    <tr>
+                      <td><code>city</code></td>
+                      <td><code>city</code></td>
+                      <td>City / location</td>
+                    </tr>
+                    <tr>
+                      <td><code>campaign_name</code></td>
+                      <td><code>source</code> / <code>remarks</code></td>
+                      <td>Stored as Facebook Lead Ads with ad name</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>)}
 
             {/* TAB 6: PORTAL WEBHOOK ENDPOINTS */}
-            {activeTab === "webhooks" && (
-              <div>
-                <div className="li-main-card-header">
-                  <div className="li-main-title-group">
-                    <div className="li-channel-icon-box li-icon-webhook">
-                      <ArrowLeftRight size={18} />
-                    </div>
-                    <div>
-                      <h3 className="li-main-title">
-                        Custom JSON Ingestion Webhook &amp; REST API Reference
-                      </h3>
-                      <p className="li-main-subtitle">
-                        Standard JSON payload format for third-party integrations and native mobile apps
-                      </p>
-                    </div>
-                  </div>
+            {activeTab === "webhooks" && (<div>
+                <div className="li-section-header">
+                  <h3 className="li-section-title">
+                    <ArrowLeftRight size={18} color="#6f42c1"/> Custom JSON Ingestion Webhook &amp; REST API Reference
+                  </h3>
                 </div>
 
-                <div className="li-main-card-body">
-                  <div className="li-instructions-callout">
-                    <Info size={18} className="li-callout-icon" />
-                    <div>
-                      <strong>REST Endpoint:</strong> Send standard HTTP <code>POST</code> requests with JSON body payload to ingest leads from mobile apps, partner portals, or custom web forms.
+                <div className="li-instructions-callout">
+                  <strong>REST Endpoint:</strong> Send standard HTTP <code>POST</code> requests with JSON body payload to ingest leads from mobile apps, partner portals, or landing pages.
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "16px", marginBottom: "16px" }}>
+                  <div style={{ background: "#f8f9fa", border: "1px solid #e1e4e8", padding: "14px", borderRadius: "4px" }}>
+                    <div style={{ fontSize: "12px", color: "#666", textTransform: "uppercase", fontWeight: 600 }}>Endpoint URL</div>
+                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#1b3a6b", marginTop: "4px", wordBreak: "break-all" }}>
+                      {API_BASE_ENDPOINT}
+                    </div>
+                    <div style={{ marginTop: "12px", fontSize: "12px", color: "#666", textTransform: "uppercase", fontWeight: 600 }}>HTTP Method</div>
+                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#00a65a", marginTop: "4px" }}>POST</div>
+                    <div style={{ marginTop: "12px", fontSize: "12px", color: "#666", textTransform: "uppercase", fontWeight: 600 }}>Header Auth</div>
+                    <div style={{ fontSize: "12px", fontWeight: 600, color: "#dd4b39", marginTop: "4px" }}>
+                      X-API-KEY: {API_KEY_SECRET}
                     </div>
                   </div>
 
-                  <div className="li-webhook-row">
-                    <div className="li-card-pane" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                      <div className="li-field-container">
-                        <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Endpoint URL</span>
-                        <span style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", wordBreak: "break-all" }}>
-                          {API_BASE_ENDPOINT}
-                        </span>
-                      </div>
-
-                      <div className="li-field-container">
-                        <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>HTTP Method</span>
-                        <span className="li-meta-badge-post">POST</span>
-                      </div>
-
-                      <div className="li-field-container">
-                        <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Content-Type</span>
-                        <span style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>
-                          application/json
-                        </span>
-                      </div>
-
-                      <div className="li-field-container">
-                        <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Security Header</span>
-                        <span className="li-id-chip" style={{ fontSize: "12px", padding: "4px 8px", width: "fit-content" }}>
-                          X-API-KEY: {API_KEY_SECRET}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="li-code-studio" style={{ margin: 0 }}>
-                      <div className="li-code-top-bar">
-                        <div className="li-code-dots-and-tabs">
-                          <div className="li-window-dots">
-                            <span className="li-window-dot close"></span>
-                            <span className="li-window-dot minimize"></span>
-                            <span className="li-window-dot expand"></span>
-                          </div>
-                          <span style={{ fontSize: "12px", color: "#94a3b8", fontFamily: "monospace" }}>
-                            payload.json
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="li-code-body">
-                        <pre>{`{
+                  <div className="li-code-box" style={{ margin: 0 }}>
+                    <pre>{`{
   "name": "Aarav Sharma",
   "email": "aarav.design@gmail.com",
   "contact": "9811223344",
@@ -1605,116 +681,49 @@ function onFormSubmit(e) {
   "source": "Landing Page",
   "remarks": "Looking for NID/NIFT coaching starting next month"
 }`}</pre>
-                      </div>
-                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              </div>)}
           </div>
+        </div>
 
         {/* API Token Info Modal */}
-        {showTokenModal && (
-          <div className="li-modal-backdrop" onClick={() => setShowTokenModal(false)}>
-            <div className="li-modal-card" onClick={(e) => e.stopPropagation()}>
-              <div className="li-modal-head">
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <div
-                    style={{
-                      width: "34px",
-                      height: "34px",
-                      borderRadius: "8px",
-                      background: "#dcfce7",
-                      color: "#166534",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <ShieldCheck size={18} />
-                  </div>
-                  <h4 style={{ margin: 0, fontSize: "15.5px", fontWeight: 750, color: "#0f172a" }}>
-                    API Authentication &amp; Credentials
-                  </h4>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowTokenModal(false)}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "#94a3b8",
-                    cursor: "pointer",
-                    padding: "4px",
-                  }}
-                >
-                  <X size={18} />
+        {showTokenModal && (<div className="li-modal-overlay">
+            <div className="li-modal-content">
+              <div className="li-modal-header">
+                <h4>
+                  <ShieldCheck size={18} color="#00a65a" style={{ display: "inline", verticalAlign: "middle", marginRight: "6px" }}/>
+                  Active API Token &amp; Credentials
+                </h4>
+                <button className="li-modal-close" onClick={() => setShowTokenModal(false)}>
+                  <X size={18}/>
                 </button>
               </div>
-
-              <div className="li-modal-body-pad">
-                <p style={{ margin: "0 0 16px 0", color: "#64748b", fontSize: "13px", lineHeight: "1.5" }}>
-                  Your production API security key is active and ready for external integrations. Pass this token in the <code>X-API-KEY</code> HTTP header of each request.
+              <div className="li-modal-body">
+                <p style={{ margin: "0 0 12px 0", color: "#555" }}>
+                  Your production API security token is active and ready for external integrations. Keep this key secure.
                 </p>
-
-                <div className="li-field-container" style={{ marginBottom: "16px" }}>
-                  <label className="li-field-label">API Secret Token:</label>
-                  <div className="li-input-btn-group">
-                    <input
-                      type="text"
-                      readOnly
-                      className="li-form-control"
-                      value={API_KEY_SECRET}
-                      style={{
-                        fontFamily: "monospace",
-                        fontWeight: 600,
-                        color: "#0f172a",
-                        background: "#f8fafc",
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className={`btn-code-copy ${copiedKey === "modaltoken" ? "copied" : ""}`}
-                      onClick={() => handleCopy(API_KEY_SECRET, "modaltoken")}
-                      style={{ background: "#2563eb", borderColor: "#1d4ed8", color: "#ffffff" }}
-                    >
-                      {copiedKey === "modaltoken" ? <Check size={14} /> : <Copy size={14} />}
-                      <span>{copiedKey === "modaltoken" ? "Copied" : "Copy"}</span>
+                <div className="li-form-group" style={{ marginBottom: "14px" }}>
+                  <label>API Secret Token (Header <code>X-API-KEY</code>):</label>
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <input type="text" readOnly className="li-form-control" value={API_KEY_SECRET} style={{ fontFamily: "monospace", fontWeight: 600, color: "#1b3a6b" }}/>
+                    <button type="button" className="btn-li-copy" onClick={() => handleCopy(API_KEY_SECRET, "modaltoken")}>
+                      {copiedKey === "modaltoken" ? <Check size={14}/> : <Copy size={14}/>}
                     </button>
                   </div>
                 </div>
-
-                <div
-                  style={{
-                    fontSize: "12px",
-                    color: "#475569",
-                    background: "#f1f5f9",
-                    border: "1px solid #e2e8f0",
-                    padding: "12px 14px",
-                    borderRadius: "8px",
-                    lineHeight: 1.5,
-                  }}
-                >
-                  Status: <b style={{ color: "#16a34a" }}>Active</b> &bull; Rate Limit: <b>Unlimited / Internal</b> &bull; Environment: <b>Production</b>
+                <div style={{ fontSize: "12px", color: "#777", background: "#f8f9fa", padding: "10px", borderRadius: "4px" }}>
+                  Status: <b style={{ color: "#00a65a" }}>Active</b> &bull; Rate Limit: <b>Unlimited / Internal</b> &bull; Environment: <b>Production</b>
                 </div>
               </div>
-
-              <div className="li-modal-foot">
-                <button
-                  type="button"
-                  className="btn-code-copy"
-                  onClick={() => setShowTokenModal(false)}
-                  style={{ background: "#f1f5f9", borderColor: "#cbd5e1", color: "#334155" }}
-                >
+              <div className="li-modal-footer">
+                <button type="button" className="btn-li-copy" onClick={() => setShowTokenModal(false)}>
                   Close
                 </button>
               </div>
             </div>
-          </div>
-        )}
+          </div>)}
       </div>
-    </AdminLayout>
-  );
+    </AdminLayout>);
 };
-
 export default LeadIntegrationPage;

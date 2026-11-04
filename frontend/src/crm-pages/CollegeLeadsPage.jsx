@@ -372,6 +372,22 @@ const CollegeLeadsPage = () => {
             </button>
           </div>)}
 
+        {/* LMS-Style Status Legend Bar */}
+        <div className="lead-table-header-bar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", background: "#f8fafc", border: "1px solid #d2d6de", borderBottom: "none", borderRadius: "4px 4px 0 0", marginTop: "10px" }}>
+          <div className="cv-legend-container">
+            <span className="cv-legend-title">STATUS:</span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot cv-legend-dot-active" /> Touched
+            </span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot cv-legend-dot-disabled" /> Untouched
+            </span>
+          </div>
+          <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+            Total: <b style={{ color: "#1e293b" }}>{total}</b> Leads
+          </div>
+        </div>
+
         {/* Exact Table matching screenshot */}
         <div style={{ overflowX: "auto" }}>
           {loading ? (<div style={{ textAlign: "center", padding: "50px", color: "#666" }}>
@@ -381,10 +397,10 @@ const CollegeLeadsPage = () => {
             </div>) : (<table width="100%" border={0} cellPadding={0} cellSpacing={0} align="center" id="tblData" className="lead-table">
               <thead>
                 <tr className="theader">
-                  <td className="col-sn" style={{ width: "60px" }}>SN</td>
-                  <td className="col-check" style={{ width: "40px" }}>
-                    <input type="checkbox" id="selectall" title="Select All" style={{ cursor: "pointer" }} checked={leads.length > 0 && selectedIds.length === leads.length} onChange={toggleSelectAll}/>
+                  <td className="col-check" style={{ width: "44px", textAlign: "center", position: "relative" }}>
+                    <input type="checkbox" id="selectall" className="cv-checkbox" title="Select All" style={{ cursor: "pointer" }} checked={leads.length > 0 && selectedIds.length === leads.length} onChange={toggleSelectAll}/>
                   </td>
+                  <td className="col-sn" style={{ width: "45px", textAlign: "center" }}>SN</td>
                   <td className="col-name">Name</td>
                   <td className="col-email">Email</td>
                   <td className="col-mobile">Mobile</td>
@@ -397,12 +413,20 @@ const CollegeLeadsPage = () => {
                 {leads.map((row, idx) => {
                 const snNumber = total - ((page - 1) * pageSize + idx);
                 const collegeIdVal = row.collegelist || "";
-                return (<tr key={row.ID || idx} className="tcontent">
-                      <td className="col-sn">
-                        <b>{snNumber}</b>
+                const isUntouched = String(row.status) === "0" || !row.status || (row.leadstatus || "").toLowerCase() === "untouched";
+                return (<tr key={row.ID || idx} className={`tcontent ${isUntouched ? "untouched" : "touched"}`}>
+                      <td className="col-check" style={{ width: "44px", textAlign: "center", position: "relative" }}>
+                        <span
+                          className="cv-row-status-strip"
+                          style={{
+                            backgroundColor: isUntouched ? "#ef4444" : "#10b981",
+                          }}
+                          title={isUntouched ? "Status: Untouched" : "Status: Touched"}
+                        />
+                        <input type="checkbox" className="td cv-checkbox" style={{ cursor: "pointer" }} checked={selectedIds.includes(row.ID)} onChange={() => toggleSelectRow(row.ID)}/>
                       </td>
-                      <td className="col-check">
-                        <input type="checkbox" className="td" style={{ cursor: "pointer" }} checked={selectedIds.includes(row.ID)} onChange={() => toggleSelectRow(row.ID)}/>
+                      <td className="col-sn" style={{ width: "45px", textAlign: "center" }}>
+                        <b>{snNumber}</b>
                       </td>
                       <td className="col-name">
                         <span style={{ color: "#337ab7", fontWeight: 500, cursor: isManager ? "pointer" : "default" }} onClick={() => {

@@ -147,6 +147,7 @@ ul.breadcrumb > li + li::before {
   border-color: #3182ce;
 }
 
+/* Ensure react-select internal input inside floating-field-exact does not inherit standard input styling */
 .floating-field-exact .filter-select__input-container input,
 .floating-field-exact .filter-select__input input,
 .floating-field-exact .react-select__input-container input,
@@ -319,6 +320,7 @@ ul.breadcrumb > li + li::before {
 }
 
 /* ================= DATA TABLE STYLING matching User Screenshot ================= */
+/* ================= DATA TABLE STYLING matching User Screenshot ================= */
 #tblData.lead-table,
 .lead-table {
   width: 100% !important;
@@ -376,6 +378,7 @@ ul.breadcrumb > li + li::before {
   position: relative !important;
   height: 48px !important;
   border: none !important;
+  
   background-color: #ffffff !important;
 }
 
@@ -406,7 +409,8 @@ ul.breadcrumb > li + li::before {
 
 #tblData.lead-table tbody tr.tcontent td.col-sn::before,
 .lead-table tbody tr.tcontent td.col-sn::before {
-  content: "" !important;
+  content: none !important;
+  display: none !important;
   position: absolute !important;
   left: 0 !important;
   top: 4px !important;
@@ -418,11 +422,12 @@ ul.breadcrumb > li + li::before {
 
 #tblData.lead-table tbody tr.tcontent.untouched td.col-sn::before,
 .lead-table tbody tr.tcontent.untouched td.col-sn::before {
-  background-color: #d9534f !important;
+  display: none !important;
 }
 
 .lead-table .col-check {
-  width: 30px !important;
+  width: 44px !important;
+  position: relative !important;
   min-width: 30px !important;
   text-align: center !important;
 }

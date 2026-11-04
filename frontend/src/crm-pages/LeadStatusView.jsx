@@ -1,1511 +1,468 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
-import {
-  Search,
-  Plus,
-  Pencil,
-  Clock,
-  X,
-  CheckCircle2,
-  AlertCircle,
-  Save,
-  RotateCw,
-  XCircle,
-  Trash2,
-  Power,
-  Layers,
-  ChevronLeft,
-  ChevronRight,
-  Filter,
-  ArrowUpDown,
-  TrendingUp,
-  Sparkles,
-  Hash,
-  Workflow,
-  FileText,
-} from "lucide-react";
+import React, { useState, useEffect, useMemo } from "react";
+import { ThumbsUp, Search, Plus, Pencil, Clock, X, CheckCircle, AlertCircle, } from "lucide-react";
 import { crmAPI } from "../services/api";
+import Select from "react-select";
+import { filterSingleSelectStyles } from "../components/common/ReactSelectStyles";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
-import Select from "react-select";
-import {
-  toolbarFilterSelectStyles,
-  paginationSelectStyles,
-  modalFormSelectStyles,
-} from "../components/common/ReactSelectStyles";
-import "./CoursesView.css";
 import "./LeadStatusView.css";
-
-// Select dropdown static configurations
-const STATUS_FILTER_OPTIONS = [
-  { value: "all", label: "All Statuses" },
-  { value: "active", label: "Active Only" },
-  { value: "inactive", label: "Inactive Only" },
-];
-
-const REMARKS_FILTER_OPTIONS = [
-  { value: "all", label: "All Annotations" },
-  { value: "with-remarks", label: "With Remarks Only" },
-  { value: "no-remarks", label: "Without Remarks" },
-];
-
-const SORT_OPTIONS = [
-  { value: "order-desc", label: "Order (High to Low)" },
-  { value: "order-asc", label: "Order (Low to High)" },
-  { value: "id-desc", label: "Latest First (ID)" },
-  { value: "id-asc", label: "Oldest First (ID)" },
-  { value: "name-asc", label: "Stage Name (A-Z)" },
-  { value: "name-desc", label: "Stage Name (Z-A)" },
-];
-
-const PAGE_SIZE_OPTIONS = [
-  { value: 10, label: "10" },
-  { value: 15, label: "15" },
-  { value: 25, label: "25" },
-  { value: 50, label: "50" },
-];
-
-const MODAL_STATUS_OPTIONS = [
-  { value: 1, label: "Active" },
-  { value: 0, label: "Inactive" },
-];
-
-// Diverse, harmonious pastel color palettes for initials badges
-const AVATAR_PALETTES = [
-  { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" }, // Royal Blue
-  { bg: "#ecfdf5", color: "#047857", border: "#a7f3d0" }, // Emerald Green
-  { bg: "#faf5ff", color: "#7e22ce", border: "#e9d5ff" }, // Electric Purple
-  { bg: "#fff7ed", color: "#c2410c", border: "#fed7aa" }, // Coral Orange
-  { bg: "#fdf2f8", color: "#be185d", border: "#fbcfe8" }, // Berry Pink
-  { bg: "#f0fdfa", color: "#0f766e", border: "#99f6e4" }, // Teal
-  { bg: "#fefce8", color: "#a16207", border: "#fef08a" }, // Amber Gold
-  { bg: "#eef2ff", color: "#4338ca", border: "#c7d2fe" }, // Indigo
-  { bg: "#fff1f2", color: "#be123c", border: "#fecdd3" }, // Crimson Rose
-  { bg: "#ecfeff", color: "#0e7490", border: "#a5f3fc" }, // Cyan Ocean
-];
-
-const getAvatarStyle = (name, id) => {
-  let hash = Number(id) || 0;
-  if (!hash && name) {
-    for (let i = 0; i < name.length; i++) {
-      hash = name.charCodeAt(i) + ((hash << 5) - hash);
-    }
-  }
-  const index = Math.abs(hash) % AVATAR_PALETTES.length;
-  return AVATAR_PALETTES[index];
-};
-
-const getInitials = (title) => {
-  if (!title) return "LS";
-  const parts = title.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[1][0]).toUpperCase();
-  }
-  return title.slice(0, 2).toUpperCase();
-};
-
 export const LeadStatusView = ({ onRefresh }) => {
-  const [statuses, setStatuses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  // Search & Filter states
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounce(search, 300);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [remarksFilter, setRemarksFilter] = useState("all");
-  const [sortBy, setSortBy] = useState("order-desc");
-  const [selectedIds, setSelectedIds] = useState([]);
-
-  // Pagination states
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-
-  // Modal states
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [createMode, setCreateMode] = useState("single"); // 'single' | 'bulk'
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
-
-  // Form states
-  const [formName, setFormName] = useState("");
-  const [formRemarks, setFormRemarks] = useState("");
-  const [formSortOrder, setFormSortOrder] = useState(0);
-  const [formStatus, setFormStatus] = useState(1);
-  const [bulkStagesText, setBulkStagesText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  // Toast notification
-  const [toast, setToast] = useState(null);
-  const showToast = useCallback((type, message) => {
-    setToast({ type, message });
-    setTimeout(() => setToast(null), 3500);
-  }, []);
-
-  // Fetch lead statuses / stages
-  const fetchStatuses = useCallback(
-    async (isManualRefresh = false) => {
-      if (isManualRefresh) setRefreshing(true);
-      else setLoading(true);
-
-      try {
-        const res = await crmAPI.getOperationalSettings();
-        if (res.data?.success && res.data?.statuses) {
-          // Filter only primary Lead Stages (where substage is 0 or null)
-          const primaryStages = res.data.statuses.filter(
-            (item) =>
-              item.substage === 0 ||
-              item.substage === "0" ||
-              item.substage === null ||
-              item.substage === undefined
-          );
-          primaryStages.sort(
-            (a, b) =>
-              Number(b.sortorder || b.ID) - Number(a.sortorder || a.ID)
-          );
-          setStatuses(primaryStages);
-          if (isManualRefresh) {
-            showToast("success", "Lead stages refreshed successfully");
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load lead statuses:", err);
-        showToast("error", "Failed to load lead stages from database");
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [showToast]
-  );
-
-  useEffect(() => {
-    const load = async () => {
-      await fetchStatuses();
+    const [statuses, setStatuses] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [search, setSearch] = useState("");
+    const debouncedSearch = useDebounce(search, 300);
+    const [filterStatus, setFilterStatus] = useState("all");
+    const [selectedIds, setSelectedIds] = useState([]);
+    // Modal states
+    const [showAddEditModal, setShowAddEditModal] = useState(false);
+    const [editingItem, setEditingItem] = useState(null);
+    // Form states
+    const [formName, setFormName] = useState("");
+    const [formRemarks, setFormRemarks] = useState("");
+    const [formSortOrder, setFormSortOrder] = useState(0);
+    const [formStatus, setFormStatus] = useState(1);
+    const [submitting, setSubmitting] = useState(false);
+    // Toast
+    const [toast, setToast] = useState(null);
+    const showToast = (type, message) => {
+        setToast({ type, message });
+        setTimeout(() => setToast(null), 3000);
     };
-    load();
-  }, [fetchStatuses]);
+    const fetchStatuses = async () => {
+        setLoading(true);
+        try {
+            const res = await crmAPI.getOperationalSettings();
+            if (res.data?.success && res.data?.statuses) {
+                // Filter only primary Lead Stages (where substage == 0 or null)
+                const primaryStages = res.data.statuses.filter((item) => item.substage === 0 || item.substage === "0" || item.substage === null || item.substage === undefined);
+                // Sort descending by sortorder/ID to match screenshot order (Next Year -> Untouched)
+                primaryStages.sort((a, b) => (Number(b.sortorder || b.ID) - Number(a.sortorder || a.ID)));
+                setStatuses(primaryStages);
+            }
+        }
+        catch (err) {
+            console.error("Failed to load lead statuses:", err);
+            showToast("error", "Failed to load lead statuses from database");
+        }
+        finally {
+            setLoading(false);
+        }
+    };
+    useEffect(() => {
+        fetchStatuses();
+    }, []);
+    // Compute counts
+    const totalCount = statuses.length;
+    const activeCount = statuses.filter((s) => Number(s.status) === 1).length;
+    const inactiveCount = statuses.filter((s) => Number(s.status) === 0).length;
+    // Filtered list
+    const filteredStatuses = useMemo(() => {
+        return statuses.filter((item) => {
+            // Status filter
+            if (filterStatus === "active" && Number(item.status) !== 1)
+                return false;
+            if (filterStatus === "inactive" && Number(item.status) !== 0)
+                return false;
+            // Search filter
+            if (debouncedSearch.trim() !== "") {
+                const query = debouncedSearch.toLowerCase().trim();
+                const matchesName = (item.leadstatus || "").toLowerCase().includes(query);
+                const matchesRemarks = (item.remarks || "").toLowerCase().includes(query);
+                const matchesId = String(item.ID).includes(query);
+                return matchesName || matchesRemarks || matchesId;
+            }
+            return true;
+        });
+    }, [statuses, filterStatus, debouncedSearch]);
+    // Handle select all
+    const handleSelectAll = (e) => {
+        if (e.target.checked) {
+            setSelectedIds(filteredStatuses.map((s) => s.ID));
+        }
+        else {
+            setSelectedIds([]);
+        }
+    };
+    // Handle select individual
+    const handleSelectOne = (id) => {
+        setSelectedIds((prev) => prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]);
+    };
+    // Open Create Modal
+    const openCreateModal = () => {
+        setEditingItem(null);
+        setFormName("");
+        setFormRemarks("");
+        const maxOrder = statuses.reduce((max, s) => Math.max(max, Number(s.sortorder || 0)), 0);
+        setFormSortOrder(maxOrder + 1);
+        setFormStatus(1);
+        setShowAddEditModal(true);
+    };
+    // Open Edit Modal
+    const openEditModal = (item) => {
+        setEditingItem(item);
+        setFormName(item.leadstatus);
+        setFormRemarks(item.remarks || "");
+        setFormSortOrder(item.sortorder ?? 0);
+        setFormStatus(Number(item.status));
+        setShowAddEditModal(true);
+    };
+    // Save or Update Lead Status
+    const handleSave = async (e) => {
+        e.preventDefault();
+        if (!formName.trim()) {
+            showToast("error", "Lead Stage Name is required");
+            return;
+        }
+        setSubmitting(true);
+        try {
+            if (editingItem) {
+                // Update
+                const res = await crmAPI.updateLeadStatus(editingItem.ID, {
+                    leadstatus: formName.trim(),
+                    remarks: formRemarks.trim() || null,
+                    sortorder: Number(formSortOrder),
+                    status: Number(formStatus),
+                    substage: 0,
+                });
+                if (res.data?.success) {
+                    showToast("success", "Lead Stage updated successfully in MySQL Workbench!");
+                    setShowAddEditModal(false);
+                    await fetchStatuses();
+                    if (onRefresh)
+                        onRefresh();
+                }
+                else {
+                    showToast("error", res.data?.message || "Failed to update record");
+                }
+            }
+            else {
+                // Create
+                const res = await crmAPI.createLeadStatus({
+                    leadstatus: formName.trim(),
+                    remarks: formRemarks.trim() || null,
+                    sortorder: Number(formSortOrder),
+                    status: Number(formStatus),
+                    substage: 0,
+                    leadstatusid: "0",
+                });
+                if (res.data?.success) {
+                    showToast("success", "Lead Stage created successfully in MySQL Workbench!");
+                    setShowAddEditModal(false);
+                    await fetchStatuses();
+                    if (onRefresh)
+                        onRefresh();
+                }
+                else {
+                    showToast("error", res.data?.message || "Failed to create record");
+                }
+            }
+        }
+        catch (err) {
+            console.error("Save lead status error:", err);
+            showToast("error", err.response?.data?.message || "Error saving record to database");
+        }
+        finally {
+            setSubmitting(false);
+        }
+    };
+    // Inline update for Sort Order
+    const handleOrderBlur = async (id, currentOrder, newOrderStr) => {
+        const newOrder = parseInt(newOrderStr, 10);
+        if (isNaN(newOrder) || newOrder === currentOrder)
+            return;
+        try {
+            await crmAPI.updateLeadStatus(id, { sortorder: newOrder });
+            setStatuses((prev) => prev.map((s) => (s.ID === id ? { ...s, sortorder: newOrder } : s)));
+            showToast("success", "Sort order updated in MySQL Workbench");
+        }
+        catch (err) {
+            console.error("Update sortorder error:", err);
+            showToast("error", "Failed to update sort order");
+        }
+    };
+    // Bulk Actions
+    const handleBulkStatus = async (newStatus) => {
+        if (selectedIds.length === 0)
+            return;
+        const actionText = newStatus === 1 ? "Active" : "Inactive";
+        const confirmed = await showConfirm(`Are you sure you want to set ${selectedIds.length} lead stage(s) to ${actionText}?`, {
+            title: `Confirm ${actionText}`,
+            confirmButtonText: `Yes, Set ${actionText}`,
+            isDanger: newStatus === 0,
+        });
+        if (!confirmed)
+            return;
+        try {
+            await Promise.all(selectedIds.map((id) => crmAPI.updateLeadStatus(id, { status: newStatus })));
+            showSuccess(`Updated status to ${actionText} for ${selectedIds.length} lead stage(s)`);
+            setSelectedIds([]);
+            await fetchStatuses();
+            if (onRefresh)
+                onRefresh();
+        }
+        catch (err) {
+            showError("Failed to update selected records");
+        }
+    };
+    const handleBulkDelete = async () => {
+        if (selectedIds.length === 0)
+            return;
+        const confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} selected lead stage(s)?`, {
+            title: "Confirm Delete",
+            confirmButtonText: "Yes, Delete",
+            isDanger: true,
+        });
+        if (!confirmed)
+            return;
+        try {
+            await Promise.all(selectedIds.map((id) => crmAPI.deleteLeadStatus(id)));
+            showSuccess(`Deleted ${selectedIds.length} record(s) successfully`);
+            setSelectedIds([]);
+            await fetchStatuses();
+            if (onRefresh)
+                onRefresh();
+        }
+        catch (err) {
+            showError("Failed to delete selected records");
+        }
+    };
+    return (<div className="lst-container">
+      {/* Toast Notification */}
+      {toast && (<div style={{
+                position: "fixed",
+                top: "20px",
+                right: "20px",
+                zIndex: 9999,
+                backgroundColor: toast.type === "success" ? "#d4edda" : "#f8d7da",
+                color: toast.type === "success" ? "#155724" : "#721c24",
+                border: `1px solid ${toast.type === "success" ? "#c3e6cb" : "#f5c6cb"}`,
+                padding: "10px 16px",
+                borderRadius: "4px",
+                boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                fontSize: "13px",
+            }}>
+          {toast.type === "success" ? <CheckCircle size={16}/> : <AlertCircle size={16}/>}
+          <span>{toast.message}</span>
+        </div>)}
 
-  // Compute KPI metrics
-  const totalCount = statuses.length;
-  const activeCount = useMemo(
-    () => statuses.filter((s) => Number(s.status) === 1).length,
-    [statuses]
-  );
-  const inactiveCount = useMemo(
-    () => statuses.filter((s) => Number(s.status) === 0).length,
-    [statuses]
-  );
-  const withRemarksCount = useMemo(
-    () => statuses.filter((s) => Boolean(s.remarks && s.remarks.trim())).length,
-    [statuses]
-  );
-
-  // Filtered & Sorted list
-  const filteredStatuses = useMemo(() => {
-    let result = statuses.filter((item) => {
-      // Status filter
-      if (statusFilter === "active" && Number(item.status) !== 1) return false;
-      if (statusFilter === "inactive" && Number(item.status) !== 0) return false;
-
-      // Remarks filter
-      if (remarksFilter === "with-remarks" && (!item.remarks || !item.remarks.trim()))
-        return false;
-      if (remarksFilter === "no-remarks" && Boolean(item.remarks && item.remarks.trim()))
-        return false;
-
-      // Search query
-      if (debouncedSearch.trim() !== "") {
-        const query = debouncedSearch.toLowerCase().trim();
-        const matchesName = (item.leadstatus || "").toLowerCase().includes(query);
-        const matchesRemarks = (item.remarks || "").toLowerCase().includes(query);
-        const matchesId = String(item.ID).includes(query);
-        return matchesName || matchesRemarks || matchesId;
-      }
-      return true;
-    });
-
-    result.sort((a, b) => {
-      if (sortBy === "order-desc") return (b.sortorder ?? 0) - (a.sortorder ?? 0);
-      if (sortBy === "order-asc") return (a.sortorder ?? 0) - (b.sortorder ?? 0);
-      if (sortBy === "id-desc") return (b.ID || 0) - (a.ID || 0);
-      if (sortBy === "id-asc") return (a.ID || 0) - (b.ID || 0);
-      if (sortBy === "name-asc") return (a.leadstatus || "").localeCompare(b.leadstatus || "");
-      if (sortBy === "name-desc") return (b.leadstatus || "").localeCompare(a.leadstatus || "");
-      return 0;
-    });
-
-    return result;
-  }, [statuses, statusFilter, remarksFilter, debouncedSearch, sortBy]);
-
-  // Pagination calculation
-  const totalPages = Math.max(1, Math.ceil(filteredStatuses.length / pageSize));
-  const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedStatuses = useMemo(() => {
-    const start = (safeCurrentPage - 1) * pageSize;
-    return filteredStatuses.slice(start, start + pageSize);
-  }, [filteredStatuses, safeCurrentPage, pageSize]);
-
-  // Select all handlers
-  const handleSelectAll = (e) => {
-    if (e.target.checked) {
-      setSelectedIds(filteredStatuses.map((s) => s.ID));
-    } else {
-      setSelectedIds([]);
-    }
-  };
-
-  const handleSelectOne = (id) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
-  };
-
-  // Card filter click
-  const handleCardFilterClick = (filterType) => {
-    setCurrentPage(1);
-    if (filterType === "all") {
-      setStatusFilter("all");
-      setRemarksFilter("all");
-    } else if (filterType === "active") {
-      setStatusFilter((prev) => (prev === "active" ? "all" : "active"));
-    } else if (filterType === "inactive") {
-      setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"));
-    } else if (filterType === "remarks") {
-      setRemarksFilter((prev) =>
-        prev === "with-remarks" ? "all" : "with-remarks"
-      );
-    }
-  };
-
-  // Open Create Modal
-  const openCreateModal = (mode = "single") => {
-    setCreateMode(mode);
-    setEditingItem(null);
-    setFormName("");
-    setFormRemarks("");
-    const maxOrder = statuses.reduce(
-      (max, s) => Math.max(max, Number(s.sortorder || 0)),
-      0
-    );
-    setFormSortOrder(maxOrder + 1);
-    setFormStatus(1);
-    setBulkStagesText("");
-    setShowCreateModal(true);
-  };
-
-  // Open Edit Modal
-  const openEditModal = (item) => {
-    setEditingItem(item);
-    setFormName(item.leadstatus);
-    setFormRemarks(item.remarks || "");
-    setFormSortOrder(item.sortorder ?? 0);
-    setFormStatus(Number(item.status));
-    setShowEditModal(true);
-  };
-
-  // Single Create Handler
-  const handleCreateSingle = async (e) => {
-    e.preventDefault();
-    if (!formName.trim()) {
-      showToast("error", "Lead Stage Name is required");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await crmAPI.createLeadStatus({
-        leadstatus: formName.trim(),
-        remarks: formRemarks.trim() || null,
-        sortorder: Number(formSortOrder),
-        status: Number(formStatus),
-        substage: 0,
-        leadstatusid: "0",
-      });
-
-      if (res.data?.success) {
-        showSuccess(`Lead stage "${formName.trim()}" created successfully`);
-        setShowCreateModal(false);
-        await fetchStatuses();
-        if (onRefresh) onRefresh();
-      } else {
-        showError(res.data?.message || "Failed to create lead stage");
-      }
-    } catch (err) {
-      console.error("Create status error:", err);
-      showError(err.response?.data?.message || "Error creating lead stage");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Bulk Create Handler
-  const handleBulkCreate = async (e) => {
-    e.preventDefault();
-    const lines = bulkStagesText
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    if (lines.length === 0) {
-      showToast("error", "Please enter at least one stage name");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const maxOrder = statuses.reduce(
-        (max, s) => Math.max(max, Number(s.sortorder || 0)),
-        0
-      );
-      await Promise.all(
-        lines.map((stageName, idx) =>
-          crmAPI.createLeadStatus({
-            leadstatus: stageName,
-            remarks: null,
-            sortorder: maxOrder + idx + 1,
-            status: 1,
-            substage: 0,
-            leadstatusid: "0",
-          })
-        )
-      );
-      showSuccess(`Successfully added ${lines.length} lead stage(s)`);
-      setShowCreateModal(false);
-      setBulkStagesText("");
-      await fetchStatuses();
-      if (onRefresh) onRefresh();
-    } catch (err) {
-      console.error("Bulk create error:", err);
-      showError("Failed to upload bulk lead stages");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Edit Save Handler
-  const handleEditSave = async (e) => {
-    e.preventDefault();
-    if (!formName.trim()) {
-      showToast("error", "Lead Stage Name is required");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await crmAPI.updateLeadStatus(editingItem.ID, {
-        leadstatus: formName.trim(),
-        remarks: formRemarks.trim() || null,
-        sortorder: Number(formSortOrder),
-        status: Number(formStatus),
-        substage: 0,
-      });
-
-      if (res.data?.success) {
-        showSuccess(`Lead stage "${formName.trim()}" updated successfully`);
-        setShowEditModal(false);
-        await fetchStatuses();
-        if (onRefresh) onRefresh();
-      } else {
-        showError(res.data?.message || "Failed to update lead stage");
-      }
-    } catch (err) {
-      console.error("Update status error:", err);
-      showError(err.response?.data?.message || "Error updating lead stage");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Toggle Single Status (Active / Inactive)
-  const handleToggleStatus = async (item) => {
-    const nextStatus = Number(item.status) === 1 ? 0 : 1;
-    const actionText = nextStatus === 1 ? "Active" : "Inactive";
-
-    // Optimistic UI update
-    setStatuses((prev) =>
-      prev.map((s) => (s.ID === item.ID ? { ...s, status: nextStatus } : s))
-    );
-
-    try {
-      const res = await crmAPI.updateLeadStatus(item.ID, {
-        leadstatus: item.leadstatus,
-        remarks: item.remarks,
-        sortorder: item.sortorder,
-        status: nextStatus,
-        substage: 0,
-      });
-
-      if (res.data?.success) {
-        showToast("success", `Lead stage marked as ${actionText}`);
-        if (onRefresh) onRefresh();
-      } else {
-        // Revert
-        setStatuses((prev) =>
-          prev.map((s) => (s.ID === item.ID ? { ...s, status: item.status } : s))
-        );
-        showToast("error", "Failed to update lead stage status");
-      }
-    } catch (err) {
-      console.error("Status toggle error:", err);
-      setStatuses((prev) =>
-        prev.map((s) => (s.ID === item.ID ? { ...s, status: item.status } : s))
-      );
-      showToast("error", "Error changing lead stage status");
-    }
-  };
-
-  // Inline Sort Order Blur Handler
-  const handleOrderBlur = async (id, currentOrder, newOrderStr) => {
-    const newOrder = parseInt(newOrderStr, 10);
-    if (isNaN(newOrder) || newOrder === currentOrder) return;
-
-    try {
-      const target = statuses.find((s) => s.ID === id);
-      await crmAPI.updateLeadStatus(id, {
-        leadstatus: target?.leadstatus,
-        remarks: target?.remarks,
-        status: target?.status,
-        sortorder: newOrder,
-        substage: 0,
-      });
-      setStatuses((prev) =>
-        prev.map((s) => (s.ID === id ? { ...s, sortorder: newOrder } : s))
-      );
-      showToast("success", "Display sort order updated");
-      if (onRefresh) onRefresh();
-    } catch (err) {
-      console.error("Update sortorder error:", err);
-      showToast("error", "Failed to update sort order");
-    }
-  };
-
-  // Delete Single Stage
-  const handleDeleteSingle = async (item) => {
-    const confirmed = await showConfirm(
-      `Are you sure you want to delete lead stage "${item.leadstatus}"? This action cannot be undone.`,
-      {
-        title: "Delete Lead Stage",
-        confirmButtonText: "Yes, Delete",
-        isDanger: true,
-      }
-    );
-    if (!confirmed) return;
-
-    try {
-      const res = await crmAPI.deleteLeadStatus(item.ID);
-      if (res.data?.success) {
-        showSuccess(`Lead stage "${item.leadstatus}" deleted successfully`);
-        await fetchStatuses();
-        if (onRefresh) onRefresh();
-      } else {
-        showError(res.data?.message || "Failed to delete lead stage");
-      }
-    } catch (err) {
-      console.error("Delete error:", err);
-      showError("Error deleting lead stage from database");
-    }
-  };
-
-  // Bulk Status Change
-  const handleBulkStatus = async (newStatus) => {
-    if (selectedIds.length === 0) return;
-    const actionText = newStatus === 1 ? "Active" : "Inactive";
-    const confirmed = await showConfirm(
-      `Set ${selectedIds.length} selected lead stage(s) to ${actionText}?`,
-      {
-        title: `Confirm ${actionText}`,
-        confirmButtonText: `Yes, Set ${actionText}`,
-        isDanger: newStatus === 0,
-      }
-    );
-    if (!confirmed) return;
-
-    try {
-      await Promise.all(
-        selectedIds.map((id) => {
-          const item = statuses.find((s) => s.ID === id);
-          return crmAPI.updateLeadStatus(id, {
-            leadstatus: item?.leadstatus,
-            remarks: item?.remarks,
-            sortorder: item?.sortorder,
-            status: newStatus,
-            substage: 0,
-          });
-        })
-      );
-      showSuccess(`Updated ${selectedIds.length} lead stage(s) to ${actionText}`);
-      setSelectedIds([]);
-      await fetchStatuses();
-      if (onRefresh) onRefresh();
-    } catch {
-      showError("Failed to update selected records");
-    }
-  };
-
-  // Bulk Delete
-  const handleBulkDelete = async () => {
-    if (selectedIds.length === 0) return;
-    const confirmed = await showConfirm(
-      `Are you sure you want to delete ${selectedIds.length} selected lead stage(s)? This action cannot be undone.`,
-      {
-        title: "Confirm Delete",
-        confirmButtonText: "Yes, Delete",
-        isDanger: true,
-      }
-    );
-    if (!confirmed) return;
-
-    try {
-      await Promise.all(selectedIds.map((id) => crmAPI.deleteLeadStatus(id)));
-      showSuccess(`Successfully deleted ${selectedIds.length} lead stage(s)`);
-      setSelectedIds([]);
-      await fetchStatuses();
-      if (onRefresh) onRefresh();
-    } catch {
-      showError("Failed to delete selected records");
-    }
-  };
-
-  return (
-    <div className="cv-modern-container">
-      {/* Toast Notification matching Course Page */}
-      {toast && (
-        <div className={`cv-toast cv-toast-${toast.type}`}>
-          {toast.type === "success" ? (
-            <CheckCircle2 size={18} className="cv-toast-icon" />
-          ) : (
-            <AlertCircle size={18} className="cv-toast-icon" />
-          )}
-          <span className="cv-toast-msg">{toast.message}</span>
-          <button
-            type="button"
-            className="cv-toast-close"
-            onClick={() => setToast(null)}
-            title="Close notification"
-          >
-            <X size={14} />
-          </button>
+      {/* Sub-header Toolbar matching screenshot */}
+      <div className="lst-toolbar">
+        {/* Left: LEAD STAGE Badge with Thumbs up */}
+        <div className="lst-title-badge">
+          <ThumbsUp size={16} className="lst-title-icon"/>
+          <span>LEAD STAGE</span>
         </div>
-      )}
 
-      {/* Top Header Row matching Course Page */}
-      <div className="cv-page-header">
-        <div className="cv-header-title-block">
-          <div className="cv-header-title-row">
-            <div className="cv-title-icon-badge">
-              <Workflow size={20} />
-            </div>
-            <div>
-              <h1 className="cv-page-title" style={{ fontSize: "1.25rem", fontWeight: 700 }}>
-                Lead Stage Management
-              </h1>
-              <p className="cv-page-subtitle">
-                Manage pipeline progression stages, funnel workflow order, status, and remarks.
-              </p>
-            </div>
+        {/* Center: Status Filter Pills (ALL: 8, ACTIVE: 8, INACTIVE: 0) */}
+        <div className="lst-filter-pills">
+          <div className={`lst-pill ${filterStatus === "all" ? "active" : ""}`} onClick={() => setFilterStatus("all")}>
+            ALL : {totalCount}
+          </div>
+          <div className={`lst-pill ${filterStatus === "active" ? "active" : ""}`} onClick={() => setFilterStatus("active")}>
+            ACTIVE : {activeCount}
+          </div>
+          <div className={`lst-pill ${filterStatus === "inactive" ? "active" : ""}`} onClick={() => setFilterStatus("inactive")}>
+            INACTIVE : {inactiveCount}
           </div>
         </div>
-        <div className="cv-header-actions">
-          <button
-            type="button"
-            className="cv-btn-secondary"
-            onClick={() => openCreateModal("bulk")}
-            title="Bulk add multiple lead stages"
-          >
-            <Layers size={15} className="cv-btn-icon-green" />
-            <span>Bulk Upload</span>
-          </button>
-          <button
-            type="button"
-            className="cv-btn-primary"
-            onClick={() => openCreateModal("single")}
-          >
-            <Plus size={16} />
-            <span>Create Stage</span>
+
+        {/* Right: Search Box */}
+        <div className="lst-search-wrapper">
+          <input type="text" className="lst-search-input" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)}/>
+          <Search size={14} className="lst-search-icon"/>
+        </div>
+      </div>
+
+      {/* Records Count & Create New Action Row */}
+      <div className="lst-action-row">
+        <div className="lst-records-count">All Records : {filteredStatuses.length}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {selectedIds.length > 0 && (<div className="lst-bulk-actions">
+              <button type="button" className="lst-btn-bulk-delete" onClick={handleBulkDelete}>
+                Delete ({selectedIds.length})
+              </button>
+              <button type="button" className="lst-btn-bulk-active" onClick={() => handleBulkStatus(1)}>
+                Set Active
+              </button>
+              <button type="button" className="lst-btn-bulk-inactive" onClick={() => handleBulkStatus(0)}>
+                Set Inactive
+              </button>
+            </div>)}
+          <button type="button" className="lst-btn-create" onClick={openCreateModal}>
+            <Plus size={14}/> Create New
           </button>
         </div>
       </div>
 
-      {/* 4 KPI Summary Cards Grid with Balanced Horizontal Alignment */}
-      <div className="cv-kpi-grid">
-        {/* Card 1: TOTAL STAGES */}
-        <div
-          className={`cv-kpi-card cv-card-blue ${
-            statusFilter === "all" && remarksFilter === "all" ? "cv-card-selected" : ""
-          }`}
-          onClick={() => handleCardFilterClick("all")}
-          role="button"
-          tabIndex={0}
-          title="Click to view all lead stages (clear filters)"
-        >
-          <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">TOTAL STAGES</span>
-            <span className="cv-kpi-chip cv-chip-blue">
-              <Layers size={11} /> All Stages
-            </span>
-          </div>
-          <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value">{totalCount}</div>
-            <div className="cv-kpi-icon-box cv-box-blue">
-              <Workflow size={20} />
-            </div>
-          </div>
-        </div>
+      {/* Lead Stage / Status Table matching screenshot */}
+      <div className="lst-table-wrap">
+        <table className="lst-table">
+          <thead>
+            <tr>
+              <th className="lst-th-sn">SN</th>
+              <th className="lst-th-cb">
+                <input type="checkbox" checked={filteredStatuses.length > 0 &&
+            selectedIds.length === filteredStatuses.length} onChange={handleSelectAll}/>
+              </th>
+              <th className="lst-th-status">Status</th>
+              <th className="lst-th-order">Order</th>
+              <th className="lst-th-stage">Lead Stage</th>
+              <th className="lst-th-date">Created Date &amp; Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (<tr>
+                <td colSpan={6} style={{ textAlign: "center", padding: "30px 0", color: "#888" }}>
+                  Loading lead stages from MySQL Workbench database...
+                </td>
+              </tr>) : filteredStatuses.length === 0 ? (<tr>
+                <td colSpan={6} style={{ textAlign: "center", padding: "30px 0", color: "#888" }}>
+                  No lead stages found in database
+                </td>
+              </tr>) : (filteredStatuses.map((item) => {
+            const isSelected = selectedIds.includes(item.ID);
+            const isActive = Number(item.status) === 1;
+            return (<tr key={item.ID} style={{ backgroundColor: isSelected ? "#f0f7fd" : undefined }}>
+                    {/* SN */}
+                    <td className="lst-td-sn">{item.ID}</td>
 
-        {/* Card 2: ACTIVE STAGES */}
-        <div
-          className={`cv-kpi-card cv-card-green ${
-            statusFilter === "active" ? "cv-card-selected-green" : ""
-          }`}
-          onClick={() => handleCardFilterClick("active")}
-          role="button"
-          tabIndex={0}
-          title="Click to filter active stages"
-        >
-          <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">ACTIVE STAGES</span>
-            <span className="cv-kpi-chip cv-chip-green">
-              <TrendingUp size={11} />{" "}
-              {totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 100}% Active
-            </span>
-          </div>
-          <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-green">{activeCount}</div>
-            <div className="cv-kpi-icon-box cv-box-green">
-              <CheckCircle2 size={20} />
-            </div>
-          </div>
-        </div>
+                    {/* Checkbox */}
+                    <td className="lst-td-cb">
+                      <input type="checkbox" checked={isSelected} onChange={() => handleSelectOne(item.ID)}/>
+                    </td>
 
-        {/* Card 3: DISABLED STAGES */}
-        <div
-          className={`cv-kpi-card cv-card-red ${
-            statusFilter === "inactive" ? "cv-card-selected-red" : ""
-          }`}
-          onClick={() => handleCardFilterClick("inactive")}
-          role="button"
-          tabIndex={0}
-          title="Click to filter disabled stages"
-        >
-          <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">DISABLED STAGES</span>
-            <span className="cv-kpi-chip cv-chip-red">
-              <AlertCircle size={11} /> {inactiveCount} Inactive
-            </span>
-          </div>
-          <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
-            <div className="cv-kpi-icon-box cv-box-red">
-              <XCircle size={20} />
-            </div>
-          </div>
-        </div>
+                    {/* Status */}
+                    <td className="lst-td-status">
+                      {isActive ? (<span className="lst-status-active">
+                          <span className="lst-status-dot">●</span> Active
+                        </span>) : (<span className="lst-status-inactive">
+                          <span className="lst-status-dot">●</span> Inactive
+                        </span>)}
+                    </td>
 
-        {/* Card 4: ANNOTATED STAGES */}
-        <div
-          className={`cv-kpi-card cv-card-purple ${
-            remarksFilter === "with-remarks" ? "cv-card-selected-purple" : ""
-          }`}
-          onClick={() => handleCardFilterClick("remarks")}
-          role="button"
-          tabIndex={0}
-          title="Click to filter stages with remarks"
-        >
-          <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">ANNOTATED STAGES</span>
-            <span className="cv-kpi-chip cv-chip-purple">
-              <Sparkles size={11} /> {withRemarksCount} Notes
-            </span>
-          </div>
-          <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{withRemarksCount}</div>
-            <div className="cv-kpi-icon-box cv-box-purple">
-              <FileText size={20} />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter & Search Toolbar with React Select */}
-      <div className="cv-toolbar-card">
-        {/* Left: Search box */}
-        <div className="cv-search-container">
-          <Search size={16} className="cv-search-magnifier" />
-          <input
-            type="text"
-            className="cv-search-control"
-            placeholder="Search stage name, remarks, ID..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setCurrentPage(1);
-            }}
-          />
-          {search ? (
-            <button
-              type="button"
-              className="cv-search-clear"
-              onClick={() => {
-                setSearch("");
-                setCurrentPage(1);
-              }}
-              title="Clear search"
-            >
-              <X size={14} />
-            </button>
-          ) : (
-            <span className="cv-search-badge">Search</span>
-          )}
-        </div>
-
-        {/* Right: Filters & Controls */}
-        <div className="cv-controls-group">
-          {/* Status Dropdown */}
-          <div className="cv-select-wrap">
-            <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
-            <Select
-              options={STATUS_FILTER_OPTIONS}
-              value={
-                STATUS_FILTER_OPTIONS.find((opt) => opt.value === statusFilter) ||
-                STATUS_FILTER_OPTIONS[0]
-              }
-              onChange={(opt) => {
-                setStatusFilter(opt ? opt.value : "all");
-                setCurrentPage(1);
-              }}
-              isSearchable={false}
-              styles={toolbarFilterSelectStyles}
-              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-            />
-          </div>
-
-          {/* Remarks Dropdown */}
-          <div className="cv-select-wrap">
-            <FileText size={13} className="cv-select-lead-icon cv-lead-purple" />
-            <Select
-              options={REMARKS_FILTER_OPTIONS}
-              value={
-                REMARKS_FILTER_OPTIONS.find((opt) => opt.value === remarksFilter) ||
-                REMARKS_FILTER_OPTIONS[0]
-              }
-              onChange={(opt) => {
-                setRemarksFilter(opt ? opt.value : "all");
-                setCurrentPage(1);
-              }}
-              isSearchable={false}
-              styles={toolbarFilterSelectStyles}
-              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-            />
-          </div>
-
-          {/* Sort By Dropdown */}
-          <div className="cv-select-wrap">
-            <ArrowUpDown size={13} className="cv-select-lead-icon cv-lead-blue" />
-            <Select
-              options={SORT_OPTIONS}
-              value={SORT_OPTIONS.find((opt) => opt.value === sortBy) || SORT_OPTIONS[0]}
-              onChange={(opt) => {
-                setSortBy(opt ? opt.value : "order-desc");
-                setCurrentPage(1);
-              }}
-              isSearchable={false}
-              styles={toolbarFilterSelectStyles}
-              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-            />
-          </div>
-
-          {/* Refresh Button */}
-          <button
-            type="button"
-            className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
-            onClick={() => fetchStatuses(true)}
-            title="Refresh lead stages"
-          >
-            <RotateCw size={16} />
-          </button>
-        </div>
-      </div>
-
-      {/* Bulk Action Bar (Visible when items are checked) */}
-      {selectedIds.length > 0 && (
-        <div className="cv-bulk-banner">
-          <div className="cv-bulk-info">
-            <span className="cv-bulk-pill">{selectedIds.length}</span>
-            <span>Lead Stage(s) selected</span>
-          </div>
-          <div className="cv-bulk-buttons">
-            <button
-              type="button"
-              className="cv-btn-bulk cv-btn-bulk-active"
-              onClick={() => handleBulkStatus(1)}
-            >
-              <CheckCircle2 size={14} /> Set Active
-            </button>
-            <button
-              type="button"
-              className="cv-btn-bulk cv-btn-bulk-inactive"
-              onClick={() => handleBulkStatus(0)}
-            >
-              <XCircle size={14} /> Set Inactive
-            </button>
-            <button
-              type="button"
-              className="cv-btn-bulk cv-btn-bulk-delete"
-              onClick={handleBulkDelete}
-            >
-              <Trash2 size={14} /> Delete Selected
-            </button>
-            <button
-              type="button"
-              className="cv-btn-bulk-clear"
-              onClick={() => setSelectedIds([])}
-            >
-              Deselect All
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Main Table Card with Rich Column Headers & Badges */}
-      <div className="cv-table-card">
-        <div className="cv-table-responsive">
-          <table className="cv-modern-table">
-            <thead>
-              <tr>
-                <th className="cv-th-select">
-                  <input
-                    type="checkbox"
-                    className="cv-checkbox"
-                    checked={
-                      filteredStatuses.length > 0 &&
-                      selectedIds.length === filteredStatuses.length
+                    {/* Order */}
+                    <td className="lst-td-order">
+                      <input type="number" className="lst-order-input" defaultValue={item.sortorder ?? 0} onBlur={(e) => handleOrderBlur(item.ID, item.sortorder ?? 0, e.target.value)} onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                        e.target.blur();
                     }
-                    onChange={handleSelectAll}
-                    aria-label="Select all lead stages"
-                  />
-                </th>
-                <th className="cv-th-course-info">
-                  <span className="cv-th-content">
-                    <Workflow size={13} className="cv-th-icon cv-icon-blue" />
-                    STAGE INFO
-                  </span>
-                </th>
-                <th className="lst-th-remarks">
-                  <span className="cv-th-content">
-                    <FileText size={13} className="cv-th-icon cv-icon-teal" />
-                    REMARKS / PIPELINE NOTE
-                  </span>
-                </th>
-                <th className="cv-th-order">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                    <ArrowUpDown size={13} className="cv-th-icon cv-icon-amber" />
-                    ORDER
-                  </span>
-                </th>
-                <th className="cv-th-status">
-                  <span className="cv-th-content">
-                    <CheckCircle2 size={13} className="cv-th-icon cv-icon-teal" />
-                    STATUS
-                  </span>
-                </th>
-                <th className="cv-th-created">
-                  <span className="cv-th-content">
-                    <Clock size={13} className="cv-th-icon cv-icon-indigo" />
-                    CREATED DATE
-                  </span>
-                </th>
-                <th className="cv-th-actions">
-                  <span className="cv-th-content" style={{ justifyContent: "flex-end" }}>
-                    <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
-                    ACTIONS
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="cv-loading-cell">
-                    <div className="cv-skeleton-loader">
-                      <div className="cv-skeleton-row" />
-                      <div className="cv-skeleton-row" />
-                      <div className="cv-skeleton-row" />
-                      <div className="cv-skeleton-row" />
-                    </div>
-                  </td>
-                </tr>
-              ) : filteredStatuses.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="cv-empty-cell">
-                    <div className="cv-empty-state">
-                      <div className="cv-empty-icon-wrapper">
-                        <Workflow size={36} className="cv-empty-icon" />
+                }}/>
+                    </td>
+
+                    {/* Lead Stage + Remarks + Edit Pencil */}
+                    <td className="lst-td-stage">
+                      <div className="lst-stage-name-cell">
+                        <span className="lst-stage-title">{item.leadstatus}</span>
+                        {item.remarks && (<span className="lst-stage-remarks">{item.remarks}</span>)}
+                        <Pencil size={12} className="lst-edit-icon" onClick={() => openEditModal(item)}/>
                       </div>
-                      <h4>No Lead Stages Found</h4>
-                      <p>Try adjusting your search query or filter criteria.</p>
-                      {(search || statusFilter !== "all" || remarksFilter !== "all") && (
-                        <button
-                          type="button"
-                          className="cv-btn-reset-filters"
-                          onClick={() => {
-                            setSearch("");
-                            setStatusFilter("all");
-                            setRemarksFilter("all");
-                          }}
-                        >
-                          <RotateCw size={13} />
-                          <span>Reset All Filters</span>
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                paginatedStatuses.map((item, idx) => {
-                  const isSelected = selectedIds.includes(item.ID);
-                  const isActive = Number(item.status) === 1;
-                  const initials = getInitials(item.leadstatus);
-                  const snNumber = (safeCurrentPage - 1) * pageSize + idx + 1;
-                  const avatarStyle = getAvatarStyle(item.leadstatus, item.ID);
+                    </td>
 
-                  return (
-                    <tr
-                      key={item.ID}
-                      className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
-                    >
-                      {/* Checkbox */}
-                      <td className="cv-td-select">
-                        <input
-                          type="checkbox"
-                          className="cv-checkbox"
-                          checked={isSelected}
-                          onChange={() => handleSelectOne(item.ID)}
-                          aria-label={`Select ${item.leadstatus}`}
-                        />
-                      </td>
-
-                      {/* Stage Info with Colorful Avatar */}
-                      <td className="cv-td-course-info">
-                        <div className="cv-course-info-wrap">
-                          <div
-                            className="cv-avatar-badge"
-                            style={{
-                              backgroundColor: avatarStyle.bg,
-                              color: avatarStyle.color,
-                              borderColor: avatarStyle.border,
-                            }}
-                            title={item.leadstatus}
-                          >
-                            {initials}
-                          </div>
-                          <div className="cv-course-details">
-                            <span className="cv-course-name" title={item.leadstatus}>
-                              {item.leadstatus}
-                            </span>
-                            <div className="cv-course-meta">
-                              <span
-                                className="cv-meta-pill"
-                                style={{
-                                  backgroundColor: avatarStyle.bg,
-                                  color: avatarStyle.color,
-                                  borderColor: avatarStyle.border,
-                                }}
-                              >
-                                <Hash size={10} /> ID {item.ID}
-                              </span>
-                              <span className="cv-meta-separator">•</span>
-                              <span className="cv-meta-text">
-                                SN: #{snNumber}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Remarks / Pipeline Note */}
-                      <td className="lst-td-remarks">
-                        {item.remarks && item.remarks.trim() ? (
-                          <div className="lst-remarks-badge" title={item.remarks}>
-                            <span className="lst-remarks-icon-wrap">
-                              <FileText size={11} className="lst-remarks-icon" />
-                            </span>
-                            <span className="lst-remarks-text">{item.remarks}</span>
-                          </div>
-                        ) : (
-                          <div className="lst-remarks-badge-empty" title="No remarks or notes provided">
-                            <span className="lst-remarks-empty-dash">—</span>
-                            <span className="lst-remarks-empty-text">No remarks</span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Order Input */}
-                      <td className="cv-td-order">
-                        <div
-                          className="cv-order-wrapper"
-                          title="Click to edit display sort order (Enter to save)"
-                        >
-                          <span className="cv-order-icon-badge">
-                            <ArrowUpDown size={11} />
-                          </span>
-                          <input
-                            type="number"
-                            className="cv-order-control"
-                            defaultValue={item.sortorder ?? 0}
-                            onBlur={(e) =>
-                              handleOrderBlur(
-                                item.ID,
-                                item.sortorder ?? 0,
-                                e.target.value
-                              )
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.target.blur();
-                              }
-                            }}
-                          />
-                        </div>
-                      </td>
-
-                      {/* Status (Glowing Dot Pill) */}
-                      <td className="cv-td-status">
-                        {isActive ? (
-                          <span
-                            className="cv-status-pill cv-status-pill-active"
-                            title="Click to toggle status"
-                            onClick={() => handleToggleStatus(item)}
-                          >
-                            <span className="cv-status-dot-active" />
-                            <span>Active</span>
-                          </span>
-                        ) : (
-                          <span
-                            className="cv-status-pill cv-status-pill-inactive"
-                            title="Click to toggle status"
-                            onClick={() => handleToggleStatus(item)}
-                          >
-                            <span className="cv-status-dot-inactive" />
-                            <span>Inactive</span>
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Created Date */}
-                      <td className="cv-td-created">
-                        <div className="cv-date-badge">
-                          <Clock size={13} className="cv-date-icon cv-date-icon-colored" />
-                          <span>{item.createdon || "18/07/2025, 10:47:00 PM"}</span>
-                        </div>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="cv-td-actions">
-                        <div className="cv-actions-row">
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-edit"
-                            onClick={() => openEditModal(item)}
-                            title="Edit lead stage"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className={`cv-action-btn ${
-                              isActive
-                                ? "cv-action-power-active"
-                                : "cv-action-power-inactive"
-                            }`}
-                            onClick={() => handleToggleStatus(item)}
-                            title={isActive ? "Disable lead stage" : "Activate lead stage"}
-                          >
-                            <Power size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-delete"
-                            onClick={() => handleDeleteSingle(item)}
-                            title="Delete lead stage"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Table Footer / Pagination */}
-        {!loading && filteredStatuses.length > 0 && (
-          <div className="cv-table-footer">
-            <div className="cv-footer-left">
-              <span>
-                Showing <b>{(safeCurrentPage - 1) * pageSize + 1}</b> to{" "}
-                <b>
-                  {Math.min(safeCurrentPage * pageSize, filteredStatuses.length)}
-                </b>{" "}
-                of <b>{filteredStatuses.length}</b> lead stages
-              </span>
-              <div className="cv-page-size-selector">
-                <span>Per page:</span>
-                <Select
-                  options={PAGE_SIZE_OPTIONS}
-                  value={
-                    PAGE_SIZE_OPTIONS.find((opt) => opt.value === pageSize) ||
-                    PAGE_SIZE_OPTIONS[0]
-                  }
-                  onChange={(opt) => {
-                    if (opt) {
-                      setPageSize(Number(opt.value));
-                      setCurrentPage(1);
-                    }
-                  }}
-                  isSearchable={false}
-                  styles={paginationSelectStyles}
-                  menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                />
-              </div>
-            </div>
-
-            <div className="cv-pagination-nav">
-              <button
-                type="button"
-                className="cv-page-btn"
-                disabled={safeCurrentPage === 1}
-                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-              >
-                <ChevronLeft size={16} />
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1)
-                .filter(
-                  (p) =>
-                    p === 1 ||
-                    p === totalPages ||
-                    Math.abs(p - safeCurrentPage) <= 1
-                )
-                .map((p, idx, arr) => {
-                  const prev = arr[idx - 1];
-                  return (
-                    <div key={p} style={{ display: "inline-flex", alignItems: "center" }}>
-                      {prev && p - prev > 1 && (
-                        <span className="cv-page-ellipsis">...</span>
-                      )}
-                      <button
-                        type="button"
-                        className={`cv-page-btn ${
-                          safeCurrentPage === p ? "cv-page-btn-active" : ""
-                        }`}
-                        onClick={() => setCurrentPage(p)}
-                      >
-                        {p}
-                      </button>
-                    </div>
-                  );
-                })}
-              <button
-                type="button"
-                className="cv-page-btn"
-                disabled={safeCurrentPage === totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-        )}
+                    {/* Created Date & Time */}
+                    <td className="lst-td-date">
+                      <div className="lst-date-cell">
+                        <Clock size={13} className="lst-date-icon"/>
+                        <span>{item.createdon || "18/07/2025, 10:47:00 PM"}</span>
+                      </div>
+                    </td>
+                  </tr>);
+        }))}
+          </tbody>
+        </table>
       </div>
 
-      {/* Create / Bulk Add Lead Stage Modal */}
-      {showCreateModal && (
-        <div className="cv-modal-backdrop" onClick={() => setShowCreateModal(false)}>
-          <div
-            className="cv-modal-dialog"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="cv-modal-header">
-              <div className="cv-modal-title-group">
-                <div className="cv-modal-icon-badge cv-icon-badge-blue">
-                  <Plus size={18} />
-                </div>
-                <div>
-                  <h3 className="cv-modal-title">
-                    {createMode === "single"
-                      ? "Create New Lead Stage"
-                      : "Bulk Upload Lead Stages"}
-                  </h3>
-                  <p className="cv-modal-subtitle">
-                    {createMode === "single"
-                      ? "Add a single lead stage with pipeline ordering, remarks, and status."
-                      : "Add multiple lead stages at once by entering one per line."}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="cv-modal-close"
-                onClick={() => setShowCreateModal(false)}
-                title="Close dialog"
-              >
-                <X size={18} />
+      {/* Add / Edit Right Drawer */}
+      {showAddEditModal && (<div className="lst-drawer-overlay" onClick={() => setShowAddEditModal(false)}>
+          <div className="lst-drawer-container" onClick={(e) => e.stopPropagation()}>
+            <div className="lst-drawer-header">
+              <h4>{editingItem ? `Edit Lead Stage` : `Create New Lead Stage`}</h4>
+              <button type="button" className="lst-drawer-close" onClick={() => setShowAddEditModal(false)}>
+                <X size={18}/>
               </button>
             </div>
-
-            {/* Mode Switcher Tabs */}
-            <div className="cv-modal-tabs">
-              <button
-                type="button"
-                className={`cv-modal-tab ${createMode === "bulk" ? "active" : ""}`}
-                onClick={() => setCreateMode("bulk")}
-              >
-                <Layers size={14} className="cv-btn-icon-green" /> Bulk Upload
-              </button>
-              <button
-                type="button"
-                className={`cv-modal-tab ${createMode === "single" ? "active" : ""}`}
-                onClick={() => setCreateMode("single")}
-              >
-                <Workflow size={14} /> Single Stage
-              </button>
-            </div>
-
-            {createMode === "single" ? (
-              <form onSubmit={handleCreateSingle} className="cv-modal-form">
-                <div className="cv-modal-body">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Lead Stage Name <span className="cv-required">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      className="cv-form-input"
-                      placeholder="e.g. Hot Lead, Demo Scheduled, Walkin Done, Admission Done"
-                      value={formName}
-                      onChange={(e) => setFormName(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Remarks / Pipeline Alias Note</label>
-                    <input
-                      type="text"
-                      className="cv-form-input"
-                      placeholder="e.g. aligned demo, admission, callback scheduled (Optional)"
-                      value={formRemarks}
-                      onChange={(e) => setFormRemarks(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Display Order</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formSortOrder}
-                        onChange={(e) => setFormSortOrder(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Publishing Status</label>
-                      <Select
-                        options={MODAL_STATUS_OPTIONS}
-                        value={
-                          MODAL_STATUS_OPTIONS.find((opt) => opt.value === formStatus) ||
-                          MODAL_STATUS_OPTIONS[0]
-                        }
-                        onChange={(opt) => setFormStatus(opt ? Number(opt.value) : 1)}
-                        isSearchable={false}
-                        styles={modalFormSelectStyles}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="cv-modal-footer">
-                  <button
-                    type="button"
-                    className="cv-btn-modal-cancel"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="cv-btn-modal-submit"
-                  >
-                    <Save size={15} />
-                    <span>{submitting ? "Creating..." : "Save Lead Stage"}</span>
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleBulkCreate} className="cv-modal-form">
-                <div className="cv-modal-body">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Stage Names (One per line) <span className="cv-required">*</span>
-                    </label>
-                    <p className="cv-form-hint">
-                      Paste or type each stage title on a new line. They will be added with sequential sorting and active status.
-                    </p>
-                    <textarea
-                      required
-                      className="cv-form-textarea"
-                      value={bulkStagesText}
-                      onChange={(e) => setBulkStagesText(e.target.value)}
-                      placeholder={`Hot Lead\nWarm Prospect\nDemo Aligned\nWalkin Scheduled\nAdmission Confirmed`}
-                      rows={8}
-                      autoFocus
-                    />
-                  </div>
-                </div>
-
-                <div className="cv-modal-footer">
-                  <button
-                    type="button"
-                    className="cv-btn-modal-cancel"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="cv-btn-modal-submit"
-                  >
-                    <Save size={15} />
-                    <span>
-                      {submitting ? "Uploading Stages..." : "Upload Stages"}
-                    </span>
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Edit Lead Stage Modal */}
-      {showEditModal && editingItem && (
-        <div className="cv-modal-backdrop" onClick={() => setShowEditModal(false)}>
-          <div
-            className="cv-modal-dialog"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="cv-modal-header">
-              <div className="cv-modal-title-group">
-                <div className="cv-modal-icon-badge cv-icon-badge-amber">
-                  <Pencil size={18} />
-                </div>
-                <div>
-                  <h3 className="cv-modal-title">Edit Lead Stage</h3>
-                  <p className="cv-modal-subtitle">
-                    Update pipeline stage naming, remarks note, ordering, and status.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="cv-modal-close"
-                onClick={() => setShowEditModal(false)}
-                title="Close dialog"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleEditSave} className="cv-modal-form">
-              <div className="cv-modal-body">
-                <div className="cv-form-group">
-                  <label className="cv-form-label">
-                    Lead Stage Name <span className="cv-required">*</span>
+            <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+              <div className="lst-drawer-body">
+                <div style={{ marginBottom: "14px" }}>
+                  <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
+                    Lead Stage Name *
                   </label>
-                  <input
-                    type="text"
-                    required
-                    className="cv-form-input"
-                    value={formName}
-                    onChange={(e) => setFormName(e.target.value)}
-                    autoFocus
-                  />
+                  <input type="text" required value={formName} onChange={(e) => setFormName(e.target.value)} placeholder="e.g. Hot, Warm, Cold, Admission Done" style={{
+                width: "100%",
+                height: "34px",
+                padding: "4px 10px",
+                border: "1px solid #ccc",
+                borderRadius: "3px",
+                boxSizing: "border-box",
+            }}/>
                 </div>
 
-                <div className="cv-form-group">
-                  <label className="cv-form-label">Remarks / Pipeline Alias Note</label>
-                  <input
-                    type="text"
-                    className="cv-form-input"
-                    placeholder="e.g. aligned demo, admission, callback scheduled (Optional)"
-                    value={formRemarks}
-                    onChange={(e) => setFormRemarks(e.target.value)}
-                  />
+                <div style={{ marginBottom: "14px" }}>
+                  <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
+                    Remarks / Alias Note (Optional)
+                  </label>
+                  <input type="text" value={formRemarks} onChange={(e) => setFormRemarks(e.target.value)} placeholder="e.g. aligned demo, admission" style={{
+                width: "100%",
+                height: "34px",
+                padding: "4px 10px",
+                border: "1px solid #ccc",
+                borderRadius: "3px",
+                boxSizing: "border-box",
+            }}/>
                 </div>
 
-                <div className="cv-form-row">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Display Order</label>
-                    <input
-                      type="number"
-                      className="cv-form-input"
-                      value={formSortOrder}
-                      onChange={(e) => setFormSortOrder(e.target.value)}
-                    />
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "14px" }}>
+                  <div>
+                    <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
+                      Sort Order
+                    </label>
+                    <input type="number" value={formSortOrder} onChange={(e) => setFormSortOrder(e.target.value)} style={{
+                width: "100%",
+                height: "34px",
+                padding: "4px 10px",
+                border: "1px solid #ccc",
+                borderRadius: "3px",
+                boxSizing: "border-box",
+            }}/>
                   </div>
 
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Publishing Status</label>
-                    <Select
-                      options={MODAL_STATUS_OPTIONS}
-                      value={
-                        MODAL_STATUS_OPTIONS.find((opt) => opt.value === formStatus) ||
-                        MODAL_STATUS_OPTIONS[0]
-                      }
-                      onChange={(opt) => setFormStatus(opt ? Number(opt.value) : 1)}
-                      isSearchable={false}
-                      styles={modalFormSelectStyles}
-                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                    />
+                  <div>
+                    <label style={{ display: "block", fontWeight: 600, marginBottom: "4px" }}>
+                      Status
+                    </label>
+                    <Select value={{
+                value: String(formStatus),
+                label: formStatus === 1 ? "Active" : "Inactive",
+            }} onChange={(opt) => {
+                if (opt)
+                    setFormStatus(Number(opt.value));
+            }} options={[
+                { value: "1", label: "Active" },
+                { value: "0", label: "Inactive" },
+            ]} styles={filterSingleSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined} isSearchable={false}/>
                   </div>
                 </div>
               </div>
 
-              <div className="cv-modal-footer">
-                <button
-                  type="button"
-                  className="cv-btn-modal-cancel"
-                  onClick={() => setShowEditModal(false)}
-                >
+              <div className="lst-drawer-footer">
+                <button type="button" onClick={() => setShowAddEditModal(false)} style={{
+                padding: "7px 16px",
+                border: "1px solid #ccc",
+                background: "#fff",
+                borderRadius: "3px",
+                cursor: "pointer",
+            }}>
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="cv-btn-modal-submit"
-                >
-                  <Save size={15} />
-                  <span>{submitting ? "Saving..." : "Save Changes"}</span>
+                <button type="submit" disabled={submitting} className="lst-btn-create">
+                  {submitting ? "Saving..." : editingItem ? "Update Record in MySQL" : "Save Record to MySQL"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
-      )}
-    </div>
-  );
+        </div>)}
+    </div>);
 };
-
 export default LeadStatusView;

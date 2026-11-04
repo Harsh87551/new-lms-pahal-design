@@ -999,6 +999,22 @@ const LeadManagerPage = () => {
                       <input type="button" name="action" value="Assigned" onClick={handleAssignCounselorSubmit} style={{ height: "28px", cursor: "pointer", padding: "0 12px", borderRadius: "3px", border: "1px solid #ccc", background: "#f5f5f5" }}/>
                     </div>)}
 
+                  {/* LMS-Style Status Legend Bar */}
+                  <div className="lead-table-header-bar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", background: "#f8fafc", border: "1px solid #d2d6de", borderBottom: "none", borderRadius: "4px 4px 0 0", marginTop: "10px" }}>
+                    <div className="cv-legend-container">
+                      <span className="cv-legend-title">STATUS:</span>
+                      <span className="cv-legend-item">
+                        <span className="cv-legend-dot cv-legend-dot-active" /> Touched
+                      </span>
+                      <span className="cv-legend-item">
+                        <span className="cv-legend-dot cv-legend-dot-disabled" /> Untouched
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+                      Total: <b style={{ color: "#1e293b" }}>{total}</b> Leads
+                    </div>
+                  </div>
+
                   {/* Data Table matching User Screenshot exactly */}
                   <div style={{ overflowX: "auto" }}>
                     {loading ? (<div style={{ textAlign: "center", padding: "50px", color: "#666" }}>
@@ -1008,9 +1024,13 @@ const LeadManagerPage = () => {
                       </div>) : (<table width="100%" border={0} cellPadding={0} cellSpacing={0} align="center" id="tblData" className="lead-table">
                         <thead>
                           <tr className="theader">
-                            <td className="col-sn">SN</td>
-                            <td className="col-check">
+                            <td className="col-check" style={{ width: "44px", textAlign: "center", position: "relative" }}>
                               <input type="checkbox" id="selectall" title="Select All" style={{ cursor: "pointer" }} checked={leads.length > 0 && selectedIds.length === leads.length} onChange={toggleSelectAll}/>
+
+                            </td>
+                            <td className="col-sn" style={{ width: "45px", textAlign: "center" }}>SN
+
+
                             </td>
                             <td className="col-name">Registered Name</td>
                             <td className="col-alloted"></td>
@@ -1029,13 +1049,27 @@ const LeadManagerPage = () => {
                           {leads.map((row, idx) => {
                 const isUntouched = String(row.status) === "0" || !row.status || row.leadstatus === "Untouched";
                 const snNumber = total - (page - 1) * pageSize - idx;
-                return (<tr key={row.ID} className={`tcontent ${isUntouched ? "untouched" : ""}`}>
-                                <td className="col-sn">
+                return (<tr key={row.ID} className={`tcontent ${isUntouched ? "untouched" : "touched"}`}>
+                                <td className="col-check" style={{ width: "44px", textAlign: "center", position: "relative" }}>
+                                  <span
+                                    className="cv-row-status-strip"
+                                    style={{
+                                      backgroundColor: isUntouched ? "#ef4444" : "#10b981",
+                                    }}
+                                    title={isUntouched ? "Status: Untouched" : "Status: Touched"}
+                                  />
+                                  <input type="checkbox" className="td cv-checkbox" checked={selectedIds.includes(row.ID)} onChange={() => toggleSelect(row.ID)} style={{ cursor: "pointer" }}/>
+                                </td>
+                                <td className="col-sn" style={{ width: "45px", textAlign: "center" }}>
                                   <b title={row.utm_campaign || ""}>{snNumber}</b>
                                 </td>
-                                <td className="col-check">
-                                  <input type="checkbox" className="td" checked={selectedIds.includes(row.ID)} onChange={() => toggleSelect(row.ID)} style={{ cursor: "pointer" }}/>
+{/*
+                                  <b title={row.utm_campaign || ""}>{snNumber}</b>
                                 </td>
+    
+                                  <input type="checkbox" className="td cv-checkbox" checked={selectedIds.includes(row.ID)} onChange={() => toggleSelect(row.ID)} style={{ cursor: "pointer" }}/>
+                                </td>
+*/}
                                 <td className="col-name">
                                   <a className="lead-name-link" onClick={() => setPopupInfo({ title: `Lead Details - ${row.name}`, content: `ID: ${row.ID}\nSession ID: ${row.sessionid || 'N/A'}\nCreated: ${row.createdon || row.rd}\nStatus: ${row.leadstatus || 'Untouched'}` })}>
                                     {row.name || "N/A"}

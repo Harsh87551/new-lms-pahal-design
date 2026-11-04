@@ -774,7 +774,7 @@ const OperationalSettingsPage = ({ defaultTab }) => {
             ) : activeTab === "branches" || activeTab === "centre-details" ? (
               <CentreDetailsView onRefresh={fetchSettings} embedded={true} />
             ) : activeTab === "logfiles" || activeTab === "user-log-file" || activeTab === "log-files" || activeTab === "user_log_file" ? (
-              <UserLogFilePage />
+              <UserLogFilePage isEmbedded={true} embedded={true} />
             ) : (
               <CoursesView onRefresh={fetchSettings} embedded={true} />
             )}

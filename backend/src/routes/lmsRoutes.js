@@ -27,6 +27,50 @@ import {
   createAnnouncement,
 } from "../controllers/lmsController.js";
 
+import {
+  getScholarshipApplicants,
+  createScholarshipApplicant,
+  updateScholarshipApplicant,
+  updateScholarshipScorecard,
+  deleteScholarshipApplicant,
+  batchScholarshipApplicants,
+  getScholarshipExams,
+  createScholarshipExam,
+  getScholarshipSlabs,
+} from "../controllers/scholarshipController.js";
+
+import {
+  getTestSeriesStructure,
+  getTestSeriesOptions,
+  getTestSeriesPapers,
+  getTestPaperById,
+  createTestPaper,
+  updateTestPaper,
+  deleteTestPaper,
+  toggleTestPaperStatus,
+  batchTestPaperActions,
+  getTestQuestions,
+  createTestQuestion,
+  updateTestQuestion,
+  deleteTestQuestion,
+  toggleTestQuestionStatus,
+  getTestReports,
+  createTestReport,
+  deleteTestReport,
+} from "../controllers/testSeriesController.js";
+
+import {
+  getLmsPageStructure,
+  addLmsPageStructure,
+  updateLmsPageStructure,
+  deleteLmsPageStructure,
+  batchLmsPageStructure,
+  getLmsSidebarMenu,
+  reorderLmsPageStructure,
+  getConsoleNavigationOrder,
+  saveConsoleNavigationOrder,
+} from "../controllers/lmsPageStructureController.js";
+
 const router = express.Router();
 
 // Dashboard
@@ -69,5 +113,89 @@ router.post("/lms/attendance", markAttendance);
 // Announcements
 router.get("/lms/announcements", getAnnouncements);
 router.post("/lms/announcements", createAnnouncement);
+
+// Test Series (Target Examination -> Subject -> Classification -> Mock Tests)
+// Admin Upload & Control Table -> Visible on test-frontend-web
+router.get("/test-series/options", getTestSeriesOptions);
+router.get("/test-series/structure", getTestSeriesStructure);
+router.get("/test-series/tests", getTestSeriesPapers);
+router.get("/test-series/tests/:id", getTestPaperById);
+router.post("/test-series/tests", createTestPaper);
+router.put("/test-series/tests/:id", updateTestPaper);
+router.delete("/test-series/tests/:id", deleteTestPaper);
+router.patch("/test-series/tests/:id/status", toggleTestPaperStatus);
+router.post("/test-series/tests/bulk", batchTestPaperActions);
+
+// Test Series Question Bank
+router.get("/test-series/tests/:id/questions", getTestQuestions);
+router.post("/test-series/tests/:id/questions", createTestQuestion);
+router.get("/test-series/questions", getTestQuestions);
+router.put("/test-series/questions/:id", updateTestQuestion);
+router.delete("/test-series/questions/:id", deleteTestQuestion);
+router.patch("/test-series/questions/:id/status", toggleTestQuestionStatus);
+
+// Test Series Student Reports & Results
+router.get("/test-series/tests/:id/reports", getTestReports);
+router.post("/test-series/tests/:id/reports", createTestReport);
+router.get("/test-series/reports", getTestReports);
+router.delete("/test-series/reports/:id", deleteTestReport);
+
+// Also support prefixed /lms/test-series
+router.get("/lms/test-series/options", getTestSeriesOptions);
+router.get("/lms/test-series/structure", getTestSeriesStructure);
+router.get("/lms/test-series/tests", getTestSeriesPapers);
+router.get("/lms/test-series/tests/:id", getTestPaperById);
+router.post("/lms/test-series/tests", createTestPaper);
+router.put("/lms/test-series/tests/:id", updateTestPaper);
+router.delete("/lms/test-series/tests/:id", deleteTestPaper);
+router.patch("/lms/test-series/tests/:id/status", toggleTestPaperStatus);
+router.post("/lms/test-series/tests/bulk", batchTestPaperActions);
+router.get("/lms/test-series/tests/:id/questions", getTestQuestions);
+router.post("/lms/test-series/tests/:id/questions", createTestQuestion);
+router.get("/lms/test-series/questions", getTestQuestions);
+router.put("/lms/test-series/questions/:id", updateTestQuestion);
+router.delete("/lms/test-series/questions/:id", deleteTestQuestion);
+router.patch("/lms/test-series/questions/:id/status", toggleTestQuestionStatus);
+router.get("/lms/test-series/tests/:id/reports", getTestReports);
+router.post("/lms/test-series/tests/:id/reports", createTestReport);
+router.get("/lms/test-series/reports", getTestReports);
+router.delete("/lms/test-series/reports/:id", deleteTestReport);
+
+// Scholarship Entrance Exams, Slabs & Applicant Scorecards
+router.get("/scholarship/applicants", getScholarshipApplicants);
+router.post("/scholarship/applicants", createScholarshipApplicant);
+router.put("/scholarship/applicants/:id", updateScholarshipApplicant);
+router.patch("/scholarship/applicants/:id/score", updateScholarshipScorecard);
+router.delete("/scholarship/applicants/:id", deleteScholarshipApplicant);
+router.post("/scholarship/applicants/bulk", batchScholarshipApplicants);
+router.get("/scholarship/exams", getScholarshipExams);
+router.post("/scholarship/exams", createScholarshipExam);
+router.get("/scholarship/slabs", getScholarshipSlabs);
+
+router.get("/lms/scholarship/applicants", getScholarshipApplicants);
+router.post("/lms/scholarship/applicants", createScholarshipApplicant);
+router.put("/lms/scholarship/applicants/:id", updateScholarshipApplicant);
+router.patch("/lms/scholarship/applicants/:id/score", updateScholarshipScorecard);
+router.delete("/lms/scholarship/applicants/:id", deleteScholarshipApplicant);
+router.post("/lms/scholarship/applicants/bulk", batchScholarshipApplicants);
+router.get("/lms/scholarship/exams", getScholarshipExams);
+router.post("/lms/scholarship/exams", createScholarshipExam);
+router.get("/lms/scholarship/slabs", getScholarshipSlabs);
+
+// Dedicated LMS Page Structure & Dynamic Navigation (Exclusively on lms_page_structure)
+router.get("/lms/page-structure", getLmsPageStructure);
+router.get("/lms/page-structure-lms", getLmsPageStructure);
+router.post("/lms/page-structure", addLmsPageStructure);
+router.put("/lms/page-structure/:id", updateLmsPageStructure);
+router.delete("/lms/page-structure/:id", deleteLmsPageStructure);
+router.post("/lms/page-structure/batch", batchLmsPageStructure);
+router.post("/lms/page-structure/reorder", reorderLmsPageStructure);
+router.get("/lms/sidebar-menu", getLmsSidebarMenu);
+
+// Console Navigation Settings (tb_console_settings)
+router.get("/console-settings/navigation-order", getConsoleNavigationOrder);
+router.post("/console-settings/navigation-order", saveConsoleNavigationOrder);
+router.get("/lms/console-settings/navigation-order", getConsoleNavigationOrder);
+router.post("/lms/console-settings/navigation-order", saveConsoleNavigationOrder);
 
 export default router;

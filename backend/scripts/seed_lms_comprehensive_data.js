@@ -1,4 +1,4 @@
-import mysql from "mysql2/promise";
+import pool from "../src/config/db.js";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -20,7 +20,7 @@ async function seedDatabase() {
   console.log("   PAHAL DESIGN LMS - SEEDING COMPREHENSIVE DATA       ");
   console.log("========================================================\n");
 
-  const conn = await mysql.createConnection(dbConfig);
+  const conn = pool;
   console.log(`Connected to [${dbConfig.database}] as [${dbConfig.user}]...`);
 
   // 1. Batches
@@ -190,9 +190,9 @@ async function seedDatabase() {
 
       // Seed student payment record
       await conn.query(
-        `INSERT INTO student_payments (student_id, payment_amount, payment_mode, transaction_id, payment_date, status)
-         VALUES (?, ?, 'Online UPI / NEFT', ?, CURDATE() - INTERVAL ? DAY, 'Success')`,
-        [String(insertedStudentId), s.paid_amount, `TXN_PAHAL_${100000 + i}`, i * 2]
+        `INSERT INTO student_payments (student_id, student_name, receipt_no, amount, payment_mode, transaction_id, payment_date, status)
+         VALUES (?, ?, ?, ?, 'Online UPI / NEFT', ?, CURDATE() - INTERVAL ? DAY, 'Success')`,
+        [String(insertedStudentId), s.name, `REC_PAHAL_${100000 + i}`, s.paid_amount, `TXN_PAHAL_${100000 + i}`, i * 2]
       );
 
       // Seed outstanding fee if remaining
@@ -473,7 +473,7 @@ async function seedDatabase() {
   }
   console.log("========================================================\n");
 
-  await conn.end();
+  process.exit(0);
 }
 
 seedDatabase().catch((err) => {

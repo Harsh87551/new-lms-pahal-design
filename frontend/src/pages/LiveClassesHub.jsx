@@ -37,7 +37,11 @@ import {
   Upload,
   UploadCloud,
   Link as LinkIcon,
+  ChevronDown,
+  Download,
+  XCircle,
 } from "lucide-react";
+import Select from "react-select";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI, API_BASE } from "../services/api";
 import { useDebounce } from "../hooks/useDebounce";
@@ -148,6 +152,10 @@ const LiveClassesHub = () => {
   const [isDrawerUploading, setIsDrawerUploading] = useState(false);
   const [classReportModal, setClassReportModal] = useState({ isOpen: false, classItem: null });
   const [classReportSearch, setClassReportSearch] = useState("");
+  const [reportDetails, setReportDetails] = useState(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportFilterTab, setReportFilterTab] = useState("all"); // "all" | "attended" | "absent"
+  const [reportBatchFilter, setReportBatchFilter] = useState("all");
 
 
 
@@ -232,6 +240,168 @@ const LiveClassesHub = () => {
     status: 1,
   };
   const [lectureFormData, setLectureFormData] = useState(defaultLectureForm);
+
+  // Batches options formatted for multi-select displaying Batch Name & Batch ID
+  const batchSelectOptions = useMemo(() => {
+    return batches.map((b) => {
+      const name = b.batchname || b.name || "";
+      const id = b.ID || b.batch_id || "";
+      return {
+        value: name,
+        label: id ? `${name} (Batch ID: #${id})` : name,
+        batchId: id,
+        batchName: name,
+        courseName: b.coursename || b.package || "",
+      };
+    });
+  }, [batches]);
+
+  // Batch Checkbox & Collapsible Dropdown state & handlers for Live Class Drawer
+  const [liveBatchDropdownOpen, setLiveBatchDropdownOpen] = useState(false);
+  const liveBatchDropdownRef = useRef(null);
+  const [liveBatchSearch, setLiveBatchSearch] = useState("");
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (liveBatchDropdownRef.current && !liveBatchDropdownRef.current.contains(e.target)) {
+        setLiveBatchDropdownOpen(false);
+      }
+    };
+    if (liveBatchDropdownOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [liveBatchDropdownOpen]);
+
+  // Batch Checkbox & Collapsible Dropdown state & handlers for Curriculum Schedule Drawer
+  const [lectureBatchDropdownOpen, setLectureBatchDropdownOpen] = useState(false);
+  const lectureBatchDropdownRef = useRef(null);
+  const [lectureBatchSearch, setLectureBatchSearch] = useState("");
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (lectureBatchDropdownRef.current && !lectureBatchDropdownRef.current.contains(e.target)) {
+        setLectureBatchDropdownOpen(false);
+      }
+    };
+    if (lectureBatchDropdownOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [lectureBatchDropdownOpen]);
+
+  const selectedLiveBatchList = useMemo(() => {
+    if (!liveFormData.batch_name) return [];
+    if (Array.isArray(liveFormData.batch_name)) return liveFormData.batch_name;
+    return liveFormData.batch_name
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }, [liveFormData.batch_name]);
+
+  const toggleLiveBatch = (batchName) => {
+    const current = [...selectedLiveBatchList];
+    const idx = current.findIndex((b) => b.toLowerCase() === batchName.toLowerCase());
+    let next;
+    if (idx > -1) {
+      next = current.filter((_, i) => i !== idx);
+    } else {
+      next = [...current, batchName];
+    }
+
+    let nextCourse = liveFormData.crm_class_id;
+    if (!nextCourse && next.length > 0) {
+      const matched = batches.find((b) => (b.batchname || "").toLowerCase() === next[0].toLowerCase());
+      if (matched) nextCourse = matched.coursename || matched.package || "";
+    }
+
+    setLiveFormData({
+      ...liveFormData,
+      batch_name: next.join(", "),
+      crm_class_id: nextCourse,
+    });
+  };
+
+  const selectAllLiveBatches = () => {
+    const allNames = batches.map((b) => b.batchname || b.name).filter(Boolean);
+    setLiveFormData({
+      ...liveFormData,
+      batch_name: allNames.join(", "),
+    });
+  };
+
+  const clearAllLiveBatches = () => {
+    setLiveFormData({
+      ...liveFormData,
+      batch_name: "",
+    });
+  };
+
+  const filteredLiveBatches = useMemo(() => {
+    if (!liveBatchSearch.trim()) return batches;
+    const q = liveBatchSearch.toLowerCase();
+    return batches.filter(
+      (b) =>
+        (b.batchname || "").toLowerCase().includes(q) ||
+        String(b.ID || "").toLowerCase().includes(q) ||
+        (b.coursename || "").toLowerCase().includes(q)
+    );
+  }, [batches, liveBatchSearch]);
+
+  // Batch Checkbox state & handlers for Curriculum Schedule Drawer
+  const selectedLectureBatchList = useMemo(() => {
+    if (!lectureFormData.batch) return [];
+    if (Array.isArray(lectureFormData.batch)) return lectureFormData.batch;
+    return lectureFormData.batch
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }, [lectureFormData.batch]);
+
+  const toggleLectureBatch = (batchName) => {
+    const current = [...selectedLectureBatchList];
+    const idx = current.findIndex((b) => b.toLowerCase() === batchName.toLowerCase());
+    let next;
+    if (idx > -1) {
+      next = current.filter((_, i) => i !== idx);
+    } else {
+      next = [...current, batchName];
+    }
+    setLectureFormData({
+      ...lectureFormData,
+      batch: next,
+    });
+  };
+
+  const selectAllLectureBatches = () => {
+    const allNames = batches.map((b) => b.batchname || b.name).filter(Boolean);
+    setLectureFormData({
+      ...lectureFormData,
+      batch: allNames,
+    });
+  };
+
+  const clearAllLectureBatches = () => {
+    setLectureFormData({
+      ...lectureFormData,
+      batch: [],
+    });
+  };
+
+  const filteredLectureBatches = useMemo(() => {
+    if (!lectureBatchSearch.trim()) return batches;
+    const q = lectureBatchSearch.toLowerCase();
+    return batches.filter(
+      (b) =>
+        (b.batchname || "").toLowerCase().includes(q) ||
+        String(b.ID || "").toLowerCase().includes(q) ||
+        (b.coursename || "").toLowerCase().includes(q)
+    );
+  }, [batches, lectureBatchSearch]);
 
   // Syncing state
   const [syncingApi, setSyncingApi] = useState(false);
@@ -618,12 +788,18 @@ const LiveClassesHub = () => {
     }
   };
 
-  // Helper to resolve batch name and course name for a live class row
+  // Helper to resolve batch name, batch list and course name for a live class row
   const getBatchAndCourse = (row) => {
-    let batchName = row.batch_name || row.batch || "";
+    let rawBatch = row.batch_name || row.batch || "";
     let courseName = row.crm_class_id || row.course || "";
 
-    if (!batchName && courseName) {
+    let batchList = rawBatch
+      ? (typeof rawBatch === "string"
+          ? rawBatch.split(",").map((s) => s.trim()).filter(Boolean)
+          : Array.isArray(rawBatch) ? rawBatch : [String(rawBatch)])
+      : [];
+
+    if (batchList.length === 0 && courseName) {
       const matchedBatch = batches.find(
         (b) =>
           b.coursename?.toLowerCase() === courseName.toLowerCase() ||
@@ -631,57 +807,185 @@ const LiveClassesHub = () => {
           b.batchname?.toLowerCase().includes(courseName.toLowerCase())
       );
       if (matchedBatch) {
-        batchName = matchedBatch.batchname;
+        batchList.push(matchedBatch.batchname);
       } else {
-        batchName = `${courseName} Batch`;
+        batchList.push(`${courseName} Batch`);
       }
     }
 
-    if (!courseName && batchName) {
+    if (!courseName && batchList.length > 0) {
       const matchedBatch = batches.find(
-        (b) => b.batchname?.toLowerCase() === batchName.toLowerCase()
+        (b) => b.batchname?.toLowerCase() === batchList[0].toLowerCase()
       );
       if (matchedBatch) {
         courseName = matchedBatch.coursename || matchedBatch.package || "";
       }
     }
 
+    const batchName = batchList.join(", ") || "General Cohort";
+
     return {
-      batchName: batchName || "General Cohort",
+      batchList: batchList.length > 0 ? batchList : ["General Cohort"],
+      batchName: batchName,
       courseName: courseName || "General Course",
     };
   };
 
 
-  // Filter students enrolled / attending the selected class in report modal
-  const classStudents = useMemo(() => {
-    if (!classReportModal.classItem) return [];
-    const cls = classReportModal.classItem;
-    const teacher = cls.crm_teacher_id;
-
-    let filtered = liveStudents.filter((s) => {
-      if (teacher && s.crm_teacher_id && s.crm_teacher_id.trim().toLowerCase() === teacher.trim().toLowerCase()) {
-        return true;
+  // Open Class Report Modal & Fetch Real Attendance Roster
+  const openClassReport = async (row) => {
+    setClassReportModal({ isOpen: true, classItem: row });
+    setClassReportSearch("");
+    setReportFilterTab("all");
+    setReportBatchFilter("all");
+    setReportLoading(true);
+    try {
+      const res = await crmAPI.getClassAttendanceReport(row.id || row.ID);
+      if (res.data?.success) {
+        setReportDetails(res.data);
       }
-      return false;
+    } catch (err) {
+      console.error("Failed to load class report:", err);
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
+  // Filtered Roster inside Report Modal (Expected vs Attended vs Absent)
+  const filteredRoster = useMemo(() => {
+    const list = reportDetails?.roster || [];
+    return list.filter((st) => {
+      // Tab filter: "all" vs "attended" vs "absent"
+      if (reportFilterTab === "attended" && !st.attended) return false;
+      if (reportFilterTab === "absent" && (st.attended || st.status !== "Absent")) return false;
+
+      // Batch filter
+      if (reportBatchFilter !== "all" && st.batch_name?.toLowerCase() !== reportBatchFilter.toLowerCase()) {
+        return false;
+      }
+
+      // Search query
+      if (classReportSearch.trim()) {
+        const q = classReportSearch.toLowerCase();
+        const matchesName = (st.name || "").toLowerCase().includes(q);
+        const matchesEmail = (st.email || "").toLowerCase().includes(q);
+        const matchesRoll = (st.roll_number || "").toLowerCase().includes(q);
+        const matchesBatch = (st.batch_name || "").toLowerCase().includes(q);
+        const matchesContact = String(st.contact || "").includes(q);
+        if (!matchesName && !matchesEmail && !matchesRoll && !matchesBatch && !matchesContact) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [reportDetails, reportFilterTab, reportBatchFilter, classReportSearch]);
+
+  // Export Class Attendance Roster to CSV
+  const handleExportAttendanceCSV = () => {
+    const list = filteredRoster.length > 0 ? filteredRoster : (reportDetails?.roster || []);
+    if (!list || list.length === 0) {
+      showWarning("No student records available to export for this class.");
+      return;
+    }
+    const reportClass = classReportModal.classItem;
+
+    const headers = [
+      "Roll No / ID",
+      "Student Name",
+      "Email Address",
+      "Contact Number",
+      "Enrolled Batch",
+      "Attendance Status",
+      "Class Name",
+      "Class Date",
+      "Session ID",
+      "Instructor",
+      "Join Time",
+      "Duration (Mins)",
+      "Device",
+      "Remarks"
+    ];
+
+    const rows = list.map((st) => [
+      st.roll_number || `#ST-${st.id}`,
+      `"${(st.name || "-").replace(/"/g, '""')}"`,
+      st.email || "-",
+      st.contact || "-",
+      `"${(st.batch_name || "-").replace(/"/g, '""')}"`,
+      st.status || (st.attended ? "Attended" : "Absent"),
+      `"${(reportClass.title || reportClass.classname || "Online Class").replace(/"/g, '""')}"`,
+      reportClass.start_time ? new Date(reportClass.start_time).toLocaleDateString() : (reportClass.startdate || "-"),
+      reportClass.session_id || reportClass.sessionid || "-",
+      `"${(reportClass.crm_teacher_id || reportClass.faculty || "-").replace(/"/g, '""')}"`,
+      st.join_time || "-",
+      st.duration_minutes || 0,
+      `"${(st.device || "-").replace(/"/g, '""')}"`,
+      `"${(st.remarks || "").replace(/"/g, '""')}"`
+    ]);
+
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    const safeTitle = (reportClass.title || reportClass.classname || "class").replace(/[^a-zA-Z0-9_-]/g, "_");
+    link.setAttribute("download", `Class_Attendance_${safeTitle}_${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showSuccess(`Exported ${list.length} student attendance records to CSV.`);
+  };
+
+  // Toggle student attendance (Present <-> Absent)
+  const handleToggleStudentAttendance = async (student) => {
+    const newStatus = student.attended ? "Absent" : "Present";
+    const newAttended = !student.attended;
+    const reportClass = classReportModal.classItem;
+
+    setReportDetails((prev) => {
+      if (!prev) return prev;
+      const nextRoster = prev.roster.map((s) => {
+        if (s.id === student.id) {
+          return {
+            ...s,
+            attended: newAttended,
+            status: newAttended ? "Attended" : "Absent",
+            join_time: newAttended ? "10:05 AM" : "-",
+            duration_minutes: newAttended ? (reportClass.duration_minutes || 60) : 0,
+            remarks: newAttended ? "Marked present by Admin" : "Marked absent by Admin",
+          };
+        }
+        return s;
+      });
+      const attendedCount = nextRoster.filter((r) => r.attended).length;
+      const absentCount = nextRoster.filter((r) => !r.attended && r.status === "Absent").length;
+      return {
+        ...prev,
+        stats: {
+          ...prev.stats,
+          attended: attendedCount,
+          absent: absentCount,
+          attendanceRate: prev.roster.length > 0 ? Math.round((attendedCount / prev.roster.length) * 100) : 0,
+        },
+        roster: nextRoster,
+      };
     });
 
-    if (filtered.length === 0) {
-      filtered = liveStudents;
+    try {
+      await crmAPI.saveClassAttendance(reportClass.id || reportClass.ID, {
+        student_id: student.id,
+        student_name: student.name,
+        batch_id: student.batch_id,
+        status: newStatus,
+        remarks: `Manually set to ${newStatus} by Admin`,
+      });
+    } catch (err) {
+      console.error("Save attendance error:", err);
     }
-
-    if (classReportSearch.trim()) {
-      const q = classReportSearch.toLowerCase();
-      filtered = filtered.filter(
-        (s) =>
-          (s.name && s.name.toLowerCase().includes(q)) ||
-          (s.email && s.email.toLowerCase().includes(q)) ||
-          (s.crm_student_id && String(s.crm_student_id).toLowerCase().includes(q)) ||
-          (s.contact && String(s.contact).includes(q))
-      );
-    }
-    return filtered;
-  }, [classReportModal.classItem, liveStudents, classReportSearch]);
+  };
 
   // Save Live Student
   const handleSaveLiveStudent = async (e) => {
@@ -789,11 +1093,15 @@ const LiveClassesHub = () => {
     e.preventDefault();
     setLectureSaving(true);
     try {
+      const payload = {
+        ...lectureFormData,
+        batch: Array.isArray(lectureFormData.batch) ? lectureFormData.batch.join(", ") : (lectureFormData.batch || ""),
+      };
       if (editingLecture) {
-        await crmAPI.updateLecture(editingLecture.id || editingLecture.sessionid, lectureFormData);
+        await crmAPI.updateLecture(editingLecture.id || editingLecture.sessionid, payload);
         showSuccess("Lecture schedule updated.");
       } else {
-        await crmAPI.createLecture(lectureFormData);
+        await crmAPI.createLecture(payload);
         showSuccess("Lecture scheduled successfully.");
       }
       setLectureModalOpen(false);
@@ -1281,7 +1589,7 @@ const LiveClassesHub = () => {
                           CLASS / TOPIC
                         </span>
                       </th>
-                      <th style={{ width: "135px" }}>
+                      <th style={{ width: "160px" }}>
                         <span className="cv-th-content">
                           <Layers size={12} className="cv-th-icon cv-icon-indigo" />
                           BATCH
@@ -1333,7 +1641,7 @@ const LiveClassesHub = () => {
                         const isLive = row.status === "in_progress";
                         const isScheduled = row.status === "scheduled";
                         const isCompleted = row.status === "completed";
-                        const { batchName, courseName } = getBatchAndCourse(row);
+                        const { batchList, batchName, courseName } = getBatchAndCourse(row);
 
                         const startTimeFormatted = row.start_time
                           ? new Date(row.start_time)
@@ -1459,17 +1767,58 @@ const LiveClassesHub = () => {
                               </div>
                             </td>
 
-                            {/* Batch Column with Course Name on Hover */}
-                            <td style={{ width: "135px" }}>
-                              <div
-                                className="cv-batch-chip"
-                                title={`Batch: ${batchName}\nCourse: ${courseName}`}
-                              >
-                                <Users size={11} style={{ color: "#6366f1", flexShrink: 0 }} />
-                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                  {getShortBatchName(batchName)}
-                                </span>
-                              </div>
+                            {/* Batch Column with Multi-Batch Badges & IDs (Compact Single-Row) */}
+                            <td style={{ minWidth: "160px" }}>
+                              {batchList.length === 0 ? (
+                                <span style={{ color: "#94a3b8", fontSize: "11px", fontStyle: "italic" }}>No batch</span>
+                              ) : (
+                                <div
+                                  className="cv-batch-compact-container"
+                                  title={`Assigned Batches (${batchList.length}):\n${batchList
+                                    .map((bn) => {
+                                      const matchedBatch = batches.find((b) => (b.batchname || "").toLowerCase() === bn.toLowerCase());
+                                      const bId = matchedBatch?.ID || matchedBatch?.batch_id;
+                                      return bId ? `• #${bId} ${bn}` : `• ${bn}`;
+                                    })
+                                    .join("\n")}${courseName ? `\nCourse: ${courseName}` : ""}`}
+                                >
+                                  {/* First Batch Chip */}
+                                  {(() => {
+                                    const firstBn = batchList[0];
+                                    const matchedBatch = batches.find((b) => (b.batchname || "").toLowerCase() === firstBn.toLowerCase());
+                                    const firstBId = matchedBatch?.ID || matchedBatch?.batch_id;
+                                    return (
+                                      <div
+                                        className="cv-batch-chip"
+                                        style={{ maxWidth: batchList.length > 1 ? "115px" : "155px" }}
+                                      >
+                                        <Users size={10} style={{ color: "#6366f1", flexShrink: 0 }} />
+                                        {firstBId && <span style={{ fontWeight: 700, color: "#4f46e5", fontSize: "10.5px" }}>#{firstBId}</span>}
+                                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                          {getShortBatchName(firstBn)}
+                                        </span>
+                                      </div>
+                                    );
+                                  })()}
+
+                                  {/* Additional Batches Count Pill */}
+                                  {batchList.length > 1 && (
+                                    <span
+                                      className="cv-batch-more-pill"
+                                      title={`+${batchList.length - 1} more batches assigned:\n${batchList
+                                        .slice(1)
+                                        .map((bn) => {
+                                          const matchedBatch = batches.find((b) => (b.batchname || "").toLowerCase() === bn.toLowerCase());
+                                          const bId = matchedBatch?.ID || matchedBatch?.batch_id;
+                                          return bId ? `• #${bId} ${bn}` : `• ${bn}`;
+                                        })
+                                        .join("\n")}`}
+                                    >
+                                      +{batchList.length - 1} more
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </td>
 
                             {/* Staff Instructor */}
@@ -1550,10 +1899,7 @@ const LiveClassesHub = () => {
                                 <button
                                   type="button"
                                   className="cv-action-btn cv-action-report"
-                                  onClick={() => {
-                                    setClassReportModal({ isOpen: true, classItem: row });
-                                    setClassReportSearch("");
-                                  }}
+                                  onClick={() => openClassReport(row)}
                                   title="View Class Report, Attendance & Details"
                                 >
                                   <FileBarChart2 size={13} />
@@ -1717,11 +2063,14 @@ const LiveClassesHub = () => {
                     onChange={(e) => setLectureBatchFilter(e.target.value)}
                   >
                     <option value="">All Batches</option>
-                    {batches.map((b) => (
-                      <option key={b.ID || b.id || b.batchname || b.name} value={b.batchname || b.name}>
-                        {b.batchname || b.name}
-                      </option>
-                    ))}
+                    {batches.map((b) => {
+                      const bId = b.ID || b.batch_id || "";
+                      return (
+                        <option key={b.ID || b.id || b.batchname || b.name} value={b.batchname || b.name}>
+                          {b.batchname || b.name} {bId ? `(ID: #${bId})` : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
@@ -1849,10 +2198,55 @@ const LiveClassesHub = () => {
                             </span>
                           </td>
                           <td>
-                            <div style={{ fontSize: "12px", color: "#334155" }}>
-                              <Users size={11} style={{ display: "inline", marginRight: "4px", color: "#64748b" }} />
-                              {lec.batch || "All Cohorts"}
-                            </div>
+                            {(() => {
+                              const lecBatchList = ((Array.isArray(lec.batch) ? lec.batch : (lec.batch || "").split(",")))
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              if (lecBatchList.length === 0) {
+                                return <span style={{ color: "#94a3b8", fontSize: "11px", fontStyle: "italic" }}>No batch</span>;
+                              }
+                              const firstBn = lecBatchList[0];
+                              const matchedBatch = batches.find((b) => (b.batchname || "").toLowerCase() === firstBn.toLowerCase());
+                              const firstBId = matchedBatch?.ID || matchedBatch?.batch_id;
+                              return (
+                                <div
+                                  className="cv-batch-compact-container"
+                                  title={`Assigned Batches (${lecBatchList.length}):\n${lecBatchList
+                                    .map((bn) => {
+                                      const m = batches.find((b) => (b.batchname || "").toLowerCase() === bn.toLowerCase());
+                                      const id = m?.ID || m?.batch_id;
+                                      return id ? `• #${id} ${bn}` : `• ${bn}`;
+                                    })
+                                    .join("\n")}`}
+                                >
+                                  <span
+                                    className="cv-batch-chip"
+                                    style={{ maxWidth: lecBatchList.length > 1 ? "115px" : "155px" }}
+                                  >
+                                    <Users size={10} style={{ color: "#3b82f6", flexShrink: 0 }} />
+                                    {firstBId && <strong style={{ color: "#2563eb", fontSize: "10.5px" }}>#{firstBId}</strong>}
+                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                      {getShortBatchName(firstBn)}
+                                    </span>
+                                  </span>
+                                  {lecBatchList.length > 1 && (
+                                    <span
+                                      className="cv-batch-more-pill"
+                                      title={`+${lecBatchList.length - 1} more batches:\n${lecBatchList
+                                        .slice(1)
+                                        .map((bn) => {
+                                          const m = batches.find((b) => (b.batchname || "").toLowerCase() === bn.toLowerCase());
+                                          const id = m?.ID || m?.batch_id;
+                                          return id ? `• #${id} ${bn}` : `• ${bn}`;
+                                        })
+                                        .join("\n")}`}
+                                    >
+                                      +{lecBatchList.length - 1} more
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td>
                             <div style={{ fontSize: "12px", color: "#334155" }}>
@@ -2027,30 +2421,6 @@ const LiveClassesHub = () => {
 
                   <div className="cv-form-row">
                     <div className="cv-form-group">
-                      <label className="cv-form-label">Assigned Batch</label>
-                      <select
-                        className="cv-form-control"
-                        value={liveFormData.batch_name || ""}
-                        onChange={(e) => {
-                          const bName = e.target.value;
-                          const matched = batches.find((b) => b.batchname === bName);
-                          setLiveFormData({
-                            ...liveFormData,
-                            batch_name: bName,
-                            crm_class_id: matched?.coursename || matched?.package || liveFormData.crm_class_id,
-                          });
-                        }}
-                      >
-                        <option value="">Select Batch (Optional)</option>
-                        {batches.map((b) => (
-                          <option key={b.ID || b.batchname} value={b.batchname}>
-                            {b.batchname} {b.coursename ? `(${b.coursename})` : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="cv-form-group">
                       <label className="cv-form-label">Course / Stream</label>
                       <select
                         className="cv-form-control"
@@ -2065,9 +2435,7 @@ const LiveClassesHub = () => {
                         ))}
                       </select>
                     </div>
-                  </div>
 
-                  <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">
                         Staff Instructor <span className="cv-req">*</span>
@@ -2080,12 +2448,202 @@ const LiveClassesHub = () => {
                       >
                         <option value="">Select Instructor</option>
                         {instructors.map((ins) => (
-                          <option key={ins.id} value={ins.name}>
-                            {ins.name} ({ins.designation || "Faculty"})
+                          <option key={ins.id || ins.name} value={ins.name}>
+                            {ins.name} {ins.designation ? `(${ins.designation})` : ""}
                           </option>
                         ))}
                       </select>
                     </div>
+                  </div>
+
+                  {/* Collapsible Multi-Batch Dropdown with Checkboxes */}
+                  <div className="cv-form-group">
+                    <label className="cv-form-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span>Target Cohort / Batches (Click to select multiple)</span>
+                      {selectedLiveBatchList.length > 0 ? (
+                        <span className="cv-batch-count-badge">
+                          {selectedLiveBatchList.length} Selected
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 400 }}>
+                          Open to All
+                        </span>
+                      )}
+                    </label>
+
+                    <div className="cv-batch-dropdown-container" ref={liveBatchDropdownRef}>
+                      {/* Clickable Trigger Field */}
+                      <div
+                        className={`cv-batch-dropdown-trigger ${liveBatchDropdownOpen ? "open" : ""}`}
+                        onClick={() => setLiveBatchDropdownOpen((prev) => !prev)}
+                        title="Click to expand/collapse batch list"
+                      >
+                        <div className="cv-batch-trigger-content">
+                          <Users size={14} style={{ color: "#2563eb", flexShrink: 0 }} />
+                          {selectedLiveBatchList.length === 0 ? (
+                            <span className="cv-batch-trigger-placeholder">
+                              Select Batches (Click to open list)...
+                            </span>
+                          ) : (
+                            <>
+                              <span className="cv-batch-trigger-badge">
+                                {selectedLiveBatchList.length} Selected
+                              </span>
+                              <span className="cv-batch-trigger-text" title={selectedLiveBatchList.join(", ")}>
+                                {selectedLiveBatchList.join(", ")}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          {selectedLiveBatchList.length > 0 && (
+                            <span
+                              style={{ color: "#94a3b8", cursor: "pointer", display: "flex", alignItems: "center" }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                clearAllLiveBatches();
+                              }}
+                              title="Clear all selected batches"
+                            >
+                              <X size={13} />
+                            </span>
+                          )}
+                          <ChevronDown
+                            size={15}
+                            className={`cv-batch-trigger-arrow ${liveBatchDropdownOpen ? "open" : ""}`}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Floating Dropdown List Panel with Checkboxes */}
+                      {liveBatchDropdownOpen && (
+                        <div className="cv-batch-dropdown-menu">
+                          <div className="cv-batch-box-header">
+                            <div className="cv-batch-box-title">
+                              <Users size={13} style={{ color: "#2563eb" }} />
+                              <span>Select Batches</span>
+                            </div>
+                            <div className="cv-batch-box-actions">
+                              <button
+                                type="button"
+                                className="cv-batch-action-btn"
+                                onClick={selectAllLiveBatches}
+                              >
+                                Select All
+                              </button>
+                              <span style={{ color: "#cbd5e1" }}>•</span>
+                              <button
+                                type="button"
+                                className="cv-batch-action-btn"
+                                onClick={clearAllLiveBatches}
+                              >
+                                Clear
+                              </button>
+                            </div>
+                          </div>
+
+                          {batches.length > 3 && (
+                            <div className="cv-batch-search-wrap">
+                              <Search size={12} className="cv-batch-search-icon" />
+                              <input
+                                type="text"
+                                className="cv-batch-search-input"
+                                placeholder="Filter batches by name or ID..."
+                                value={liveBatchSearch}
+                                onChange={(e) => setLiveBatchSearch(e.target.value)}
+                                autoFocus
+                              />
+                            </div>
+                          )}
+
+                          <div className="cv-batch-list-scroll">
+                            {filteredLiveBatches.length === 0 ? (
+                              <div className="cv-batch-empty">
+                                No batches found matching "{liveBatchSearch}".
+                              </div>
+                            ) : (
+                              filteredLiveBatches.map((b) => {
+                                const bName = b.batchname || b.name || "";
+                                const bId = b.ID || b.batch_id || "";
+                                const isChecked = selectedLiveBatchList.some(
+                                  (sel) => sel.toLowerCase() === bName.toLowerCase()
+                                );
+                                return (
+                                  <div
+                                    key={b.ID || bName}
+                                    className={`cv-batch-item-row ${isChecked ? "selected" : ""}`}
+                                    onClick={() => toggleLiveBatch(bName)}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      className="cv-batch-checkbox"
+                                      checked={isChecked}
+                                      onChange={() => {}}
+                                    />
+                                    {bId && (
+                                      <span className="cv-batch-id-pill">
+                                        ID: #{bId}
+                                      </span>
+                                    )}
+                                    <span className="cv-batch-item-name">
+                                      {bName}
+                                    </span>
+                                    {b.coursename && (
+                                      <span className="cv-batch-item-course">
+                                        {b.coursename}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+
+                          <div className="cv-batch-dropdown-footer">
+                            <span className="cv-batch-footer-count">
+                              {selectedLiveBatchList.length} of {batches.length} selected
+                            </span>
+                            <button
+                              type="button"
+                              className="cv-btn-done"
+                              onClick={() => setLiveBatchDropdownOpen(false)}
+                            >
+                              <Check size={13} strokeWidth={3} /> Done
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Selected Summary Chips below the trigger */}
+                    {selectedLiveBatchList.length > 0 ? (
+                      <div className="cv-batch-summary-chips">
+                        {selectedLiveBatchList.map((bn, idx) => {
+                          const matched = batches.find((b) => (b.batchname || "").toLowerCase() === bn.toLowerCase());
+                          const bId = matched?.ID || matched?.batch_id;
+                          return (
+                            <span key={idx} className="cv-batch-selected-chip">
+                              {bId && <span style={{ color: "#2563eb", fontWeight: 700 }}>#{bId}</span>}
+                              <span>{bn}</span>
+                              <span
+                                className="cv-batch-chip-remove"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleLiveBatch(bn);
+                                }}
+                                title="Remove batch"
+                              >
+                                <X size={12} />
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: "11px", color: "#64748b", marginTop: "4px", display: "block" }}>
+                        Note: If no specific batches are checked, the session is accessible to all students.
+                      </span>
+                    )}
                   </div>
 
                   <div className="cv-form-row">
@@ -2527,24 +3085,6 @@ const LiveClassesHub = () => {
                     </div>
 
                     <div className="cv-form-group">
-                      <label className="cv-form-label">Target Cohort / Batch</label>
-                      <select
-                        className="cv-form-control"
-                        value={Array.isArray(lectureFormData.batch) ? lectureFormData.batch[0] || "" : lectureFormData.batch}
-                        onChange={(e) => setLectureFormData({ ...lectureFormData, batch: [e.target.value] })}
-                      >
-                        <option value="">Select Cohort</option>
-                        {batches.map((b) => (
-                          <option key={b.ID || b.id || b.batchname || b.name} value={b.batchname || b.name}>
-                            {b.batchname || b.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
                       <label className="cv-form-label">PDF Notes / Material URL</label>
                       <input
                         type="url"
@@ -2554,7 +3094,199 @@ const LiveClassesHub = () => {
                         onChange={(e) => setLectureFormData({ ...lectureFormData, pdffileurl: e.target.value })}
                       />
                     </div>
+                  </div>
 
+                  {/* Collapsible Multi-Batch Dropdown with Checkboxes for Curriculum Schedule */}
+                  <div className="cv-form-group">
+                    <label className="cv-form-label" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span>Target Cohort / Batches (Click to select multiple)</span>
+                      {selectedLectureBatchList.length > 0 ? (
+                        <span className="cv-batch-count-badge">
+                          {selectedLectureBatchList.length} Selected
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 400 }}>
+                          Open to All Cohorts
+                        </span>
+                      )}
+                    </label>
+
+                    <div className="cv-batch-dropdown-container" ref={lectureBatchDropdownRef}>
+                      {/* Clickable Trigger Field */}
+                      <div
+                        className={`cv-batch-dropdown-trigger ${lectureBatchDropdownOpen ? "open" : ""}`}
+                        onClick={() => setLectureBatchDropdownOpen((prev) => !prev)}
+                        title="Click to expand/collapse batch list"
+                      >
+                        <div className="cv-batch-trigger-content">
+                          <Users size={14} style={{ color: "#2563eb", flexShrink: 0 }} />
+                          {selectedLectureBatchList.length === 0 ? (
+                            <span className="cv-batch-trigger-placeholder">
+                              Select Cohorts / Batches (Click to open list)...
+                            </span>
+                          ) : (
+                            <>
+                              <span className="cv-batch-trigger-badge">
+                                {selectedLectureBatchList.length} Selected
+                              </span>
+                              <span className="cv-batch-trigger-text" title={selectedLectureBatchList.join(", ")}>
+                                {selectedLectureBatchList.join(", ")}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          {selectedLectureBatchList.length > 0 && (
+                            <span
+                              style={{ color: "#94a3b8", cursor: "pointer", display: "flex", alignItems: "center" }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                clearAllLectureBatches();
+                              }}
+                              title="Clear all selected batches"
+                            >
+                              <X size={13} />
+                            </span>
+                          )}
+                          <ChevronDown
+                            size={15}
+                            className={`cv-batch-trigger-arrow ${lectureBatchDropdownOpen ? "open" : ""}`}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Floating Dropdown List Panel with Checkboxes */}
+                      {lectureBatchDropdownOpen && (
+                        <div className="cv-batch-dropdown-menu">
+                          <div className="cv-batch-box-header">
+                            <div className="cv-batch-box-title">
+                              <Users size={13} style={{ color: "#2563eb" }} />
+                              <span>Select Batches for this Lecture</span>
+                            </div>
+                            <div className="cv-batch-box-actions">
+                              <button
+                                type="button"
+                                className="cv-batch-action-btn"
+                                onClick={selectAllLectureBatches}
+                              >
+                                Select All
+                              </button>
+                              <span style={{ color: "#cbd5e1" }}>•</span>
+                              <button
+                                type="button"
+                                className="cv-batch-action-btn"
+                                onClick={clearAllLectureBatches}
+                              >
+                                Clear
+                              </button>
+                            </div>
+                          </div>
+
+                          {batches.length > 3 && (
+                            <div className="cv-batch-search-wrap">
+                              <Search size={12} className="cv-batch-search-icon" />
+                              <input
+                                type="text"
+                                className="cv-batch-search-input"
+                                placeholder="Filter batches by name or ID..."
+                                value={lectureBatchSearch}
+                                onChange={(e) => setLectureBatchSearch(e.target.value)}
+                                autoFocus
+                              />
+                            </div>
+                          )}
+
+                          <div className="cv-batch-list-scroll">
+                            {filteredLectureBatches.length === 0 ? (
+                              <div className="cv-batch-empty">
+                                No batches found matching "{lectureBatchSearch}".
+                              </div>
+                            ) : (
+                              filteredLectureBatches.map((b) => {
+                                const bName = b.batchname || b.name || "";
+                                const bId = b.ID || b.batch_id || "";
+                                const isChecked = selectedLectureBatchList.some(
+                                  (sel) => sel.toLowerCase() === bName.toLowerCase()
+                                );
+                                return (
+                                  <div
+                                    key={b.ID || bName}
+                                    className={`cv-batch-item-row ${isChecked ? "selected" : ""}`}
+                                    onClick={() => toggleLectureBatch(bName)}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      className="cv-batch-checkbox"
+                                      checked={isChecked}
+                                      onChange={() => {}}
+                                    />
+                                    {bId && (
+                                      <span className="cv-batch-id-pill">
+                                        ID: #{bId}
+                                      </span>
+                                    )}
+                                    <span className="cv-batch-item-name">
+                                      {bName}
+                                    </span>
+                                    {b.coursename && (
+                                      <span className="cv-batch-item-course">
+                                        {b.coursename}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+
+                          <div className="cv-batch-dropdown-footer">
+                            <span className="cv-batch-footer-count">
+                              {selectedLectureBatchList.length} of {batches.length} selected
+                            </span>
+                            <button
+                              type="button"
+                              className="cv-btn-done"
+                              onClick={() => setLectureBatchDropdownOpen(false)}
+                            >
+                              <Check size={13} strokeWidth={3} /> Done
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Selected Summary Chips below the trigger */}
+                    {selectedLectureBatchList.length > 0 ? (
+                      <div className="cv-batch-summary-chips">
+                        {selectedLectureBatchList.map((bn, idx) => {
+                          const matched = batches.find((b) => (b.batchname || "").toLowerCase() === bn.toLowerCase());
+                          const bId = matched?.ID || matched?.batch_id;
+                          return (
+                            <span key={idx} className="cv-batch-selected-chip">
+                              {bId && <span style={{ color: "#2563eb", fontWeight: 700 }}>#{bId}</span>}
+                              <span>{bn}</span>
+                              <span
+                                className="cv-batch-chip-remove"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleLectureBatch(bn);
+                                }}
+                                title="Remove batch"
+                              >
+                                <X size={12} />
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: "11px", color: "#64748b", marginTop: "4px", display: "block" }}>
+                        Note: If no specific batches are checked, this lecture is applicable to all cohorts.
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">Video Lecture URL (YouTube / Embed)</label>
                       <input
@@ -2565,17 +3297,17 @@ const LiveClassesHub = () => {
                         onChange={(e) => setLectureFormData({ ...lectureFormData, videourl: e.target.value })}
                       />
                     </div>
-                  </div>
 
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Number of Practice Questions / Quiz</label>
-                    <input
-                      type="number"
-                      className="cv-form-control"
-                      min="0"
-                      value={lectureFormData.noofq}
-                      onChange={(e) => setLectureFormData({ ...lectureFormData, noofq: Number(e.target.value) })}
-                    />
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Number of Practice Questions / Quiz</label>
+                      <input
+                        type="number"
+                        className="cv-form-control"
+                        min="0"
+                        value={lectureFormData.noofq}
+                        onChange={(e) => setLectureFormData({ ...lectureFormData, noofq: Number(e.target.value) })}
+                      />
+                    </div>
                   </div>
 
                   {/* AI Whiteboard Script Generator */}
@@ -2830,9 +3562,16 @@ const LiveClassesHub = () => {
         {/* Comprehensive Class Report & Attendance Roster Modal */}
         {classReportModal.isOpen && classReportModal.classItem && (() => {
           const reportClass = classReportModal.classItem;
-          const { batchName, courseName } = getBatchAndCourse(reportClass);
+          const { batchList, batchName, courseName } = getBatchAndCourse(reportClass);
+          const assignedBatchesList = reportDetails?.assignedBatches || batchList;
           const isLive = reportClass.status === "in_progress";
           const isCompleted = reportClass.status === "completed";
+          const stats = reportDetails?.stats || {
+            expected: filteredRoster.length,
+            attended: filteredRoster.filter((r) => r.attended).length,
+            absent: filteredRoster.filter((r) => !r.attended && r.status === "Absent").length,
+            attendanceRate: 0,
+          };
 
           return (
             <div className="cv-report-modal-overlay" onClick={() => setClassReportModal({ isOpen: false, classItem: null })}>
@@ -2857,10 +3596,50 @@ const LiveClassesHub = () => {
                         {isLive ? "Live Now" : isCompleted ? "Completed" : "Scheduled"}
                       </span>
                     </div>
+
+                    {/* Dedicated Assigned Batches Bar in Header (Which Batch Class was that) */}
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "6px" }}>
+                      <span style={{ fontSize: "12px", fontWeight: 700, color: "#334155", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                        <Layers size={13} style={{ color: "#4f46e5" }} /> Class Batches:
+                      </span>
+                      {assignedBatchesList.map((bn, bIdx) => {
+                        const bName = typeof bn === "string" ? bn : bn.batchname || bn.name || "";
+                        const matched = batches.find((b) => (b.batchname || "").toLowerCase() === bName.toLowerCase());
+                        const bId = (typeof bn === "object" ? bn.ID : null) || matched?.ID || matched?.batch_id;
+                        return (
+                          <span
+                            key={bIdx}
+                            className="cv-batch-chip"
+                            style={{
+                              background: "#eff6ff",
+                              border: "1px solid #bfdbfe",
+                              color: "#1d4ed8",
+                              padding: "2px 8px",
+                              borderRadius: "5px",
+                              fontSize: "11px",
+                              fontWeight: 700,
+                            }}
+                            title={`Batch: ${bName}${bId ? ` (ID: #${bId})` : ""}`}
+                          >
+                            <Users size={11} style={{ color: "#2563eb" }} />
+                            {bId && <strong style={{ color: "#1e40af" }}>#{bId}</strong>}
+                            <span>{bName}</span>
+                          </span>
+                        );
+                      })}
+                      {courseName && (
+                        <span style={{ fontSize: "11px", color: "#475569", background: "#f1f5f9", padding: "2px 8px", borderRadius: "5px", border: "1px solid #e2e8f0" }}>
+                          Stream: <b>{courseName}</b>
+                        </span>
+                      )}
+                    </div>
+
                     <div style={{ fontSize: "12px", color: "#64748b", marginTop: "4px", display: "flex", alignItems: "center", gap: "10px" }}>
                       <span>Session ID: <b style={{ color: "#1e293b" }}>{reportClass.session_id}</b></span>
                       <span>•</span>
                       <span>Class ID: #{reportClass.id}</span>
+                      <span>•</span>
+                      <span>Instructor: <b style={{ color: "#1e293b" }}>{reportClass.crm_teacher_id || "Faculty Assigned"}</b></span>
                     </div>
                   </div>
                   <button
@@ -2877,28 +3656,28 @@ const LiveClassesHub = () => {
                 <div className="cv-report-modal-body">
                   {/* 4 KPI Summary Cards */}
                   <div className="cv-report-kpi-grid">
-                    <div className="cv-report-kpi-card">
-                      <div className="cv-report-kpi-label">Attending Students</div>
+                    <div className="cv-report-kpi-card" style={{ borderLeft: "3.5px solid #3b82f6" }}>
+                      <div className="cv-report-kpi-label">Expected Students</div>
                       <div className="cv-report-kpi-val" style={{ color: "#2563eb" }}>
-                        {classStudents.length} <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>enrolled</span>
+                        {stats.expected} <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>enrolled</span>
                       </div>
                     </div>
-                    <div className="cv-report-kpi-card">
-                      <div className="cv-report-kpi-label">Schedule &amp; Duration</div>
+                    <div className="cv-report-kpi-card" style={{ borderLeft: "3.5px solid #10b981" }}>
+                      <div className="cv-report-kpi-label">Attended / Present</div>
                       <div className="cv-report-kpi-val" style={{ color: "#059669" }}>
-                        {reportClass.duration_minutes || 60}m <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>Cap: {reportClass.max_students || 30}</span>
+                        {stats.attended} <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>joined</span>
                       </div>
                     </div>
-                    <div className="cv-report-kpi-card">
-                      <div className="cv-report-kpi-label">Assigned Batch</div>
-                      <div className="cv-report-kpi-val" style={{ color: "#4f46e5", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`Batch: ${batchName}\nCourse: ${courseName}`}>
-                        {getShortBatchName(batchName)}
+                    <div className="cv-report-kpi-card" style={{ borderLeft: "3.5px solid #ef4444" }}>
+                      <div className="cv-report-kpi-label">Absent / Not Attended</div>
+                      <div className="cv-report-kpi-val" style={{ color: "#dc2626" }}>
+                        {stats.absent} <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>did not join</span>
                       </div>
                     </div>
-                    <div className="cv-report-kpi-card">
-                      <div className="cv-report-kpi-label">Faculty Mentor</div>
-                      <div className="cv-report-kpi-val" style={{ color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {reportClass.crm_teacher_id || "Unassigned"}
+                    <div className="cv-report-kpi-card" style={{ borderLeft: "3.5px solid #6366f1" }}>
+                      <div className="cv-report-kpi-label">Attendance Rate</div>
+                      <div className="cv-report-kpi-val" style={{ color: "#4f46e5" }}>
+                        {stats.attendanceRate}% <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 500 }}>{reportClass.duration_minutes || 60}m</span>
                       </div>
                     </div>
                   </div>
@@ -3073,107 +3852,198 @@ const LiveClassesHub = () => {
                     )}
                   </div>
 
-                  {/* Section: Attending Students Roster */}
+                  {/* Section: Attending & Expected Students Roster */}
                   <div className="cv-report-section" style={{ marginBottom: 0 }}>
                     <div className="cv-report-students-header">
-                      <div className="cv-report-section-title" style={{ margin: 0 }}>
-                        <Users size={14} style={{ color: "#4f46e5" }} />
-                        Attending Students ({classStudents.length})
+                      <div>
+                        <div className="cv-report-section-title" style={{ margin: 0, marginBottom: "8px" }}>
+                          <Users size={14} style={{ color: "#4f46e5" }} />
+                          Class Attendance &amp; Student Roster ({filteredRoster.length})
+                        </div>
+
+                        {/* 3 Interactive Filter Tabs (All Expected vs Attended vs Absent) */}
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className={`cv-report-tab-pill ${reportFilterTab === "all" ? "active" : ""}`}
+                            onClick={() => setReportFilterTab("all")}
+                          >
+                            All Expected ({stats.expected})
+                          </button>
+                          <button
+                            type="button"
+                            className={`cv-report-tab-pill ${reportFilterTab === "attended" ? "active active-attended" : ""}`}
+                            onClick={() => setReportFilterTab("attended")}
+                          >
+                            <CheckCircle2 size={12} style={{ color: "#10b981" }} />
+                            Attended ({stats.attended})
+                          </button>
+                          <button
+                            type="button"
+                            className={`cv-report-tab-pill ${reportFilterTab === "absent" ? "active active-absent" : ""}`}
+                            onClick={() => setReportFilterTab("absent")}
+                          >
+                            <XCircle size={12} style={{ color: "#ef4444" }} />
+                            Absent / Did Not Attend ({stats.absent})
+                          </button>
+                        </div>
                       </div>
-                      <div style={{ position: "relative", width: "220px" }}>
-                        <Search size={12} style={{ position: "absolute", left: "9px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
-                        <input
-                          type="text"
-                          placeholder="Search students..."
-                          value={classReportSearch}
-                          onChange={(e) => setClassReportSearch(e.target.value)}
-                          style={{
-                            width: "100%",
-                            padding: "5px 10px 5px 28px",
-                            fontSize: "12px",
-                            border: "1px solid #cbd5e1",
-                            borderRadius: "6px",
-                            outline: "none",
-                          }}
-                        />
+
+                      {/* Controls: Batch Filter + Search + EXPORT CSV BUTTON */}
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        {assignedBatchesList.length > 1 && (
+                          <select
+                            value={reportBatchFilter}
+                            onChange={(e) => setReportBatchFilter(e.target.value)}
+                            style={{
+                              fontSize: "12px",
+                              padding: "5px 8px",
+                              borderRadius: "6px",
+                              border: "1px solid #cbd5e1",
+                              background: "#ffffff",
+                              color: "#334155",
+                              outline: "none",
+                            }}
+                          >
+                            <option value="all">All Batches</option>
+                            {assignedBatchesList.map((bn, idx) => {
+                              const name = typeof bn === "string" ? bn : bn.batchname || bn.name;
+                              return <option key={idx} value={name}>{name}</option>;
+                            })}
+                          </select>
+                        )}
+
+                        <div style={{ position: "relative", width: "170px" }}>
+                          <Search size={12} style={{ position: "absolute", left: "9px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+                          <input
+                            type="text"
+                            placeholder="Search student..."
+                            value={classReportSearch}
+                            onChange={(e) => setClassReportSearch(e.target.value)}
+                            style={{
+                              width: "100%",
+                              padding: "5px 10px 5px 28px",
+                              fontSize: "12px",
+                              border: "1px solid #cbd5e1",
+                              borderRadius: "6px",
+                              outline: "none",
+                            }}
+                          />
+                        </div>
+
+                        {/* EXPORT CSV BUTTON */}
+                        <button
+                          type="button"
+                          className="cv-btn-export-csv"
+                          onClick={handleExportAttendanceCSV}
+                          title="Export student attendance list to CSV spreadsheet"
+                        >
+                          <Download size={13} />
+                          Export CSV
+                        </button>
                       </div>
                     </div>
 
-                    <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden" }}>
+                    <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden", maxHeight: "320px", overflowY: "auto" }}>
                       <table className="cv-report-student-table">
                         <thead>
                           <tr>
                             <th>Student Info</th>
-                            <th style={{ width: "130px" }}>Login ID</th>
-                            <th style={{ width: "170px" }}>Contact</th>
-                            <th style={{ width: "120px", textAlign: "center" }}>Status</th>
-                            <th style={{ width: "80px", textAlign: "center" }}>Action</th>
+                            <th style={{ width: "135px" }}>Assigned Batch</th>
+                            <th style={{ width: "160px" }}>Contact</th>
+                            <th style={{ width: "165px", textAlign: "center" }}>Attendance Status</th>
+                            <th style={{ width: "150px" }}>Session Activity</th>
+                            <th style={{ width: "100px", textAlign: "center" }}>Action</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {classStudents.length === 0 ? (
+                          {reportLoading ? (
                             <tr>
-                              <td colSpan={5} style={{ textAlign: "center", padding: "24px", color: "#94a3b8" }}>
-                                No enrolled students match the search criteria.
+                              <td colSpan={6} style={{ textAlign: "center", padding: "30px", color: "#64748b" }}>
+                                <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                                  <RotateCw size={14} className="cv-spinning" /> Loading class attendance report...
+                                </div>
+                              </td>
+                            </tr>
+                          ) : filteredRoster.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} style={{ textAlign: "center", padding: "28px", color: "#94a3b8" }}>
+                                No student records match the active criteria.
                               </td>
                             </tr>
                           ) : (
-                            classStudents.map((std, idx) => {
-                              const isPresent = reportClass.status === "in_progress" || reportClass.status === "completed";
-                              return (
-                                <tr key={std.id || idx}>
-                                  <td>
-                                    <div style={{ fontWeight: 600, color: "#0f172a" }}>{std.name}</div>
-                                    <div style={{ fontSize: "11px", color: "#64748b" }}>Student ID #{std.id}</div>
-                                  </td>
-                                  <td>
-                                    <span style={{ fontFamily: "monospace", fontSize: "11px", color: "#2563eb", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "2px 6px", borderRadius: "4px" }}>
-                                      {std.crm_student_id || `#STD-${std.id}`}
+                            filteredRoster.map((std, idx) => (
+                              <tr key={std.id || idx}>
+                                <td>
+                                  <div style={{ fontWeight: 600, color: "#0f172a" }}>{std.name}</div>
+                                  <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                    Roll: <span style={{ fontFamily: "monospace", color: "#2563eb", fontWeight: 700 }}>{std.roll_number || `#ST-${std.id}`}</span>
+                                  </div>
+                                </td>
+                                <td>
+                                  <span
+                                    className="cv-batch-chip"
+                                    style={{
+                                      background: "#eff6ff",
+                                      borderColor: "#bfdbfe",
+                                      color: "#1d4ed8",
+                                      fontSize: "11px",
+                                      padding: "2px 6px",
+                                    }}
+                                  >
+                                    {std.batch_id && <strong style={{ color: "#2563eb" }}>#{std.batch_id} </strong>}
+                                    <span>{getShortBatchName(std.batch_name)}</span>
+                                  </span>
+                                </td>
+                                <td>
+                                  <div style={{ fontSize: "12px", color: "#334155" }}>{std.email || "-"}</div>
+                                  {std.contact && (
+                                    <div style={{ fontSize: "11px", color: "#64748b" }}>📞 {std.contact}</div>
+                                  )}
+                                </td>
+                                <td style={{ textAlign: "center" }}>
+                                  {std.status === "Attended" ? (
+                                    <span className="cv-att-badge-attended">
+                                      <CheckCircle2 size={11} /> Attended
                                     </span>
-                                  </td>
-                                  <td>
-                                    <div style={{ fontSize: "12px", color: "#334155" }}>{std.email || "-"}</div>
-                                    {std.contact && (
-                                      <div style={{ fontSize: "11px", color: "#64748b" }}>📞 {std.contact}</div>
-                                    )}
-                                  </td>
-                                  <td style={{ textAlign: "center" }}>
-                                    <span
-                                      style={{
-                                        display: "inline-flex",
-                                        alignItems: "center",
-                                        gap: "4px",
-                                        fontSize: "10.5px",
-                                        fontWeight: 700,
-                                        padding: "2px 8px",
-                                        borderRadius: "6px",
-                                        background: isPresent ? "#ecfdf5" : "#eff6ff",
-                                        color: isPresent ? "#047857" : "#1d4ed8",
-                                        border: isPresent ? "1px solid #a7f3d0" : "1px solid #bfdbfe",
-                                        borderLeft: isPresent ? "3px solid #10b981" : "3px solid #3b82f6",
-                                      }}
-                                    >
-                                      {isPresent ? "Attended" : "Enrolled"}
+                                  ) : std.status === "Absent" ? (
+                                    <span className="cv-att-badge-absent">
+                                      <XCircle size={11} /> Absent (Did Not Attend)
                                     </span>
-                                  </td>
-                                  <td style={{ textAlign: "center" }}>
-                                    {!isCompleted && reportClass.student_link ? (
-                                      <button
-                                        type="button"
-                                        className="cv-btn-secondary"
-                                        style={{ padding: "3px 7px", fontSize: "11px" }}
-                                        onClick={() => handleCopy(reportClass.student_link, `Student Link for ${std.name}`)}
-                                        title="Copy personalized student join link"
-                                      >
-                                        <Copy size={11} /> Link
-                                      </button>
-                                    ) : (
-                                      <span style={{ color: "#94a3b8", fontSize: "12px" }}>-</span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })
+                                  ) : (
+                                    <span className="cv-att-badge-expected">
+                                      <Clock size={11} /> Expected to Attend
+                                    </span>
+                                  )}
+                                </td>
+                                <td>
+                                  {std.attended ? (
+                                    <div>
+                                      <div style={{ fontSize: "11.5px", fontWeight: 600, color: "#059669" }}>
+                                        Joined: {std.join_time}
+                                      </div>
+                                      <div style={{ fontSize: "10.5px", color: "#64748b" }}>
+                                        Duration: {std.duration_minutes} mins
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div style={{ fontSize: "11px", color: "#dc2626" }}>
+                                      {std.remarks || "Did not join session"}
+                                    </div>
+                                  )}
+                                </td>
+                                <td style={{ textAlign: "center" }}>
+                                  <button
+                                    type="button"
+                                    className="cv-btn-att-toggle"
+                                    onClick={() => handleToggleStudentAttendance(std)}
+                                    title={std.attended ? "Click to mark as Absent" : "Click to mark as Present"}
+                                  >
+                                    {std.attended ? "Mark Absent" : "Mark Present"}
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
                           )}
                         </tbody>
                       </table>

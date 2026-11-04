@@ -8,7 +8,7 @@ import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import Select from "react-select";
 import { standard38SelectStyles, } from "../components/common/ReactSelectStyles";
 import "./UserLogFilePage.css";
-const UserLogFilePage = ({ isEmbedded = false }) => {
+const UserLogFilePage = ({ isEmbedded = false, embedded = false }) => {
     // Format dates matching DD-MM-YYYY
     const getTodayFormatted = () => {
         const d = new Date();
@@ -132,7 +132,8 @@ const UserLogFilePage = ({ isEmbedded = false }) => {
         setSelectedIds((prev) => prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]);
     };
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
-    const content = (<div className="audit-log-page">
+    const isEmbed = Boolean(isEmbedded || embedded);
+    const content = (<div className={`audit-log-page ${isEmbed ? "embedded-audit-page" : ""}`}>
       {/* 1. Header Banner */}
       <div className="audit-banner-card">
         <div className="audit-banner-left">
@@ -330,7 +331,7 @@ const UserLogFilePage = ({ isEmbedded = false }) => {
           </div>)}
       </div>
     </div>);
-    if (isEmbedded) {
+    if (isEmbed) {
         return content;
     }
     return (<AdminLayout pageName="Audit Log Files">

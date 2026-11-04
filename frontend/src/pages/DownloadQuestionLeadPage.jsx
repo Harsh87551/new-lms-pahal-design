@@ -108,6 +108,22 @@ const DownloadQuestionLeadPage = () => {
             {totalPages > 1 && renderPaginationButtons()}
           </div>
 
+          {/* LMS-Style Status Legend Bar */}
+          <div className="lead-table-header-bar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", background: "#f8fafc", border: "1px solid #d2d6de", borderBottom: "none", borderRadius: "4px 4px 0 0", marginTop: "10px" }}>
+            <div className="cv-legend-container">
+              <span className="cv-legend-title">STATUS:</span>
+              <span className="cv-legend-item">
+                <span className="cv-legend-dot cv-legend-dot-active" /> Touched
+              </span>
+              <span className="cv-legend-item">
+                <span className="cv-legend-dot cv-legend-dot-disabled" /> Untouched
+              </span>
+            </div>
+            <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
+              Total: <b style={{ color: "#1e293b" }}>{total}</b> Leads
+            </div>
+          </div>
+
           {/* Table Container */}
           <div className="dq-table-responsive">
             {loading ? (<div className="dq-state-msg">
@@ -131,8 +147,16 @@ const DownloadQuestionLeadPage = () => {
                   {leads.map((lead, index) => {
                 const sn = total - ((page - 1) * pageSize + index);
                 const isEven = index % 2 === 1;
-                return (<tr key={lead.ID || index} className="tcontent" style={{ backgroundColor: isEven ? "#F8F8FF" : "#ffffff" }}>
-                        <td className="col-sn" style={{ textAlign: "center" }}>
+                const isUntouched = String(lead.status) === "0" || !lead.status || (lead.leadstatus || "").toLowerCase() === "untouched";
+                return (<tr key={lead.ID || index} className={`tcontent ${isUntouched ? "untouched" : "touched"}`} style={{ backgroundColor: isEven ? "#F8F8FF" : "#ffffff" }}>
+                        <td className="col-sn" style={{ textAlign: "center", position: "relative", width: "50px" }}>
+                          <span
+                            className="cv-row-status-strip"
+                            style={{
+                              backgroundColor: isUntouched ? "#ef4444" : "#10b981",
+                            }}
+                            title={isUntouched ? "Status: Untouched" : "Status: Touched"}
+                          />
                           <b>{sn}</b>
                         </td>
                         <td className="col-date" style={{ textAlign: "center" }}>
