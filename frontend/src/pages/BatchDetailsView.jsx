@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
   Layers,
+  Copy,
   Search,
   Plus,
   Pencil,
@@ -44,13 +45,72 @@ import {
   UserX,
   ExternalLink,
   FileBarChart2,
+  Globe,
 } from "lucide-react";
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showCascadeDeleteConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
+import Select from "react-select";
+import {
+  modalFormSelectStyles,
+  toolbarFilterSelectStyles,
+  paginationSelectStyles,
+} from "../components/common/ReactSelectStyles";
 import "./CoursesView.css";
 import "./BatchDetailsView.css";
+
+// Compact select styles for batch modals
+const compactModalSelectStyles = {
+  ...modalFormSelectStyles,
+  control: (base, state) => ({
+    ...base,
+    minHeight: "33px",
+    height: "33px",
+    borderRadius: "6px",
+    borderColor: state.isFocused ? "#3b82f6" : "#cbd5e1",
+    boxShadow: state.isFocused ? "0 0 0 2px rgba(59, 130, 246, 0.18)" : "none",
+    fontSize: "12px",
+    backgroundColor: "#ffffff",
+    "&:hover": {
+      borderColor: state.isFocused ? "#3b82f6" : "#94a3b8",
+    },
+  }),
+  valueContainer: (base) => ({
+    ...base,
+    height: "33px",
+    padding: "0 8px",
+  }),
+  singleValue: (base) => ({
+    ...base,
+    fontSize: "12px",
+    color: "#0f172a",
+  }),
+  input: (base) => ({
+    ...base,
+    margin: "0",
+    padding: "0",
+    fontSize: "12px",
+  }),
+  placeholder: (base) => ({
+    ...base,
+    fontSize: "12px",
+    color: "#94a3b8",
+  }),
+  indicatorsContainer: (base) => ({
+    ...base,
+    height: "33px",
+  }),
+  dropdownIndicator: (base) => ({
+    ...base,
+    padding: "2px 6px",
+  }),
+  option: (base, state) => ({
+    ...base,
+    fontSize: "12px",
+    padding: "6px 10px",
+  }),
+};
 
 // Diverse, harmonious color palettes for avatar badges
 const AVATAR_PALETTES = [
@@ -91,6 +151,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
   const [statusFilter, setStatusFilter] = useState("all"); // 'all' | 'active' | 'inactive'
   const [typeFilter, setTypeFilter] = useState("all"); // 'all' | 'online' | 'offline'
   const [courseFilter, setCourseFilter] = useState("all"); // 'all' | string
+  const [webFilter, setWebFilter] = useState("all"); // 'all' | 'published' | 'unpublished'
   const [sortBy, setSortBy] = useState("id-desc"); // 'id-desc' | 'order-asc' | 'name-asc' | 'fee-desc'
   const [selectedIds, setSelectedIds] = useState([]);
 
@@ -100,7 +161,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [createMode, setCreateMode] = useState("single"); // 'single' | 'bulk'
+  const [createMode, setCreateMode] = useState("single"); // 'single' | 'bulk' | 'copy'
+  const [selectedCopyBatchId, setSelectedCopyBatchId] = useState("");
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
 
@@ -128,14 +190,24 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
   const [formFaculty, setFormFaculty] = useState("");
   const [formCenter, setFormCenter] = useState("");
   const [formYear, setFormYear] = useState("2026-27");
+  const [formStartDate, setFormStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [formEndDate, setFormEndDate] = useState("");
   const [formBatchType, setFormBatchType] = useState("Online Batch");
   const [formSortOrder, setFormSortOrder] = useState(1);
   const [formStatus, setFormStatus] = useState(1);
+  const [formPublishedWeb, setFormPublishedWeb] = useState("Published"); // 'Published' | 'Unpublished'
+  const [formDescription, setFormDescription] = useState("");
 
   // Bulk Batches text states
   const [bulkPackage, setBulkPackage] = useState("");
   const [bulkBatchType, setBulkBatchType] = useState("Online Batch");
   const [bulkYear, setBulkYear] = useState("2026-27");
+  const [bulkStartDate, setBulkStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [bulkEndDate, setBulkEndDate] = useState("");
+  const [bulkFees, setBulkFees] = useState("");
+  const [bulkCenter, setBulkCenter] = useState("");
+  const [bulkPublishedWeb, setBulkPublishedWeb] = useState("Published"); // 'Published' | 'Unpublished'
+  const [bulkDescription, setBulkDescription] = useState("");
   const [bulkBatchesText, setBulkBatchesText] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -154,9 +226,11 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     try {
       const res = await crmAPI.getOperationalSettings();
       if (res.data?.success) {
+        let loadedCourses = [];
         if (res.data.courses) {
-          setCoursesRawList(res.data.courses);
-          const cNames = res.data.courses
+          loadedCourses = res.data.courses;
+          setCoursesRawList(loadedCourses);
+          const cNames = loadedCourses
             .map((c) => c.coursename?.trim())
             .filter(Boolean);
           setCourseOptions(Array.from(new Set(cNames)));
@@ -168,7 +242,18 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           setBranchOptions(Array.from(new Set(bNames)));
         }
         if (res.data.batches) {
-          const list = [...res.data.batches];
+          const list = res.data.batches.map((b) => {
+            let cName = (b.coursename || b.package || "").trim();
+            if (!cName && b.course) {
+              const matchedC = loadedCourses.find((c) => String(c.ID) === String(b.course));
+              if (matchedC) cName = (matchedC.coursename || "").trim();
+            }
+            return {
+              ...b,
+              coursename: cName,
+              package: b.package || cName,
+            };
+          });
           // Sort descending by ID initially
           list.sort((a, b) => b.ID - a.ID);
           setBatches(list);
@@ -200,6 +285,20 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     () => batches.filter((s) => Number(s.status) === 0).length,
     [batches]
   );
+  const publishedWebCount = useMemo(
+    () =>
+      batches.filter(
+        (s) => (s.published_web || "Published").toLowerCase() === "published"
+      ).length,
+    [batches]
+  );
+  const unpublishedWebCount = useMemo(
+    () =>
+      batches.filter(
+        (s) => (s.published_web || "").toLowerCase() === "unpublished"
+      ).length,
+    [batches]
+  );
   const onlineCount = useMemo(
     () =>
       batches.filter((s) =>
@@ -223,6 +322,20 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         // Status filter
         if (statusFilter === "active" && Number(item.status) !== 1) return false;
         if (statusFilter === "inactive" && Number(item.status) !== 0) return false;
+
+        // Web Publishing filter
+        if (
+          webFilter === "published" &&
+          (item.published_web || "Published").toLowerCase() !== "published"
+        ) {
+          return false;
+        }
+        if (
+          webFilter === "unpublished" &&
+          (item.published_web || "").toLowerCase() !== "unpublished"
+        ) {
+          return false;
+        }
 
         // Delivery Mode filter
         if (
@@ -282,12 +395,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         // Default: ID desc
         return b.ID - a.ID;
       });
-  }, [batches, statusFilter, typeFilter, courseFilter, debouncedSearch, sortBy]);
+  }, [batches, statusFilter, webFilter, typeFilter, courseFilter, debouncedSearch, sortBy]);
 
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, typeFilter, courseFilter, debouncedSearch, sortBy]);
+  }, [statusFilter, webFilter, typeFilter, courseFilter, debouncedSearch, sortBy]);
 
   // Pagination calculation
   const totalPages = Math.ceil(filteredBatches.length / pageSize) || 1;
@@ -343,6 +456,50 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       return words[0].slice(0, 2).toUpperCase();
     }
     return (words[0][0] + words[1][0]).toUpperCase();
+  };
+
+  // Calculate human-readable duration between batch start date and end date
+  const calculateDuration = (startStr, endStr) => {
+    if (!startStr || !endStr) return null;
+    const s = new Date(startStr);
+    const e = new Date(endStr);
+    if (isNaN(s.getTime()) || isNaN(e.getTime())) return null;
+    const diffMs = e.getTime() - s.getTime();
+    if (diffMs < 0) {
+      return { isEnded: true, text: "End date precedes start date", days: 0 };
+    }
+    const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+    if (diffDays === 0) return { text: "1 Day (Masterclass)", days: 1, months: 0 };
+    if (diffDays < 30) return { text: `${diffDays} Days`, days: diffDays, months: 0 };
+    const roundedMonths = Math.round(diffDays / 30.44);
+    const monthText =
+      roundedMonths >= 12
+        ? `${(diffDays / 365).toFixed(1)} Years (${roundedMonths} Mos)`
+        : `${roundedMonths} Months (~${diffDays} Days)`;
+    return { text: monthText, days: diffDays, months: roundedMonths };
+  };
+
+  // Quick preset helper to add months to start date
+  const applyDurationPreset = (months, isBulk = false) => {
+    const baseDateStr = isBulk ? bulkStartDate : formStartDate;
+    const base = baseDateStr ? new Date(baseDateStr) : new Date();
+    if (isNaN(base.getTime())) return;
+    const target = new Date(base);
+    target.setMonth(target.getMonth() + months);
+    const targetStr = target.toISOString().slice(0, 10);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (isBulk) {
+      setBulkEndDate(targetStr);
+      if (targetStr < todayStr) {
+        setBulkPublishedWeb("Unpublished");
+      }
+    } else {
+      setFormEndDate(targetStr);
+      if (targetStr < todayStr) {
+        setFormStatus(0);
+        setFormPublishedWeb("Unpublished");
+      }
+    }
   };
 
   // Format currency
@@ -634,37 +791,145 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     );
   }, [classAttendanceRoster, rosterSearch]);
 
+  // Helper to resolve the course name of a batch item
+  const resolveBatchCourseName = (b) => {
+    if (!b) return "";
+    if (b.coursename && String(b.coursename).trim()) return String(b.coursename).trim();
+    if (b.package && String(b.package).trim()) return String(b.package).trim();
+    if (b.course) {
+      const match = coursesRawList.find(
+        (c) => String(c.ID) === String(b.course) || (c.coursename || "").trim().toLowerCase() === String(b.course).trim().toLowerCase()
+      );
+      if (match && match.coursename) return match.coursename.trim();
+    }
+    return "";
+  };
+
+  // Handle selecting a batch to clone/copy
+  const handleCopyBatchSelect = (batchId) => {
+    setSelectedCopyBatchId(batchId);
+    if (!batchId) return;
+    const found = batches.find((b) => String(b.ID) === String(batchId));
+    if (found) {
+      const today = new Date().toISOString().slice(0, 10);
+      const copiedCourse = resolveBatchCourseName(found);
+      setFormName(`${found.batchname} (Copy)`);
+      setFormPackage(copiedCourse);
+      setFormFees(found.fees ? String(found.fees) : "");
+      setFormFaculty(found.faculty || "");
+      setFormCenter(found.center_name || found.center || "");
+      setFormYear(found.academic_year || found.year || "2026-27");
+      setFormStartDate(today); // Current date as default for copied batch
+      if (found.start_date && found.end_date) {
+        const s = new Date(found.start_date);
+        const e = new Date(found.end_date);
+        if (!isNaN(s.getTime()) && !isNaN(e.getTime()) && e > s) {
+          const diffDays = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+          const newEnd = new Date();
+          newEnd.setDate(newEnd.getDate() + diffDays);
+          setFormEndDate(newEnd.toISOString().slice(0, 10));
+        } else {
+          setFormEndDate("");
+        }
+      } else {
+        setFormEndDate("");
+      }
+      setFormBatchType(found.batch_type || "Online Batch");
+      setFormSortOrder(Number(found.sortorder ?? 1));
+      setFormStatus(Number(found.status ?? 1));
+      setFormPublishedWeb(found.published_web || "Published");
+      setFormDescription(found.description || "");
+    }
+  };
+
+  // Quick Copy batch from table row action
+  const handleQuickCopyBatch = (batchItem) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const copiedCourse = resolveBatchCourseName(batchItem);
+    setCreateMode("copy");
+    setSelectedCopyBatchId(batchItem.ID);
+    setFormName(`${batchItem.batchname} (Copy)`);
+    setFormPackage(copiedCourse);
+    setFormFees(batchItem.fees ? String(batchItem.fees) : "");
+    setFormFaculty(batchItem.faculty || "");
+    setFormCenter(batchItem.center_name || batchItem.center || "");
+    setFormYear(batchItem.academic_year || batchItem.year || "2026-27");
+    setFormStartDate(today); // Current date as default
+    if (batchItem.start_date && batchItem.end_date) {
+      const s = new Date(batchItem.start_date);
+      const e = new Date(batchItem.end_date);
+      if (!isNaN(s.getTime()) && !isNaN(e.getTime()) && e > s) {
+        const diffDays = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+        const newEnd = new Date();
+        newEnd.setDate(newEnd.getDate() + diffDays);
+        setFormEndDate(newEnd.toISOString().slice(0, 10));
+      } else {
+        setFormEndDate("");
+      }
+    } else {
+      setFormEndDate("");
+    }
+    setFormBatchType(batchItem.batch_type || "Online Batch");
+    setFormSortOrder(Number(batchItem.sortorder ?? 1));
+    setFormStatus(Number(batchItem.status ?? 1));
+    setFormPublishedWeb(batchItem.published_web || "Published");
+    setFormDescription(batchItem.description || "");
+    setShowCreateModal(true);
+  };
+
   // Open Create Modal
   const openCreateModal = (mode = "single") => {
+    const today = new Date().toISOString().slice(0, 10);
     setCreateMode(mode);
-    setFormName("");
-    setFormPackage(courseOptions[0] || "");
-    setFormFees("");
-    setFormFaculty("");
-    setFormCenter(branchOptions[0] || "Head Office");
-    setFormYear("2026-27");
-    setFormBatchType("Online Batch");
-    setFormSortOrder(1);
-    setFormStatus(1);
+    setSelectedCopyBatchId("");
+    if (mode === "copy" && batches.length > 0) {
+      handleCopyBatchSelect(batches[0].ID);
+    } else {
+      setFormName("");
+      setFormPackage(courseOptions[0] || "");
+      setFormFees("");
+      setFormFaculty("");
+      setFormCenter(branchOptions[0] || "Head Office");
+      setFormYear("2026-27");
+      setFormStartDate(today);
+      setFormEndDate("");
+      setFormBatchType("Online Batch");
+      setFormSortOrder(1);
+      setFormStatus(1);
+      setFormPublishedWeb("Published");
+      setFormDescription("");
+    }
     setBulkPackage(courseOptions[0] || "");
     setBulkBatchType("Online Batch");
     setBulkYear("2026-27");
+    setBulkStartDate(today);
+    setBulkEndDate("");
+    setBulkFees("");
+    setBulkCenter(branchOptions[0] || "Head Office");
+    setBulkPublishedWeb("Published");
+    setBulkDescription("");
     setBulkBatchesText("");
     setShowCreateModal(true);
   };
 
   // Open Edit Modal
   const openEditModal = (item) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const courseName = resolveBatchCourseName(item);
     setEditingItem(item);
     setFormName(item.batchname || "");
-    setFormPackage(item.coursename || item.package || "");
+    setFormPackage(courseName);
     setFormFees(item.fees || "");
     setFormFaculty(item.faculty || "");
     setFormCenter(item.center_name || "");
     setFormYear(item.year || "2026-27");
+    setFormStartDate(item.start_date || today);
+    setFormEndDate(item.end_date || "");
     setFormBatchType(item.batch_type || "Online Batch");
     setFormSortOrder(item.sortorder ?? 1);
     setFormStatus(Number(item.status));
+    setFormPublishedWeb(item.published_web || "Published");
+    setFormDescription(item.description || "");
     setShowEditModal(true);
   };
 
@@ -691,9 +956,13 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         faculty: formFaculty.trim(),
         center_name: formCenter.trim(),
         year: formYear.trim(),
+        start_date: formStartDate,
+        end_date: formEndDate || null,
         batch_type: formBatchType.trim(),
         sortorder: Number(formSortOrder) || 1,
         status: Number(formStatus),
+        published_web: formPublishedWeb || "Published",
+        description: formDescription.trim() || "",
       });
 
       if (res.data?.success) {
@@ -727,20 +996,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
     setSubmitting(true);
     try {
-      const matchedCourse = coursesRawList.find(
-        (c) => c.coursename?.toLowerCase() === bulkPackage.trim().toLowerCase()
-      );
-      const courseId = matchedCourse ? matchedCourse.ID : 0;
-
       const res = await crmAPI.createBatch({
         batches: rawLines,
-        package: bulkPackage.trim(),
-        course: courseId,
-        batch_type: bulkBatchType.trim(),
-        year: bulkYear.trim(),
-        fees: "0",
-        status: 1,
-        sortorder: 1,
       });
 
       if (res.data?.success) {
@@ -784,9 +1041,13 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         faculty: formFaculty.trim(),
         center_name: formCenter.trim(),
         year: formYear.trim(),
+        start_date: formStartDate,
+        end_date: formEndDate || null,
         batch_type: formBatchType.trim(),
         sortorder: Number(formSortOrder),
         status: Number(formStatus),
+        published_web: formPublishedWeb || "Published",
+        description: formDescription.trim() || "",
       });
 
       if (res.data?.success) {
@@ -806,16 +1067,49 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     }
   };
 
+  // Quick toggle website publishing status for single batch
+  const handleToggleWebPublish = async (item) => {
+    const isCurrentlyPub = (item.published_web || "Published").toLowerCase() === "published";
+    const newWebStatus = isCurrentlyPub ? "Unpublished" : "Published";
+    const updates = { published_web: newWebStatus };
+    if (newWebStatus === "Published" && Number(item.status) === 0) {
+      updates.status = 1;
+    }
+
+    try {
+      await crmAPI.updateBatch(item.ID, updates);
+      setBatches((prev) =>
+        prev.map((b) => (b.ID === item.ID ? { ...b, ...updates } : b))
+      );
+      showToast(
+        "success",
+        newWebStatus === "Published"
+          ? (Number(item.status) === 0 ? `Batch Activated & Published on Website` : `Batch Published on Website`)
+          : `Batch Unpublished from Website`
+      );
+      if (onRefresh) onRefresh();
+    } catch (err) {
+      console.error("Toggle batch web publishing error:", err);
+      showToast("error", "Failed to update web publishing status");
+    }
+  };
+
   // Quick toggle status for single batch
   const handleToggleStatus = async (item) => {
     const newStatus = Number(item.status) === 1 ? 0 : 1;
     const actionText = newStatus === 1 ? "Active" : "Inactive";
+    const newPublishedWeb = newStatus === 0 ? "Unpublished" : item.published_web || "Published";
     try {
-      await crmAPI.updateBatch(item.ID, { status: newStatus });
+      await crmAPI.updateBatch(item.ID, { status: newStatus, published_web: newPublishedWeb });
       setBatches((prev) =>
-        prev.map((c) => (c.ID === item.ID ? { ...c, status: newStatus } : c))
+        prev.map((c) => (c.ID === item.ID ? { ...c, status: newStatus, published_web: newPublishedWeb } : c))
       );
-      showToast("success", `Batch status set to ${actionText}`);
+      showToast(
+        "success",
+        newStatus === 1
+          ? `Batch status set to Active`
+          : `Batch set to Inactive and automatically Unpublished`
+      );
       if (onRefresh) onRefresh();
     } catch (err) {
       console.error("Toggle batch status error:", err);
@@ -911,6 +1205,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       setStatusFilter("all");
       setTypeFilter("all");
       setCourseFilter("all");
+      setWebFilter("all");
     } else if (filterType === "active") {
       setStatusFilter((prev) => (prev === "active" ? "all" : "active"));
     } else if (filterType === "inactive") {
@@ -939,6 +1234,16 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       >
         <Plus size={16} strokeWidth={2.5} />
         <span>Create Batch</span>
+      </button>
+      <button
+        type="button"
+        className="btn-dash-refresh"
+        onClick={() => openCreateModal("copy")}
+        title="Clone existing batch configurations"
+        style={{ color: "#2563eb", borderColor: "#bfdbfe" }}
+      >
+        <Copy size={15} style={{ color: "#2563eb" }} />
+        <span>Copy Batch</span>
       </button>
     </div>
   );
@@ -982,7 +1287,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         {/* Card 1: TOTAL BATCHES */}
         <div
           className={`cv-kpi-card cv-card-blue ${
-            statusFilter === "all" && typeFilter === "all" && courseFilter === "all"
+            statusFilter === "all" && typeFilter === "all" && courseFilter === "all" && webFilter === "all"
               ? "cv-card-selected"
               : ""
           }`}
@@ -993,8 +1298,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">TOTAL BATCHES</span>
-            <span className="cv-kpi-chip cv-chip-blue">
-              <Layers size={11} /> All Records
+            <span className="cv-kpi-chip cv-chip-blue" title={`${publishedWebCount} Published on Website, ${unpublishedWebCount} Unpublished`}>
+              <Globe size={11} /> {publishedWebCount} On Web
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
@@ -1106,61 +1411,123 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           {/* Status Dropdown */}
           <div className="cv-select-wrap">
             <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="all">All Statuses</option>
-              <option value="active">Active Only</option>
-              <option value="inactive">Inactive Only</option>
-            </select>
+            <Select
+              styles={toolbarFilterSelectStyles}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              isSearchable={false}
+              options={[
+                { value: "all", label: "All Statuses" },
+                { value: "active", label: "Active Only" },
+                { value: "inactive", label: "Inactive Only" },
+              ]}
+              value={{
+                value: statusFilter,
+                label:
+                  statusFilter === "active"
+                    ? "Active Only"
+                    : statusFilter === "inactive"
+                    ? "Inactive Only"
+                    : "All Statuses",
+              }}
+              onChange={(opt) => setStatusFilter(opt ? opt.value : "all")}
+            />
           </div>
 
           {/* Delivery Mode Dropdown */}
           <div className="cv-select-wrap">
             <Tag size={13} className="cv-select-lead-icon cv-lead-purple" />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-            >
-              <option value="all">All Delivery Modes</option>
-              <option value="online">Online Batches</option>
-              <option value="offline">Classroom Regular</option>
-            </select>
+            <Select
+              styles={toolbarFilterSelectStyles}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              isSearchable={false}
+              options={[
+                { value: "all", label: "All Delivery Modes" },
+                { value: "online", label: "Online Batches" },
+                { value: "offline", label: "Classroom Regular" },
+              ]}
+              value={{
+                value: typeFilter,
+                label:
+                  typeFilter === "online"
+                    ? "Online Batches"
+                    : typeFilter === "offline"
+                    ? "Classroom Regular"
+                    : "All Delivery Modes",
+              }}
+              onChange={(opt) => setTypeFilter(opt ? opt.value : "all")}
+            />
           </div>
 
           {/* Associated Course Filter Dropdown */}
           <div className="cv-select-wrap">
             <BookOpen size={13} className="cv-select-lead-icon cv-lead-teal" />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={courseFilter}
-              onChange={(e) => setCourseFilter(e.target.value)}
-            >
-              <option value="all">All Courses</option>
-              {courseOptions.map((cName) => (
-                <option key={cName} value={cName}>
-                  {cName}
-                </option>
-              ))}
-            </select>
+            <Select
+              styles={toolbarFilterSelectStyles}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              isSearchable={true}
+              options={[
+                { value: "all", label: "All Courses" },
+                ...courseOptions.map((cName) => ({ value: cName, label: cName })),
+              ]}
+              value={{
+                value: courseFilter,
+                label: courseFilter === "all" ? "All Courses" : courseFilter,
+              }}
+              onChange={(opt) => setCourseFilter(opt ? opt.value : "all")}
+            />
+          </div>
+
+          {/* Website Publishing Filter Dropdown */}
+          <div className="cv-select-wrap">
+            <Globe size={13} className="cv-select-lead-icon cv-lead-blue" />
+            <Select
+              styles={toolbarFilterSelectStyles}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              isSearchable={false}
+              options={[
+                { value: "all", label: "All Web Status" },
+                { value: "published", label: "Published on Web" },
+                { value: "unpublished", label: "Unpublished Only" },
+              ]}
+              value={{
+                value: webFilter,
+                label:
+                  webFilter === "published"
+                    ? "Published on Web"
+                    : webFilter === "unpublished"
+                    ? "Unpublished Only"
+                    : "All Web Status",
+              }}
+              onChange={(opt) => setWebFilter(opt ? opt.value : "all")}
+            />
           </div>
 
           {/* Sort By Dropdown */}
           <div className="cv-select-wrap">
             <ArrowUpDown size={13} className="cv-select-lead-icon cv-lead-blue" />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-            >
-              <option value="id-desc">Latest First (ID)</option>
-              <option value="order-asc">Order (Low to High)</option>
-              <option value="name-asc">Name (A-Z)</option>
-              <option value="fee-desc">Fee (High to Low)</option>
-            </select>
+            <Select
+              styles={toolbarFilterSelectStyles}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              isSearchable={false}
+              options={[
+                { value: "id-desc", label: "Latest First (ID)" },
+                { value: "order-asc", label: "Order (Low to High)" },
+                { value: "name-asc", label: "Name (A-Z)" },
+                { value: "fee-desc", label: "Fee (High to Low)" },
+              ]}
+              value={{
+                value: sortBy,
+                label:
+                  sortBy === "order-asc"
+                    ? "Order (Low to High)"
+                    : sortBy === "name-asc"
+                    ? "Name (A-Z)"
+                    : sortBy === "fee-desc"
+                    ? "Fee (High to Low)"
+                    : "Latest First (ID)",
+              }}
+              onChange={(opt) => setSortBy(opt ? opt.value : "id-desc")}
+            />
           </div>
 
           {/* Refresh Button */}
@@ -1269,7 +1636,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 <th className="cv-th-fees">
                   <span className="cv-th-content">
                     <Banknote size={13} className="cv-th-icon cv-icon-teal" />
-                    BATCH FEE &amp; COLLECTIONS
+                    BATCH FEE
                   </span>
                 </th>
                 <th className="cv-th-actions">
@@ -1304,6 +1671,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       <p>Try adjusting your search keywords or filter criteria.</p>
                       {(search ||
                         statusFilter !== "all" ||
+                        webFilter !== "all" ||
                         typeFilter !== "all" ||
                         courseFilter !== "all") && (
                         <button
@@ -1312,6 +1680,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                           onClick={() => {
                             setSearch("");
                             setStatusFilter("all");
+                            setWebFilter("all");
                             setTypeFilter("all");
                             setCourseFilter("all");
                           }}
@@ -1379,6 +1748,25 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                             <span className="cv-course-name" title={item.batchname}>
                               {item.batchname}
                             </span>
+                            {item.description && (
+                              <p
+                                style={{
+                                  fontSize: "11.5px",
+                                  color: "#64748b",
+                                  margin: "2px 0 3px 0",
+                                  lineHeight: 1.35,
+                                  display: "-webkit-box",
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: "vertical",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  maxWidth: "340px",
+                                }}
+                                title={item.description}
+                              >
+                                {item.description}
+                              </p>
+                            )}
                             <div className="cv-course-meta" style={{ whiteSpace: "nowrap", flexWrap: "nowrap" }}>
                               <span
                                 className="cv-meta-pill"
@@ -1425,6 +1813,27 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                                   </span>
                                 </>
                               )}
+                              {(item.start_date || item.end_date) && (
+                                <>
+                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
+                                  <span
+                                    className={
+                                      item.end_date && item.end_date < new Date().toISOString().slice(0, 10)
+                                        ? "cv-meta-date-ended"
+                                        : "cv-meta-date-active"
+                                    }
+                                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                                    title={`Batch Schedule: ${item.start_date || "Start"} ${item.end_date ? `to ${item.end_date}` : "(Ongoing)"}`}
+                                  >
+                                    <Calendar size={10} style={{ display: "inline", marginRight: 3 }} />
+                                    {item.start_date || "—"}
+                                    {item.end_date ? ` → ${item.end_date}` : " (Ongoing)"}
+                                    {item.end_date && item.end_date < new Date().toISOString().slice(0, 10) && (
+                                      <span style={{ marginLeft: 4, fontWeight: 700, color: "#dc2626" }}>[Ended]</span>
+                                    )}
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1432,21 +1841,34 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                       {/* Course / Package */}
                       <td className="cv-td-package">
-                        {item.coursename || item.package ? (
-                          <span
-                            className="cv-course-pill"
-                            title={`Filter batches for ${item.coursename || item.package}`}
-                            style={{ cursor: "pointer" }}
-                            onClick={() => setCourseFilter(item.coursename || item.package)}
+                        <div style={{ display: "flex", flexDirection: "column", gap: "5px", alignItems: "flex-start" }}>
+                          {resolveBatchCourseName(item) ? (
+                            <span
+                              className="cv-course-pill"
+                              title={`Filter batches for ${resolveBatchCourseName(item)}`}
+                              style={{ cursor: "pointer" }}
+                              onClick={() => setCourseFilter(resolveBatchCourseName(item))}
+                            >
+                              <BookOpen size={12} style={{ color: "#16a34a" }} />
+                              <span>{resolveBatchCourseName(item)}</span>
+                            </span>
+                          ) : (
+                            <span className="cv-course-pill cv-course-pill-empty">
+                              General Design
+                            </span>
+                          )}
+
+                          {/* 1-Click Interactive Web Publish Toggle Badge */}
+                          <button
+                            type="button"
+                            className={`cv-web-publish-badge ${(item.published_web || "Published").toLowerCase() === "published" ? "published" : "unpublished"}`}
+                            onClick={() => handleToggleWebPublish(item)}
+                            title={`Click to ${(item.published_web || "Published").toLowerCase() === "published" ? "Unpublish from" : "Publish on"} Website`}
                           >
-                            <BookOpen size={12} style={{ color: "#16a34a" }} />
-                            <span>{item.coursename || item.package}</span>
-                          </span>
-                        ) : (
-                          <span className="cv-course-pill cv-course-pill-empty">
-                            General Design
-                          </span>
-                        )}
+                            <Globe size={11} />
+                            <span>{(item.published_web || "Published").toLowerCase() === "published" ? "Published on Web" : "Unpublished"}</span>
+                          </button>
+                        </div>
                       </td>
 
                       {/* Faculty Mentor & Campus */}
@@ -1509,6 +1931,22 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         <div className="cv-actions-row">
                           <button
                             type="button"
+                            className={`cv-action-btn ${(item.published_web || "Published").toLowerCase() === "published" ? "cv-action-web-pub" : "cv-action-web-unpub"}`}
+                            onClick={() => handleToggleWebPublish(item)}
+                            title={(item.published_web || "Published").toLowerCase() === "published" ? "Published on Web (Click to Unpublish)" : "Unpublished (Click to Publish on Web)"}
+                          >
+                            <Globe size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-copy"
+                            onClick={() => handleQuickCopyBatch(item)}
+                            title="Copy / Clone this batch immediately"
+                          >
+                            <Copy size={14} />
+                          </button>
+                          <button
+                            type="button"
                             className="cv-action-btn cv-action-report"
                             onClick={() => handleOpenBatchReport(item, "students")}
                             title="Batch Report"
@@ -1554,19 +1992,24 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               </span>
               <div className="cv-page-size-selector">
                 <span>Per page:</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setCurrentPage(1);
+                <Select
+                  styles={paginationSelectStyles}
+                  menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                  isSearchable={false}
+                  options={[
+                    { value: 10, label: "10" },
+                    { value: 15, label: "15" },
+                    { value: 25, label: "25" },
+                    { value: 50, label: "50" },
+                  ]}
+                  value={{ value: pageSize, label: String(pageSize) }}
+                  onChange={(opt) => {
+                    if (opt) {
+                      setPageSize(Number(opt.value));
+                      setCurrentPage(1);
+                    }
                   }}
-                  className="cv-page-select"
-                >
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                </select>
+                />
               </div>
             </div>
 
@@ -1660,6 +2103,11 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       {reportBatch?.year || "2026-27"}
                     </span>
                   </div>
+                  {Boolean(reportBatch?.description || reportData?.batch?.description) && (
+                    <p style={{ margin: "5px 0 0 0", fontSize: "12.5px", color: "#475569", lineHeight: 1.4, maxWidth: "600px" }}>
+                      {reportBatch?.description || reportData?.batch?.description}
+                    </p>
+                  )}
                 </div>
               </div>
               <button
@@ -3119,25 +3567,43 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       {showCreateModal && (
         <div className="cv-modal-backdrop" onClick={() => setShowCreateModal(false)}>
           <div
-            className="cv-modal-dialog"
+            className="cv-modal-dialog cv-batch-modal-compact"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
           >
             <div className="cv-modal-header">
               <div className="cv-modal-title-group">
-                <div className="cv-modal-icon-badge cv-icon-badge-blue">
-                  <Plus size={18} />
+                <div
+                  className={`cv-modal-icon-badge ${
+                    createMode === "copy"
+                      ? "cv-icon-badge-blue"
+                      : createMode === "bulk"
+                      ? "cv-icon-badge-green"
+                      : "cv-icon-badge-blue"
+                  }`}
+                >
+                  {createMode === "copy" ? (
+                    <Copy size={16} />
+                  ) : createMode === "bulk" ? (
+                    <Layers size={16} />
+                  ) : (
+                    <Plus size={16} />
+                  )}
                 </div>
                 <div>
                   <h3 className="cv-modal-title">
                     {createMode === "single"
                       ? "Create New Academic Batch"
+                      : createMode === "copy"
+                      ? "Copy & Create Academic Batch"
                       : "Bulk Upload Batches"}
                   </h3>
                   <p className="cv-modal-subtitle">
                     {createMode === "single"
                       ? "Configure batch details, mentor, campus, and schedule."
+                      : createMode === "copy"
+                      ? "Select an existing batch to duplicate its parameters."
                       : "Add multiple batches quickly by writing one per line."}
                   </p>
                 </div>
@@ -3168,14 +3634,64 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               >
                 <BookOpen size={14} /> Single Batch
               </button>
+              <button
+                type="button"
+                className={`cv-modal-tab ${createMode === "copy" ? "active" : ""}`}
+                onClick={() => {
+                  setCreateMode("copy");
+                  if (batches.length > 0 && !selectedCopyBatchId) {
+                    handleCopyBatchSelect(batches[0].ID);
+                  }
+                }}
+              >
+                <Copy size={14} className="cv-btn-icon-blue" /> Copy Batch
+              </button>
             </div>
 
-            {createMode === "single" ? (
+            {createMode === "single" || createMode === "copy" ? (
               <form onSubmit={handleCreateBatch} className="cv-modal-form">
                 <div className="cv-modal-body">
+                  {createMode === "copy" && (
+                    <div className="cv-copy-batch-callout">
+                      <div className="cv-copy-callout-header">
+                        <Copy size={12} /> Select Batch to Copy <span style={{ color: "#ef4444" }}>*</span>
+                      </div>
+                      <Select
+                        styles={compactModalSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={true}
+                        placeholder="Search or choose batch to clone..."
+                        options={batches.map((b) => {
+                          const cName = resolveBatchCourseName(b);
+                          return {
+                            value: b.ID,
+                            label: `${b.batchname} (${cName || "General"} • ${b.center_name || "Campus"} • ₹${b.fees || 0})`,
+                          };
+                        })}
+                        value={
+                          selectedCopyBatchId
+                            ? batches
+                                .filter((b) => String(b.ID) === String(selectedCopyBatchId))
+                                .map((b) => {
+                                  const cName = resolveBatchCourseName(b);
+                                  return {
+                                    value: b.ID,
+                                    label: `${b.batchname} (${cName || "General"} • ${b.center_name || "Campus"} • ₹${b.fees || 0})`,
+                                  };
+                                })[0] || null
+                            : null
+                        }
+                        onChange={(opt) => handleCopyBatchSelect(opt ? opt.value : "")}
+                      />
+                      <div className="cv-copy-callout-hint">
+                        💡 All fields are auto-populated from the chosen batch. Just customize the Batch Name!
+                      </div>
+                    </div>
+                  )}
+
                   <div className="cv-form-group">
                     <label className="cv-form-label">
-                      Batch Name <span className="cv-required">*</span>
+                      {createMode === "copy" ? "New Batch Name" : "Batch Name"} <span className="cv-required">*</span>
                     </label>
                     <input
                       type="text"
@@ -3191,11 +3707,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">Associated Course / Package</label>
-                      <select
-                        className="cv-form-select"
-                        value={formPackage}
-                        onChange={(e) => {
-                          const val = e.target.value;
+                      <Select
+                        styles={compactModalSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={true}
+                        placeholder="Select Course"
+                        options={courseOptions.map((c) => ({ value: c, label: c }))}
+                        value={formPackage ? { value: formPackage, label: formPackage } : null}
+                        onChange={(opt) => {
+                          const val = opt ? opt.value : "";
                           setFormPackage(val);
                           const found = coursesRawList.find(
                             (c) => (c.coursename || "").trim().toLowerCase() === val.trim().toLowerCase()
@@ -3204,14 +3724,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                             setFormFees(found.fees);
                           }
                         }}
-                      >
-                        <option value="">Select Course</option>
-                        {courseOptions.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
 
                     <div className="cv-form-group">
@@ -3240,23 +3753,118 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                     <div className="cv-form-group">
                       <label className="cv-form-label">Centre Campus</label>
-                      <select
-                        className="cv-form-select"
-                        value={formCenter}
-                        onChange={(e) => setFormCenter(e.target.value)}
-                      >
-                        <option value="">Select Campus</option>
-                        {branchOptions.map((b) => (
-                          <option key={b} value={b}>
-                            {b}
-                          </option>
-                        ))}
-                        <option value="Online / Remote">Online / Remote</option>
-                      </select>
+                      <Select
+                        styles={compactModalSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={true}
+                        placeholder="Select Campus"
+                        options={[
+                          ...branchOptions.map((b) => ({ value: b, label: b })),
+                          { value: "Online / Remote", label: "Online / Remote" },
+                        ]}
+                        value={formCenter ? { value: formCenter, label: formCenter } : null}
+                        onChange={(opt) => setFormCenter(opt ? opt.value : "")}
+                      />
                     </div>
                   </div>
 
+                  {/* Batch Timeline & Duration Row */}
                   <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                        <label className="cv-form-label" style={{ margin: 0 }}>
+                          Start Date <span className="cv-required">*</span>
+                        </label>
+                        <span style={{ fontSize: "10.5px", color: "#64748b" }}>Default: Today</span>
+                      </div>
+                      <input
+                        type="date"
+                        required
+                        className="cv-form-input"
+                        value={formStartDate}
+                        onChange={(e) => setFormStartDate(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="cv-form-group">
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                        <label className="cv-form-label" style={{ margin: 0 }}>
+                          End Date <span style={{ fontSize: "11px", fontWeight: "normal", color: "#64748b" }}>(Optional)</span>
+                        </label>
+                        <div className="cv-date-presets">
+                          <button
+                            type="button"
+                            className="cv-preset-chip"
+                            onClick={() => applyDurationPreset(3, false)}
+                            title="Set duration to 3 months"
+                          >
+                            +3M
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-preset-chip"
+                            onClick={() => applyDurationPreset(6, false)}
+                            title="Set duration to 6 months"
+                          >
+                            +6M
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-preset-chip"
+                            onClick={() => applyDurationPreset(12, false)}
+                            title="Set duration to 1 year"
+                          >
+                            +1Y
+                          </button>
+                          {formEndDate && (
+                            <button
+                              type="button"
+                              className="cv-preset-clear"
+                              onClick={() => setFormEndDate("")}
+                              title="Clear end date"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="date"
+                        className="cv-form-input"
+                        value={formEndDate}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFormEndDate(val);
+                          const todayStr = new Date().toISOString().slice(0, 10);
+                          if (val && val < todayStr) {
+                            setFormStatus(0);
+                            setFormPublishedWeb("Unpublished");
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Dynamic Duration / Ended Status Indicator */}
+                  {formStartDate && formEndDate && (
+                    <div style={{ marginTop: "-6px", marginBottom: "8px" }}>
+                      {(() => {
+                        const dur = calculateDuration(formStartDate, formEndDate);
+                        const isPast = formEndDate < new Date().toISOString().slice(0, 10);
+                        return isPast ? (
+                          <div className="cv-duration-badge ended">
+                            <Clock size={11} /> ⚠️ Batch Ended ({formEndDate}) — Status set to Inactive &amp; Unpublished
+                          </div>
+                        ) : (
+                          <div className="cv-duration-badge">
+                            <Calendar size={11} /> 📅 Duration: {dur?.text || "Scheduled"} (Active until {formEndDate})
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+
+                  <div className="cv-form-row" style={{ gridTemplateColumns: "1fr 1.2fr 0.8fr" }}>
                     <div className="cv-form-group">
                       <label className="cv-form-label">Academic Year</label>
                       <input
@@ -3270,20 +3878,33 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                     <div className="cv-form-group">
                       <label className="cv-form-label">Delivery Mode</label>
-                      <select
-                        className="cv-form-select"
-                        value={formBatchType}
-                        onChange={(e) => setFormBatchType(e.target.value)}
-                      >
-                        <option value="Online Batch">Online Batch (Live Video)</option>
-                        <option value="Classroom Regular">Classroom Regular (Offline)</option>
-                        <option value="Weekend Masterclass">Weekend Masterclass</option>
-                        <option value="Hybrid (Online + Studio)">Hybrid (Online + Studio)</option>
-                      </select>
+                      <Select
+                        styles={compactModalSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={false}
+                        options={[
+                          { value: "Online Batch", label: "Online Batch (Live Video)" },
+                          { value: "Classroom Regular", label: "Classroom Regular (Offline)" },
+                          { value: "Weekend Masterclass", label: "Weekend Masterclass" },
+                          { value: "Hybrid (Online + Studio)", label: "Hybrid (Online + Studio)" },
+                        ]}
+                        value={{
+                          value: formBatchType,
+                          label:
+                            formBatchType === "Online Batch"
+                              ? "Online Batch (Live Video)"
+                              : formBatchType === "Classroom Regular"
+                              ? "Classroom Regular (Offline)"
+                              : formBatchType === "Weekend Masterclass"
+                              ? "Weekend Masterclass"
+                              : formBatchType === "Hybrid (Online + Studio)"
+                              ? "Hybrid (Online + Studio)"
+                              : formBatchType || "Online Batch (Live Video)",
+                        }}
+                        onChange={(opt) => setFormBatchType(opt ? opt.value : "Online Batch")}
+                      />
                     </div>
-                  </div>
 
-                  <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">Sort Order</label>
                       <input
@@ -3293,18 +3914,70 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         onChange={(e) => setFormSortOrder(e.target.value)}
                       />
                     </div>
+                  </div>
+
+                  <div className="cv-form-row">
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">LMS Status</label>
+                      <Select
+                        styles={compactModalSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={false}
+                        options={[
+                          { value: 1, label: "Active & Open for Enrolment" },
+                          { value: 0, label: "Disabled / Inactive" },
+                        ]}
+                        value={{
+                          value: formStatus,
+                          label: Number(formStatus) === 1 ? "Active & Open for Enrolment" : "Disabled / Inactive",
+                        }}
+                        onChange={(opt) => {
+                          const val = opt ? Number(opt.value) : 1;
+                          setFormStatus(val);
+                          if (val === 0) {
+                            setFormPublishedWeb("Unpublished");
+                          }
+                        }}
+                      />
+                    </div>
 
                     <div className="cv-form-group">
-                      <label className="cv-form-label">Publishing Status</label>
-                      <select
-                        className="cv-form-select"
-                        value={formStatus}
-                        onChange={(e) => setFormStatus(Number(e.target.value))}
-                      >
-                        <option value={1}>Active &amp; Open for Enrolment</option>
-                        <option value={0}>Disabled / Archived</option>
-                      </select>
+                      <label className="cv-form-label">Website Publishing</label>
+                      <Select
+                        styles={compactModalSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={false}
+                        options={[
+                          { value: "Published", label: "🌐 Published on Website" },
+                          { value: "Unpublished", label: "🔒 Unpublished (Hidden from Web)" },
+                        ]}
+                        value={{
+                          value: formPublishedWeb,
+                          label:
+                            formPublishedWeb === "Unpublished"
+                              ? "🔒 Unpublished (Hidden from Web)"
+                              : "🌐 Published on Website",
+                        }}
+                        onChange={(opt) => {
+                          const val = opt ? opt.value : "Published";
+                          setFormPublishedWeb(val);
+                          if (val === "Published" && Number(formStatus) === 0) {
+                            setFormStatus(1);
+                          }
+                        }}
+                      />
                     </div>
+                  </div>
+
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">Batch Description</label>
+                    <textarea
+                      className="cv-form-textarea"
+                      value={formDescription}
+                      onChange={(e) => setFormDescription(e.target.value)}
+                      placeholder="Enter batch schedule notes, special curriculum guidelines, batch-specific instructions..."
+                      rows={2}
+                    />
                   </div>
                 </div>
 
@@ -3322,51 +3995,24 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     className="cv-btn-modal-submit"
                   >
                     <Save size={15} />
-                    <span>{submitting ? "Creating..." : "Save Batch"}</span>
+                    <span>{submitting ? "Creating..." : createMode === "copy" ? "Copy & Create Batch" : "Save Batch"}</span>
                   </button>
                 </div>
               </form>
             ) : (
               <form onSubmit={handleBulkCreate} className="cv-modal-form">
                 <div className="cv-modal-body">
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Assign to Course</label>
-                      <select
-                        className="cv-form-select"
-                        value={bulkPackage}
-                        onChange={(e) => setBulkPackage(e.target.value)}
-                      >
-                        <option value="">Select Course</option>
-                        {courseOptions.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
+                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                      <label className="cv-form-label" style={{ margin: 0 }}>
+                        Batch Names (One per line) <span className="cv-required">*</span>
+                      </label>
+                      <span style={{ fontSize: "11px", fontWeight: "600", color: "#64748b" }}>
+                        {bulkBatchesText.split("\n").filter((l) => l.trim().length > 0).length} batches detected
+                      </span>
                     </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Delivery Mode</label>
-                      <select
-                        className="cv-form-select"
-                        value={bulkBatchType}
-                        onChange={(e) => setBulkBatchType(e.target.value)}
-                      >
-                        <option value="Online Batch">Online Batch</option>
-                        <option value="Classroom Regular">Classroom Regular</option>
-                        <option value="Weekend Masterclass">Weekend Masterclass</option>
-                        <option value="Hybrid (Online + Studio)">Hybrid Mode</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Batch Names (One per line) <span className="cv-required">*</span>
-                    </label>
-                    <p className="cv-form-hint">
-                      Paste or enter each batch name on a separate line.
+                    <p className="cv-form-hint" style={{ marginBottom: "8px" }}>
+                      Paste or enter each batch name on a separate line. All other parameters will be assigned default settings automatically in the database.
                     </p>
                     <textarea
                       required
@@ -3374,7 +4020,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       value={bulkBatchesText}
                       onChange={(e) => setBulkBatchesText(e.target.value)}
                       placeholder={`NID DAT Masterclass 2026 - Batch A\nNID DAT Masterclass 2026 - Batch B\nUCEED Fastrack Evening 2026`}
-                      rows={7}
+                      rows={8}
                       autoFocus
                     />
                   </div>
@@ -3409,7 +4055,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       {showEditModal && editingItem && (
         <div className="cv-modal-backdrop" onClick={() => setShowEditModal(false)}>
           <div
-            className="cv-modal-dialog"
+            className="cv-modal-dialog cv-batch-modal-compact"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -3417,7 +4063,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             <div className="cv-modal-header">
               <div className="cv-modal-title-group">
                 <div className="cv-modal-icon-badge cv-icon-badge-amber">
-                  <Pencil size={18} />
+                  <Pencil size={16} />
                 </div>
                 <div>
                   <h3 className="cv-modal-title">Edit Batch Details</h3>
@@ -3455,11 +4101,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 <div className="cv-form-row">
                   <div className="cv-form-group">
                     <label className="cv-form-label">Associated Course / Package</label>
-                    <select
-                      className="cv-form-select"
-                      value={formPackage}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                    <Select
+                      styles={compactModalSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={true}
+                      placeholder="Select Course"
+                      options={courseOptions.map((c) => ({ value: c, label: c }))}
+                      value={formPackage ? { value: formPackage, label: formPackage } : null}
+                      onChange={(opt) => {
+                        const val = opt ? opt.value : "";
                         setFormPackage(val);
                         const found = coursesRawList.find(
                           (c) => (c.coursename || "").trim().toLowerCase() === val.trim().toLowerCase()
@@ -3468,14 +4118,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                           setFormFees(found.fees);
                         }
                       }}
-                    >
-                      <option value="">Select Course</option>
-                      {courseOptions.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
 
                   <div className="cv-form-group">
@@ -3504,23 +4147,118 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                   <div className="cv-form-group">
                     <label className="cv-form-label">Centre Campus</label>
-                    <select
-                      className="cv-form-select"
-                      value={formCenter}
-                      onChange={(e) => setFormCenter(e.target.value)}
-                    >
-                      <option value="">Select Campus</option>
-                      {branchOptions.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                      <option value="Online / Remote">Online / Remote</option>
-                    </select>
+                    <Select
+                      styles={compactModalSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={true}
+                      placeholder="Select Campus"
+                      options={[
+                        ...branchOptions.map((b) => ({ value: b, label: b })),
+                        { value: "Online / Remote", label: "Online / Remote" },
+                      ]}
+                      value={formCenter ? { value: formCenter, label: formCenter } : null}
+                      onChange={(opt) => setFormCenter(opt ? opt.value : "")}
+                    />
                   </div>
                 </div>
 
+                {/* Batch Timeline & Duration Row */}
                 <div className="cv-form-row">
+                  <div className="cv-form-group">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                      <label className="cv-form-label" style={{ margin: 0 }}>
+                        Start Date <span className="cv-required">*</span>
+                      </label>
+                      <span style={{ fontSize: "10.5px", color: "#64748b" }}>Default: Today</span>
+                    </div>
+                    <input
+                      type="date"
+                      required
+                      className="cv-form-input"
+                      value={formStartDate}
+                      onChange={(e) => setFormStartDate(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="cv-form-group">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                      <label className="cv-form-label" style={{ margin: 0 }}>
+                        End Date <span style={{ fontSize: "11px", fontWeight: "normal", color: "#64748b" }}>(Optional)</span>
+                      </label>
+                      <div className="cv-date-presets">
+                        <button
+                          type="button"
+                          className="cv-preset-chip"
+                          onClick={() => applyDurationPreset(3, false)}
+                          title="Set duration to 3 months"
+                        >
+                          +3M
+                        </button>
+                        <button
+                          type="button"
+                          className="cv-preset-chip"
+                          onClick={() => applyDurationPreset(6, false)}
+                          title="Set duration to 6 months"
+                        >
+                          +6M
+                        </button>
+                        <button
+                          type="button"
+                          className="cv-preset-chip"
+                          onClick={() => applyDurationPreset(12, false)}
+                          title="Set duration to 1 year"
+                        >
+                          +1Y
+                        </button>
+                        {formEndDate && (
+                          <button
+                            type="button"
+                            className="cv-preset-clear"
+                            onClick={() => setFormEndDate("")}
+                            title="Clear end date"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <input
+                      type="date"
+                      className="cv-form-input"
+                      value={formEndDate}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormEndDate(val);
+                        const todayStr = new Date().toISOString().slice(0, 10);
+                        if (val && val < todayStr) {
+                          setFormStatus(0);
+                          setFormPublishedWeb("Unpublished");
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Dynamic Duration / Ended Status Indicator */}
+                {formStartDate && formEndDate && (
+                  <div style={{ marginTop: "-6px", marginBottom: "8px" }}>
+                    {(() => {
+                      const dur = calculateDuration(formStartDate, formEndDate);
+                      const isPast = formEndDate < new Date().toISOString().slice(0, 10);
+                      return isPast ? (
+                        <div className="cv-duration-badge ended">
+                          <Clock size={11} /> ⚠️ Batch Ended ({formEndDate}) — Status set to Inactive &amp; Unpublished
+                        </div>
+                      ) : (
+                        <div className="cv-duration-badge">
+                          <Calendar size={11} /> 📅 Duration: {dur?.text || "Scheduled"} (Active until {formEndDate})
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                <div className="cv-form-row" style={{ gridTemplateColumns: "1fr 1.2fr 0.8fr" }}>
                   <div className="cv-form-group">
                     <label className="cv-form-label">Academic Year</label>
                     <input
@@ -3534,20 +4272,33 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                   <div className="cv-form-group">
                     <label className="cv-form-label">Delivery Mode</label>
-                    <select
-                      className="cv-form-select"
-                      value={formBatchType}
-                      onChange={(e) => setFormBatchType(e.target.value)}
-                    >
-                      <option value="Online Batch">Online Batch (Live Video)</option>
-                      <option value="Classroom Regular">Classroom Regular (Offline)</option>
-                      <option value="Weekend Masterclass">Weekend Masterclass</option>
-                      <option value="Hybrid (Online + Studio)">Hybrid (Online + Studio)</option>
-                    </select>
+                    <Select
+                      styles={compactModalSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={false}
+                      options={[
+                        { value: "Online Batch", label: "Online Batch (Live Video)" },
+                        { value: "Classroom Regular", label: "Classroom Regular (Offline)" },
+                        { value: "Weekend Masterclass", label: "Weekend Masterclass" },
+                        { value: "Hybrid (Online + Studio)", label: "Hybrid (Online + Studio)" },
+                      ]}
+                      value={{
+                        value: formBatchType,
+                        label:
+                          formBatchType === "Online Batch"
+                            ? "Online Batch (Live Video)"
+                            : formBatchType === "Classroom Regular"
+                            ? "Classroom Regular (Offline)"
+                            : formBatchType === "Weekend Masterclass"
+                            ? "Weekend Masterclass"
+                            : formBatchType === "Hybrid (Online + Studio)"
+                            ? "Hybrid (Online + Studio)"
+                            : formBatchType || "Online Batch (Live Video)",
+                      }}
+                      onChange={(opt) => setFormBatchType(opt ? opt.value : "Online Batch")}
+                    />
                   </div>
-                </div>
 
-                <div className="cv-form-row">
                   <div className="cv-form-group">
                     <label className="cv-form-label">Sort Order</label>
                     <input
@@ -3557,18 +4308,70 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       onChange={(e) => setFormSortOrder(e.target.value)}
                     />
                   </div>
+                </div>
+
+                <div className="cv-form-row">
+                  <div className="cv-form-group">
+                    <label className="cv-form-label">LMS Status</label>
+                    <Select
+                      styles={compactModalSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={false}
+                      options={[
+                        { value: 1, label: "Active & Open for Enrolment" },
+                        { value: 0, label: "Disabled / Inactive" },
+                      ]}
+                      value={{
+                        value: formStatus,
+                        label: Number(formStatus) === 1 ? "Active & Open for Enrolment" : "Disabled / Inactive",
+                      }}
+                      onChange={(opt) => {
+                        const val = opt ? Number(opt.value) : 1;
+                        setFormStatus(val);
+                        if (val === 0) {
+                          setFormPublishedWeb("Unpublished");
+                        }
+                      }}
+                    />
+                  </div>
 
                   <div className="cv-form-group">
-                    <label className="cv-form-label">Publishing Status</label>
-                    <select
-                      className="cv-form-select"
-                      value={formStatus}
-                      onChange={(e) => setFormStatus(Number(e.target.value))}
-                    >
-                      <option value={1}>Active &amp; Open for Enrolment</option>
-                      <option value={0}>Disabled / Archived</option>
-                    </select>
+                    <label className="cv-form-label">Website Publishing</label>
+                    <Select
+                      styles={compactModalSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={false}
+                      options={[
+                        { value: "Published", label: "🌐 Published on Website" },
+                        { value: "Unpublished", label: "🔒 Unpublished (Hidden from Web)" },
+                      ]}
+                      value={{
+                        value: formPublishedWeb,
+                        label:
+                          formPublishedWeb === "Unpublished"
+                            ? "🔒 Unpublished (Hidden from Web)"
+                            : "🌐 Published on Website",
+                      }}
+                      onChange={(opt) => {
+                        const val = opt ? opt.value : "Published";
+                        setFormPublishedWeb(val);
+                        if (val === "Published" && Number(formStatus) === 0) {
+                          setFormStatus(1);
+                        }
+                      }}
+                    />
                   </div>
+                </div>
+
+                <div className="cv-form-group">
+                  <label className="cv-form-label">Batch Description</label>
+                  <textarea
+                    className="cv-form-textarea"
+                    value={formDescription}
+                    onChange={(e) => setFormDescription(e.target.value)}
+                    placeholder="Enter batch schedule notes, special curriculum guidelines, batch-specific instructions..."
+                    rows={2}
+                  />
                 </div>
               </div>
 

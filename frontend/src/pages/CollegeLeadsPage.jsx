@@ -331,7 +331,7 @@ const CollegeLeadsPage = () => {
     const handleImportData = () => {
         alert("Import feature triggered. Select CSV file to upload leads.");
     };
-    return (<AdminLayout pageName="Lead Details" onImportData={handleImportData} onExportData={handleExportData}>
+    return (<AdminLayout pageName="College Lead" onImportData={handleImportData} onExportData={handleExportData}>
       <div className="college-lead-container">
         {/* Date Range Filter Bar matching Screenshot */}
         <div className="college-filter-card">

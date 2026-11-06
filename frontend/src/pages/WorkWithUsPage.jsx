@@ -815,7 +815,7 @@ const WorkWithUsPage = () => {
         </button>
       </div>);
     };
-    return (<AdminLayout pageName="Lead Details" onEmptyTable={handleEmptyTable} onExportData={handleExportData}>
+    return (<AdminLayout pageName="Work With Us" onEmptyTable={handleEmptyTable} onExportData={handleExportData}>
       <div className="wwu-page-container">
 
         {/* Filter Card matching Lead Manager exact style */}

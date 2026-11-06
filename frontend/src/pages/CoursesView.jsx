@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import {
   Search,
   Plus,
+  Copy,
   Pencil,
   Clock,
   X,
@@ -33,6 +34,19 @@ import {
   GraduationCap,
   Building,
   User,
+  FileText,
+  Code,
+  Eye,
+  Maximize2,
+  Minimize2,
+  Upload,
+  ArrowRight,
+  Lightbulb,
+  Zap,
+  Quote,
+  Table as TableIcon,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
@@ -43,6 +57,12 @@ import {
   showError,
 } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
+import Select from "react-select";
+import {
+  modalFormSelectStyles,
+  toolbarFilterSelectStyles,
+  paginationSelectStyles,
+} from "../components/common/ReactSelectStyles";
 import "./CoursesView.css";
 
 // Diverse, harmonious color palettes for course avatar badges
@@ -89,7 +109,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [createMode, setCreateMode] = useState("single"); // 'single' | 'bulk'
+  const [createMode, setCreateMode] = useState("single"); // 'single' | 'bulk' | 'copy'
+  const [selectedCopyCourseId, setSelectedCopyCourseId] = useState("");
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
 
@@ -102,15 +123,206 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   const [reportSearch, setReportSearch] = useState("");
   const [reportFeeFilter, setReportFeeFilter] = useState("all"); // 'all' | 'paid' | 'partial' | 'unpaid'
   const [batchFilter, setBatchFilter] = useState("all"); // 'all' | 'active' | 'disabled'
+  const [isReportDescExpanded, setIsReportDescExpanded] = useState(true);
+
+  // Modal tab & editor states
+  const [activeModalTab, setActiveModalTab] = useState("details"); // 'details' | 'description'
+  const [descEditorMode, setDescEditorMode] = useState("visual"); // 'visual' | 'code' | 'preview'
+  const [isEditorExpanded, setIsEditorExpanded] = useState(false);
+  const [staffList, setStaffList] = useState([]);
 
   // Single Course Form states
   const [formName, setFormName] = useState("");
+  const [formTagline, setFormTagline] = useState("");
   const [formFees, setFormFees] = useState("");
+  const [formIsFree, setFormIsFree] = useState(false);
+  const [formAssignedStaff, setFormAssignedStaff] = useState("Self / Current Administrator");
+  const [formAdminId, setFormAdminId] = useState(2);
   const [formStatus, setFormStatus] = useState(1);
+  const [formSortOrder, setFormSortOrder] = useState(50);
+  const [formDescription, setFormDescription] = useState("");
 
   // Bulk courses text state
   const [bulkCoursesText, setBulkCoursesText] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Helper to count bulk lines
+  const bulkCoursesCount = useMemo(() => {
+    return bulkCoursesText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0).length;
+  }, [bulkCoursesText]);
+
+  // Dynamic staff options
+  const staffOptions = useMemo(() => {
+    const options = [
+      {
+        value: "Self / Current Administrator",
+        label: "Self / Current Administrator",
+        adminId: 2,
+      },
+    ];
+    if (Array.isArray(staffList) && staffList.length > 0) {
+      staffList.forEach((st) => {
+        options.push({
+          value: st.name,
+          label: st.designation ? `${st.name} (${st.designation})` : st.name,
+          adminId: st.ID,
+        });
+      });
+    }
+    return options;
+  }, [staffList]);
+
+  // Compute word count and read time
+  const getWordAndReadTime = (text) => {
+    if (!text || !text.trim()) return { words: 0, readTime: 1 };
+    const clean = text.replace(/<[^>]*>/g, " ").replace(/[#*`_~>[\]()]/g, " ").trim();
+    const words = clean.split(/\s+/).filter(Boolean).length;
+    const readTime = Math.max(1, Math.ceil(words / 150));
+    return { words, readTime };
+  };
+
+  // Quick Callout snippet insertion
+  const handleInsertCallout = (type, isBulk = false) => {
+    let snippet = "";
+    if (type === "takeaway") {
+      snippet = "\n\n> 💡 **Takeaway:** Key concept summary and foundational knowledge.\n\n";
+    } else if (type === "protip") {
+      snippet = "\n\n> ⚡ **Pro Tip:** Important examination strategy or workflow hint.\n\n";
+    } else if (type === "steps") {
+      snippet = "\n\n### 📝 Recommended Steps\n1. Foundation Concepts & Sketching\n2. Analytical Reasoning & Aptitude Drills\n3. Timed Mock Assessment & Portfolio Review\n\n";
+    } else if (type === "quote") {
+      snippet = "\n\n> ❝ Great design is born of simplification and purposeful thinking. ❞\n\n";
+    } else if (type === "table") {
+      snippet = "\n\n| Week | Module Topic | Hours |\n| :--- | :--- | :--- |\n| Week 1-2 | Freehand Sketching & Perspective | 20 Hrs |\n| Week 3-4 | Creative Thinking & Material Study | 25 Hrs |\n\n";
+    }
+    setFormDescription((prev) => (prev ? prev + snippet : snippet.trim()));
+  };
+
+  // Text formatting markdown insertion
+  const handleFormatText = (tag) => {
+    let insert = "";
+    switch (tag) {
+      case "h1": insert = "\n# Heading 1\n"; break;
+      case "h2": insert = "\n## Heading 2\n"; break;
+      case "h3": insert = "\n### Heading 3\n"; break;
+      case "p": insert = "\n\nStandard paragraph text goes here.\n\n"; break;
+      case "b": insert = "**Bold Text**"; break;
+      case "i": insert = "*Italic Text*"; break;
+      case "u": insert = "<u>Underlined Text</u>"; break;
+      case "s": insert = "~~Strikethrough~~"; break;
+      case "ul": insert = "\n- Key syllabus item 1\n- Key syllabus item 2\n- Key syllabus item 3\n"; break;
+      case "ol": insert = "\n1. Step 1: Foundation\n2. Step 2: Intermediate\n3. Step 3: Advanced\n"; break;
+      case "hr": insert = "\n---\n"; break;
+      case "link": insert = "[Course Link](https://tutorarc.com)"; break;
+      case "img": insert = "![Curriculum Illustration](https://via.placeholder.com/600x300)"; break;
+      case "clear": insert = ""; break;
+      default: break;
+    }
+    if (!insert) return;
+    setFormDescription((prev) => (prev ? prev + "\n" + insert : insert));
+  };
+
+  // Render Live Preview Markdown
+  const renderMarkdownPreview = (content) => {
+    if (!content || !content.trim()) {
+      return (
+        <div className="cv-preview-empty">
+          <p>No description content entered yet. Switch to Visual Editor to compose course syllabus and details.</p>
+        </div>
+      );
+    }
+    const blocks = content.split(/\n\s*\n/);
+    return (
+      <div className="cv-preview-rendered">
+        {blocks.map((block, idx) => {
+          const trimmed = block.trim();
+          if (trimmed.startsWith("# ")) {
+            return <h1 key={idx} className="cv-pv-h1">{trimmed.replace(/^#\s+/, "")}</h1>;
+          }
+          if (trimmed.startsWith("## ")) {
+            return <h2 key={idx} className="cv-pv-h2">{trimmed.replace(/^##\s+/, "")}</h2>;
+          }
+          if (trimmed.startsWith("### ")) {
+            return <h3 key={idx} className="cv-pv-h3">{trimmed.replace(/^###\s+/, "")}</h3>;
+          }
+          if (trimmed.startsWith(">")) {
+            const quoteText = trimmed.replace(/^>\s*/gm, "");
+            const isTakeaway = quoteText.includes("💡");
+            const isProTip = quoteText.includes("⚡");
+            const isQuote = quoteText.includes("❝");
+            const calloutClass = isTakeaway
+              ? "cv-callout-takeaway"
+              : isProTip
+              ? "cv-callout-protip"
+              : isQuote
+              ? "cv-callout-quote"
+              : "cv-callout-general";
+            return (
+              <div key={idx} className={`cv-preview-callout ${calloutClass}`}>
+                <div className="cv-callout-body">{quoteText}</div>
+              </div>
+            );
+          }
+          if (trimmed.startsWith("|") && trimmed.includes("\n|")) {
+            const rows = trimmed.split("\n").filter((r) => r.trim().startsWith("|") && !r.includes("---"));
+            if (rows.length > 0) {
+              const headerCells = rows[0].split("|").slice(1, -1).map((c) => c.trim());
+              const dataRows = rows.slice(1).map((r) => r.split("|").slice(1, -1).map((c) => c.trim()));
+              return (
+                <div key={idx} className="cv-table-preview-wrap">
+                  <table className="cv-preview-table">
+                    <thead>
+                      <tr>
+                        {headerCells.map((h, i) => (
+                          <th key={i}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dataRows.map((r, ri) => (
+                        <tr key={ri}>
+                          {r.map((c, ci) => (
+                            <td key={ci}>{c}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            }
+          }
+          if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+            const items = trimmed.split(/\n/).map((l) => l.replace(/^[-*]\s+/, ""));
+            return (
+              <ul key={idx} className="cv-pv-ul">
+                {items.map((it, i) => (
+                  <li key={i}>{it}</li>
+                ))}
+              </ul>
+            );
+          }
+          if (/^\d+\.\s+/.test(trimmed)) {
+            const items = trimmed.split(/\n/).map((l) => l.replace(/^\d+\.\s+/, ""));
+            return (
+              <ol key={idx} className="cv-pv-ol">
+                {items.map((it, i) => (
+                  <li key={i}>{it}</li>
+                ))}
+              </ol>
+            );
+          }
+          if (trimmed === "---" || trimmed === "***") {
+            return <hr key={idx} className="cv-pv-hr" />;
+          }
+          return <p key={idx} className="cv-pv-p">{trimmed}</p>;
+        })}
+      </div>
+    );
+  };
 
   // Toast notification
   const [toast, setToast] = useState(null);
@@ -131,6 +343,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         // Sort descending by ID initially
         courseList.sort((a, b) => b.ID - a.ID);
         setCourses(courseList);
+        if (res.data?.staffList) {
+          setStaffList(res.data.staffList);
+        }
         if (isManualRefresh) {
           showToast("success", "Course list refreshed successfully");
         }
@@ -199,7 +414,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
             .includes(query);
           const matchesId = String(item.ID).includes(query);
           const matchesFee = String(item.fees || "").includes(query);
-          return matchesName || matchesId || matchesFee;
+          const matchesTagline = (item.tagline || "").toLowerCase().includes(query);
+          const matchesStaff = (item.assigned_staff || item.staff_name || "").toLowerCase().includes(query);
+          return matchesName || matchesId || matchesFee || matchesTagline || matchesStaff;
         }
 
         return true;
@@ -418,6 +635,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setReportCourse(courseItem);
     setReportTab(initialTab);
     setShowReportModal(true);
+    setIsReportDescExpanded(true);
     setReportLoading(true);
     setReportSearch("");
     setReportFeeFilter("all");
@@ -605,13 +823,82 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     );
   }, [reportData, reportSearch]);
 
+  // Handle selecting a course to clone/copy
+  const handleCopyCourseSelect = (courseId) => {
+    setSelectedCopyCourseId(courseId);
+    if (!courseId) return;
+    const found = courses.find((c) => String(c.ID) === String(courseId));
+    if (found) {
+      setFormName(`${found.coursename} (Copy)`);
+      setFormTagline(found.tagline || "");
+      const rawFee =
+        found.fees !== undefined && found.fees !== null
+          ? String(found.fees)
+          : "0";
+      setFormFees(rawFee);
+      setFormIsFree(rawFee === "0" || rawFee === "");
+      setFormAssignedStaff(
+        found.assigned_staff ||
+          found.staff_name ||
+          "Self / Current Administrator",
+      );
+      setFormAdminId(found.adminid || 2);
+      setFormSortOrder(Number(found.sortorder ?? 50));
+      setFormStatus(Number(found.status) === 1 ? 1 : 0);
+      setFormDescription(found.description || "");
+    }
+  };
+
+  // Quick Copy course from table row action
+  const handleQuickCopyCourse = (courseItem) => {
+    setCreateMode("copy");
+    setSelectedCopyCourseId(courseItem.ID);
+    setEditingItem(null);
+    setShowEditModal(false);
+    setActiveModalTab("details");
+    setDescEditorMode("visual");
+    setIsEditorExpanded(false);
+    setFormName(`${courseItem.coursename} (Copy)`);
+    setFormTagline(courseItem.tagline || "");
+    const rawFee =
+      courseItem.fees !== undefined && courseItem.fees !== null
+        ? String(courseItem.fees)
+        : "0";
+    setFormFees(rawFee);
+    setFormIsFree(rawFee === "0" || rawFee === "");
+    setFormAssignedStaff(
+      courseItem.assigned_staff ||
+        courseItem.staff_name ||
+        "Self / Current Administrator",
+    );
+    setFormAdminId(courseItem.adminid || 2);
+    setFormSortOrder(Number(courseItem.sortorder ?? 50));
+    setFormStatus(Number(courseItem.status) === 1 ? 1 : 0);
+    setFormDescription(courseItem.description || "");
+    setShowCreateModal(true);
+  };
+
   // Open Create Modal
   const openCreateModal = (mode = "single") => {
     setCreateMode(mode);
-    setFormName("");
-    setFormFees("");
-    setFormSortOrder(50);
-    setFormStatus(1);
+    setActiveModalTab("details");
+    setDescEditorMode("visual");
+    setIsEditorExpanded(false);
+    setSelectedCopyCourseId("");
+    if (mode === "copy" && courses.length > 0) {
+      handleCopyCourseSelect(courses[0].ID);
+    } else {
+      setFormName("");
+      setFormTagline("");
+      setFormFees("0");
+      setFormIsFree(false);
+      setFormAssignedStaff("Self / Current Administrator");
+      setFormAdminId(2);
+      setFormSortOrder(50);
+      setFormStatus(1);
+      setFormDescription("");
+    }
+
     setBulkCoursesText("");
     setShowCreateModal(true);
   };
@@ -619,16 +906,26 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   // Open Edit Modal
   const openEditModal = (item) => {
     setEditingItem(item);
+    setCreateMode("single");
+    setActiveModalTab("details");
+    setDescEditorMode("visual");
+    setIsEditorExpanded(false);
     setFormName(item.coursename || "");
-    setFormFees(item.fees || "");
+    setFormTagline(item.tagline || "");
+    const rawFee = item.fees !== undefined && item.fees !== null ? String(item.fees) : "0";
+    setFormFees(rawFee);
+    setFormIsFree(rawFee === "0" || rawFee === "");
+    setFormAssignedStaff(item.assigned_staff || item.staff_name || "Self / Current Administrator");
+    setFormAdminId(item.adminid || 2);
     setFormSortOrder(item.sortorder ?? 50);
-    setFormStatus(Number(item.status));
+    setFormStatus(Number(item.status) === 1 ? 1 : 0);
+    setFormDescription(item.description || "");
     setShowEditModal(true);
   };
 
   // Save single course creation
   const handleCreateCourse = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!formName.trim()) {
       showToast("error", "Course name is required");
       return;
@@ -636,15 +933,25 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
     setSubmitting(true);
     try {
+      const finalFees = formIsFree ? "0" : (formFees.trim() || "0");
       const res = await crmAPI.createCourse({
         coursename: formName.trim(),
-        fees: formFees.trim() || "0",
+        tagline: formTagline.trim(),
+        fees: finalFees,
+        assigned_staff: formAssignedStaff,
+        adminid: formAdminId,
         sortorder: Number(formSortOrder) || 50,
         status: Number(formStatus),
+        description: formDescription.trim(),
       });
 
       if (res.data?.success) {
-        showToast("success", "Course created successfully!");
+        showToast(
+          "success",
+          createMode === "copy"
+            ? "Course copied & created successfully!"
+            : "Course created successfully!",
+        );
         setShowCreateModal(false);
         await fetchCourses();
         if (onRefresh) onRefresh();
@@ -664,7 +971,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
   // Handle Bulk Create Courses
   const handleBulkCreate = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     const rawLines = bulkCoursesText
       .split("\n")
       .map((l) => l.trim())
@@ -679,10 +986,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     try {
       const res = await crmAPI.createCourse({
         courses: rawLines,
-        coursename: rawLines.join("\n"),
-        fees: "0",
-        status: 1,
-        sortorder: 50,
       });
 
       if (res.data?.success) {
@@ -710,7 +1013,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
   // Handle Edit Update
   const handleEditSave = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!editingItem) return;
     if (!formName.trim()) {
       showToast("error", "Course Name is required");
@@ -719,11 +1022,16 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
     setSubmitting(true);
     try {
+      const finalFees = formIsFree ? "0" : (formFees.trim() || "0");
       const res = await crmAPI.updateCourse(editingItem.ID, {
         coursename: formName.trim(),
-        fees: formFees.trim() || "0",
+        tagline: formTagline.trim(),
+        fees: finalFees,
+        assigned_staff: formAssignedStaff,
+        adminid: formAdminId,
         sortorder: Number(formSortOrder),
         status: Number(formStatus),
+        description: formDescription.trim(),
       });
 
       if (res.data?.success) {
@@ -854,6 +1162,16 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       >
         <Layers size={15} style={{ color: "#16a34a" }} />
         <span>Bulk Upload</span>
+      </button>
+      <button
+        type="button"
+        className="btn-dash-refresh"
+        onClick={() => openCreateModal("copy")}
+        title="Clone existing course configurations"
+        style={{ color: "#2563eb", borderColor: "#bfdbfe" }}
+      >
+        <Copy size={15} style={{ color: "#2563eb" }} />
+        <span>Copy Course</span>
       </button>
       <button
         type="button"
@@ -1031,29 +1349,51 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           {/* Status Dropdown */}
           <div className="cv-select-wrap">
             <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="all">All Statuses</option>
-              <option value="active">Active Only</option>
-              <option value="inactive">Inactive Only</option>
-            </select>
+            <Select
+              styles={toolbarFilterSelectStyles}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              isSearchable={false}
+              options={[
+                { value: "all", label: "All Statuses" },
+                { value: "active", label: "Active Only" },
+                { value: "inactive", label: "Inactive Only" },
+              ]}
+              value={{
+                value: statusFilter,
+                label:
+                  statusFilter === "active"
+                    ? "Active Only"
+                    : statusFilter === "inactive"
+                    ? "Inactive Only"
+                    : "All Statuses",
+              }}
+              onChange={(opt) => setStatusFilter(opt ? opt.value : "all")}
+            />
           </div>
 
           {/* Pricing Dropdown */}
           <div className="cv-select-wrap">
             <Tag size={13} className="cv-select-lead-icon cv-lead-purple" />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={pricingFilter}
-              onChange={(e) => setPricingFilter(e.target.value)}
-            >
-              <option value="all">All Pricing</option>
-              <option value="paid">Paid Courses Only</option>
-              <option value="free">Free / Undefined</option>
-            </select>
+            <Select
+              styles={toolbarFilterSelectStyles}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              isSearchable={false}
+              options={[
+                { value: "all", label: "All Pricing" },
+                { value: "paid", label: "Paid Courses Only" },
+                { value: "free", label: "Free / Undefined" },
+              ]}
+              value={{
+                value: pricingFilter,
+                label:
+                  pricingFilter === "paid"
+                    ? "Paid Courses Only"
+                    : pricingFilter === "free"
+                    ? "Free / Undefined"
+                    : "All Pricing",
+              }}
+              onChange={(opt) => setPricingFilter(opt ? opt.value : "all")}
+            />
           </div>
 
           {/* Sort By Dropdown */}
@@ -1062,16 +1402,29 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               size={13}
               className="cv-select-lead-icon cv-lead-blue"
             />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-            >
-              <option value="id-desc">Latest First (ID)</option>
-              <option value="order-asc">Order (Low to High)</option>
-              <option value="name-asc">Name (A-Z)</option>
-              <option value="fee-desc">Fee (High to Low)</option>
-            </select>
+            <Select
+              styles={toolbarFilterSelectStyles}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+              isSearchable={false}
+              options={[
+                { value: "id-desc", label: "Latest First (ID)" },
+                { value: "order-asc", label: "Order (Low to High)" },
+                { value: "name-asc", label: "Name (A-Z)" },
+                { value: "fee-desc", label: "Fee (High to Low)" },
+              ]}
+              value={{
+                value: sortBy,
+                label:
+                  sortBy === "order-asc"
+                    ? "Order (Low to High)"
+                    : sortBy === "name-asc"
+                    ? "Name (A-Z)"
+                    : sortBy === "fee-desc"
+                    ? "Fee (High to Low)"
+                    : "Latest First (ID)",
+              }}
+              onChange={(opt) => setSortBy(opt ? opt.value : "id-desc")}
+            />
           </div>
 
           {/* Refresh Button */}
@@ -1173,8 +1526,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 </th>
                 <th className="cv-th-fees">
                   <span className="cv-th-content">
-                    <Banknote size={13} className="cv-th-icon cv-icon-green" />
-                    FEES &amp; COLLECTIONS
+                    <Banknote size={13} className="cv-th-icon cv-icon-indigo" />
+                    FEES 
                   </span>
                 </th>
               
@@ -1326,6 +1679,23 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                               >
                                 SN: #{snNumber}
                               </span>
+                              {(item.assigned_staff || item.staff_name) && (
+                                <>
+                                  <span
+                                    className="cv-meta-separator"
+                                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                                  >
+                                    •
+                                  </span>
+                                  <span
+                                    className="cv-meta-pill cv-staff-pill"
+                                    title={`Assigned Staff: ${item.assigned_staff || item.staff_name}`}
+                                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                                  >
+                                    <User size={10} /> {item.assigned_staff || item.staff_name}
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1369,12 +1739,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       {/* Fees & Collections */}
                       <td className="cv-td-fees">
                         <div
-                          className="cv-fee-block"
-                          style={{
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: "4px",
-                          }}
+                          className="cv-fee-badge"
                         >
                           {formattedFee ? (
                             <div
@@ -1444,6 +1809,14 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                           </button>
                           <button
                             type="button"
+                            className="cv-action-btn cv-action-copy"
+                            onClick={() => handleQuickCopyCourse(item)}
+                            title="Copy / Clone this course immediately"
+                          >
+                            <Copy size={14} />
+                          </button>
+                          <button
+                            type="button"
                             className="cv-action-btn cv-action-edit"
                             onClick={() => openEditModal(item)}
                             title="Edit course"
@@ -1481,19 +1854,24 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               </span>
               <div className="cv-page-size-selector">
                 <span>Per page:</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setCurrentPage(1);
+                <Select
+                  styles={paginationSelectStyles}
+                  menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                  isSearchable={false}
+                  options={[
+                    { value: 10, label: "10" },
+                    { value: 15, label: "15" },
+                    { value: 25, label: "25" },
+                    { value: 50, label: "50" },
+                  ]}
+                  value={{ value: pageSize, label: String(pageSize) }}
+                  onChange={(opt) => {
+                    if (opt) {
+                      setPageSize(Number(opt.value));
+                      setCurrentPage(1);
+                    }
                   }}
-                  className="cv-page-select"
-                >
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                </select>
+                />
               </div>
             </div>
 
@@ -1550,271 +1928,675 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         )}
       </div>
 
-      {/* Create / Bulk Add Course Modal */}
-      {showCreateModal && (
+      {/* Create / Bulk Add / Edit Course Modal */}
+      {(showCreateModal || (showEditModal && editingItem)) && (
         <div
           className="cv-modal-backdrop"
-          onClick={() => setShowCreateModal(false)}
+          onClick={() => {
+            if (showCreateModal) setShowCreateModal(false);
+            if (showEditModal) setShowEditModal(false);
+          }}
         >
           <div
-            className="cv-modal-dialog"
+            className={`cv-modal-dialog ${
+              createMode === "bulk" && !showEditModal
+                ? "cv-modal-dialog-compact"
+                : "cv-modal-dialog-curriculum"
+            }`}
+            style={createMode === "bulk" && !showEditModal ? { maxWidth: 580 } : undefined}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
           >
-            <div className="cv-modal-header">
-              <div className="cv-modal-title-group">
-                <div className="cv-modal-icon-badge cv-icon-badge-blue">
-                  <Plus size={18} />
+            {/* Modal Header */}
+            <div className="cv-curriculum-header">
+              <div className="cv-curriculum-title-wrap">
+                <div
+                  className="cv-curriculum-icon-badge"
+                  style={
+                    createMode === "copy" && !showEditModal
+                      ? { background: "#eff6ff", borderColor: "#bfdbfe", color: "#2563eb" }
+                      : createMode === "bulk" && !showEditModal
+                      ? { background: "#f0fdf4", borderColor: "#bbf7d0", color: "#16a34a" }
+                      : undefined
+                  }
+                >
+                  {createMode === "copy" && !showEditModal ? (
+                    <Copy size={20} color="#2563eb" />
+                  ) : createMode === "bulk" && !showEditModal ? (
+                    <Layers size={20} color="#16a34a" />
+                  ) : (
+                    <BookOpen size={20} color="#2563eb" />
+                  )}
                 </div>
                 <div>
-                  <h3 className="cv-modal-title">
-                    {createMode === "single"
+                  <h3 className="cv-curriculum-title">
+                    {showEditModal
+                      ? "Edit Course Details"
+                      : createMode === "single"
                       ? "Create New Course"
+                      : createMode === "copy"
+                      ? "Copy & Create Course"
                       : "Bulk Upload Courses"}
                   </h3>
-                  <p className="cv-modal-subtitle">
-                    {createMode === "single"
-                      ? "Add a single course with fee structure and display order."
-                      : "Add multiple courses at once by entering one per line."}
+                  <p className="cv-curriculum-subtitle">
+                    {showEditModal
+                      ? "Craft insightful course curriculum that renders dynamically on TutorArc LMS"
+                      : createMode === "single"
+                      ? "Craft insightful course curriculum that renders dynamically on TutorArc LMS"
+                      : createMode === "copy"
+                      ? "Select an existing course to duplicate its curriculum and fees."
+                      : "Add multiple courses quickly by writing one per line."}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                className="cv-modal-close"
-                onClick={() => setShowCreateModal(false)}
+                className="cv-curriculum-close-btn"
+                onClick={() => {
+                  if (showCreateModal) setShowCreateModal(false);
+                  if (showEditModal) setShowEditModal(false);
+                }}
                 title="Close dialog"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
             {/* Mode Switcher Tabs */}
-            <div className="cv-modal-tabs">
-              <button
-                type="button"
-                className={`cv-modal-tab ${createMode === "bulk" ? "active" : ""}`}
-                onClick={() => setCreateMode("bulk")}
-              >
-                <Layers size={14} className="cv-btn-icon-green" /> Bulk Upload
-              </button>
-              <button
-                type="button"
-                className={`cv-modal-tab ${createMode === "single" ? "active" : ""}`}
-                onClick={() => setCreateMode("single")}
-              >
-                <BookOpen size={14} /> Single Course
-              </button>
-            </div>
-
-            {createMode === "single" ? (
-              <form onSubmit={handleCreateCourse} className="cv-modal-form">
-                <div className="cv-modal-body">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Course Name <span className="cv-required">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      className="cv-form-input"
-                      placeholder="e.g. CUET Architecture & Design"
-                      value={formName}
-                      onChange={(e) => setFormName(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Course Fee (₹)</label>
-                      <input
-                        type="text"
-                        className="cv-form-input"
-                        placeholder="e.g. 45000"
-                        value={formFees}
-                        onChange={(e) => setFormFees(e.target.value)}
-                      />
-                    </div>
-
-                  </div>
-
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Publishing Status</label>
-                    <select
-                      className="cv-form-select"
-                      value={formStatus}
-                      onChange={(e) => setFormStatus(Number(e.target.value))}
-                    >
-                      <option value={1}>Active</option>
-                      <option value={0}>Inactive</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="cv-modal-footer">
-                  <button
-                    type="button"
-                    className="cv-btn-modal-cancel"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="cv-btn-modal-submit"
-                  >
-                    <Save size={15} />
-                    <span>{submitting ? "Creating..." : "Save Course"}</span>
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleBulkCreate} className="cv-modal-form">
-                <div className="cv-modal-body">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Course Names (One per line){" "}
-                      <span className="cv-required">*</span>
-                    </label>
-                    <p className="cv-form-hint">
-                      Paste or type each course title on a new line. They will
-                      be added with standard defaults.
-                    </p>
-                    <textarea
-                      required
-                      className="cv-form-textarea"
-                      value={bulkCoursesText}
-                      onChange={(e) => setBulkCoursesText(e.target.value)}
-                      placeholder={`CUET Architecture & Design\nNID Studio Test & Portfolio\nNIFT General Ability Test`}
-                      rows={8}
-                      autoFocus
-                    />
-                  </div>
-                </div>
-
-                <div className="cv-modal-footer">
-                  <button
-                    type="button"
-                    className="cv-btn-modal-cancel"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="cv-btn-modal-submit"
-                  >
-                    <Save size={15} />
-                    <span>
-                      {submitting ? "Uploading Courses..." : "Upload Courses"}
-                    </span>
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Edit Course Modal */}
-      {showEditModal && editingItem && (
-        <div
-          className="cv-modal-backdrop"
-          onClick={() => setShowEditModal(false)}
-        >
-          <div
-            className="cv-modal-dialog"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="cv-modal-header">
-              <div className="cv-modal-title-group">
-                <div className="cv-modal-icon-badge cv-icon-badge-amber">
-                  <Pencil size={18} />
-                </div>
-                <div>
-                  <h3 className="cv-modal-title">Edit Course Details</h3>
-                  <p className="cv-modal-subtitle">
-                    Update course metadata, fee structure, and publishing
-                    status.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="cv-modal-close"
-                onClick={() => setShowEditModal(false)}
-                title="Close dialog"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleEditSave} className="cv-modal-form">
-              <div className="cv-modal-body">
-                <div className="cv-form-group">
-                  <label className="cv-form-label">
-                    Course Name <span className="cv-required">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    className="cv-form-input"
-                    value={formName}
-                    onChange={(e) => setFormName(e.target.value)}
-                    autoFocus
-                  />
-                </div>
-
-                <div className="cv-form-row">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Course Fee (₹)</label>
-                    <input
-                      type="text"
-                      className="cv-form-input"
-                      placeholder="e.g. 50000"
-                      value={formFees}
-                      onChange={(e) => setFormFees(e.target.value)}
-                    />
-                  </div>
-
-              
-                </div>
-
-                <div className="cv-form-group">
-                  <label className="cv-form-label">Publishing Status</label>
-                  <select
-                    className="cv-form-select"
-                    value={formStatus}
-                    onChange={(e) => setFormStatus(Number(e.target.value))}
-                  >
-                    <option value={1}>Active</option>
-                    <option value={0}>Inactive</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="cv-modal-footer">
+            {!showEditModal && (
+              <div className="cv-modal-tabs">
                 <button
                   type="button"
-                  className="cv-btn-modal-cancel"
-                  onClick={() => setShowEditModal(false)}
+                  className={`cv-modal-tab ${createMode === "bulk" ? "active" : ""}`}
+                  onClick={() => setCreateMode("bulk")}
                 >
-                  Cancel
+                  <Layers size={14} className="cv-btn-icon-green" /> Bulk Upload
                 </button>
                 <button
-                  type="submit"
-                  disabled={submitting}
-                  className="cv-btn-modal-submit"
+                  type="button"
+                  className={`cv-modal-tab ${createMode === "single" ? "active" : ""}`}
+                  onClick={() => setCreateMode("single")}
                 >
-                  <Save size={15} />
-                  <span>{submitting ? "Saving..." : "Save Changes"}</span>
+                  <BookOpen size={14} /> Single Course
                 </button>
+                <button
+                  type="button"
+                  className={`cv-modal-tab ${createMode === "copy" ? "active" : ""}`}
+                  onClick={() => {
+                    setCreateMode("copy");
+                    if (courses.length > 0 && !selectedCopyCourseId) {
+                      handleCopyCourseSelect(courses[0].ID);
+                    }
+                  }}
+                >
+                  <Copy size={14} className="cv-btn-icon-blue" /> Copy Course
+                </button>
+              </div>
+            )}
+
+            {/* Curriculum Tabs Bar */}
+            {!(createMode === "bulk" && !showEditModal) && (
+              <div className="cv-curriculum-tabs">
+                <button
+                  type="button"
+                  className={`cv-curriculum-tab ${activeModalTab === "details" ? "active" : ""}`}
+                  onClick={() => setActiveModalTab("details")}
+                >
+                  <Layers size={14} />
+                  <span>COURSE DETAILS &amp; FEES</span>
+                </button>
+                <button
+                  type="button"
+                  className={`cv-curriculum-tab ${activeModalTab === "description" ? "active" : ""}`}
+                  onClick={() => setActiveModalTab("description")}
+                >
+                  <FileText size={14} />
+                  <span>COURSE DESCRIPTION</span>
+                </button>
+              </div>
+            )}
+
+            {/* Modal Form */}
+            <form
+              onSubmit={
+                showEditModal
+                  ? handleEditSave
+                  : createMode === "bulk"
+                  ? handleBulkCreate
+                  : handleCreateCourse
+              }
+              className="cv-curriculum-form"
+            >
+              <div className="cv-curriculum-body">
+                {createMode === "bulk" && !showEditModal ? (
+                  /* Bulk Creation Mode: ONLY the course names textarea */
+                  <div className="cv-tab-panel">
+                    <div className="cv-field-group" style={{ marginBottom: 0 }}>
+                      <div className="cv-field-label-row">
+                        <label className="cv-field-label">
+                          COURSE NAMES (ONE COURSE PER LINE) <span className="cv-req-star">*</span>
+                        </label>
+                        <span className="cv-bulk-count-badge">
+                          {bulkCoursesCount} courses detected
+                        </span>
+                      </div>
+                      <p className="cv-field-helper" style={{ marginBottom: "8px", marginTop: 0 }}>
+                        Paste or enter each course name on a separate line. All other parameters will be assigned default settings automatically in the database.
+                      </p>
+                      <textarea
+                        required
+                        className="cv-bulk-textarea"
+                        placeholder={`CUET Preparation 2026\nMastering Next.js Full Stack\nPython Data Science & AI Engineering\nDocker & Kubernetes Cloud Architecture`}
+                        rows={8}
+                        value={bulkCoursesText}
+                        onChange={(e) => setBulkCoursesText(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+                ) : activeModalTab === "details" ? (
+                    /* Single Create / Edit Course Tab 1 */
+                    <div className="cv-tab-panel">
+                      {createMode === "copy" && !showEditModal && (
+                        <div className="cv-copy-batch-callout">
+                          <div className="cv-copy-callout-header">
+                            <Copy size={12} /> Select Course to Copy <span style={{ color: "#ef4444" }}>*</span>
+                          </div>
+                          <Select
+                            styles={modalFormSelectStyles}
+                            menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                            isSearchable={true}
+                            placeholder="Search or choose course to clone..."
+                            options={courses.map((c) => ({
+                              value: c.ID,
+                              label: `${c.coursename} (Fee: ₹${c.fees || 0} • Order #${c.sortorder ?? 50})`,
+                            }))}
+                            value={
+                              selectedCopyCourseId
+                                ? courses
+                                    .filter((c) => String(c.ID) === String(selectedCopyCourseId))
+                                    .map((c) => ({
+                                      value: c.ID,
+                                      label: `${c.coursename} (Fee: ₹${c.fees || 0} • Order #${c.sortorder ?? 50})`,
+                                    }))[0] || null
+                                : null
+                            }
+                            onChange={(opt) => handleCopyCourseSelect(opt ? opt.value : "")}
+                          />
+                          <div className="cv-copy-callout-hint">
+                            💡 All curriculum details, fees, and parameters are pre-filled from the chosen course. Just customize the Course Name!
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Field 1: Course Name */}
+                      <div className="cv-field-group">
+                        <label className="cv-field-label">
+                          {createMode === "copy" ? "NEW COURSE NAME" : "COURSE NAME"}{" "}
+                          <span className="cv-req-star">*</span>
+                        </label>
+                        <div className="cv-input-with-icon">
+                          <BookOpen size={16} className="cv-leading-icon" />
+                          <input
+                            type="text"
+                            required
+                            className="cv-text-input cv-has-icon"
+                            placeholder="e.g. CUET Preparatory Mock Tests..."
+                            value={formName}
+                            onChange={(e) => setFormName(e.target.value)}
+                            autoFocus
+                          />
+                        </div>
+                      </div>
+
+                      {/* Field 2: Course Tagline / Subtitle */}
+                      <div className="cv-field-group">
+                        <label className="cv-field-label">COURSE TAGLINE / SUBTITLE</label>
+                        <div className="cv-input-with-icon">
+                          <Sparkles size={16} className="cv-leading-icon" />
+                          <input
+                            type="text"
+                            className="cv-text-input cv-has-icon"
+                            placeholder="e.g. Comprehensive Chapter-wise Video Lectures & Notes"
+                            value={formTagline}
+                            onChange={(e) => setFormTagline(e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Field 3: Course Fees */}
+                      <div className="cv-field-group">
+                        <div className="cv-field-label-row">
+                          <label className="cv-field-label">COURSE FEES (₹ INR)</label>
+                          <label className="cv-checkbox-label">
+                            <input
+                              type="checkbox"
+                              checked={formIsFree}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setFormIsFree(checked);
+                                if (checked) setFormFees("0");
+                              }}
+                            />
+                            <span>Mark as Free Course</span>
+                          </label>
+                        </div>
+                        <div className="cv-input-with-prefix">
+                          <span className="cv-currency-symbol">₹</span>
+                          <input
+                            type="text"
+                            className="cv-text-input cv-has-prefix"
+                            placeholder="0"
+                            disabled={formIsFree}
+                            value={formIsFree ? "0" : formFees}
+                            onChange={(e) => setFormFees(e.target.value)}
+                          />
+                        </div>
+                        <p className="cv-field-helper">
+                          Enter the tuition / enrollment fee in Indian Rupees.
+                        </p>
+                      </div>
+
+                      {/* Field 4: Assigned Staff */}
+                      <div className="cv-field-group">
+                        <label className="cv-field-label">ASSIGNED STAFF</label>
+                        <Select
+                          styles={modalFormSelectStyles}
+                          menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                          isSearchable={true}
+                          options={staffOptions}
+                          value={
+                            staffOptions.find((opt) => opt.value === formAssignedStaff) || {
+                              value: formAssignedStaff,
+                              label: formAssignedStaff,
+                            }
+                          }
+                          onChange={(opt) => {
+                            if (opt) {
+                              setFormAssignedStaff(opt.value);
+                              if (opt.adminId) setFormAdminId(opt.adminId);
+                            }
+                          }}
+                        />
+                        <p className="cv-field-helper">
+                          Clicking the staff badge in the table will display their profile details.
+                        </p>
+                      </div>
+
+                      {/* Field 5: Publishing Status */}
+                      <div className="cv-field-group">
+                        <label className="cv-field-label">PUBLISHING STATUS</label>
+                        <Select
+                          styles={modalFormSelectStyles}
+                          menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                          isSearchable={false}
+                          options={[
+                            { value: 1, label: "Active" },
+                            { value: 0, label: "Disabled" },
+                          ]}
+                          value={{
+                            value: Number(formStatus),
+                            label: Number(formStatus) === 1 ? "Active" : "Disabled",
+                          }}
+                          onChange={(opt) => setFormStatus(opt ? opt.value : 1)}
+                        />
+                        <p className="cv-field-helper">
+                          Choose whether this course is immediately published or kept inactive.
+                        </p>
+                      </div>
+
+                      {/* Navigation Link to Description */}
+                      <div className="cv-next-step-row">
+                        <button
+                          type="button"
+                          className="cv-btn-next-tab"
+                          onClick={() => setActiveModalTab("description")}
+                        >
+                          <span>Next: Course Description</span>
+                          <ArrowRight size={14} />
+                        </button>
+                      </div>
+                    </div>
+                ) : (
+                  /* Tab 2: Course Description */
+                  <div className="cv-tab-panel">
+                    {/* Top Notice */}
+                    <div className="cv-desc-top-notice">
+                      <span>Format your course description with headings, quotes, takeaway callouts, and images.</span>
+                      <span className="cv-notice-sub">Preview tab shows live TutorArc LMS typography</span>
+                    </div>
+
+                    {/* Course Info Banner */}
+                    <div className="cv-desc-course-banner">
+                      <div className="cv-desc-course-banner-text">
+                        <span className="cv-banner-caption">EDITING DESCRIPTION FOR</span>
+                        <h4 className="cv-banner-title">
+                          {formName.trim() || "Untitled Course"}
+                        </h4>
+                      </div>
+                      <button
+                        type="button"
+                        className="cv-btn-edit-details"
+                        onClick={() => setActiveModalTab("details")}
+                      >
+                        Edit Name &amp; Fees
+                      </button>
+                    </div>
+
+                    {/* Mode Pills & Callout Chips */}
+                    <div className="cv-editor-header-row">
+                      <div className="cv-editor-mode-pills">
+                        <button
+                          type="button"
+                          className={`cv-mode-pill ${descEditorMode === "visual" ? "active" : ""}`}
+                          onClick={() => setDescEditorMode("visual")}
+                        >
+                          <Pencil size={12} />
+                          <span>Visual Editor</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`cv-mode-pill ${descEditorMode === "code" ? "active" : ""}`}
+                          onClick={() => setDescEditorMode("code")}
+                        >
+                          <Code size={12} />
+                          <span>&lt;&gt; HTML / Code</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`cv-mode-pill ${descEditorMode === "preview" ? "active" : ""}`}
+                          onClick={() => setDescEditorMode("preview")}
+                        >
+                          <Eye size={12} />
+                          <span>Live Preview</span>
+                        </button>
+                      </div>
+
+                      <div className="cv-callout-chips">
+                        <button
+                          type="button"
+                          className="cv-callout-chip cv-chip-takeaway"
+                          onClick={() => handleInsertCallout("takeaway")}
+                          title="Insert Key Takeaway"
+                        >
+                          💡 Takeaway
+                        </button>
+                        <button
+                          type="button"
+                          className="cv-callout-chip cv-chip-protip"
+                          onClick={() => handleInsertCallout("protip")}
+                          title="Insert Pro Tip"
+                        >
+                          ⚡ Pro Tip
+                        </button>
+                        <button
+                          type="button"
+                          className="cv-callout-chip cv-chip-steps"
+                          onClick={() => handleInsertCallout("steps")}
+                          title="Insert Learning Steps"
+                        >
+                          📝 Steps
+                        </button>
+                        <button
+                          type="button"
+                          className="cv-callout-chip cv-chip-quote"
+                          onClick={() => handleInsertCallout("quote")}
+                          title="Insert Quote Callout"
+                        >
+                          ❝ Quote
+                        </button>
+                        <button
+                          type="button"
+                          className="cv-callout-chip cv-chip-table"
+                          onClick={() => handleInsertCallout("table")}
+                          title="Insert Syllabus Table"
+                        >
+                          ▦ Table
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Word Count / Read time Bar */}
+                    <div className="cv-editor-stats-bar">
+                      <span>
+                        {
+                          getWordAndReadTime(formDescription).words
+                        }{" "}
+                        words • ~
+                        {
+                          getWordAndReadTime(formDescription).readTime
+                        }
+                        m read
+                      </span>
+                      <button
+                        type="button"
+                        className="cv-btn-expand-editor"
+                        onClick={() => setIsEditorExpanded((prev) => !prev)}
+                        title={isEditorExpanded ? "Collapse Editor" : "Expand Editor"}
+                      >
+                        {isEditorExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                      </button>
+                    </div>
+
+                    {/* Formatting Bar (Visual / Code) */}
+                    {descEditorMode !== "preview" && (
+                      <div className="cv-formatting-bar">
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("h1")}
+                          className="cv-fmt-btn"
+                          title="Heading 1"
+                        >
+                          H1
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("h2")}
+                          className="cv-fmt-btn"
+                          title="Heading 2"
+                        >
+                          H2
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("h3")}
+                          className="cv-fmt-btn"
+                          title="Heading 3"
+                        >
+                          H3
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("p")}
+                          className="cv-fmt-btn"
+                          title="Paragraph"
+                        >
+                          P
+                        </button>
+                        <span className="cv-fmt-divider" />
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("b")}
+                          className="cv-fmt-btn cv-fmt-bold"
+                          title="Bold"
+                        >
+                          B
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("i")}
+                          className="cv-fmt-btn cv-fmt-italic"
+                          title="Italic"
+                        >
+                          I
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("u")}
+                          className="cv-fmt-btn cv-fmt-underline"
+                          title="Underline"
+                        >
+                          U
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("s")}
+                          className="cv-fmt-btn cv-fmt-strike"
+                          title="Strikethrough"
+                        >
+                          S
+                        </button>
+                        <span className="cv-fmt-divider" />
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("ul")}
+                          className="cv-fmt-btn"
+                          title="Bullet List"
+                        >
+                          ≡
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("ol")}
+                          className="cv-fmt-btn"
+                          title="Numbered List"
+                        >
+                          1.
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("hr")}
+                          className="cv-fmt-btn"
+                          title="Divider"
+                        >
+                          —
+                        </button>
+                        <span className="cv-fmt-divider" />
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("link")}
+                          className="cv-fmt-btn"
+                          title="Insert Link"
+                        >
+                          🔗
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("img")}
+                          className="cv-fmt-btn"
+                          title="Insert Image"
+                        >
+                          🖼
+                        </button>
+                        <span className="cv-fmt-divider" />
+                        <button
+                          type="button"
+                          onClick={() => handleFormatText("clear")}
+                          className="cv-fmt-btn"
+                          title="Clear Formatting"
+                        >
+                          T
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Main Editor Textarea or Live Preview */}
+                    {descEditorMode === "preview" ? (
+                      <div className={`cv-preview-container ${isEditorExpanded ? "expanded" : ""}`}>
+                        {renderMarkdownPreview(formDescription)}
+                      </div>
+                    ) : (
+                      <textarea
+                        className={`cv-desc-textarea ${descEditorMode === "code" ? "cv-code-font" : ""} ${isEditorExpanded ? "expanded" : ""}`}
+                        value={formDescription}
+                        onChange={(e) => setFormDescription(e.target.value)}
+                        placeholder="Write the course description here... Supports rich formatting, headings, lists, code, and callouts."
+                        rows={isEditorExpanded ? 15 : 7}
+                      />
+                    )}
+
+                    {/* Bottom Info Bar */}
+                    <div className="cv-editor-bottom-bar">
+                      <span>
+                        Mode:{" "}
+                        {descEditorMode === "preview"
+                          ? "Live Preview"
+                          : descEditorMode === "code"
+                          ? "HTML / Code"
+                          : "Visual"}{" "}
+                        •{" "}
+                        {
+                          getWordAndReadTime(formDescription).words
+                        }{" "}
+                        words • ~
+                        {
+                          getWordAndReadTime(formDescription).readTime
+                        }{" "}
+                        min read
+                      </span>
+                      <span className="cv-editor-sanitized-badge">
+                        Markdown / HTML formatted • Automatically sanitized
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="cv-modal-footer cv-footer-flex">
+                <div className="cv-footer-status-badge">
+                  <span
+                    className={`cv-footer-dot ${
+                      (createMode === "bulk" && !showEditModal ? 1 : Number(formStatus)) === 1
+                        ? "cv-dot-active"
+                        : "cv-dot-inactive"
+                    }`}
+                  />
+                  <span className="cv-footer-status-text">
+                    Status:{" "}
+                    <strong>
+                      {(createMode === "bulk" && !showEditModal ? 1 : Number(formStatus)) === 1
+                        ? "Active / Published"
+                        : "Inactive / Disabled"}
+                    </strong>
+                  </span>
+                </div>
+
+                <div className="cv-footer-actions">
+                  <button
+                    type="button"
+                    className="cv-btn-modal-cancel"
+                    onClick={() => {
+                      if (showCreateModal) setShowCreateModal(false);
+                      if (showEditModal) setShowEditModal(false);
+                    }}
+                  >
+                    CANCEL
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="cv-btn-modal-publish"
+                  >
+                    {createMode === "bulk" && !showEditModal ? (
+                      <>
+                        <Upload size={14} />
+                        <span>{submitting ? "UPLOADING..." : "UPLOAD COURSES"}</span>
+                      </>
+                    ) : createMode === "copy" && !showEditModal ? (
+                      <>
+                        <Copy size={14} />
+                        <span>{submitting ? "COPYING..." : "COPY & CREATE COURSE"}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save size={14} />
+                        <span>{submitting ? "SAVING..." : "PUBLISH / SAVE COURSE"}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -1841,49 +2623,124 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 <div className="batch-report-header-icon">
                   <BookOpen size={22} />
                 </div>
-                <div>
-                  <h3 className="batch-report-header-title">
-                    <span>{reportCourse?.coursename || "Course Report"}</span>
-                    <span className="batch-report-header-tag">
+                <div className="batch-report-title-group">
+                  <div className="batch-report-title-row">
+                    <h3 className="batch-report-header-title">
+                      {reportCourse?.coursename || "Course Report"}
+                    </h3>
+                    <span className="batch-report-id-pill">
                       ID #{reportCourse?.ID}
                     </span>
-                  </h3>
-                  <div className="batch-report-header-meta">
-                    <span>
-                      Fee:{" "}
-                      {formatFee(reportCourse?.fees)
-                        ? formatFee(reportCourse?.fees)
-                        : "Free / Not Set"}
-                    </span>
-                    <span>•</span>
-                    <span>Order: #{reportCourse?.sortorder ?? 50}</span>
-                    <span>•</span>
-                    <span className="batch-report-header-tag">
+                    <span
+                      className={`batch-report-status-badge ${
+                        Number(reportCourse?.status) === 1
+                          ? "status-active"
+                          : "status-disabled"
+                      }`}
+                    >
                       {Number(reportCourse?.status) === 1
                         ? "Active"
                         : "Disabled"}
                     </span>
-                    {reportCourse?.createdon && (
-                      <>
-                        <span>•</span>
-                        <span>Created: {reportCourse.createdon}</span>
-                      </>
+                  </div>
+
+                  {reportCourse?.tagline && (
+                    <div className="batch-report-tagline">
+                      <Sparkles size={12} className="batch-tagline-icon" />
+                      <span>{reportCourse.tagline}</span>
+                    </div>
+                  )}
+
+                  <div className="batch-report-meta-chips">
+                    <span className="batch-meta-chip">
+                      <Banknote size={12} />
+                      <span>{formatFee(reportCourse?.fees) || "Free Course"}</span>
+                    </span>
+                    {(reportCourse?.assigned_staff || reportCourse?.staff_name) && (
+                      <span className="batch-meta-chip">
+                        <User size={12} />
+                        <span>Staff: {reportCourse.assigned_staff || reportCourse.staff_name}</span>
+                      </span>
                     )}
+                    {reportCourse?.createdon && (
+                      <span className="batch-meta-chip">
+                        <Clock size={12} />
+                        <span>Created: {reportCourse.createdon}</span>
+                      </span>
+                    )}
+                    <span className="batch-meta-chip">
+                      <Hash size={11} />
+                      <span>Order #{reportCourse?.sortorder ?? 50}</span>
+                    </span>
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                className="batch-report-close-btn"
-                onClick={() => setShowReportModal(false)}
-                title="Close report"
-              >
-                <X size={18} />
-              </button>
+
+              <div className="batch-report-header-actions">
+                <button
+                  type="button"
+                  className="batch-report-hdr-btn"
+                  onClick={handleExportCourseCSV}
+                  title="Export report CSV"
+                >
+                  <FileSpreadsheet size={13} style={{ color: "#4ade80" }} />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  className="batch-report-hdr-btn"
+                  onClick={handlePrintReport}
+                  title="Print course report"
+                >
+                  <Printer size={13} />
+                  <span>Print</span>
+                </button>
+                <button
+                  type="button"
+                  className="batch-report-close-btn"
+                  onClick={() => setShowReportModal(false)}
+                  title="Close report"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             {/* Modal Body */}
             <div className="batch-report-body">
+              {/* Dedicated Course Curriculum & Syllabus Overview Card */}
+              {reportCourse?.description && (
+                <div className="batch-report-syllabus-card">
+                  <div className="batch-syllabus-card-header">
+                    <div className="batch-syllabus-header-left">
+                      <div className="batch-syllabus-icon-badge">
+                        <FileText size={15} />
+                      </div>
+                      <div>
+                        <h4 className="batch-syllabus-card-title">
+                          Course Curriculum &amp; Syllabus Overview
+                        </h4>
+                        <p className="batch-syllabus-card-sub">
+                          Structured learning path, prerequisites &amp; syllabus breakdown for this course.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="batch-syllabus-toggle-btn"
+                      onClick={() => setIsReportDescExpanded((prev) => !prev)}
+                    >
+                      <span>{isReportDescExpanded ? "Hide Details" : "View Syllabus"}</span>
+                      {isReportDescExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </button>
+                  </div>
+                  {isReportDescExpanded && (
+                    <div className="batch-syllabus-card-body">
+                      {renderMarkdownPreview(reportCourse.description)}
+                    </div>
+                  )}
+                </div>
+              )}
               {/* Executive KPI Cards Grid (Clickable) */}
               <div className="batch-report-kpi-grid">
                 {/* 1. Enrolled Students */}

@@ -179,6 +179,38 @@ export async function initializeLmsTables() {
       console.error("Error executing table migration:", err.message);
     }
   }
+  // Ensure description, tagline, assigned_staff columns in course and batches tables
+  try {
+    const [cCols] = await pool.query("DESCRIBE course");
+    if (!cCols.some((c) => c.Field.toLowerCase() === "description")) {
+      await pool.query("ALTER TABLE course ADD COLUMN description TEXT NULL AFTER fees");
+      console.log("✅ Added description column to course table.");
+    }
+    if (!cCols.some((c) => c.Field.toLowerCase() === "tagline")) {
+      await pool.query("ALTER TABLE course ADD COLUMN tagline VARCHAR(255) NULL AFTER coursename");
+      console.log("✅ Added tagline column to course table.");
+    }
+    if (!cCols.some((c) => c.Field.toLowerCase() === "assigned_staff")) {
+      await pool.query("ALTER TABLE course ADD COLUMN assigned_staff VARCHAR(100) NULL AFTER adminid");
+      console.log("✅ Added assigned_staff column to course table.");
+    }
+  } catch (err) {
+    console.error("Error ensuring course columns:", err.message);
+  }
+  try {
+    const [bCols] = await pool.query("DESCRIBE batches");
+    if (!bCols.some((b) => b.Field.toLowerCase() === "description")) {
+      await pool.query("ALTER TABLE batches ADD COLUMN description TEXT NULL AFTER package");
+      console.log("✅ Added description column to batches table.");
+    }
+    if (!bCols.some((b) => b.Field.toLowerCase() === "published_web")) {
+      await pool.query("ALTER TABLE batches ADD COLUMN published_web VARCHAR(50) DEFAULT 'Published' AFTER description");
+      console.log("✅ Added published_web column to batches table.");
+    }
+  } catch (err) {
+    console.error("Error ensuring batches columns:", err.message);
+  }
+
   console.log("✅ All LMS tables created/verified successfully.");
 
   // Check if sample subjects exist, if not seed some starter data

@@ -815,7 +815,7 @@ const InterestFormPage = () => {
         </button>
       </div>);
     };
-    return (<AdminLayout pageName="Lead Details" onEmptyTable={handleEmptyTable} onExportData={handleExportData}>
+    return (<AdminLayout pageName="Interested in form" onEmptyTable={handleEmptyTable} onExportData={handleExportData}>
       <div className="if-page-container">
 
         {/* Filter Card matching Lead Manager exact style */}

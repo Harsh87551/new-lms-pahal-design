@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   CalendarCheck,
-  Calendar,
   Search,
   RotateCw,
   Save,
@@ -14,9 +13,9 @@ import {
   Users,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   AlertCircle,
-  FileSpreadsheet,
+  Building,
+  Video,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { lmsAPI, crmAPI } from "../services/api";
@@ -56,19 +55,24 @@ export default function LmsAttendancePage() {
   const [attendanceRemarks, setAttendanceRemarks] = useState({});
   const [courses, setCourses] = useState([]);
   const [batches, setBatches] = useState([]);
+  const [branches, setBranches] = useState([]);
+  const [scheduledClass, setScheduledClass] = useState(null);
+
   const [selectedCourse, setSelectedCourse] = useState("all");
   const [selectedBatch, setSelectedBatch] = useState("all");
+  const [selectedBranch, setSelectedBranch] = useState("all");
   const [selectedDate, setSelectedDate] = useState(
     new Date().toISOString().split("T")[0]
   );
   const [activeTab, setActiveTab] = useState("all"); // 'all' | 'Present' | 'Absent' | 'Late' | 'Excused'
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [search, setSearch] = useState("");
   const [isRecorded, setIsRecorded] = useState(false);
   const debouncedSearch = useDebounce(search, 300);
 
-  // Load operational metadata (Courses and Batches) on mount
+  // Load operational metadata (Courses, Batches, Branches) on mount
   useEffect(() => {
     const loadMetadata = async () => {
       try {
@@ -76,6 +80,7 @@ export default function LmsAttendancePage() {
         if (res.data?.success) {
           setCourses(res.data.courses || []);
           setBatches(res.data.batches || []);
+          setBranches(res.data.branches || []);
         }
       } catch (err) {
         console.warn("Failed to load operational settings:", err);
@@ -84,34 +89,42 @@ export default function LmsAttendancePage() {
     loadMetadata();
   }, []);
 
-  // Filter batches based on selected course
+  // Filter batches based on selected course and branch
   const availableBatches = useMemo(() => {
-    if (selectedCourse === "all") return batches;
     return batches.filter((b) => {
-      const matchCourseId = String(b.course) === String(selectedCourse);
-      const matchPackage =
-        (b.package || "").toLowerCase() === String(selectedCourse).toLowerCase();
-      const courseObj = courses.find((c) => String(c.ID) === String(selectedCourse));
-      const matchCourseName =
-        courseObj &&
-        ((b.package || "").toLowerCase() === courseObj.coursename.toLowerCase() ||
-          String(b.course) === String(courseObj.ID));
-      return matchCourseId || matchPackage || matchCourseName;
+      if (selectedCourse !== "all") {
+        const matchCourseId = String(b.course) === String(selectedCourse);
+        const matchPackage =
+          (b.package || "").toLowerCase() === String(selectedCourse).toLowerCase();
+        const courseObj = courses.find((c) => String(c.ID) === String(selectedCourse));
+        const matchCourseName =
+          courseObj &&
+          ((b.package || "").toLowerCase() === courseObj.coursename.toLowerCase() ||
+            String(b.course) === String(courseObj.ID));
+        if (!matchCourseId && !matchPackage && !matchCourseName) return false;
+      }
+      if (selectedBranch !== "all") {
+        const matchBranch =
+          String(b.center_name || "").toLowerCase() === String(selectedBranch).toLowerCase() ||
+          String(b.branchid || "") === String(selectedBranch);
+        if (!matchBranch) return false;
+      }
+      return true;
     });
-  }, [batches, selectedCourse, courses]);
+  }, [batches, selectedCourse, selectedBranch, courses]);
 
-  // When course changes, adjust selectedBatch if not in filtered batches
+  // Adjust batch if no longer valid when course or branch changes
   const handleCourseChange = (newCourse) => {
     setSelectedCourse(newCourse);
-    if (newCourse !== "all") {
-      const isValidBatch = availableBatches.some(
-        (b) => String(b.ID) === String(selectedBatch)
-      );
-      if (!isValidBatch) setSelectedBatch("all");
-    }
+    setSelectedBatch("all");
   };
 
-  // Fetch Attendance Roster based on Course, Batch, and Date
+  const handleBranchChange = (newBranch) => {
+    setSelectedBranch(newBranch);
+    setSelectedBatch("all");
+  };
+
+  // Fetch Attendance Roster based on Course, Batch, Branch, and Date
   const fetchAttendanceRoster = useCallback(async () => {
     setLoading(true);
     try {
@@ -119,6 +132,7 @@ export default function LmsAttendancePage() {
         class_date: selectedDate,
         batch_id: selectedBatch,
         course_id: selectedCourse,
+        branch_id: selectedBranch,
       };
 
       const res = await lmsAPI.getAttendance(params);
@@ -126,21 +140,24 @@ export default function LmsAttendancePage() {
         const list = res.data.students || [];
         setStudents(list);
         setIsRecorded(Boolean(res.data.summary?.is_recorded));
+        setScheduledClass(res.data.scheduledClass || null);
 
         // Populate local attendance records and remarks from DB response
         const recs = {};
         const rems = {};
         list.forEach((s) => {
-          recs[s.student_id] = s.attendance_status || "Present";
+          recs[s.student_id] = s.attendance_status || (res.data.summary?.is_recorded ? "Present" : "Present");
           rems[s.student_id] = s.remarks || "";
         });
         setAttendanceRecords(recs);
         setAttendanceRemarks(rems);
+        setHasUnsavedChanges(false);
       } else {
         setStudents([]);
         setAttendanceRecords({});
         setAttendanceRemarks({});
         setIsRecorded(false);
+        setScheduledClass(null);
       }
     } catch (err) {
       console.error("Failed to load attendance roster:", err);
@@ -149,9 +166,9 @@ export default function LmsAttendancePage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedDate, selectedBatch, selectedCourse]);
+  }, [selectedDate, selectedBatch, selectedCourse, selectedBranch]);
 
-  // Refetch whenever Course, Batch, or Date changes
+  // Refetch whenever Course, Batch, Branch, or Date changes
   useEffect(() => {
     fetchAttendanceRoster();
   }, [fetchAttendanceRoster]);
@@ -165,7 +182,8 @@ export default function LmsAttendancePage() {
         (s.student_name && s.student_name.toLowerCase().includes(q)) ||
         (s.rollno && String(s.rollno).toLowerCase().includes(q)) ||
         (s.phonenumber && String(s.phonenumber).includes(q)) ||
-        (s.course_name && s.course_name.toLowerCase().includes(q)) ||
+        (s.email && s.email.toLowerCase().includes(q)) ||
+        (s.coursename && s.coursename.toLowerCase().includes(q)) ||
         (s.batchname && s.batchname.toLowerCase().includes(q));
 
       const status = attendanceRecords[s.student_id] || "Present";
@@ -212,6 +230,7 @@ export default function LmsAttendancePage() {
       ...prev,
       [studentId]: status,
     }));
+    setHasUnsavedChanges(true);
   };
 
   // Update remarks
@@ -220,15 +239,17 @@ export default function LmsAttendancePage() {
       ...prev,
       [studentId]: text,
     }));
+    setHasUnsavedChanges(true);
   };
 
-  // Mark all filtered or all roster
+  // Mark all filtered students
   const handleMarkAll = (status) => {
     const updated = { ...attendanceRecords };
     filteredStudents.forEach((s) => {
       updated[s.student_id] = status;
     });
     setAttendanceRecords(updated);
+    setHasUnsavedChanges(true);
   };
 
   // Save Attendance to Backend
@@ -243,7 +264,7 @@ export default function LmsAttendancePage() {
       const payload = students.map((s) => ({
         student_id: s.student_id,
         student_name: s.student_name,
-        batch_id: s.batchid || selectedBatch !== "all" ? selectedBatch : 1,
+        batch_id: s.batchid || (selectedBatch !== "all" ? selectedBatch : 1),
         course_id: selectedCourse !== "all" ? selectedCourse : null,
         status: attendanceRecords[s.student_id] || "Present",
         remarks: attendanceRemarks[s.student_id] || null,
@@ -263,6 +284,7 @@ export default function LmsAttendancePage() {
           `Attendance for ${payload.length} students recorded successfully.`
         );
         setIsRecorded(true);
+        setHasUnsavedChanges(false);
         fetchAttendanceRoster();
       } else {
         showError(res.data?.message || "Failed to record attendance.");
@@ -283,11 +305,11 @@ export default function LmsAttendancePage() {
     }
 
     let csv =
-      "Roll No,Student Name,Email,Contact,Course,Batch,Date,Attendance Status,Track Record (%),Classes Attended,Remarks\n";
-    students.forEach((s) => {
+      "SN,Roll No,Student Name,Email,Contact,Course,Batch,Center,Date,Status,Track Record (%),Sessions Attended,Remarks\n";
+    students.forEach((s, idx) => {
       const st = attendanceRecords[s.student_id] || "Present";
       const rem = attendanceRemarks[s.student_id] || "";
-      csv += `"${s.rollno || ""}","${(s.student_name || "").replace(/"/g, '""')}","${s.email || ""}","${s.phonenumber || ""}","${s.course_name || ""}","${s.batchname || ""}","${selectedDate}","${st}","${s.attendance_percentage || 100}%","${s.attended_sessions || 0}/${s.total_sessions || 0}","${rem.replace(/"/g, '""')}"\n`;
+      csv += `"${idx + 1}","${s.rollno || '#' + s.student_id}","${(s.student_name || "").replace(/"/g, '""')}","${s.email || ""}","${s.phonenumber || ""}","${s.coursename || ""}","${s.batchname || ""}","${s.branch || ""}","${selectedDate}","${st}","${s.attendance_percentage ?? 100}%","${s.attended_sessions ?? 0}/${s.total_sessions ?? 0}","${rem.replace(/"/g, '""')}"\n`;
     });
 
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -303,7 +325,7 @@ export default function LmsAttendancePage() {
     document.body.removeChild(link);
   };
 
-  // Header Actions
+  // Header Actions for AdminLayout
   const headerActions = (
     <div className="att-banner-actions">
       <button
@@ -322,18 +344,18 @@ export default function LmsAttendancePage() {
         onClick={fetchAttendanceRoster}
         title="Reload Attendance Roster"
       >
-        <RotateCw size={13} className={loading ? "att-spinner" : ""} />
+        <RotateCw size={13} className={loading ? "att-spinner-small" : ""} />
         <span>Reload</span>
       </button>
 
       <button
         type="button"
-        className="btn-dash-create"
+        className={`btn-dash-create ${hasUnsavedChanges ? "btn-pulse-save" : ""}`}
         onClick={handleSaveAttendance}
         disabled={saving || loading || students.length === 0}
       >
         <Save size={14} />
-        <span>{saving ? "Saving..." : "Save Attendance"}</span>
+        <span>{saving ? "Saving..." : hasUnsavedChanges ? "Save Changes *" : "Save Attendance"}</span>
       </button>
     </div>
   );
@@ -341,284 +363,307 @@ export default function LmsAttendancePage() {
   return (
     <AdminLayout actions={headerActions}>
       <div className="att-container">
-        {/* Top Header Banner */}
-        <div className="att-header-banner">
-          <div className="att-banner-info">
-            <div className="att-banner-icon">
-              <CalendarCheck size={24} />
+        {/* Compact Header & Status Strip */}
+        <div className="att-compact-header">
+          <div className="att-header-left">
+            <div className="att-header-icon">
+              <CalendarCheck size={18} />
             </div>
             <div>
-              <h1 className="att-banner-title">
+              <div className="att-page-title">
                 Student Attendance & Session Tracker
-              </h1>
-              <div className="att-banner-sub">
-                Track attendance by student batches and courses • Live database sync & cumulative records
+              </div>
+              <div className="att-page-sub">
+                Live attendance console • Dynamic batch tracking & cumulative records
               </div>
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <div className="att-header-right">
+            {scheduledClass && (
+              <span className="att-class-chip" title={`Live Session: ${scheduledClass.classname}`}>
+                <Video size={12} />
+                <span>{scheduledClass.classname} ({scheduledClass.starttime || "10:00 AM"})</span>
+              </span>
+            )}
             {isRecorded ? (
               <span className="att-status-indicator att-status-recorded">
-                <ShieldCheck size={14} />
-                <span>Recorded in Database</span>
+                <ShieldCheck size={13} />
+                <span>Recorded</span>
               </span>
             ) : (
               <span className="att-status-indicator att-status-draft">
-                <AlertCircle size={14} />
-                <span>Draft Session (Unsaved)</span>
+                <AlertCircle size={13} />
+                <span>Draft Session</span>
+              </span>
+            )}
+            {hasUnsavedChanges && (
+              <span className="att-unsaved-badge">
+                ● Unsaved Changes
               </span>
             )}
           </div>
         </div>
 
-        {/* 4 KPI Cards */}
-        <div className="att-kpi-grid">
-          <div className="att-kpi-card att-kpi-blue">
-            <div className="att-kpi-top">
-              <span className="att-kpi-label">TOTAL ROSTER</span>
-              <span
-                className="att-kpi-chip"
-                style={{ background: "#eff6ff", color: "#1d4ed8" }}
-              >
-                Enrolled
+        {/* Compact Single-Row KPI Stats Bar */}
+        <div className="att-compact-kpis">
+          <div className="att-kpi-item att-kpi-blue">
+            <span className="att-kpi-k">Total Enrolled</span>
+            <span className="att-kpi-v">{stats.total}</span>
+          </div>
+
+          <div className="att-kpi-divider" />
+
+          <div className="att-kpi-item att-kpi-green">
+            <span className="att-kpi-k">Present</span>
+            <div className="att-kpi-val-group">
+              <span className="att-kpi-v text-green">{stats.present}</span>
+              <span className="att-kpi-pct-chip chip-green">
+                {stats.total > 0 ? `${Math.round((stats.present / stats.total) * 100)}%` : "0%"}
               </span>
-            </div>
-            <div className="att-kpi-val">
-              {stats.total}
-              <span className="att-kpi-pct">Students</span>
             </div>
           </div>
 
-          <div className="att-kpi-card att-kpi-green">
-            <div className="att-kpi-top">
-              <span className="att-kpi-label">PRESENT TODAY</span>
-              <span
-                className="att-kpi-chip"
-                style={{ background: "#ecfdf5", color: "#047857" }}
-              >
-                {stats.total > 0
-                  ? `${Math.round((stats.present / stats.total) * 100)}%`
-                  : "0%"}
+          <div className="att-kpi-divider" />
+
+          <div className="att-kpi-item att-kpi-red">
+            <span className="att-kpi-k">Absent</span>
+            <div className="att-kpi-val-group">
+              <span className="att-kpi-v text-red">{stats.absent}</span>
+              <span className="att-kpi-pct-chip chip-red">
+                {stats.total > 0 ? `${Math.round((stats.absent / stats.total) * 100)}%` : "0%"}
               </span>
-            </div>
-            <div className="att-kpi-val" style={{ color: "#047857" }}>
-              {stats.present}
-              <span className="att-kpi-pct">Attending</span>
             </div>
           </div>
 
-          <div className="att-kpi-card att-kpi-red">
-            <div className="att-kpi-top">
-              <span className="att-kpi-label">ABSENT TODAY</span>
-              <span
-                className="att-kpi-chip"
-                style={{ background: "#fef2f2", color: "#b91c1c" }}
-              >
-                {stats.total > 0
-                  ? `${Math.round((stats.absent / stats.total) * 100)}%`
-                  : "0%"}
+          <div className="att-kpi-divider" />
+
+          <div className="att-kpi-item att-kpi-amber">
+            <span className="att-kpi-k">Late</span>
+            <div className="att-kpi-val-group">
+              <span className="att-kpi-v text-amber">{stats.late}</span>
+              <span className="att-kpi-pct-chip chip-amber">
+                {stats.total > 0 ? `${Math.round((stats.late / stats.total) * 100)}%` : "0%"}
               </span>
-            </div>
-            <div className="att-kpi-val" style={{ color: "#b91c1c" }}>
-              {stats.absent}
-              <span className="att-kpi-pct">Not Attending</span>
             </div>
           </div>
 
-          <div className="att-kpi-card att-kpi-purple">
-            <div className="att-kpi-top">
-              <span className="att-kpi-label">ATTENDANCE RATE</span>
-              <span
-                className="att-kpi-chip"
-                style={{ background: "#faf5ff", color: "#6b21a8" }}
-              >
-                Average
-              </span>
-            </div>
-            <div className="att-kpi-val" style={{ color: "#6b21a8" }}>
-              {stats.rate}%
-              <span className="att-kpi-pct">
-                ({stats.present + stats.late} of {stats.total})
-              </span>
-            </div>
+          <div className="att-kpi-divider" />
+
+          <div className="att-kpi-item att-kpi-purple">
+            <span className="att-kpi-k">Avg Rate</span>
+            <span className="att-kpi-v text-purple">{stats.rate}%</span>
           </div>
         </div>
 
-        {/* Toolbar: Course, Batch, Date Pickers & Search */}
-        <div className="att-toolbar">
-          <div className="att-toolbar-primary">
-            <div className="att-filters-group">
-              {/* Course Selector */}
-              <div className="att-filter-item">
-                <span className="att-filter-label">Course:</span>
-                <select
-                  className="att-select"
-                  value={selectedCourse}
-                  onChange={(e) => handleCourseChange(e.target.value)}
-                  style={{ minWidth: "170px" }}
-                >
-                  <option value="all">All Courses</option>
-                  {courses.map((c) => (
-                    <option key={c.ID} value={c.ID}>
-                      {c.coursename}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Batch Selector */}
-              <div className="att-filter-item">
-                <span className="att-filter-label">Batch:</span>
-                <select
-                  className="att-select"
-                  value={selectedBatch}
-                  onChange={(e) => setSelectedBatch(e.target.value)}
-                  style={{ minWidth: "190px" }}
-                >
-                  <option value="all">
-                    All Batches ({availableBatches.length})
+        {/* Compact Filters & Controls Toolbar */}
+        <div className="att-compact-toolbar">
+          <div className="att-toolbar-row">
+            {/* Center / Branch Filter */}
+            <div className="att-filter-col">
+              <label>Center:</label>
+              <select
+                className="att-input-compact"
+                value={selectedBranch}
+                onChange={(e) => handleBranchChange(e.target.value)}
+              >
+                <option value="all">All Centres ({branches.length})</option>
+                {branches.map((b) => (
+                  <option key={b.ID || b.branchname} value={b.branchname || b.ID}>
+                    {b.branchname}
                   </option>
-                  {availableBatches.map((b) => (
-                    <option key={b.ID} value={b.ID}>
-                      {b.batchname}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                ))}
+              </select>
+            </div>
 
-              {/* Date Stepper */}
-              <div className="att-filter-item">
-                <span className="att-filter-label">Date:</span>
-                <div className="att-date-stepper">
-                  <button
-                    type="button"
-                    className="att-step-btn"
-                    onClick={() => handleDateStep(-1)}
-                    title="Previous Day"
-                  >
-                    <ChevronLeft size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="att-step-btn att-step-today"
-                    onClick={handleSetToday}
-                    title="Jump to Today"
-                  >
-                    Today
-                  </button>
-                  <input
-                    type="date"
-                    className="att-date-input"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    style={{ border: "none", padding: "4px 8px", background: "transparent" }}
-                  />
-                  <button
-                    type="button"
-                    className="att-step-btn"
-                    onClick={() => handleDateStep(1)}
-                    title="Next Day"
-                  >
-                    <ChevronRight size={15} />
-                  </button>
-                </div>
+            {/* Course Filter */}
+            <div className="att-filter-col">
+              <label>Course:</label>
+              <select
+                className="att-input-compact"
+                value={selectedCourse}
+                onChange={(e) => handleCourseChange(e.target.value)}
+              >
+                <option value="all">All Courses ({courses.length})</option>
+                {courses.map((c) => (
+                  <option key={c.ID} value={c.ID}>
+                    {c.coursename}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Batch Filter */}
+            <div className="att-filter-col">
+              <label>Batch:</label>
+              <select
+                className="att-input-compact"
+                value={selectedBatch}
+                onChange={(e) => setSelectedBatch(e.target.value)}
+              >
+                <option value="all">All Batches ({availableBatches.length})</option>
+                {availableBatches.map((b) => (
+                  <option key={b.ID} value={b.ID}>
+                    {b.batchname}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Date Stepper */}
+            <div className="att-filter-col">
+              <label>Date:</label>
+              <div className="att-date-stepper-compact">
+                <button
+                  type="button"
+                  className="att-step-btn-c"
+                  onClick={() => handleDateStep(-1)}
+                  title="Previous Day"
+                >
+                  <ChevronLeft size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="att-step-today-c"
+                  onClick={handleSetToday}
+                  title="Jump to Today"
+                >
+                  Today
+                </button>
+                <input
+                  type="date"
+                  className="att-date-picker-c"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="att-step-btn-c"
+                  onClick={() => handleDateStep(1)}
+                  title="Next Day"
+                >
+                  <ChevronRight size={13} />
+                </button>
               </div>
             </div>
 
-            {/* Student Search */}
-            <div className="att-search-wrapper">
-              <Search size={14} className="att-search-icon" />
-              <input
-                type="text"
-                className="att-search-input"
-                placeholder="Search by student, roll no, phone..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+            {/* Search Input */}
+            <div className="att-search-col">
+              <div className="att-search-box-c">
+                <Search size={13} className="att-search-ico" />
+                <input
+                  type="text"
+                  placeholder="Search student, roll, phone..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {search && (
+                  <button type="button" className="att-clear-btn" onClick={() => setSearch("")}>
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Secondary Filter Tabs & Quick Action Buttons */}
-          <div className="att-toolbar-secondary">
-            <div className="att-status-tabs">
+          {/* Sub Toolbar: Status Tabs & Quick Mark Buttons */}
+          <div className="att-toolbar-sub">
+            <div className="att-tabs-compact">
               <button
                 type="button"
-                className={`att-tab-btn ${activeTab === "all" ? "att-tab-active" : ""}`}
+                className={`att-tab-c ${activeTab === "all" ? "att-tab-c-active" : ""}`}
                 onClick={() => setActiveTab("all")}
               >
-                All Students
-                <span className="att-tab-count">{students.length}</span>
+                All <span className="att-count-badge">{students.length}</span>
               </button>
               <button
                 type="button"
-                className={`att-tab-btn ${activeTab === "Present" ? "att-tab-active" : ""}`}
+                className={`att-tab-c ${activeTab === "Present" ? "att-tab-c-active" : ""}`}
                 onClick={() => setActiveTab("Present")}
               >
-                Present
-                <span className="att-tab-count">{stats.present}</span>
+                Present <span className="att-count-badge badge-p">{stats.present}</span>
               </button>
               <button
                 type="button"
-                className={`att-tab-btn ${activeTab === "Absent" ? "att-tab-active" : ""}`}
+                className={`att-tab-c ${activeTab === "Absent" ? "att-tab-c-active" : ""}`}
                 onClick={() => setActiveTab("Absent")}
               >
-                Absent
-                <span className="att-tab-count">{stats.absent}</span>
+                Absent <span className="att-count-badge badge-a">{stats.absent}</span>
               </button>
               <button
                 type="button"
-                className={`att-tab-btn ${activeTab === "Late" ? "att-tab-active" : ""}`}
+                className={`att-tab-c ${activeTab === "Late" ? "att-tab-c-active" : ""}`}
                 onClick={() => setActiveTab("Late")}
               >
-                Late
-                <span className="att-tab-count">{stats.late}</span>
+                Late <span className="att-count-badge badge-l">{stats.late}</span>
               </button>
               <button
                 type="button"
-                className={`att-tab-btn ${activeTab === "Excused" ? "att-tab-active" : ""}`}
+                className={`att-tab-c ${activeTab === "Excused" ? "att-tab-c-active" : ""}`}
                 onClick={() => setActiveTab("Excused")}
               >
-                Excused
-                <span className="att-tab-count">{stats.excused}</span>
+                Excused <span className="att-count-badge badge-e">{stats.excused}</span>
               </button>
             </div>
 
-            <div className="att-quick-actions">
+            <div className="att-bulk-actions">
               <button
                 type="button"
-                className="att-btn-mark-all-p"
+                className="att-bulk-btn btn-bulk-present"
                 onClick={() => handleMarkAll("Present")}
                 title="Mark all displayed students as Present"
               >
-                <Check size={13} />
+                <Check size={12} />
                 <span>Mark All Present</span>
               </button>
               <button
                 type="button"
-                className="att-btn-mark-all-a"
+                className="att-bulk-btn btn-bulk-absent"
                 onClick={() => handleMarkAll("Absent")}
                 title="Mark all displayed students as Absent"
               >
-                <X size={13} />
+                <X size={12} />
                 <span>Mark All Absent</span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* Attendance Roster Table */}
-        <div className="att-table-card">
+        {/* Status Legend Pill Bar */}
+        <div className="att-legend-header-bar">
+          <div className="cv-legend-container">
+            <span className="cv-legend-title">STATUS:</span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot" style={{ backgroundColor: "#10b981" }} /> Present
+            </span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot" style={{ backgroundColor: "#ef4444" }} /> Absent
+            </span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot" style={{ backgroundColor: "#f59e0b" }} /> Late
+            </span>
+            <span className="cv-legend-item">
+              <span className="cv-legend-dot" style={{ backgroundColor: "#0284c7" }} /> Excused
+            </span>
+          </div>
+
+          <div className="att-legend-summary">
+            Showing <b>{filteredStudents.length}</b> of <b>{students.length}</b> Students
+          </div>
+        </div>
+
+        {/* Compact Attendance Roster Table */}
+        <div className="att-compact-table-card">
           <div className="att-table-responsive">
-            <table className="att-table">
+            <table className="att-compact-table">
               <thead>
                 <tr>
-                  <th style={{ width: "40px", textAlign: "center" }}>#</th>
-                  <th>Student Info</th>
-                  <th>Roll / Code</th>
-                  <th>Course & Batch</th>
-                  <th style={{ width: "160px" }}>Cumulative Track Record</th>
-                  <th style={{ width: "240px", textAlign: "center" }}>
+                  <th style={{ width: "42px", textAlign: "center" }}>#</th>
+                  <th style={{ width: "115px" }}>Roll / Code</th>
+                  <th style={{ minWidth: "220px" }}>Student Details</th>
+                  <th style={{ width: "180px" }}>Course & Batch</th>
+                  <th style={{ width: "140px" }}>Cumulative Track</th>
+                  <th style={{ width: "180px", textAlign: "center" }}>
                     Attendance for {selectedDate}
                   </th>
                   <th style={{ width: "180px" }}>Session Remarks</th>
@@ -628,24 +673,22 @@ export default function LmsAttendancePage() {
                 {loading ? (
                   <tr>
                     <td colSpan={7}>
-                      <div className="att-state-box">
-                        <div className="att-spinner" />
-                        <span style={{ fontWeight: "600" }}>
-                          Loading attendance records for batch and course...
-                        </span>
+                      <div className="att-state-box-c">
+                        <div className="att-spinner-c" />
+                        <span>Loading live student attendance records from MySQL database...</span>
                       </div>
                     </td>
                   </tr>
                 ) : filteredStudents.length === 0 ? (
                   <tr>
                     <td colSpan={7}>
-                      <div className="att-state-box">
-                        <Users size={36} style={{ color: "#cbd5e1", marginBottom: "8px" }} />
-                        <div style={{ fontWeight: "700", color: "#334155" }}>
+                      <div className="att-state-box-c">
+                        <Users size={28} style={{ color: "#94a3b8", marginBottom: "4px" }} />
+                        <div style={{ fontWeight: 600, color: "#334155" }}>
                           No students found
                         </div>
-                        <div style={{ fontSize: "12px", color: "#64748b", marginTop: "3px" }}>
-                          No enrolled students match the selected Course, Batch, or Search filter.
+                        <div style={{ fontSize: "11.5px", color: "#64748b" }}>
+                          No enrolled students match the selected Course, Batch, Center, or Search filter.
                         </div>
                       </div>
                     </td>
@@ -653,46 +696,62 @@ export default function LmsAttendancePage() {
                 ) : (
                   filteredStudents.map((s, idx) => {
                     const avatarStyle = getAvatarStyle(s.student_name, s.student_id);
-                    const currentStatus =
-                      attendanceRecords[s.student_id] || "Present";
+                    const currentStatus = attendanceRecords[s.student_id] || "Present";
                     const remarksVal = attendanceRemarks[s.student_id] || "";
-                    const pct = s.attendance_percentage ?? 100;
-                    const attended = s.attended_sessions ?? 0;
-                    const totalSessions = s.total_sessions ?? 0;
+                    const pct = s.attendance_percentage !== undefined ? Number(s.attendance_percentage) : 100;
+                    const attended = s.attended_sessions !== undefined ? Number(s.attended_sessions) : 0;
+                    const totalSessions = s.total_sessions !== undefined ? Number(s.total_sessions) : 0;
+
+                    // Strip color matching CRM / LMS status
+                    const stripColor =
+                      currentStatus === "Present"
+                        ? "#10b981"
+                        : currentStatus === "Absent"
+                        ? "#ef4444"
+                        : currentStatus === "Late"
+                        ? "#f59e0b"
+                        : currentStatus === "Excused"
+                        ? "#0284c7"
+                        : "#94a3b8";
 
                     const pctClass =
                       pct >= 75
-                        ? "att-track-pct-high"
+                        ? "text-green"
                         : pct >= 60
-                        ? "att-track-pct-mid"
-                        : "att-track-pct-low";
+                        ? "text-amber"
+                        : "text-red";
 
                     const barClass =
                       pct >= 75
-                        ? "att-bar-green"
+                        ? "bg-green"
                         : pct >= 60
-                        ? "att-bar-amber"
-                        : "att-bar-red";
+                        ? "bg-amber"
+                        : "bg-red";
 
                     return (
-                      <tr key={s.student_id}>
-                        {/* Index */}
-                        <td
-                          style={{
-                            textAlign: "center",
-                            color: "#94a3b8",
-                            fontWeight: "600",
-                            fontSize: "12px",
-                          }}
-                        >
-                          {idx + 1}
+                      <tr key={s.student_id || idx} className="att-row-compact">
+                        {/* Column 1: Index + Status Strip */}
+                        <td className="col-idx-c">
+                          <span
+                            className="cv-row-status-strip"
+                            style={{ backgroundColor: stripColor }}
+                            title={`Status: ${currentStatus}`}
+                          />
+                          <b>{idx + 1}</b>
                         </td>
 
-                        {/* Student Details */}
-                        <td>
-                          <div className="att-student-cell">
+                        {/* Column 2: Roll / Code */}
+                        <td className="col-roll-c">
+                          <span className="att-roll-badge">
+                            {s.rollno || `#${s.student_id}`}
+                          </span>
+                        </td>
+
+                        {/* Column 3: Student Details */}
+                        <td className="col-student-c">
+                          <div className="att-student-inline">
                             <div
-                              className="att-avatar"
+                              className="att-avatar-c"
                               style={{
                                 background: avatarStyle.bg,
                                 color: avatarStyle.color,
@@ -701,145 +760,96 @@ export default function LmsAttendancePage() {
                             >
                               {(s.student_name || "S").charAt(0).toUpperCase()}
                             </div>
-                            <div className="att-student-details">
-                              <span className="att-student-name">
-                                {s.student_name}
-                              </span>
-                              <div className="att-student-meta">
+                            <div className="att-student-text">
+                              <span className="att-name-c">{s.student_name}</span>
+                              <div className="att-sub-c">
                                 {s.phonenumber && <span>{s.phonenumber}</span>}
                                 {s.phonenumber && s.email && <span>•</span>}
-                                {s.email && <span>{s.email}</span>}
+                                {s.email && <span className="att-email-c">{s.email}</span>}
                               </div>
                             </div>
                           </div>
                         </td>
 
-                        {/* Roll No */}
-                        <td>
-                          <span
-                            style={{
-                              background: "#f1f5f9",
-                              color: "#334155",
-                              padding: "2px 7px",
-                              borderRadius: "6px",
-                              fontSize: "12px",
-                              fontWeight: "700",
-                              fontFamily: "monospace",
-                            }}
-                          >
-                            {s.rollno || `#${s.student_id}`}
-                          </span>
-                        </td>
-
-                        {/* Course & Batch */}
-                        <td>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                            <span className="att-badge-course">
-                              <GraduationCap size={12} />
-                              <span>{s.course_name || "General Design"}</span>
-                            </span>
-                            <span className="att-badge-batch">
-                              <Users size={12} />
+                        {/* Column 4: Course & Batch */}
+                        <td className="col-batch-c">
+                          <div className="att-batch-stack">
+                            <span className="att-chip-batch" title={s.batchname || "Main Batch"}>
+                              <Users size={11} />
                               <span>{s.batchname || "Main Batch"}</span>
                             </span>
+                            {s.coursename && (
+                              <span className="att-chip-course" title={s.coursename}>
+                                <GraduationCap size={11} />
+                                <span>{s.coursename}</span>
+                              </span>
+                            )}
                           </div>
                         </td>
 
-                        {/* Cumulative Track Record */}
-                        <td>
-                          <div className="att-track-cell">
-                            <div className="att-track-stats">
+                        {/* Column 5: Cumulative Track Record */}
+                        <td className="col-track-c">
+                          <div className="att-track-mini">
+                            <div className="att-track-header">
                               <span className={`att-track-pct ${pctClass}`}>
                                 {pct}%
                               </span>
                               <span className="att-track-fraction">
-                                {totalSessions > 0
-                                  ? `${attended}/${totalSessions} classes`
-                                  : "New student"}
+                                {totalSessions > 0 ? `${attended}/${totalSessions}` : "New"}
                               </span>
                             </div>
-                            <div className="att-progress-bg">
+                            <div className="att-bar-bg-c">
                               <div
-                                className={`att-progress-bar ${barClass}`}
-                                style={{ width: `${Math.min(100, pct)}%` }}
+                                className={`att-bar-fill-c ${barClass}`}
+                                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
                               />
                             </div>
                           </div>
                         </td>
 
-                        {/* Today's Attendance Marking Status */}
-                        <td style={{ textAlign: "center" }}>
-                          <div className="att-status-buttons">
+                        {/* Column 6: Attendance Status Segmented Toggle */}
+                        <td className="col-status-c">
+                          <div className="att-toggle-segment">
                             <button
                               type="button"
-                              className={`att-status-btn ${
-                                currentStatus === "Present"
-                                  ? "att-status-btn-p-active"
-                                  : ""
-                              }`}
-                              onClick={() =>
-                                handleSetStatus(s.student_id, "Present")
-                              }
+                              className={`att-seg-btn btn-p ${currentStatus === "Present" ? "active-p" : ""}`}
+                              onClick={() => handleSetStatus(s.student_id, "Present")}
                               title="Mark Present"
                             >
-                              <Check size={12} />
-                              <span>Present</span>
+                              P
                             </button>
-
                             <button
                               type="button"
-                              className={`att-status-btn ${
-                                currentStatus === "Absent"
-                                  ? "att-status-btn-a-active"
-                                  : ""
-                              }`}
-                              onClick={() =>
-                                handleSetStatus(s.student_id, "Absent")
-                              }
+                              className={`att-seg-btn btn-a ${currentStatus === "Absent" ? "active-a" : ""}`}
+                              onClick={() => handleSetStatus(s.student_id, "Absent")}
                               title="Mark Absent"
                             >
-                              <X size={12} />
-                              <span>Absent</span>
+                              A
                             </button>
-
                             <button
                               type="button"
-                              className={`att-status-btn ${
-                                currentStatus === "Late"
-                                  ? "att-status-btn-l-active"
-                                  : ""
-                              }`}
-                              onClick={() =>
-                                handleSetStatus(s.student_id, "Late")
-                              }
+                              className={`att-seg-btn btn-l ${currentStatus === "Late" ? "active-l" : ""}`}
+                              onClick={() => handleSetStatus(s.student_id, "Late")}
                               title="Mark Late"
                             >
-                              <Clock size={12} />
-                              <span>Late</span>
+                              L
                             </button>
-
                             <button
                               type="button"
-                              className={`att-status-btn ${
-                                currentStatus === "Excused"
-                                  ? "att-status-btn-e-active"
-                                  : ""
-                              }`}
-                              onClick={() =>
-                                handleSetStatus(s.student_id, "Excused")
-                              }
+                              className={`att-seg-btn btn-e ${currentStatus === "Excused" ? "active-e" : ""}`}
+                              onClick={() => handleSetStatus(s.student_id, "Excused")}
                               title="Mark Excused"
                             >
-                              <span>Excused</span>
+                              E
                             </button>
                           </div>
                         </td>
 
-                        {/* Remarks */}
-                        <td>
+                        {/* Column 7: Remarks */}
+                        <td className="col-remarks-c">
                           <input
                             type="text"
-                            className="att-remarks-input"
+                            className="att-input-remarks-c"
                             placeholder="Add remark..."
                             value={remarksVal}
                             onChange={(e) =>

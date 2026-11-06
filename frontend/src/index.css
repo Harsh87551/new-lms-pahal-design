@@ -724,3 +724,189 @@ table .cv-course-name {
   white-space: nowrap !important;
 }
 
+
+
+/* ==========================================================================
+   GLOBAL CLOSE BUTTON 'X' ROTATE ANIMATION & RED HOVER DESIGN SYSTEM
+   ========================================================================== */
+
+/* 1. Base transition for all close buttons and interactive elements */
+.batch-report-close-btn,
+.cv-modal-close,
+.cv-curriculum-close-btn,
+.lead-drawer-close,
+.college-modal-close-btn,
+.cd-modal-close,
+.exact-modal-close,
+.close-btn,
+.lead-modal-close-btn,
+.icon-menu-modal-close-btn,
+.inst-modal-close-btn,
+.hrm-drawer-close-btn,
+.classes-modal-close,
+.pr-modal-close,
+.li-modal-close,
+.ls-drawer-close-btn,
+.lst-drawer-close,
+.lss-drawer-close-btn,
+.cv-drawer-close,
+.cv-toast-close,
+.admin-modal-close,
+.ws-modal-close-btn,
+.sidebar-mobile-close-btn,
+.att-clear-btn,
+.cv-search-clear,
+button[aria-label="Close" i],
+button[aria-label="close" i],
+button[title="Close" i],
+button[title*="Close" i],
+button[title*="close" i],
+button:has(> svg.lucide-x) {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+/* 2. Base transition and transform-origin for all Lucide X icons and SVGs inside close buttons */
+svg.lucide-x,
+.lucide-x,
+.batch-report-close-btn svg,
+.cv-modal-close svg,
+.cv-curriculum-close-btn svg,
+.lead-drawer-close svg,
+.college-modal-close-btn svg,
+.cd-modal-close svg,
+.exact-modal-close svg,
+.close-btn svg,
+.lead-modal-close-btn svg,
+.icon-menu-modal-close-btn svg,
+.inst-modal-close-btn svg,
+.hrm-drawer-close-btn svg,
+.classes-modal-close svg,
+.pr-modal-close svg,
+.li-modal-close svg,
+.ls-drawer-close-btn svg,
+.lst-drawer-close svg,
+.lss-drawer-close-btn svg,
+.cv-drawer-close svg,
+.cv-toast-close svg,
+.admin-modal-close svg,
+.ws-modal-close-btn svg,
+.sidebar-mobile-close-btn svg,
+.att-clear-btn svg,
+.cv-search-clear svg,
+button[aria-label="Close" i] svg,
+button[title*="Close" i] svg,
+button[title*="close" i] svg,
+button:has(> svg.lucide-x) svg {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s ease, stroke 0.2s ease !important;
+  transform-origin: center center !important;
+}
+
+/* 3. Button Container Hover State: Red color tint, soft background and border */
+.cv-modal-close:hover,
+.cv-curriculum-close-btn:hover,
+.lead-drawer-close:hover,
+.college-modal-close-btn:hover,
+.cd-modal-close:hover,
+.exact-modal-close:hover,
+.close-btn:hover,
+.lead-modal-close-btn:hover,
+.icon-menu-modal-close-btn:hover,
+.inst-modal-close-btn:hover,
+.hrm-drawer-close-btn:hover,
+.classes-modal-close:hover,
+.pr-modal-close:hover,
+.li-modal-close:hover,
+.ls-drawer-close-btn:hover,
+.lst-drawer-close:hover,
+.lss-drawer-close-btn:hover,
+.cv-drawer-close:hover,
+.cv-toast-close:hover,
+.admin-modal-close:hover,
+.ws-modal-close-btn:hover,
+.sidebar-mobile-close-btn:hover,
+.att-clear-btn:hover,
+.cv-search-clear:hover,
+button[aria-label="Close" i]:hover,
+button[aria-label="close" i]:hover,
+button[title="Close" i]:hover,
+button[title*="Close" i]:hover,
+button[title*="close" i]:hover,
+button:has(> svg.lucide-x):hover {
+  color: #ef4444 !important;
+  background-color: rgba(239, 68, 68, 0.12) !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
+}
+
+/* 4. Specialized Dark Header Close Buttons (e.g. Batch Report Header) */
+.batch-report-close-btn:hover {
+  background-color: rgba(239, 68, 68, 0.25) !important;
+  border-color: rgba(239, 68, 68, 0.5) !important;
+  color: #fca5a5 !important;
+  transform: none !important;
+}
+
+/* 5. Icon Hover State: Smooth 90-degree Rotation & Vivid Red Color */
+svg.lucide-x:hover,
+button:hover > svg.lucide-x,
+a:hover > svg.lucide-x,
+span:hover > svg.lucide-x,
+.batch-report-close-btn:hover svg,
+.cv-modal-close:hover svg,
+.cv-curriculum-close-btn:hover svg,
+.lead-drawer-close:hover svg,
+.college-modal-close-btn:hover svg,
+.cd-modal-close:hover svg,
+.exact-modal-close:hover svg,
+.close-btn:hover svg,
+.lead-modal-close-btn:hover svg,
+.icon-menu-modal-close-btn:hover svg,
+.inst-modal-close-btn:hover svg,
+.hrm-drawer-close-btn:hover svg,
+.classes-modal-close:hover svg,
+.pr-modal-close:hover svg,
+.li-modal-close:hover svg,
+.ls-drawer-close-btn:hover svg,
+.lst-drawer-close:hover svg,
+.lss-drawer-close-btn:hover svg,
+.cv-drawer-close:hover svg,
+.cv-toast-close:hover svg,
+.admin-modal-close:hover svg,
+.ws-modal-close-btn:hover svg,
+.sidebar-mobile-close-btn:hover svg,
+.att-clear-btn:hover svg,
+.cv-search-clear:hover svg,
+button[aria-label="Close" i]:hover svg,
+button[title*="Close" i]:hover svg,
+button[title*="close" i]:hover svg,
+button:has(> svg.lucide-x):hover svg {
+  transform: rotate(90deg) !important;
+  color: #ef4444 !important;
+  stroke: #ef4444 !important;
+}
+
+/* 6. For text-only close buttons (&times;) without SVG */
+.lead-drawer-close:not(:has(svg)):hover,
+.close-btn:not(:has(svg)):hover {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transform: rotate(90deg) !important;
+  color: #ef4444 !important;
+}
+
+/* 7. Active tactile press effect */
+svg.lucide-x:active,
+button:active > svg.lucide-x,
+.batch-report-close-btn:active svg,
+.cv-modal-close:active svg,
+.cv-curriculum-close-btn:active svg,
+.lead-drawer-close:active svg,
+.college-modal-close-btn:active svg,
+.cd-modal-close:active svg,
+.exact-modal-close:active svg,
+.close-btn:active svg,
+button[aria-label="Close" i]:active svg,
+button[title*="Close" i]:active svg,
+button:has(> svg.lucide-x):active svg {
+  transform: rotate(90deg) scale(0.9) !important;
+}

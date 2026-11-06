@@ -1556,13 +1556,45 @@ export const getOperationalSettings = async (req, res) => {
        WHERE (b.hide = 0 OR b.hide IS NULL OR b.hide = '0')
        ORDER BY b.ID DESC`
     );
-    const [courses] = await pool.query("SELECT ID, coursename, fees, sortorder, status, createdon, sessionid FROM course ORDER BY ID DESC");
+    const [courses] = await pool.query(
+      `SELECT c.ID, c.coursename, c.tagline, c.fees, c.sortorder, c.status, c.createdon, c.sessionid, c.description, c.adminid, c.assigned_staff,
+              u.name as staff_name, u.designation as staff_designation
+       FROM course c
+       LEFT JOIN \`25_admin_sr\` u ON c.adminid = u.ID
+       ORDER BY c.ID DESC`
+    );
+    const [staffList] = await pool.query(
+      "SELECT ID, name, designation, type, email FROM `25_admin_sr` WHERE status = 1 ORDER BY ID ASC"
+    );
     const [sources] = await pool.query("SELECT ID, source, status, sortorder, authstatus, createdon FROM leadsource ORDER BY ID DESC");
     const [statuses] = await pool.query("SELECT ID, leadstatus, remarks, status, sortorder, substage, leadstatusid, createdon, sessionid FROM leadstatus ORDER BY sortorder DESC, ID DESC");
+    // Auto-sync ended batches (end_date < today -> status = 0, published_web = 'Unpublished')
+    // and inactive batches (status = 0 -> published_web = 'Unpublished')
+    try {
+      await pool.query(
+        `UPDATE batches 
+         SET status = 0, published_web = 'Unpublished' 
+         WHERE end_date IS NOT NULL 
+           AND TRIM(end_date) != '' 
+           AND STR_TO_DATE(end_date, '%Y-%m-%d') < CURDATE() 
+           AND (status != 0 OR published_web != 'Unpublished')`
+      );
+      await pool.query(
+        `UPDATE batches 
+         SET published_web = 'Unpublished' 
+         WHERE status = 0 AND (published_web IS NULL OR published_web != 'Unpublished')`
+      );
+    } catch (syncErr) {
+      console.warn("Auto-sync batches status warning:", syncErr.message);
+    }
+
     const [batches] = await pool.query(
-      `SELECT ID, batchname, course, package, fees, faculty, center_name, batch_type, year, sortorder, status, createdon, sessionid 
-       FROM batches 
-       ORDER BY ID DESC`
+      `SELECT b.ID, b.batchname, b.course, b.fees, b.faculty, b.center_name, b.batch_type, b.year, b.sortorder, b.status, b.createdon, b.sessionid, b.description, b.published_web, b.start_date, b.end_date,
+              COALESCE(c.coursename, b.package, '') as coursename,
+              COALESCE(b.package, c.coursename, '') as package
+       FROM batches b
+       LEFT JOIN course c ON b.course = c.ID
+       ORDER BY b.ID DESC`
     );
 
     return res.json({
@@ -1572,6 +1604,7 @@ export const getOperationalSettings = async (req, res) => {
       sources,
       statuses,
       batches,
+      staffList,
     });
   } catch (err) {
     console.error("getOperationalSettings error:", err);
@@ -2915,13 +2948,31 @@ export const deleteBranch = async (req, res) => {
 // Courses
 export const createCourse = async (req, res) => {
   try {
-    const { coursename, fees = "0", status = 1, sortorder = 50, courses } = req.body;
+    const {
+      coursename,
+      tagline = "",
+      assigned_staff = "",
+      adminid,
+      fees = "0",
+      status = 1,
+      sortorder = 50,
+      courses,
+      description = "",
+    } = req.body;
     const now = new Date();
     const dd = String(now.getDate()).padStart(2, "0");
     const mm = String(now.getMonth() + 1).padStart(2, "0");
     const yyyy = now.getFullYear();
     const timeStr = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
-    const createdon = `${dd}/${mm}/${yyyy}, ${timeStr}`;
+    let createdon = `${dd}/${mm}/${yyyy}, ${timeStr}`;
+    if (createdon.length > 25) createdon = createdon.slice(0, 25);
+
+    const safeStatus = Number.isFinite(Number(status)) ? Number(status) : 1;
+    const safeSortOrder = Number.isFinite(Number(sortorder)) ? Number(sortorder) : 50;
+    const activeAdminId = adminid ? Number(adminid) : (req.headers["x-active-user-id"] ? Number(req.headers["x-active-user-id"]) : 2);
+    const safeTagline = tagline ? String(tagline).trim() : null;
+    const safeAssignedStaff = assigned_staff ? String(assigned_staff).trim() : null;
+    const safeDescription = description ? String(description).trim() : null;
 
     // Extract names to insert (supporting array `courses`, newline-separated `coursename`, or single `coursename`)
     let namesToInsert = [];
@@ -2940,19 +2991,19 @@ export const createCourse = async (req, res) => {
     if (namesToInsert.length === 1) {
       const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
       const [result] = await pool.query(
-        "INSERT INTO course (coursename, fees, status, sortorder, createdon, sessionid, adminid) VALUES (?, ?, ?, ?, ?, ?, 1)",
-        [namesToInsert[0], fees || "0", Number(status), Number(sortorder), createdon, sessionid]
+        "INSERT INTO course (coursename, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [namesToInsert[0], safeTagline, fees || "0", safeStatus, safeSortOrder, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
       );
       return res.json({ success: true, message: "Course created successfully", id: result.insertId });
     }
 
-    // Bulk insertion: insert each with its unique sessionid and sortorder
+    // Bulk insertion: insert each with its unique sessionid and sortorder, applying common tagline, fees, assigned_staff, description
     for (let i = 0; i < namesToInsert.length; i++) {
       const name = namesToInsert[i];
       const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
       await pool.query(
-        "INSERT INTO course (coursename, fees, status, sortorder, createdon, sessionid, adminid) VALUES (?, ?, ?, ?, ?, ?, 1)",
-        [name, fees || "0", Number(status), Number(sortorder), createdon, sessionid]
+        "INSERT INTO course (coursename, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [name, safeTagline, fees || "0", safeStatus, safeSortOrder + i, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
       );
     }
 
@@ -2970,10 +3021,29 @@ export const createCourse = async (req, res) => {
 export const updateCourse = async (req, res) => {
   try {
     const { id } = req.params;
-    const { coursename, fees, status, sortorder } = req.body;
+    const { coursename, tagline, assigned_staff, adminid, fees, status, sortorder, description } = req.body;
     await pool.query(
-      "UPDATE course SET coursename = COALESCE(?, coursename), fees = COALESCE(?, fees), status = COALESCE(?, status), sortorder = COALESCE(?, sortorder) WHERE ID = ?",
-      [coursename, fees, status !== undefined ? Number(status) : null, sortorder !== undefined ? Number(sortorder) : null, id]
+      `UPDATE course SET
+        coursename = COALESCE(?, coursename),
+        tagline = COALESCE(?, tagline),
+        assigned_staff = COALESCE(?, assigned_staff),
+        adminid = COALESCE(?, adminid),
+        fees = COALESCE(?, fees),
+        status = COALESCE(?, status),
+        sortorder = COALESCE(?, sortorder),
+        description = COALESCE(?, description)
+      WHERE ID = ?`,
+      [
+        coursename !== undefined ? coursename : null,
+        tagline !== undefined ? tagline : null,
+        assigned_staff !== undefined ? assigned_staff : null,
+        adminid !== undefined ? Number(adminid) : null,
+        fees !== undefined ? fees : null,
+        status !== undefined ? Number(status) : null,
+        sortorder !== undefined ? Number(sortorder) : null,
+        description !== undefined ? description : null,
+        id,
+      ]
     );
     return res.json({ success: true, message: "Course updated successfully" });
   } catch (err) {
@@ -3004,41 +3074,148 @@ export const createBatch = async (req, res) => {
       faculty = "",
       center_name = "",
       batch_type = "Online Batch",
-      year = "2025-26",
+      year = "2026-27",
       sortorder = 1,
       status = 1,
+      description = "",
+      published_web = "Published",
+      start_date,
+      end_date,
+      batches,
     } = req.body;
 
     const now = new Date();
     const dd = String(now.getDate()).padStart(2, "0");
     const mm = String(now.getMonth() + 1).padStart(2, "0");
     const yyyy = now.getFullYear();
+    const todayStr = `${yyyy}-${mm}-${dd}`;
     const timeStr = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
-    const createdon = `${dd}/${mm}/${yyyy}, ${timeStr}`;
-    const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
+    let createdon = `${dd}/${mm}/${yyyy}, ${timeStr}`;
+    if (createdon.length > 25) createdon = createdon.slice(0, 25);
 
-    const [result] = await pool.query(
-      `INSERT INTO batches (
-        batchname, package, course, fees, faculty, center_name, batch_type,
-        year, sortorder, status, createdon, sessionid, adminid, batch_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-      [
-        batchname || "",
-        packageName || "",
-        Number(course) || 0,
-        fees || "0",
-        faculty || "",
-        center_name || "",
-        batch_type || "Online Batch",
-        year || "2025-26",
-        Number(sortorder) || 1,
-        Number(status),
-        createdon,
-        sessionid,
-        batchname || "",
-      ]
-    );
-    return res.json({ success: true, message: "Batch created successfully", id: result.insertId });
+    const safeStartDate = (start_date && String(start_date).trim()) || todayStr;
+    const safeEndDate = (end_date && String(end_date).trim()) || null;
+
+    let safeStatus = Number.isFinite(Number(status)) ? Number(status) : 1;
+    let safePublishedWeb = String(published_web || "Published").trim().toLowerCase() === "unpublished" ? "Unpublished" : "Published";
+
+    // Rule: If batch has ended, it becomes Inactive (status = 0) and Unpublished
+    // Rule: If batch is inactive, it's automatically unpublished
+    if (safeEndDate && safeEndDate < todayStr) {
+      safeStatus = 0;
+      safePublishedWeb = "Unpublished";
+    } else if (safeStatus === 0) {
+      safePublishedWeb = "Unpublished";
+    }
+
+    const safeSortOrder = Number.isFinite(Number(sortorder)) ? Number(sortorder) : 1;
+    const safeDescription = description ? String(description).trim() : null;
+    const activeAdminId = req.headers["x-active-user-id"] ? Number(req.headers["x-active-user-id"]) : 2;
+
+    // Extract batch names to insert (supporting array `batches`, newline-separated `batchname`, or single `batchname`)
+    let namesToInsert = [];
+    if (Array.isArray(batches) && batches.length > 0) {
+      namesToInsert = batches.map((b) => (typeof b === "string" ? b.trim() : b?.batchname?.trim())).filter(Boolean);
+    } else if (typeof batchname === "string" && batchname.includes("\n")) {
+      namesToInsert = batchname.split("\n").map((s) => s.trim()).filter(Boolean);
+    } else if (batchname && String(batchname).trim()) {
+      namesToInsert = [String(batchname).trim()];
+    }
+
+    if (namesToInsert.length === 0) {
+      return res.status(400).json({ success: false, message: "Batch name is required" });
+    }
+
+    let finalCourseId = Number(course) || 0;
+    let finalPackageName = String(packageName || "").trim();
+    if (!finalCourseId && finalPackageName) {
+      const [cRows] = await pool.query(
+        "SELECT ID FROM course WHERE LOWER(coursename) = LOWER(?) LIMIT 1",
+        [finalPackageName]
+      );
+      if (cRows && cRows.length > 0) {
+        finalCourseId = cRows[0].ID;
+      }
+    } else if (finalCourseId && !finalPackageName) {
+      const [cRows] = await pool.query(
+        "SELECT coursename FROM course WHERE ID = ? LIMIT 1",
+        [finalCourseId]
+      );
+      if (cRows && cRows.length > 0) {
+        finalPackageName = cRows[0].coursename || "";
+      }
+    }
+
+    if (namesToInsert.length === 1) {
+      const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
+      const [result] = await pool.query(
+        `INSERT INTO batches (
+          batchname, package, course, fees, faculty, center_name, batch_type,
+          year, sortorder, status, createdon, sessionid, adminid, batch_id, description, published_web,
+          start_date, end_date
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          namesToInsert[0],
+          finalPackageName,
+          finalCourseId,
+          fees || "0",
+          faculty || "",
+          center_name || "",
+          batch_type || "Online Batch",
+          year || "2026-27",
+          safeSortOrder,
+          safeStatus,
+          createdon,
+          sessionid,
+          activeAdminId,
+          namesToInsert[0],
+          safeDescription,
+          safePublishedWeb,
+          safeStartDate,
+          safeEndDate,
+        ]
+      );
+      return res.json({ success: true, message: "Batch created successfully", id: result.insertId });
+    }
+
+    // Bulk creation
+    for (let i = 0; i < namesToInsert.length; i++) {
+      const name = namesToInsert[i];
+      const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
+      await pool.query(
+        `INSERT INTO batches (
+          batchname, package, course, fees, faculty, center_name, batch_type,
+          year, sortorder, status, createdon, sessionid, adminid, batch_id, description, published_web,
+          start_date, end_date
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          name,
+          packageName || "",
+          Number(course) || 0,
+          fees || "0",
+          faculty || "",
+          center_name || "",
+          batch_type || "Online Batch",
+          year || "2026-27",
+          safeSortOrder + i,
+          safeStatus,
+          createdon,
+          sessionid,
+          activeAdminId,
+          name,
+          safeDescription,
+          safePublishedWeb,
+          safeStartDate,
+          safeEndDate,
+        ]
+      );
+    }
+
+    return res.json({
+      success: true,
+      message: `${namesToInsert.length} batches created successfully`,
+      count: namesToInsert.length,
+    });
   } catch (err) {
     console.error("createBatch error:", err);
     return res.status(500).json({ success: false, message: err.message });
@@ -3059,7 +3236,29 @@ export const updateBatch = async (req, res) => {
       year,
       sortorder,
       status,
+      description,
+      published_web,
+      start_date,
+      end_date,
     } = req.body;
+
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, "0");
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const yyyy = now.getFullYear();
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+
+    let finalStatus = status !== undefined ? Number(status) : undefined;
+    let finalPublishedWeb = published_web !== undefined ? (String(published_web).trim().toLowerCase() === "unpublished" ? "Unpublished" : "Published") : undefined;
+
+    // Rule: if end_date has passed, batch becomes Inactive (status = 0) and Unpublished
+    // Rule: if batch is inactive, it's automatically unpublished
+    if (end_date !== undefined && end_date && String(end_date).trim() < todayStr) {
+      finalStatus = 0;
+      finalPublishedWeb = "Unpublished";
+    } else if (finalStatus === 0) {
+      finalPublishedWeb = "Unpublished";
+    }
 
     await pool.query(
       `UPDATE batches SET
@@ -3072,7 +3271,11 @@ export const updateBatch = async (req, res) => {
         batch_type = COALESCE(?, batch_type),
         year = COALESCE(?, year),
         sortorder = COALESCE(?, sortorder),
-        status = COALESCE(?, status)
+        status = COALESCE(?, status),
+        description = COALESCE(?, description),
+        published_web = COALESCE(?, published_web),
+        start_date = COALESCE(?, start_date),
+        end_date = COALESCE(?, end_date)
       WHERE ID = ?`,
       [
         batchname !== undefined ? batchname : null,
@@ -3084,7 +3287,11 @@ export const updateBatch = async (req, res) => {
         batch_type !== undefined ? batch_type : null,
         year !== undefined ? year : null,
         sortorder !== undefined ? Number(sortorder) : null,
-        status !== undefined ? Number(status) : null,
+        finalStatus !== undefined ? finalStatus : null,
+        description !== undefined ? description : null,
+        finalPublishedWeb !== undefined ? finalPublishedWeb : null,
+        start_date !== undefined ? (start_date && String(start_date).trim() ? String(start_date).trim() : null) : null,
+        end_date !== undefined ? (end_date && String(end_date).trim() ? String(end_date).trim() : null) : null,
         id,
       ]
     );

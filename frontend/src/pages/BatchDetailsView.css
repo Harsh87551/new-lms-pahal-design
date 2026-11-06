@@ -518,7 +518,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .batch-report-close-btn:hover {
@@ -1603,6 +1603,365 @@
   white-space: nowrap !important;
   flex-wrap: nowrap !important;
 }
+
+/* Quick Copy action button in table */
+.cv-action-copy {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+
+.cv-action-copy:hover {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(37, 99, 235, 0.28);
+}
+
+/* ==========================================================================
+   Compact & Screen-Compatible Batch Modal (Bulk Upload, Single Batch, Copy Batch)
+   ========================================================================== */
+.cv-batch-modal-compact {
+  max-width: 590px !important;
+  max-height: 90vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  border-radius: 12px !important;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.16), 0 10px 10px -5px rgba(0, 0, 0, 0.08) !important;
+  animation: cvSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.cv-batch-modal-compact .cv-modal-header {
+  padding: 10px 16px !important;
+  flex-shrink: 0 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  background: #ffffff !important;
+}
+
+.cv-batch-modal-compact .cv-modal-title-group {
+  gap: 10px !important;
+  align-items: center !important;
+}
+
+.cv-batch-modal-compact .cv-modal-icon-badge {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+}
+
+.cv-batch-modal-compact .cv-modal-title {
+  font-size: 14.5px !important;
+  font-weight: 750 !important;
+  margin: 0 !important;
+  line-height: 1.25 !important;
+}
+
+.cv-batch-modal-compact .cv-modal-subtitle {
+  font-size: 11px !important;
+  color: #64748b !important;
+  margin-top: 1px !important;
+  line-height: 1.25 !important;
+}
+
+.cv-batch-modal-compact .cv-modal-tabs {
+  padding: 0 16px !important;
+  background: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  flex-shrink: 0 !important;
+  gap: 2px !important;
+}
+
+.cv-batch-modal-compact .cv-modal-tab {
+  padding: 7px 13px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+.cv-batch-modal-compact .cv-modal-form {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+}
+
+.cv-batch-modal-compact .cv-modal-body {
+  padding: 11px 16px !important;
+  overflow-y: auto !important;
+  flex: 1 !important;
+  max-height: calc(88vh - 120px) !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #cbd5e1 #f8fafc !important;
+}
+
+.cv-batch-modal-compact .cv-modal-body::-webkit-scrollbar {
+  width: 6px !important;
+}
+
+.cv-batch-modal-compact .cv-modal-body::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1 !important;
+  border-radius: 4px !important;
+}
+
+.cv-batch-modal-compact .cv-form-group {
+  margin-bottom: 8px !important;
+}
+
+.cv-batch-modal-compact .cv-form-row {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 10px !important;
+  margin-bottom: 8px !important;
+}
+
+.cv-batch-modal-compact .cv-form-label {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: #334155 !important;
+  margin-bottom: 3px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+.cv-batch-modal-compact .cv-form-hint {
+  font-size: 10.5px !important;
+  color: #64748b !important;
+  margin: 0 0 5px 0 !important;
+  line-height: 1.3 !important;
+}
+
+.cv-batch-modal-compact .cv-form-input,
+.cv-batch-modal-compact .cv-form-select {
+  height: 33px !important;
+  padding: 5px 9px !important;
+  font-size: 12px !important;
+  border-radius: 6px !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+.cv-batch-modal-compact .cv-form-textarea {
+  padding: 6px 9px !important;
+  font-size: 12px !important;
+  border-radius: 6px !important;
+  line-height: 1.4 !important;
+  border: 1px solid #cbd5e1 !important;
+  min-height: 48px !important;
+  resize: vertical !important;
+}
+
+.cv-batch-modal-compact .cv-copy-batch-callout {
+  margin-bottom: 8px !important;
+  background: #f0f7ff !important;
+  padding: 8px 10px !important;
+  border-radius: 7px !important;
+  border: 1px solid #bfdbfe !important;
+}
+
+.cv-batch-modal-compact .cv-copy-callout-header {
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  color: #1d4ed8 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  margin-bottom: 4px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+}
+
+.cv-batch-modal-compact .cv-copy-callout-hint {
+  font-size: 10.5px !important;
+  color: #475569 !important;
+  margin-top: 4px !important;
+  line-height: 1.3 !important;
+}
+
+.cv-batch-modal-compact .cv-modal-footer {
+  padding: 8px 16px !important;
+  border-top: 1px solid #e2e8f0 !important;
+  background: #f8fafc !important;
+  display: flex !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.cv-batch-modal-compact .cv-btn-modal-cancel {
+  padding: 6px 14px !important;
+  font-size: 12px !important;
+  height: 33px !important;
+  border-radius: 6px !important;
+  font-weight: 600 !important;
+}
+
+.cv-batch-modal-compact .cv-btn-modal-submit {
+  padding: 6px 16px !important;
+  font-size: 12px !important;
+  height: 33px !important;
+  border-radius: 6px !important;
+  font-weight: 600 !important;
+}
+
+/* Website Publishing Badge & Quick Toggle Pill */
+.cv-web-publish-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2.5px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+.cv-web-publish-badge.published {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.cv-web-publish-badge.published:hover {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  box-shadow: 0 2px 5px rgba(4, 120, 87, 0.16);
+  transform: translateY(-1px);
+}
+
+.cv-web-publish-badge.unpublished {
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #cbd5e1;
+}
+
+.cv-web-publish-badge.unpublished:hover {
+  background: #e2e8f0;
+  color: #334155;
+  border-color: #94a3b8;
+  box-shadow: 0 2px 5px rgba(100, 116, 139, 0.16);
+  transform: translateY(-1px);
+}
+
+.cv-action-web-pub {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.cv-action-web-pub:hover {
+  background: #059669;
+  color: #ffffff;
+  border-color: #059669;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(5, 150, 105, 0.28);
+}
+
+.cv-action-web-unpub {
+  background: #f8fafc;
+  color: #94a3b8;
+  border: 1px solid #e2e8f0;
+}
+
+.cv-action-web-unpub:hover {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(37, 99, 235, 0.28);
+}
+
+/* Batch Dates & Duration Presets */
+.cv-date-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.cv-preset-chip {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  line-height: 1.4;
+}
+
+.cv-preset-chip:hover {
+  background: #e0e7ff;
+  border-color: #a5b4fc;
+  color: #3730a3;
+  transform: translateY(-1px);
+}
+
+.cv-preset-clear {
+  background: transparent;
+  border: 1px dashed #cbd5e1;
+  color: #94a3b8;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cv-preset-clear:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.cv-duration-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0369a1;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 4px;
+  padding: 2px 7px;
+  margin-top: 4px;
+  line-height: 1.3;
+}
+
+.cv-duration-badge.ended {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+/* Date in table row meta */
+.cv-meta-date-active {
+  font-size: 11px;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cv-meta-date-ended {
+  font-size: 11px;
+  color: #dc2626;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  background: #fef2f2;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid #fecaca;
+}
+
 
 
 
