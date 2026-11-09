@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { crmAPI, lmsAPI } from "../services/api";
 import { DEFAULT_LMS_HIERARCHY, hydrateHierarchy } from "../lib/consoleSettings";
+import { isMenuItemPermitted } from "../utils/permissionUtils";
 import "../pages/Dashboard.css";
 
 // Map database tab_icon string, Lucide component, or page name to icons
@@ -208,6 +209,7 @@ export const resolveRoute = (url, name) => {
   if (clean === "icon-menu" || clean === "icon_menu" || clean === "menu-icon") return "/icon-menu";
   if (clean === "user-access" || clean === "hrmembers") return "/user-access";
   if (clean === "website-settings") return "/website-settings";
+  if (clean === "hidden-items" || clean === "hidden_items" || clean === "hiddenitems") return "/hidden-items";
   if (clean === "settings") return "/settings";
   if (clean === "user-log-file" || clean === "logfiles") return "/user-log-file";
   if (clean === "profile" || clean === "institute") return "/profile";
@@ -272,6 +274,7 @@ export const resolveRoute = (url, name) => {
   if (lowerName.includes("menu icon")) return "/icon-menu";
   if (lowerName.includes("user access") || lowerName.includes("roles")) return "/user-access";
   if (lowerName.includes("website")) return "/website-settings";
+  if (lowerName.includes("hidden item") || lowerName.includes("hide / unhide")) return "/hidden-items";
   if (lowerName.includes("operational") || lowerName === "settings") return "/settings";
   if (lowerName.includes("log")) return "/user-log-file";
   if (lowerName.includes("profile")) return "/profile";
@@ -569,6 +572,7 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
       { id: 714, name: "Menu Icons Upload", url: "/icon-menu", icon: "fa fa-picture-o", sort: "7.14" },
       { id: 715, name: "User Activity Logs", url: "/user-log-file", icon: "fa fa-file-code-o", sort: "7.15" },
       { id: 716, name: "Super Admin Institute Profile", url: "/institute", icon: "fa fa-institution", sort: "7.16" },
+      { id: 717, name: "Hidden Items Console", url: "/hidden-items", icon: "fa fa-eye-slash", sort: "7.17" },
     ],
   },
 ];
@@ -935,6 +939,10 @@ const Sidebar = ({
               ) {
                 return false;
               }
+              // Role-based permission check: filter out unauthorized submenus
+              if (!isMenuItemPermitted(sub, user, isImpersonating)) {
+                return false;
+              }
             }
             return true;
           });
@@ -950,10 +958,13 @@ const Sidebar = ({
           ) {
             return;
           }
+          if (main.url !== "#" && !isMenuItemPermitted(main, user, isImpersonating)) {
+            return;
+          }
         }
 
-        // Keep menu if it has visible submenus or is a direct link
-        if (visibleSubs.length > 0 || (main.url && main.url !== "#")) {
+        // Keep menu if it has visible submenus or is a direct permitted link
+        if (visibleSubs.length > 0 || (main.url && main.url !== "#" && (isAdmin || isMenuItemPermitted(main, user, isImpersonating)))) {
           visibleMenus.push({
             id: main.id || `menu-${secIdx}-${mIdx}`,
             name: main.name,
@@ -965,7 +976,20 @@ const Sidebar = ({
       });
 
       if (sec.isStandalone) {
-        visibleMenus.forEach((m) => topItems.push(m));
+        visibleMenus.forEach((m) => {
+          if (m.submenus && m.submenus.length > 0) {
+            const permittedSubs = m.submenus.filter((sub) => {
+              if (isAdmin) return true;
+              return isMenuItemPermitted(sub, user, isImpersonating);
+            });
+            topItems.push({
+              ...m,
+              submenus: permittedSubs,
+            });
+          } else {
+            topItems.push(m);
+          }
+        });
       } else if (visibleMenus.length > 0) {
         sections.push({
           id: sec.id || `section-${secIdx}`,

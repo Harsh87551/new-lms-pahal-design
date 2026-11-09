@@ -890,8 +890,8 @@ export const getClassAttendanceReport = async (req, res) => {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    // Fetch all batches from batches table
-    const [allBatches] = await pool.query("SELECT ID, batchname, package, faculty, course FROM batches");
+    // Fetch all active batches from batches table
+    const [allBatches] = await pool.query("SELECT ID, batchname, package, faculty, course FROM batches WHERE (is_hidden = 0 OR is_hidden IS NULL)");
 
     // Match assigned batch objects and IDs
     const matchedBatches = [];
@@ -932,7 +932,7 @@ export const getClassAttendanceReport = async (req, res) => {
         const [students] = await pool.query(
           `SELECT ID as id, name, email, contact, batchid, batchname, course, student_id as roll_number, status 
            FROM students 
-           WHERE (${whereParts.join(" OR ")}) AND (status = 1 OR status IS NULL)
+           WHERE (${whereParts.join(" OR ")}) AND (status = 1 OR status IS NULL) AND (is_hidden = 0 OR is_hidden IS NULL)
            ORDER BY name ASC`,
           queryParams
         );
@@ -943,7 +943,7 @@ export const getClassAttendanceReport = async (req, res) => {
     // If no students matched specific batches, query active students from students table
     if (expectedStudents.length === 0) {
       const [allStudents] = await pool.query(
-        "SELECT ID as id, name, email, contact, batchid, batchname, course, student_id as roll_number, status FROM students WHERE (status = 1 OR status IS NULL) ORDER BY name ASC LIMIT 20"
+        "SELECT ID as id, name, email, contact, batchid, batchname, course, student_id as roll_number, status FROM students WHERE (status = 1 OR status IS NULL) AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY name ASC LIMIT 20"
       );
       expectedStudents = allStudents || [];
     }

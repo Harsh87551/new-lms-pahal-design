@@ -14,7 +14,7 @@ export const getStudents = async (req, res) => {
     const { search, course, branchid, status, startdate, enddate, page = 1, limit = 100 } = req.query;
     const userCtx = await getUserContext(req);
 
-    let whereClauses = ["1=1"];
+    let whereClauses = ["1=1", "(is_hidden = 0 OR is_hidden IS NULL)"];
     let params = [];
 
     // Apply user scoping for non-admin users
@@ -355,16 +355,84 @@ export const updateStudent = async (req, res) => {
   }
 };
 
-// DELETE /api/students/:id
-export const deleteStudent = async (req, res) => {
+// Hide / Unhide Student Helpers
+export const hideSingleStudentCore = async (studentId) => {
+  await pool.query(
+    "UPDATE students SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual', hidden_parent_id = NULL WHERE ID = ?",
+    [studentId]
+  );
+  return true;
+};
+
+export const unhideSingleStudentCore = async (studentId) => {
+  await pool.query(
+    "UPDATE students SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL WHERE ID = ?",
+    [studentId]
+  );
+  return true;
+};
+
+// POST /api/students/:id/hide
+export const hideStudent = async (req, res) => {
   try {
     const { id } = req.params;
-    await pool.query("DELETE FROM students WHERE ID = ?", [id]);
-    return res.json({ success: true, message: "Student deleted successfully" });
+    await hideSingleStudentCore(id);
+    return res.json({ success: true, message: "Student hidden successfully" });
   } catch (err) {
-    console.error("deleteStudent error:", err);
+    console.error("hideStudent error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
+};
+
+// POST /api/students/:id/unhide
+export const unhideStudent = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await unhideSingleStudentCore(id);
+    return res.json({ success: true, message: "Student restored successfully" });
+  } catch (err) {
+    console.error("unhideStudent error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/students/bulk-hide
+export const bulkHideStudents = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No students selected" });
+    }
+    for (const id of ids) {
+      await hideSingleStudentCore(id);
+    }
+    return res.json({ success: true, message: `${ids.length} student(s) hidden successfully` });
+  } catch (err) {
+    console.error("bulkHideStudents error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/students/bulk-unhide
+export const bulkUnhideStudents = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No students selected" });
+    }
+    for (const id of ids) {
+      await unhideSingleStudentCore(id);
+    }
+    return res.json({ success: true, message: `${ids.length} student(s) restored successfully` });
+  } catch (err) {
+    console.error("bulkUnhideStudents error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE /api/students/:id (Permanent Delete replaced with Safe Hide)
+export const deleteStudent = async (req, res) => {
+  return hideStudent(req, res);
 };
 
 // POST /api/students/bulk
@@ -375,9 +443,16 @@ export const bulkStudentsAction = async (req, res) => {
       return res.status(400).json({ success: false, message: "No students selected" });
     }
 
-    if (action === "Delete") {
-      await pool.query("DELETE FROM students WHERE ID IN (?)", [ids]);
-      return res.json({ success: true, message: `${ids.length} student(s) deleted successfully` });
+    if (action === "Delete" || action === "Hide") {
+      for (const id of ids) {
+        await hideSingleStudentCore(id);
+      }
+      return res.json({ success: true, message: `${ids.length} student(s) hidden successfully` });
+    } else if (action === "Unhide") {
+      for (const id of ids) {
+        await unhideSingleStudentCore(id);
+      }
+      return res.json({ success: true, message: `${ids.length} student(s) restored successfully` });
     } else if (action === "ON") {
       await pool.query("UPDATE students SET status = 1 WHERE ID IN (?)", [ids]);
       return res.json({ success: true, message: `${ids.length} student(s) marked as Active` });
@@ -399,7 +474,7 @@ export const getAdmissions = async (req, res) => {
     const { search, course, student_id, newstudentid, page = 1, limit = 50 } = req.query;
     const userCtx = await getUserContext(req);
 
-    let whereClauses = [];
+    let whereClauses = ["(is_hidden = 0 OR is_hidden IS NULL)"];
     let params = [];
 
     // Apply user scoping for non-admin users
@@ -572,7 +647,7 @@ export const getFees = async (req, res) => {
     const effNetSqlExpr = `GREATEST(${calcNetSqlExpr}, ${effPaidExpr})`;
     const dueSqlExpr = `GREATEST(0, ${effNetSqlExpr} - ${effPaidExpr})`;
 
-    let whereClauses = ["(status = '1' OR status IS NULL OR status = '')", `${effPaidExpr} > 0`];
+    let whereClauses = ["(status = '1' OR status IS NULL OR status = '')", "(is_hidden = 0 OR is_hidden IS NULL)", `${effPaidExpr} > 0`];
     let params = [];
 
     // Apply user scoping for non-admin users
@@ -679,7 +754,7 @@ export const getOutstandingFees = async (req, res) => {
     const effNetSqlExpr = `GREATEST(${calcNetSqlExpr}, ${paidExpr})`;
     const dueSqlExpr = `GREATEST(0, ${effNetSqlExpr} - ${paidExpr})`;
 
-    let whereClauses = ["(status = '1' OR status IS NULL OR status = '')", `${dueSqlExpr} > 0`];
+    let whereClauses = ["(status = '1' OR status IS NULL OR status = '')", "(is_hidden = 0 OR is_hidden IS NULL)", `${dueSqlExpr} > 0`];
     let params = [];
 
     // Apply user scoping for non-admin users
@@ -1561,6 +1636,7 @@ export const getOperationalSettings = async (req, res) => {
               u.name as staff_name, u.designation as staff_designation
        FROM course c
        LEFT JOIN \`25_admin_sr\` u ON c.adminid = u.ID
+       WHERE (c.is_hidden = 0 OR c.is_hidden IS NULL)
        ORDER BY c.ID DESC`
     );
     const [staffList] = await pool.query(
@@ -1594,6 +1670,7 @@ export const getOperationalSettings = async (req, res) => {
               COALESCE(b.package, c.coursename, '') as package
        FROM batches b
        LEFT JOIN course c ON b.course = c.ID
+       WHERE (b.is_hidden = 0 OR b.is_hidden IS NULL)
        ORDER BY b.ID DESC`
     );
 
@@ -1723,6 +1800,57 @@ export const getSidebarMenu = async (req, res) => {
     });
 
     menuTree = menuTree.filter(Boolean);
+
+    // Also include LMS modules from lms_page_structure so Admin can control permissions across both CRM and LMS
+    try {
+      const [lmsMain] = await pool.query(
+        "SELECT id as ID, category, pagename, page_url, sort, submenudetails, tab_icon FROM `lms_page_structure` WHERE category = 1 AND status = 1 AND hide = 0 ORDER BY CAST(sort AS DECIMAL(10,2)) ASC, id ASC"
+      );
+      const [lmsSubs] = await pool.query(
+        "SELECT id as ID, category, pagename, page_url, sort, tab_icon FROM `lms_page_structure` WHERE category = 0 AND status = 1 AND hide = 0 ORDER BY CAST(sort AS DECIMAL(10,2)) ASC, id ASC"
+      );
+      const lmsSubMap = new Map();
+      lmsSubs.forEach((s) => lmsSubMap.set(String(s.ID), s));
+
+      const lmsTree = lmsMain
+        .map((main) => {
+          if (main.ID === 1) return null; // Avoid duplicating Dashboard which is already in CRM mainMenus
+          if (!isAll && !isMasterAdminWithoutPerms && permissions && !permissions.includes(main.ID)) {
+            return null;
+          }
+          let items = [];
+          if (main.submenudetails) {
+            const ids = String(main.submenudetails).split(",").map((s) => s.trim()).filter(Boolean);
+            for (const id of ids) {
+              const sub = lmsSubMap.get(id);
+              if (sub) {
+                if (isAll || isMasterAdminWithoutPerms || !permissions || permissions.includes(sub.ID)) {
+                  items.push(sub);
+                }
+              }
+            }
+          }
+          return {
+            id: main.ID,
+            name: main.pagename,
+            url: main.page_url,
+            icon: main.tab_icon,
+            sort: main.sort,
+            submenus: items.map((sub) => ({
+              id: sub.ID,
+              name: sub.pagename,
+              url: sub.page_url,
+              icon: sub.tab_icon,
+              sort: sub.sort,
+            })),
+          };
+        })
+        .filter(Boolean);
+
+      menuTree = [...menuTree, ...lmsTree];
+    } catch (e) {
+      // lms_page_structure table optional fallback
+    }
 
     return res.json({ success: true, menu: menuTree });
   } catch (err) {
@@ -2222,37 +2350,11 @@ export const updateAdmission = async (req, res) => {
 };
 
 export const deleteAdmission = async (req, res) => {
-  try {
-    const { id } = req.params;
-    await pool.query("DELETE FROM students WHERE ID = ?", [id]);
-    return res.json({ success: true, message: "Admission deleted successfully" });
-  } catch (err) {
-    console.error("deleteAdmission error:", err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
+  return hideStudent(req, res);
 };
 
 export const bulkAdmissionsAction = async (req, res) => {
-  try {
-    const { ids, action } = req.body;
-    if (!Array.isArray(ids) || ids.length === 0) {
-      return res.status(400).json({ success: false, message: "No records selected" });
-    }
-    if (action === "Delete") {
-      await pool.query("DELETE FROM students WHERE ID IN (?)", [ids]);
-      return res.json({ success: true, message: `${ids.length} admission(s) deleted successfully` });
-    } else if (action === "ON") {
-      await pool.query("UPDATE students SET status = 1 WHERE ID IN (?)", [ids]);
-      return res.json({ success: true, message: `${ids.length} admission(s) set to Active` });
-    } else if (action === "OFF") {
-      await pool.query("UPDATE students SET status = 0 WHERE ID IN (?)", [ids]);
-      return res.json({ success: true, message: `${ids.length} admission(s) set to Inactive` });
-    }
-    return res.status(400).json({ success: false, message: "Invalid action" });
-  } catch (err) {
-    console.error("bulkAdmissionsAction error:", err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
+  return bulkStudentsAction(req, res);
 };
 
 // ==================== ENQUIRIES CRUD ====================
@@ -3052,15 +3154,158 @@ export const updateCourse = async (req, res) => {
   }
 };
 
-export const deleteCourse = async (req, res) => {
+// Hide / Unhide Course Core Helpers
+export const hideSingleCourseCore = async (courseId) => {
+  const [courseRows] = await pool.query("SELECT ID, coursename FROM course WHERE ID = ?", [courseId]);
+  if (!courseRows.length) return null;
+  const course = courseRows[0];
+  const coursename = course.coursename || "";
+
+  // 1. Mark course as hidden
+  await pool.query(
+    "UPDATE course SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual' WHERE ID = ?",
+    [courseId]
+  );
+
+  // 2. Find batches belonging to this course
+  const [batches] = await pool.query(
+    "SELECT ID, batchname FROM batches WHERE course = ? OR (course = 0 AND package = ?)",
+    [courseId, coursename]
+  );
+  const batchIds = batches.map((b) => b.ID);
+  const batchNames = batches.map((b) => b.batchname).filter(Boolean);
+
+  // 3. Cascade hide to non-hidden batches
+  if (batches.length > 0) {
+    await pool.query(
+      `UPDATE batches 
+       SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'course', hidden_parent_id = ? 
+       WHERE (course = ? OR (course = 0 AND package = ?)) AND (is_hidden = 0 OR is_hidden IS NULL)`,
+      [courseId, courseId, coursename]
+    );
+  }
+
+  // 4. Cascade hide to students enrolled in this course or these batches
+  const studentWhereParts = ["course = ?", "course = ?"];
+  const studentParams = [String(courseId), coursename];
+
+  if (batchIds.length > 0) {
+    const idPlaceholders = batchIds.map(() => "?").join(",");
+    studentWhereParts.push(`batchid IN (${idPlaceholders})`);
+    studentParams.push(...batchIds.map(String));
+  }
+  if (batchNames.length > 0) {
+    const namePlaceholders = batchNames.map(() => "?").join(",");
+    studentWhereParts.push(`batchname IN (${namePlaceholders})`);
+    studentParams.push(...batchNames);
+  }
+
+  const query = `UPDATE students 
+                 SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'course', hidden_parent_id = ? 
+                 WHERE (${studentWhereParts.join(" OR ")}) AND (is_hidden = 0 OR is_hidden IS NULL)`;
+  await pool.query(query, [courseId, ...studentParams]);
+
+  return course;
+};
+
+export const unhideSingleCourseCore = async (courseId) => {
+  // 1. Restore course
+  await pool.query(
+    "UPDATE course SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL WHERE ID = ?",
+    [courseId]
+  );
+
+  // 2. Restore ONLY batches cascaded from this course
+  await pool.query(
+    "UPDATE batches SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL WHERE hidden_parent_id = ? AND hidden_reason = 'course'",
+    [courseId]
+  );
+
+  // 3. Restore ONLY students cascaded from this course
+  await pool.query(
+    "UPDATE students SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL WHERE hidden_parent_id = ? AND hidden_reason = 'course'",
+    [courseId]
+  );
+
+  return true;
+};
+
+// POST /api/settings/courses/:id/hide
+export const hideCourse = async (req, res) => {
   try {
     const { id } = req.params;
-    await pool.query("DELETE FROM course WHERE ID = ?", [id]);
-    return res.json({ success: true, message: "Course deleted successfully" });
+    const course = await hideSingleCourseCore(id);
+    if (!course) {
+      return res.status(404).json({ success: false, message: "Course not found" });
+    }
+    return res.json({
+      success: true,
+      message: `Course "${course.coursename}" and all associated batches & students hidden successfully`,
+    });
   } catch (err) {
-    console.error("deleteCourse error:", err);
+    console.error("hideCourse error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
+};
+
+// POST /api/settings/courses/:id/unhide
+export const unhideCourse = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await unhideSingleCourseCore(id);
+    return res.json({
+      success: true,
+      message: "Course and associated items restored successfully",
+    });
+  } catch (err) {
+    console.error("unhideCourse error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/settings/courses/bulk-hide
+export const bulkHideCourses = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No courses selected" });
+    }
+    for (const id of ids) {
+      await hideSingleCourseCore(id);
+    }
+    return res.json({
+      success: true,
+      message: `${ids.length} course(s) and associated batches & students hidden successfully`,
+    });
+  } catch (err) {
+    console.error("bulkHideCourses error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/settings/courses/bulk-unhide
+export const bulkUnhideCourses = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No courses selected" });
+    }
+    for (const id of ids) {
+      await unhideSingleCourseCore(id);
+    }
+    return res.json({
+      success: true,
+      message: `${ids.length} course(s) restored successfully`,
+    });
+  } catch (err) {
+    console.error("bulkUnhideCourses error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE /api/settings/courses/:id (Permanent Delete replaced with Safe Hide)
+export const deleteCourse = async (req, res) => {
+  return hideCourse(req, res);
 };
 
 // Batches
@@ -3302,15 +3547,128 @@ export const updateBatch = async (req, res) => {
   }
 };
 
-export const deleteBatch = async (req, res) => {
+// Hide / Unhide Batch Core Helpers
+export const hideSingleBatchCore = async (batchId) => {
+  const [batchRows] = await pool.query("SELECT ID, batchname, batch_id FROM batches WHERE ID = ?", [batchId]);
+  if (!batchRows.length) return null;
+  const batch = batchRows[0];
+  const batchname = batch.batchname || "";
+  const altBatchId = batch.batch_id || "";
+
+  // 1. Mark batch as hidden
+  await pool.query(
+    "UPDATE batches SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual', hidden_parent_id = NULL WHERE ID = ?",
+    [batchId]
+  );
+
+  // 2. Cascade hide students enrolled in this batch (who are currently active / not manually hidden)
+  const studentWhereParts = ["batchid = ?", "batchname = ?"];
+  const studentParams = [String(batchId), batchname];
+  if (altBatchId) {
+    studentWhereParts.push("batchid = ?");
+    studentParams.push(String(altBatchId));
+  }
+
+  const query = `UPDATE students 
+                 SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'batch', hidden_parent_id = ? 
+                 WHERE (${studentWhereParts.join(" OR ")}) AND (is_hidden = 0 OR is_hidden IS NULL)`;
+  await pool.query(query, [batchId, ...studentParams]);
+
+  return batch;
+};
+
+export const unhideSingleBatchCore = async (batchId) => {
+  // 1. Restore batch
+  await pool.query(
+    "UPDATE batches SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL WHERE ID = ?",
+    [batchId]
+  );
+
+  // 2. Restore ONLY students cascaded from this batch
+  await pool.query(
+    "UPDATE students SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL WHERE hidden_parent_id = ? AND hidden_reason = 'batch'",
+    [batchId]
+  );
+
+  return true;
+};
+
+// POST /api/settings/batches/:id/hide
+export const hideBatch = async (req, res) => {
   try {
     const { id } = req.params;
-    await pool.query("DELETE FROM batches WHERE ID = ?", [id]);
-    return res.json({ success: true, message: "Batch deleted successfully" });
+    const batch = await hideSingleBatchCore(id);
+    if (!batch) {
+      return res.status(404).json({ success: false, message: "Batch not found" });
+    }
+    return res.json({
+      success: true,
+      message: `Batch "${batch.batchname}" and enrolled students hidden successfully`,
+    });
   } catch (err) {
-    console.error("deleteBatch error:", err);
+    console.error("hideBatch error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
+};
+
+// POST /api/settings/batches/:id/unhide
+export const unhideBatch = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await unhideSingleBatchCore(id);
+    return res.json({
+      success: true,
+      message: "Batch and enrolled students restored successfully",
+    });
+  } catch (err) {
+    console.error("unhideBatch error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/settings/batches/bulk-hide
+export const bulkHideBatches = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No batches selected" });
+    }
+    for (const id of ids) {
+      await hideSingleBatchCore(id);
+    }
+    return res.json({
+      success: true,
+      message: `${ids.length} batch(es) and enrolled students hidden successfully`,
+    });
+  } catch (err) {
+    console.error("bulkHideBatches error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/settings/batches/bulk-unhide
+export const bulkUnhideBatches = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No batches selected" });
+    }
+    for (const id of ids) {
+      await unhideSingleBatchCore(id);
+    }
+    return res.json({
+      success: true,
+      message: `${ids.length} batch(es) restored successfully`,
+    });
+  } catch (err) {
+    console.error("bulkUnhideBatches error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// DELETE /api/settings/batches/:id (Permanent Delete replaced with Safe Hide)
+export const deleteBatch = async (req, res) => {
+  return hideBatch(req, res);
 };
 
 // Lead Sources
@@ -4316,6 +4674,60 @@ export const clearLogFiles = async (req, res) => {
     return res.json({ success: true, message: "All system audit logs cleared successfully." });
   } catch (err) {
     console.error("clearLogFiles error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ==========================================
+// CENTRALIZED HIDDEN ITEMS CONSOLE
+// ==========================================
+export const getHiddenItems = async (req, res) => {
+  try {
+    const [hiddenCourses] = await pool.query(
+      `SELECT c.ID, c.coursename, c.tagline, c.fees, c.sortorder, c.status, c.createdon, c.description,
+              c.is_hidden, c.hidden_at, c.hidden_reason,
+              u.name as staff_name,
+              (SELECT COUNT(*) FROM batches b WHERE b.course = c.ID OR (b.course = 0 AND b.package = c.coursename)) as total_batches,
+              (SELECT COUNT(*) FROM students s WHERE s.course = c.coursename OR s.course = c.ID) as total_students
+       FROM course c
+       LEFT JOIN \`25_admin_sr\` u ON c.adminid = u.ID
+       WHERE c.is_hidden = 1
+       ORDER BY c.hidden_at DESC, c.ID DESC`
+    );
+
+    const [hiddenBatches] = await pool.query(
+      `SELECT b.ID, b.batchname, b.course, b.fees, b.faculty, b.center_name, b.batch_type, b.year, b.status,
+              b.createdon, b.start_date, b.end_date, b.is_hidden, b.hidden_at, b.hidden_reason, b.hidden_parent_id,
+              COALESCE(c.coursename, b.package, '') as coursename,
+              (SELECT COUNT(*) FROM students s WHERE s.batchid = b.ID OR s.batchid = b.batch_id OR s.batchname = b.batchname) as enrolled_students
+       FROM batches b
+       LEFT JOIN course c ON b.course = c.ID
+       WHERE b.is_hidden = 1
+       ORDER BY b.hidden_at DESC, b.ID DESC`
+    );
+
+    const [hiddenStudents] = await pool.query(
+      `SELECT s.ID, s.student_id, s.name, s.email, s.contact, s.course, s.batchname, s.total_fee, s.paid_amount, s.net_fee,
+              s.is_hidden, s.hidden_at, s.hidden_reason, s.hidden_parent_id, s.createdon, s.admission_date
+       FROM students s
+       WHERE s.is_hidden = 1
+       ORDER BY s.hidden_at DESC, s.ID DESC`
+    );
+
+    return res.json({
+      success: true,
+      stats: {
+        hiddenCourses: hiddenCourses.length,
+        hiddenBatches: hiddenBatches.length,
+        hiddenStudents: hiddenStudents.length,
+        totalHidden: hiddenCourses.length + hiddenBatches.length + hiddenStudents.length,
+      },
+      hiddenCourses,
+      hiddenBatches,
+      hiddenStudents,
+    });
+  } catch (err) {
+    console.error("getHiddenItems error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
 import {
   Search,
   Plus,
@@ -14,6 +15,7 @@ import {
   XCircle,
   Banknote,
   Trash2,
+  EyeOff,
   Power,
   Layers,
   ChevronLeft,
@@ -53,6 +55,8 @@ import useDebounce from "../hooks/useDebounce";
 import {
   showConfirm,
   showCascadeDeleteConfirm,
+  showHideConfirm,
+  showUnhideConfirm,
   showSuccess,
   showError,
 } from "../utils/sweetalert";
@@ -1067,27 +1071,27 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     }
   };
 
-  // Quick delete single course
-  const handleDeleteSingle = async (item) => {
-    const confirmed = await showCascadeDeleteConfirm({
+  // Hide single course (cascades safely to batches & students, zero data loss)
+  const handleHideSingle = async (item) => {
+    const confirmed = await showHideConfirm({
       entityType: "course",
       entityName: item.coursename,
     });
     if (!confirmed) return;
 
     try {
-      await crmAPI.deleteCourse(item.ID);
-      showSuccess(`Deleted course "${item.coursename}"`);
+      await crmAPI.hideCourse(item.ID);
+      showSuccess("Course hidden successfully.");
       setSelectedIds((prev) => prev.filter((id) => id !== item.ID));
       await fetchCourses();
       if (onRefresh) onRefresh();
     } catch (err) {
-      console.error("Delete course error:", err);
-      showError("Failed to delete course record");
+      console.error("Hide course error:", err);
+      showError("Failed to hide course record");
     }
   };
 
-
+  const handleDeleteSingle = handleHideSingle;
 
   // Bulk Actions
   const handleBulkStatus = async (newStatus) => {
@@ -1118,9 +1122,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     }
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkHide = async () => {
     if (selectedIds.length === 0) return;
-    const confirmed = await showCascadeDeleteConfirm({
+    const confirmed = await showHideConfirm({
       entityType: "course",
       count: selectedIds.length,
       isBulk: true,
@@ -1128,15 +1132,17 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     if (!confirmed) return;
 
     try {
-      await Promise.all(selectedIds.map((id) => crmAPI.deleteCourse(id)));
-      showSuccess(`Deleted ${selectedIds.length} course(s) successfully`);
+      await crmAPI.bulkHideCourses(selectedIds);
+      showSuccess("Course hidden successfully.");
       setSelectedIds([]);
       await fetchCourses();
       if (onRefresh) onRefresh();
     } catch (err) {
-      showError("Failed to delete selected records");
+      showError("Failed to hide selected records");
     }
   };
+
+  const handleBulkDelete = handleBulkHide;
 
   // Card filter click handler
   const handleCardFilterClick = (filterType) => {
@@ -1173,6 +1179,15 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         <Copy size={15} style={{ color: "#2563eb" }} />
         <span>Copy Course</span>
       </button>
+      <Link
+        to="/hidden-items"
+        className="btn-dash-refresh"
+        title="View and restore hidden courses, batches, and students"
+        style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
+      >
+        <EyeOff size={15} style={{ color: "#64748b" }} />
+        <span>Hidden Items</span>
+      </Link>
       <button
         type="button"
         className="btn-dash-create"
@@ -1460,6 +1475,15 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               onClick={() => handleBulkStatus(0)}
             >
               <XCircle size={14} /> Set Inactive
+            </button>
+            <button
+              type="button"
+              className="cv-btn-bulk"
+              onClick={handleBulkHide}
+              style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
+              title="Hide selected courses and their batches/students"
+            >
+              <EyeOff size={14} /> Hide Selected
             </button>
             <button
               type="button"
@@ -1825,11 +1849,12 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                           </button>
                           <button
                             type="button"
-                            className="cv-action-btn cv-action-delete"
-                            onClick={() => handleDeleteSingle(item)}
-                            title="Delete course"
+                            className="cv-action-btn cv-action-hide"
+                            onClick={() => handleHideSingle(item)}
+                            title="Hide course (safely hides associated batches & students)"
+                            style={{ color: "#64748b" }}
                           >
-                            <Trash2 size={15} />
+                            <EyeOff size={15} />
                           </button>
                         </div>
                       </td>

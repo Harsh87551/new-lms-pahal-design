@@ -679,7 +679,7 @@ export const UserAccessPage = () => {
                         return Array.from(next);
                     });
                 }}/>
-                            {menu.id} {menu.name}
+                            {menu.name}
                           </label>
                           
                           {menu.submenus && menu.submenus.length > 0 && (<div style={{ marginLeft: "24px", marginTop: "4px", display: "flex", flexDirection: "column", gap: "4px" }}>
@@ -690,6 +690,7 @@ export const UserAccessPage = () => {
                                 let next = new Set(prev);
                                 if (checked) {
                                     next.add(sub.id);
+                                    next.add(menu.id);
                                 }
                                 else {
                                     next.delete(sub.id);
@@ -697,7 +698,7 @@ export const UserAccessPage = () => {
                                 return Array.from(next);
                             });
                         }}/>
-                                  {sub.id} {sub.name}
+                                  {sub.name}
                                 </label>))}
                             </div>)}
                         </div>))}

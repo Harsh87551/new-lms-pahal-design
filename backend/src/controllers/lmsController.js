@@ -5,10 +5,10 @@ import pool from "../config/db.js";
 // ==========================================
 export const getLmsDashboardStats = async (req, res) => {
   try {
-    const [[coursesCount]] = await pool.query("SELECT COUNT(*) as total FROM course WHERE status = 1");
-    const [[batchesCount]] = await pool.query("SELECT COUNT(*) as total FROM batches WHERE status = 1");
-    const [[studentsCount]] = await pool.query("SELECT COUNT(*) as total FROM students WHERE status = 1");
-    const [[allStudentsCount]] = await pool.query("SELECT COUNT(*) as total FROM students");
+    const [[coursesCount]] = await pool.query("SELECT COUNT(*) as total FROM course WHERE status = 1 AND (is_hidden = 0 OR is_hidden IS NULL)");
+    const [[batchesCount]] = await pool.query("SELECT COUNT(*) as total FROM batches WHERE status = 1 AND (is_hidden = 0 OR is_hidden IS NULL)");
+    const [[studentsCount]] = await pool.query("SELECT COUNT(*) as total FROM students WHERE status = 1 AND (is_hidden = 0 OR is_hidden IS NULL)");
+    const [[allStudentsCount]] = await pool.query("SELECT COUNT(*) as total FROM students WHERE (is_hidden = 0 OR is_hidden IS NULL)");
     const [[lessonsCount]] = await pool.query("SELECT COUNT(*) as total FROM lms_lessons WHERE status = 'Published'");
     const [[assignmentsCount]] = await pool.query("SELECT COUNT(*) as total FROM lms_assignments WHERE status = 'Active'");
     const [[quizzesCount]] = await pool.query("SELECT COUNT(*) as total FROM lms_quizzes WHERE status = 'Published'");
@@ -61,6 +61,7 @@ export const getLmsDashboardStats = async (req, res) => {
     const [studentsRows] = await pool.query(
       `SELECT ID, name, email, course, batchname, status, createdon, admission_date
        FROM students 
+       WHERE (is_hidden = 0 OR is_hidden IS NULL)
        ORDER BY ID DESC 
        LIMIT 25`
     );
@@ -89,7 +90,7 @@ export const getLmsDashboardStats = async (req, res) => {
     const [courseDistribution] = await pool.query(
       `SELECT course as name, COUNT(ID) as studentsCount 
        FROM students 
-       WHERE course IS NOT NULL AND TRIM(course) != '' 
+       WHERE course IS NOT NULL AND TRIM(course) != '' AND (is_hidden = 0 OR is_hidden IS NULL)
        GROUP BY course 
        ORDER BY studentsCount DESC 
        LIMIT 8`
@@ -114,7 +115,7 @@ export const getLmsDashboardStats = async (req, res) => {
 
     // 6. Available Courses list for filter dropdown
     const [coursesListRows] = await pool.query(
-      `SELECT DISTINCT coursename FROM course WHERE coursename IS NOT NULL AND TRIM(coursename) != '' ORDER BY coursename ASC`
+      `SELECT DISTINCT coursename FROM course WHERE coursename IS NOT NULL AND TRIM(coursename) != '' AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY coursename ASC`
     );
     const coursesList = ["All Courses", ...coursesListRows.map((c) => c.coursename.trim())];
 
@@ -140,10 +141,10 @@ export const getLmsDashboardStats = async (req, res) => {
     let inactiveBatchesCount = 1;
     try {
       const [[pReviews]] = await pool.query(
-        "SELECT COUNT(*) as total FROM students WHERE paid_amount IS NULL OR paid_amount = '' OR paid_amount = '0'"
+        "SELECT COUNT(*) as total FROM students WHERE (paid_amount IS NULL OR paid_amount = '' OR paid_amount = '0') AND (is_hidden = 0 OR is_hidden IS NULL)"
       );
       if (pReviews?.total !== undefined) paymentReviewsCount = Number(pReviews.total);
-      const [[inBatches]] = await pool.query("SELECT COUNT(*) as total FROM batches WHERE status = 0");
+      const [[inBatches]] = await pool.query("SELECT COUNT(*) as total FROM batches WHERE status = 0 AND (is_hidden = 0 OR is_hidden IS NULL)");
       if (inBatches?.total !== undefined) inactiveBatchesCount = Number(inBatches.total);
     } catch {
       // ignore
@@ -689,7 +690,7 @@ export const submitQuizAttempt = async (req, res) => {
 export const getBatchAttendance = async (req, res) => {
   try {
     const { batch_id, course_id, branch_id, class_date } = req.query;
-    let whereClause = "WHERE (s.status = 1 OR s.status IS NULL)";
+    let whereClause = "WHERE (s.status = 1 OR s.status IS NULL) AND (s.is_hidden = 0 OR s.is_hidden IS NULL)";
 
     const dateStr = class_date || new Date().toISOString().split("T")[0];
     const params = [dateStr];

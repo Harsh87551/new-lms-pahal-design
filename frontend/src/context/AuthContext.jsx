@@ -10,7 +10,20 @@ export const AuthProvider = ({ children }) => {
         const storedAdmin = localStorage.getItem("pahal_original_admin");
         if (stored) {
             try {
-                setUser(JSON.parse(stored));
+                const parsed = JSON.parse(stored);
+                setUser(parsed);
+                // Dynamically fetch updated permissions from the database on session refresh
+                if (parsed && parsed.id) {
+                    authAPI.checkAuth()
+                        .then((res) => {
+                            if (res.data && res.data.success && res.data.authenticated && res.data.user) {
+                                const freshUser = { ...parsed, ...res.data.user };
+                                setUser(freshUser);
+                                localStorage.setItem("pahal_user", JSON.stringify(freshUser));
+                            }
+                        })
+                        .catch(() => {});
+                }
             }
             catch { }
         }

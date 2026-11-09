@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
 import {
   Layers,
   Copy,
@@ -15,6 +16,7 @@ import {
   XCircle,
   Banknote,
   Trash2,
+  EyeOff,
   Power,
   ChevronLeft,
   ChevronRight,
@@ -49,7 +51,7 @@ import {
 } from "lucide-react";
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
-import { showConfirm, showCascadeDeleteConfirm, showSuccess, showError } from "../utils/sweetalert";
+import { showConfirm, showCascadeDeleteConfirm, showHideConfirm, showUnhideConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
 import Select from "react-select";
 import {
@@ -1117,25 +1119,27 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     }
   };
 
-  // Quick delete single batch
-  const handleDeleteSingle = async (item) => {
-    const confirmed = await showCascadeDeleteConfirm({
+  // Hide single batch (cascades safely to enrolled students, zero data loss)
+  const handleHideSingleBatch = async (item) => {
+    const confirmed = await showHideConfirm({
       entityType: "batch",
       entityName: item.batchname,
     });
     if (!confirmed) return;
 
     try {
-      await crmAPI.deleteBatch(item.ID);
-      showSuccess(`Deleted batch "${item.batchname}"`);
+      await crmAPI.hideBatch(item.ID);
+      showSuccess("Batch hidden successfully.");
       setSelectedIds((prev) => prev.filter((id) => id !== item.ID));
       await fetchBatches();
       if (onRefresh) onRefresh();
     } catch (err) {
-      console.error("Delete batch error:", err);
-      showError("Failed to delete batch record");
+      console.error("Hide batch error:", err);
+      showError("Failed to hide batch record");
     }
   };
+
+  const handleDeleteSingle = handleHideSingleBatch;
 
   // Inline update for Sort Order
   const handleOrderBlur = async (id, currentOrder, newOrderStr) => {
@@ -1179,9 +1183,9 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     }
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkHide = async () => {
     if (selectedIds.length === 0) return;
-    const confirmed = await showCascadeDeleteConfirm({
+    const confirmed = await showHideConfirm({
       entityType: "batch",
       count: selectedIds.length,
       isBulk: true,
@@ -1189,15 +1193,17 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     if (!confirmed) return;
 
     try {
-      await crmAPI.bulkBatches(selectedIds, "Delete");
-      showSuccess(`Deleted ${selectedIds.length} batch(es) successfully`);
+      await crmAPI.bulkHideBatches(selectedIds);
+      showSuccess("Batch hidden successfully.");
       setSelectedIds([]);
       await fetchBatches();
       if (onRefresh) onRefresh();
     } catch (err) {
-      showError("Failed to delete selected records");
+      showError("Failed to hide selected records");
     }
   };
+
+  const handleBulkDelete = handleBulkHide;
 
   // Card filter click handler
   const handleCardFilterClick = (filterType) => {
@@ -1245,6 +1251,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         <Copy size={15} style={{ color: "#2563eb" }} />
         <span>Copy Batch</span>
       </button>
+      <Link
+        to="/hidden-items"
+        className="btn-dash-refresh"
+        title="View and restore hidden courses, batches, and students"
+        style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
+      >
+        <EyeOff size={15} style={{ color: "#64748b" }} />
+        <span>Hidden Items</span>
+      </Link>
     </div>
   );
 
@@ -1563,6 +1578,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               onClick={() => handleBulkStatus(0)}
             >
               <XCircle size={14} /> Set Inactive
+            </button>
+            <button
+              type="button"
+              className="cv-btn-bulk"
+              onClick={handleBulkHide}
+              style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
+              title="Hide selected batches and their enrolled students"
+            >
+              <EyeOff size={14} /> Hide Selected
             </button>
             <button
               type="button"
@@ -1963,11 +1987,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                           </button>
                           <button
                             type="button"
-                            className="cv-action-btn cv-action-delete"
-                            onClick={() => handleDeleteSingle(item)}
-                            title="Delete batch"
+                            className="cv-action-btn cv-action-hide"
+                            onClick={() => handleHideSingleBatch(item)}
+                            title="Hide batch (safely hides enrolled students)"
+                            style={{ color: "#64748b" }}
                           >
-                            <Trash2 size={15} />
+                            <EyeOff size={14} />
                           </button>
                         </div>
                       </td>

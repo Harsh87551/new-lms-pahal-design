@@ -542,7 +542,13 @@ const OperationalSettingsPage = ({ defaultTab }) => {
                 await crmAPI.deleteLeadStatus(id);
             }
             fetchSettings();
-            showSuccess("Record deleted successfully!");
+            if (activeTab === "courses") {
+                showSuccess("Course hidden successfully.");
+            } else if (activeTab === "batches") {
+                showSuccess("Batch hidden successfully.");
+            } else {
+                showSuccess("Record deleted successfully!");
+            }
         }
         catch (err) {
             showError(err.response?.data?.message || "Failed to delete record.");
@@ -638,7 +644,13 @@ const OperationalSettingsPage = ({ defaultTab }) => {
                         await crmAPI.deleteLeadStatus(id);
                     }
                 }));
-                showSuccess(`Deleted ${selectedIds.length} item(s) successfully.`);
+                if (activeTab === "courses") {
+                    showSuccess("Course hidden successfully.");
+                } else if (activeTab === "batches") {
+                    showSuccess("Batch hidden successfully.");
+                } else {
+                    showSuccess(`Deleted ${selectedIds.length} item(s) successfully.`);
+                }
                 setSelectedIds([]);
                 fetchSettings();
             }

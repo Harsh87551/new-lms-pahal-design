@@ -1,5 +1,6 @@
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
+
 // Configure LMS custom theme defaults
 export const crmSwal = Swal.mixin({
   customClass: {
@@ -12,6 +13,7 @@ export const crmSwal = Swal.mixin({
   confirmButtonColor: "#0284c7",
   cancelButtonColor: "#64748b",
 });
+
 /**
  * Show a success SweetAlert modal
  */
@@ -24,6 +26,7 @@ export const showSuccess = (message, title = "Success") => {
     confirmButtonText: "OK",
   });
 };
+
 /**
  * Show an error SweetAlert modal
  */
@@ -36,6 +39,7 @@ export const showError = (message, title = "Error") => {
     confirmButtonText: "OK",
   });
 };
+
 /**
  * Show a warning SweetAlert modal
  */
@@ -48,6 +52,7 @@ export const showWarning = (message, title = "Warning") => {
     confirmButtonText: "OK",
   });
 };
+
 /**
  * Show an info SweetAlert modal
  */
@@ -60,6 +65,7 @@ export const showInfo = (message, title = "Information") => {
     confirmButtonText: "OK",
   });
 };
+
 /**
  * Show a confirm SweetAlert modal returning a Promise<boolean>
  */
@@ -80,101 +86,40 @@ export const showConfirm = async (message, options) => {
   });
   return Boolean(result.isConfirmed);
 };
+
 /**
- * Show a high-priority cascading deletion confirmation dialog
- * Explicitly warns the user that all students, batches, attendance, fee dues,
- * schedules, and related critical data will be permanently deleted.
+ * Show a short, consistent Hide confirmation dialog
+ * Course: "Hide this course? All associated batches and students will also be hidden."
+ * Batch: "Hide this batch? All students enrolled in this batch will also be hidden."
+ * Student: "Hide this student? They will be removed from active student listings."
+ * Button labels: Cancel | Hide
  */
-export const showCascadeDeleteConfirm = async ({
+export const showHideConfirm = async ({
   entityType = "course", // "course" | "batch" | "student"
   entityName = "",
   count = 1,
   isBulk = false,
-}) => {
+} = {}) => {
   const isCourse = entityType === "course";
   const isBatch = entityType === "batch";
-  const isStudent = entityType === "student";
 
-  const typeLabel = isCourse ? "Course" : isBatch ? "Batch" : "Student";
-  const pluralLabel = isCourse ? "Courses" : isBatch ? "Batches" : "Students";
-
-  const targetTitle = isBulk
-    ? `Delete ${count} Selected ${pluralLabel}?`
-    : `Delete ${typeLabel}: "${entityName}"?`;
-
-  const itemHeadline = isBulk
-    ? `Are you sure you want to permanently delete <strong>${count} selected ${pluralLabel.toLowerCase()}</strong>?`
-    : `Are you sure you want to permanently delete ${typeLabel.toLowerCase()} <strong>"${entityName}"</strong>?`;
-
-  const dataListHtml = isCourse
-    ? `
-      <ul style="margin: 6px 0 0 0; padding-left: 20px; color: #991b1b; font-size: 13px; line-height: 1.65; text-align: left;">
-        <li>All <strong>enrolled students</strong> associated with this course</li>
-        <li>All <strong>batches and cohorts</strong> running under this course</li>
-        <li>All <strong>fee dues, ledgers, discount structures &amp; payment receipts</strong></li>
-        <li>All <strong>curriculum modules, topics &amp; syllabus records</strong></li>
-        <li>All <strong>class schedules &amp; attendance history</strong></li>
-      </ul>
-    `
+  const message = isCourse
+    ? "Hide this course? All associated batches and students will also be hidden."
     : isBatch
-    ? `
-      <ul style="margin: 6px 0 0 0; padding-left: 20px; color: #991b1b; font-size: 13px; line-height: 1.65; text-align: left;">
-        <li>All <strong>students enrolled</strong> in this batch</li>
-        <li>All <strong>class attendance rosters &amp; student presence logs</strong></li>
-        <li>All <strong>scheduled lectures, faculty assignments &amp; meeting links</strong></li>
-        <li>All <strong>batch-specific fee ledgers, installments &amp; outstanding dues</strong></li>
-      </ul>
-    `
-    : `
-      <ul style="margin: 6px 0 0 0; padding-left: 20px; color: #991b1b; font-size: 13px; line-height: 1.65; text-align: left;">
-        <li>All <strong>academic records, enrolled batches &amp; assigned courses</strong></li>
-        <li>All <strong>class attendance rosters &amp; session participation logs</strong></li>
-        <li>All <strong>fee ledger records, receipts &amp; transaction history</strong></li>
-        <li>All <strong>login credentials &amp; student profile information</strong></li>
-      </ul>
-    `;
-
-  const html = `
-    <div style="text-align: left; font-size: 13.5px; line-height: 1.5; color: #1e293b;">
-      <p style="margin: 0 0 12px 0; font-size: 14px; color: #334155;">
-        ${itemHeadline}
-      </p>
-
-      <div style="background: #fff1f2; border: 1.5px solid #fecdd3; border-radius: 10px; padding: 14px 16px; margin: 12px 0;">
-        <div style="color: #991b1b; font-weight: 800; font-size: 13.5px; display: flex; align-items: center; gap: 7px; letter-spacing: 0.02em;">
-          <span>⚠️</span>
-          <span>CRITICAL PERMANENT DATA LOSS WARNING</span>
-        </div>
-        <p style="margin: 8px 0 4px 0; font-size: 13px; color: #b91c1c; font-weight: 600;">
-          Deleting this ${typeLabel.toLowerCase()} will also immediately and permanently delete all its associated records:
-        </p>
-        ${dataListHtml}
-      </div>
-
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 12px; margin-top: 10px; text-align: center;">
-        <span style="color: #dc2626; font-weight: 700; font-size: 12.5px;">
-          🛑 This action is irreversible and cannot be undone!
-        </span>
-      </div>
-    </div>
-  `;
+    ? "Hide this batch? All students enrolled in this batch will also be hidden."
+    : "Hide this student? They will be removed from active student listings.";
 
   const result = await crmSwal.fire({
-    title: targetTitle,
-    html,
+    text: message,
     icon: "warning",
     showCancelButton: true,
-    confirmButtonColor: "#dc2626",
-    cancelButtonColor: "#64748b",
-    confirmButtonText: isBulk
-      ? `Yes, Delete ${count} ${pluralLabel} & All Data`
-      : `Yes, Delete ${typeLabel} & All Data`,
-    cancelButtonText: "Cancel, Keep Safe",
+    confirmButtonColor: "#475569",
+    cancelButtonColor: "#94a3b8",
+    confirmButtonText: "Hide",
+    cancelButtonText: "Cancel",
     reverseButtons: true,
-    focusCancel: true,
     customClass: {
-      popup: "crm-swal-popup crm-swal-cascade-popup",
-      title: "crm-swal-title",
+      popup: "crm-swal-popup",
       confirmButton: "crm-swal-confirm-btn",
       cancelButton: "crm-swal-cancel-btn",
     },
@@ -182,6 +127,36 @@ export const showCascadeDeleteConfirm = async ({
 
   return Boolean(result.isConfirmed);
 };
+
+/**
+ * Show an Unhide confirmation dialog
+ * Confirmation: "Are you sure you want to unhide this item?"
+ * Button labels: Cancel | Unhide
+ */
+export const showUnhideConfirm = async (params = {}) => {
+  const result = await crmSwal.fire({
+    text: "Are you sure you want to unhide this item?",
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonColor: "#0284c7",
+    cancelButtonColor: "#64748b",
+    confirmButtonText: "Unhide",
+    cancelButtonText: "Cancel",
+    reverseButtons: true,
+    customClass: {
+      popup: "crm-swal-popup",
+      confirmButton: "crm-swal-confirm-btn",
+      cancelButton: "crm-swal-cancel-btn",
+    },
+  });
+
+  return Boolean(result.isConfirmed);
+};
+
+export const showCascadeDeleteConfirm = async (params) => {
+  return showHideConfirm(params);
+};
+
 /**
  * Show a quick corner toast notification
  */
@@ -202,6 +177,7 @@ export const showToast = (message, icon = "success") => {
     title: message,
   });
 };
+
 /**
  * Global window.alert replacement using SweetAlert2
  */
@@ -254,4 +230,5 @@ if (typeof window !== "undefined") {
     });
   };
 }
+
 export default Swal;

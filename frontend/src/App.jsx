@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useSearchParams, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import ScrollToTop from "./components/common/ScrollToTop";
 import LoginPage from "./pages/LoginPage";
@@ -43,10 +43,14 @@ import InterestFormPage from "./pages/InterestFormPage";
 import PartnerWithUsPage from "./pages/PartnerWithUsPage";
 import ContactUsPage from "./pages/ContactUsPage";
 import LeadIntegrationPage from "./pages/LeadIntegrationPage";
+import HiddenItemsPage from "./pages/HiddenItemsPage";
 import { getUserMainLandingRoute } from "./utils/userNavigation";
+import { isRoutePermitted } from "./utils/permissionUtils";
 
-const ProtectedRoute = ({ children }) => {
-    const { user, loading } = useAuth();
+const ProtectedRoute = ({ children, requiredRoute }) => {
+    const { user, loading, isImpersonating } = useAuth();
+    const location = useLocation();
+
     if (loading) {
         return (
           <div style={{
@@ -64,6 +68,16 @@ const ProtectedRoute = ({ children }) => {
     if (!user) {
         return <Navigate to="/login" replace/>;
     }
+
+    const currentPath = requiredRoute || location.pathname;
+    if (!isRoutePermitted(currentPath, user, isImpersonating)) {
+        const fallback = getUserMainLandingRoute(user, isImpersonating);
+        if (fallback !== currentPath) {
+            return <Navigate to={fallback} replace/>;
+        }
+        return <Navigate to="/user-dashboard" replace/>;
+    }
+
     return children;
 };
 
@@ -233,6 +247,9 @@ const AppRoutes = () => {
         <Route path="/branches" element={<Navigate to="/centre-details" replace/>}/>
 
         {/* Administration & Configuration */}
+        <Route path="/hidden-items" element={<ProtectedRoute><HiddenItemsPage /></ProtectedRoute>}/>
+        <Route path="/hidden_items" element={<Navigate to="/hidden-items" replace/>}/>
+        <Route path="/hiddenitems" element={<Navigate to="/hidden-items" replace/>}/>
         <Route path="/settings" element={<ProtectedRoute><OperationalSettingsPage /></ProtectedRoute>}/>
         <Route path="/website-settings" element={<ProtectedRoute><WebsiteSettingsPage /></ProtectedRoute>}/>
         <Route path="/website-setting" element={<ProtectedRoute><WebsiteSettingsPage /></ProtectedRoute>}/>

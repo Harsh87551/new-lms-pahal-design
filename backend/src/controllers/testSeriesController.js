@@ -350,7 +350,7 @@ export const getTestSeriesOptions = async (req, res) => {
     let batches = [];
     try {
       const [batchRows] = await pool.query(
-        "SELECT ID as id, batchname as name, course, batch_type, year FROM batches WHERE status = 1 ORDER BY ID DESC"
+        "SELECT ID as id, batchname as name, course, batch_type, year FROM batches WHERE status = 1 AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY ID DESC"
       );
       batches = batchRows;
     } catch (_) {}

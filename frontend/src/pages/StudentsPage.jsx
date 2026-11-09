@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import {
   Users,
   PlusCircle,
@@ -22,6 +22,7 @@ import {
   Sparkles,
   Key,
   Trash2,
+  EyeOff,
   RotateCw,
   ChevronLeft,
   ChevronRight,
@@ -53,6 +54,8 @@ import {
   showError,
   showWarning,
   showCascadeDeleteConfirm,
+  showHideConfirm,
+  showUnhideConfirm,
 } from "../utils/sweetalert";
 import "./CoursesView.css";
 import "./StudentsPage.css";
@@ -653,6 +656,28 @@ const StudentsPage = () => {
       showWarning("Please select at least one student record.");
       return;
     }
+    if (action === "Delete" || action === "Hide") {
+      const confirmed = await showHideConfirm({
+        entityType: "student",
+        count: selectedIds.length,
+        isBulk: true,
+      });
+      if (!confirmed) return;
+      try {
+        await crmAPI.bulkHideStudents(selectedIds);
+        showSuccess("Student hidden successfully.");
+      } catch (err) {
+        console.error("Bulk hide error:", err);
+        showError("Failed to hide selected students.");
+      }
+      fetchStudents();
+      setSelectedIds([]);
+      return;
+    }
+    if (selectedIds.length === 0) {
+      showWarning("Please select at least one student record.");
+      return;
+    }
     const actionText =
       action === "Delete"
         ? "delete selected student(s)"
@@ -873,7 +898,31 @@ const StudentsPage = () => {
   };
 
   // Delete Single Student with Comprehensive Cascade Warning
-  const handleDeleteSingleStudent = async (student) => {
+  const handleHideSingleStudent = async (student) => {
+    const confirmed = await showHideConfirm({
+      entityType: "student",
+      entityName: student.name,
+      count: 1,
+      isBulk: false,
+    });
+    if (!confirmed) return;
+
+    try {
+      const idsToHide =
+        Array.isArray(student.allIds) && student.allIds.length > 0
+          ? student.allIds
+          : [student.ID];
+      await crmAPI.bulkHideStudents(idsToHide);
+      showSuccess("Student hidden successfully.");
+      fetchStudents();
+    } catch (err) {
+      console.error("Error hiding student:", err);
+      showError("Failed to hide student record.");
+    }
+  };
+
+  const handleDeleteSingleStudent = handleHideSingleStudent;
+  const handleDeleteSingleStudent_LEGACY = async (student) => {
     const confirmed = await showCascadeDeleteConfirm({
       entityType: "student",
       entityName: student.name,
@@ -1404,6 +1453,18 @@ const StudentsPage = () => {
         <RotateCw size={14} className={loading ? "cv-spinning" : ""} style={{ color: "#2563eb" }} />
         <span>Refresh</span>
       </button>
+      <Link
+        to="/hidden-items"
+        className="btn-dash-refresh"
+        title="View and restore hidden courses, batches, and students"
+        style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
+      >
+        <EyeOff size={14} style={{ color: "#64748b" }} />
+        <span>Hidden Items</span>
+      </Link>
+      <button style={{ display: "none" }}>
+
+      </button>
       <button
         type="button"
         className="btn-dash-create"
@@ -1668,6 +1729,15 @@ const StudentsPage = () => {
                 onClick={() => handleBulkAction("OFF")}
               >
                 <XCircle size={14} /> Set Inactive
+              </button>
+              <button
+                type="button"
+                className="cv-btn-bulk"
+                onClick={() => handleBulkAction("Hide")}
+                style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
+                title="Hide selected student(s)"
+              >
+                <EyeOff size={14} /> Hide Selected
               </button>
               <button
                 type="button"
@@ -1967,11 +2037,12 @@ const StudentsPage = () => {
                             </button>
                             <button
                               type="button"
-                              className="cv-action-btn cv-action-delete"
+                              className="cv-action-btn cv-action-hide"
                               onClick={() => handleDeleteSingleStudent(row)}
-                              title="Delete Student Record"
+                              title="Hide Student Record (safely preserved in database)"
+                              style={{ color: "#64748b" }}
                             >
-                              <Trash2 size={13} />
+                              <EyeOff size={13} />
                             </button>
                           </div>
                         </td>

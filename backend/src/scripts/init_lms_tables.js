@@ -211,6 +211,26 @@ export async function initializeLmsTables() {
     console.error("Error ensuring batches columns:", err.message);
   }
 
+  // Ensure is_hidden, hidden_at, hidden_reason, hidden_parent_id columns in course, batches, and students tables
+  try {
+    await pool.query("ALTER TABLE course ADD COLUMN IF NOT EXISTS is_hidden TINYINT(1) DEFAULT 0");
+    await pool.query("ALTER TABLE course ADD COLUMN IF NOT EXISTS hidden_at DATETIME NULL");
+    await pool.query("ALTER TABLE course ADD COLUMN IF NOT EXISTS hidden_reason VARCHAR(50) DEFAULT NULL");
+
+    await pool.query("ALTER TABLE batches ADD COLUMN IF NOT EXISTS is_hidden TINYINT(1) DEFAULT 0");
+    await pool.query("ALTER TABLE batches ADD COLUMN IF NOT EXISTS hidden_at DATETIME NULL");
+    await pool.query("ALTER TABLE batches ADD COLUMN IF NOT EXISTS hidden_reason VARCHAR(50) DEFAULT NULL");
+    await pool.query("ALTER TABLE batches ADD COLUMN IF NOT EXISTS hidden_parent_id INT NULL");
+
+    await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS is_hidden TINYINT(1) DEFAULT 0");
+    await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS hidden_at DATETIME NULL");
+    await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS hidden_reason VARCHAR(50) DEFAULT NULL");
+    await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS hidden_parent_id INT NULL");
+    console.log("✅ Ensured hide/unhide tracking columns in course, batches, and students tables.");
+  } catch (err) {
+    console.error("Error ensuring hide/unhide tracking columns:", err.message);
+  }
+
   console.log("✅ All LMS tables created/verified successfully.");
 
   // Check if sample subjects exist, if not seed some starter data

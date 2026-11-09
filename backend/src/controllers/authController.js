@@ -69,7 +69,10 @@ export const logout = (req, res) => {
 
 export const checkAuth = async (req, res) => {
   try {
-    const adminId = req.cookies.pahal_admin_id;
+    const adminId =
+      req.headers["x-active-user-id"] ||
+      req.query?.userId ||
+      req.cookies?.pahal_admin_id;
     if (!adminId) {
       return res.json({ success: true, authenticated: false });
     }
@@ -80,7 +83,25 @@ export const checkAuth = async (req, res) => {
     );
 
     if (rows && rows.length > 0) {
-      return res.json({ success: true, authenticated: true, user: rows[0] });
+      const u = rows[0];
+      return res.json({
+        success: true,
+        authenticated: true,
+        user: {
+          id: u.ID,
+          name: u.name,
+          contact: u.contact,
+          email: u.email,
+          role: u.role,
+          type: u.type,
+          admin: u.admin,
+          pic: u.pic,
+          designation: u.designation,
+          branchid: u.branchid,
+          center: u.center,
+          permissions: u.permissions || "",
+        },
+      });
     }
 
     return res.json({ success: true, authenticated: false });

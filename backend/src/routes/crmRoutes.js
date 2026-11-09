@@ -84,6 +84,19 @@ import {
   bulkInstitutesAction,
   getLogFiles,
   clearLogFiles,
+  hideCourse,
+  unhideCourse,
+  bulkHideCourses,
+  bulkUnhideCourses,
+  hideBatch,
+  unhideBatch,
+  bulkHideBatches,
+  bulkUnhideBatches,
+  hideStudent,
+  unhideStudent,
+  bulkHideStudents,
+  bulkUnhideStudents,
+  getHiddenItems,
 } from "../controllers/crmController.js";
 import {
   getLiveClasses,
@@ -127,7 +140,11 @@ router.get("/students", getStudents);
 router.post("/students", createStudent);
 router.put("/students/:id", updateStudent);
 router.delete("/students/:id", deleteStudent);
+router.post("/students/:id/hide", hideStudent);
+router.post("/students/:id/unhide", unhideStudent);
 router.post("/students/bulk", bulkStudentsAction);
+router.post("/students/bulk-hide", bulkHideStudents);
+router.post("/students/bulk-unhide", bulkUnhideStudents);
 
 // Admissions Routes
 router.get("/admissions", getAdmissions);
@@ -221,10 +238,21 @@ router.delete("/settings/branches/:id", deleteBranch);
 router.post("/settings/courses", createCourse);
 router.put("/settings/courses/:id", updateCourse);
 router.delete("/settings/courses/:id", deleteCourse);
+router.post("/settings/courses/:id/hide", hideCourse);
+router.post("/settings/courses/:id/unhide", unhideCourse);
+router.post("/settings/courses/bulk-hide", bulkHideCourses);
+router.post("/settings/courses/bulk-unhide", bulkUnhideCourses);
 
 router.post("/settings/batches", createBatch);
 router.put("/settings/batches/:id", updateBatch);
 router.delete("/settings/batches/:id", deleteBatch);
+router.post("/settings/batches/:id/hide", hideBatch);
+router.post("/settings/batches/:id/unhide", unhideBatch);
+router.post("/settings/batches/bulk-hide", bulkHideBatches);
+router.post("/settings/batches/bulk-unhide", bulkUnhideBatches);
+
+// Centralized Hidden Items Route
+router.get("/hidden-items", getHiddenItems);
 
 router.post("/settings/sources", createLeadSource);
 router.put("/settings/sources/:id", updateLeadSource);
