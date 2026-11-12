@@ -4732,6 +4732,449 @@ export const getHiddenItems = async (req, res) => {
   }
 };
 
+// ==========================================
+// PERMANENT DELETE FOR HIDDEN ITEMS (CASCADE)
+// ==========================================
+
+const safeExec = async (conn, sql, params = []) => {
+  try {
+    const [result] = await conn.query(sql, params);
+    return result;
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.code === "ER_BAD_FIELD_ERROR") {
+      return { affectedRows: 0 };
+    }
+    throw err;
+  }
+};
+
+const safeSelect = async (conn, sql, params = []) => {
+  try {
+    const [rows] = await conn.query(sql, params);
+    return Array.isArray(rows) ? rows : [];
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.code === "ER_BAD_FIELD_ERROR") {
+      return [];
+    }
+    throw err;
+  }
+};
+
+export const permanentDeleteStudentCore = async (conn, studentIdOrRow, { requireHidden = true } = {}) => {
+  let student = null;
+  if (typeof studentIdOrRow === "object" && studentIdOrRow !== null && studentIdOrRow.ID) {
+    student = studentIdOrRow;
+  } else {
+    const numId = Number(studentIdOrRow);
+    if (!Number.isFinite(numId) || numId <= 0) {
+      return { deleted: false, reason: "Invalid student ID" };
+    }
+    const [rows] = await conn.query(
+      "SELECT ID, student_id, is_hidden FROM students WHERE ID = ? LIMIT 1",
+      [numId]
+    );
+    student = rows?.[0] || null;
+  }
+
+  if (!student) {
+    return { deleted: false, notFound: true, reason: "Student not found" };
+  }
+  if (requireHidden && Number(student.is_hidden) !== 1) {
+    return { deleted: false, notHidden: true, reason: "Only hidden students can be permanently deleted" };
+  }
+
+  const sid = Number(student.ID);
+  const strId = String(sid);
+  const rollId = student.student_id ? String(student.student_id).trim() : "";
+
+  const studentPaymentIds = [sid];
+  const strIdentifiers = [strId];
+  if (rollId && rollId !== strId) {
+    strIdentifiers.push(rollId);
+    if (/^\d+$/.test(rollId)) {
+      const parsedRoll = Number(rollId);
+      if (Number.isSafeInteger(parsedRoll) && parsedRoll > 0) {
+        studentPaymentIds.push(parsedRoll);
+      }
+    }
+  }
+
+  await safeExec(conn, "DELETE FROM course_enrollments WHERE student_id = ?", [sid]);
+  await safeExec(conn, "DELETE FROM student_payments WHERE student_id IN (?)", [studentPaymentIds]);
+  await safeExec(conn, "DELETE FROM outstanding_fee WHERE student_id IN (?)", [strIdentifiers]);
+  await safeExec(conn, "DELETE FROM lms_attendance WHERE student_id = ?", [sid]);
+  await safeExec(conn, "DELETE FROM lms_submissions WHERE student_id = ?", [sid]);
+  await safeExec(conn, "DELETE FROM lms_quiz_attempts WHERE student_id = ?", [sid]);
+  await safeExec(conn, "DELETE FROM lms_test_attempts WHERE student_id = ?", [sid]);
+  if (rollId) {
+    await safeExec(conn, "DELETE FROM lms_results WHERE student_id = ? OR roll_no = ?", [sid, rollId]);
+  } else {
+    await safeExec(conn, "DELETE FROM lms_results WHERE student_id = ?", [sid]);
+  }
+  await safeExec(conn, "DELETE FROM tutorarc_students WHERE crm_student_id IN (?)", [strIdentifiers]);
+  await conn.query("DELETE FROM students WHERE ID = ?", [sid]);
+
+  return { deleted: true, id: sid };
+};
+
+const collectMatchedStudents = async (conn, directSql, directParams, enrollmentWhereSql, enrollmentParam) => {
+  const ceRows = await safeSelect(
+    conn,
+    `SELECT student_id FROM course_enrollments WHERE ${enrollmentWhereSql}`,
+    [enrollmentParam]
+  );
+  const directStudents = await safeSelect(
+    conn,
+    `SELECT ID, student_id, is_hidden FROM students WHERE ${directSql}`,
+    directParams
+  );
+  const studentMap = new Map();
+  for (const s of directStudents) studentMap.set(Number(s.ID), s);
+  if (ceRows.length > 0) {
+    const ceIds = ceRows.map((r) => Number(r.student_id)).filter((n) => n > 0 && !studentMap.has(n));
+    if (ceIds.length > 0) {
+      const extraStudents = await safeSelect(
+        conn,
+        "SELECT ID, student_id, is_hidden FROM students WHERE ID IN (?)",
+        [ceIds]
+      );
+      for (const s of extraStudents) studentMap.set(Number(s.ID), s);
+    }
+  }
+  return Array.from(studentMap.values());
+};
+
+export const permanentDeleteBatchCore = async (conn, batchIdOrRow, { requireHidden = true } = {}) => {
+  let batch = null;
+  if (typeof batchIdOrRow === "object" && batchIdOrRow !== null && batchIdOrRow.ID) {
+    batch = batchIdOrRow;
+  } else {
+    const numId = Number(batchIdOrRow);
+    if (!Number.isFinite(numId) || numId <= 0) {
+      return { deleted: false, reason: "Invalid batch ID" };
+    }
+    const [rows] = await conn.query(
+      "SELECT ID, batchname, batch_id, course, package, is_hidden FROM batches WHERE ID = ? LIMIT 1",
+      [numId]
+    );
+    batch = rows?.[0] || null;
+  }
+
+  if (!batch) {
+    return { deleted: false, notFound: true, reason: "Batch not found" };
+  }
+  if (requireHidden && Number(batch.is_hidden) !== 1) {
+    return { deleted: false, notHidden: true, reason: "Only hidden batches can be permanently deleted" };
+  }
+
+  const bid = Number(batch.ID);
+  const bStrId = String(bid);
+  const batchCode = batch.batch_id ? String(batch.batch_id).trim() : "";
+  const batchName = batch.batchname ? String(batch.batchname).trim() : "";
+
+  // 1. Cascade delete all students belonging to this batch
+  const directParts = ["batchid = ?"];
+  const directParams = [bStrId];
+  if (batchCode) {
+    directParts.push("batchid = ?");
+    directParams.push(batchCode);
+  }
+  if (batchName) {
+    directParts.push("batchname = ?");
+    directParams.push(batchName);
+  }
+  const matchedStudents = await collectMatchedStudents(
+    conn,
+    directParts.join(" OR "),
+    directParams,
+    "batch_id = ?",
+    bid
+  );
+
+  let deletedStudents = 0;
+  for (const stu of matchedStudents) {
+    const stuRes = await permanentDeleteStudentCore(conn, stu, { requireHidden: false });
+    if (stuRes.deleted) deletedStudents += 1;
+  }
+
+  // 2. Delete batch-level enrollments, attendance, announcements, lessons, materials
+  await safeExec(conn, "DELETE FROM course_enrollments WHERE batch_id = ?", [bid]);
+  await safeExec(conn, "DELETE FROM lms_attendance WHERE batch_id = ?", [bid]);
+  await safeExec(conn, "DELETE FROM lms_announcements WHERE batch_id = ?", [bid]);
+  await safeExec(conn, "DELETE FROM lms_lessons WHERE batch_id = ?", [bid]);
+  await safeExec(conn, "DELETE FROM lms_materials WHERE batch_id = ?", [bid]);
+
+  // 3. Delete batch assignments & their submissions
+  const batchAssignments = await safeSelect(conn, "SELECT id FROM lms_assignments WHERE batch_id = ?", [bid]);
+  if (batchAssignments.length > 0) {
+    const assignIds = batchAssignments.map((a) => a.id);
+    await safeExec(conn, "DELETE FROM lms_submissions WHERE assignment_id IN (?)", [assignIds]);
+  }
+  await safeExec(conn, "DELETE FROM lms_assignments WHERE batch_id = ?", [bid]);
+
+  // 4. Delete batch quizzes & their questions/attempts
+  const batchQuizzes = await safeSelect(conn, "SELECT id FROM lms_quizzes WHERE batch_id = ?", [bid]);
+  if (batchQuizzes.length > 0) {
+    const quizIds = batchQuizzes.map((q) => q.id);
+    await safeExec(conn, "DELETE FROM lms_quiz_questions WHERE quiz_id IN (?)", [quizIds]);
+    await safeExec(conn, "DELETE FROM lms_quiz_attempts WHERE quiz_id IN (?)", [quizIds]);
+  }
+  await safeExec(conn, "DELETE FROM lms_quizzes WHERE batch_id = ?", [bid]);
+
+  // 5. Delete batch test papers & their questions/attempts/results
+  const testWhereParts = ["batch_id = ?"];
+  const testParams = [bid];
+  if (batchName && batchName.toLowerCase() !== "all batches") {
+    testWhereParts.push("batch_name = ?");
+    testParams.push(batchName);
+  }
+  const batchTests = await safeSelect(
+    conn,
+    `SELECT id FROM lms_test_papers WHERE ${testWhereParts.join(" OR ")}`,
+    testParams
+  );
+  if (batchTests.length > 0) {
+    const testIds = batchTests.map((t) => t.id);
+    await safeExec(conn, "DELETE FROM lms_test_questions WHERE test_id IN (?)", [testIds]);
+    await safeExec(conn, "DELETE FROM lms_test_attempts WHERE test_id IN (?)", [testIds]);
+    await safeExec(conn, "DELETE FROM lms_results WHERE test_id IN (?)", [testIds]);
+    await safeExec(conn, "DELETE FROM lms_test_papers WHERE id IN (?)", [testIds]);
+  }
+  if (batchName && batchName.toLowerCase() !== "all batches") {
+    await safeExec(conn, "DELETE FROM lms_results WHERE batch = ?", [batchName]);
+  }
+
+  // 6. Clean online_classes (strip batch token from comma-separated batchlist; delete row if empty)
+  const batchTokensLower = new Set(
+    [bStrId, batchCode, batchName].filter(Boolean).map((v) => v.toLowerCase())
+  );
+  const onlineClasses = await safeSelect(
+    conn,
+    "SELECT ID, batchlist FROM online_classes WHERE batchlist IS NOT NULL AND batchlist != ''"
+  );
+  for (const oc of onlineClasses) {
+    const tokens = String(oc.batchlist)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const remaining = tokens.filter((t) => !batchTokensLower.has(t.toLowerCase()));
+    if (remaining.length !== tokens.length) {
+      if (remaining.length === 0) {
+        await safeExec(conn, "DELETE FROM lms_attendance WHERE class_id = ?", [oc.ID]);
+        await safeExec(conn, "DELETE FROM online_classes WHERE ID = ?", [oc.ID]);
+      } else {
+        await safeExec(conn, "UPDATE online_classes SET batchlist = ? WHERE ID = ?", [
+          remaining.join(", "),
+          oc.ID,
+        ]);
+      }
+    }
+  }
+
+  // 7. Clean classesschedule & tutorarc_live_class
+  const schedIdentifiers = [bStrId, batchCode, batchName].filter(Boolean);
+  if (schedIdentifiers.length > 0) {
+    await safeExec(conn, "DELETE FROM classesschedule WHERE batch IN (?)", [schedIdentifiers]);
+    await safeExec(
+      conn,
+      "DELETE FROM tutorarc_live_class WHERE crm_class_id IN (?) OR batch_name IN (?)",
+      [schedIdentifiers, schedIdentifiers]
+    );
+  }
+
+  // 8. Delete the batch itself
+  await conn.query("DELETE FROM batches WHERE ID = ?", [bid]);
+
+  return { deleted: true, id: bid, deletedStudents };
+};
+
+export const permanentDeleteCourseCore = async (conn, courseId, { requireHidden = true } = {}) => {
+  const cid = Number(courseId);
+  if (!Number.isFinite(cid) || cid <= 0) {
+    return { deleted: false, reason: "Invalid course ID" };
+  }
+
+  const [rows] = await conn.query(
+    "SELECT ID, coursename, is_hidden FROM course WHERE ID = ? LIMIT 1",
+    [cid]
+  );
+  const course = rows?.[0];
+  if (!course) {
+    return { deleted: false, notFound: true, reason: "Course not found" };
+  }
+  if (requireHidden && Number(course.is_hidden) !== 1) {
+    return { deleted: false, notHidden: true, reason: "Only hidden courses can be permanently deleted" };
+  }
+
+  const courseName = course.coursename ? String(course.coursename).trim() : "";
+
+  // 1. Cascade delete all batches belonging to this course (and their students/classes/LMS data)
+  const [childBatches] = await conn.query(
+    "SELECT ID, batchname, batch_id, course, package, is_hidden FROM batches WHERE course = ? OR ((course = 0 OR course IS NULL) AND ? != '' AND package = ?)",
+    [cid, courseName, courseName]
+  );
+  let deletedBatches = 0;
+  let deletedStudents = 0;
+  for (const b of childBatches) {
+    const bRes = await permanentDeleteBatchCore(conn, b, { requireHidden: false });
+    if (bRes.deleted) {
+      deletedBatches += 1;
+      deletedStudents += bRes.deletedStudents || 0;
+    }
+  }
+
+  // 2. Cascade delete any remaining students linked directly to this course
+  const directWhere = ["course = ?"];
+  const directParams = [String(cid)];
+  if (courseName) {
+    directWhere.push("course = ?");
+    directParams.push(courseName);
+  }
+  const courseStudents = await collectMatchedStudents(
+    conn,
+    directWhere.join(" OR "),
+    directParams,
+    "course_id = ?",
+    cid
+  );
+  for (const stu of courseStudents) {
+    const sRes = await permanentDeleteStudentCore(conn, stu, { requireHidden: false });
+    if (sRes.deleted) deletedStudents += 1;
+  }
+
+  // 3. Delete course LMS subjects and all LMS items linked to course_id or subject_id
+  const subjectRows = await safeSelect(conn, "SELECT id FROM lms_subjects WHERE course_id = ?", [cid]);
+  const subjectIds = subjectRows.map((r) => r.id);
+
+  const assignRows = subjectIds.length > 0
+    ? await safeSelect(conn, "SELECT id FROM lms_assignments WHERE course_id = ? OR subject_id IN (?)", [cid, subjectIds])
+    : await safeSelect(conn, "SELECT id FROM lms_assignments WHERE course_id = ?", [cid]);
+  if (assignRows.length > 0) {
+    const assignIds = assignRows.map((a) => a.id);
+    await safeExec(conn, "DELETE FROM lms_submissions WHERE assignment_id IN (?)", [assignIds]);
+    await safeExec(conn, "DELETE FROM lms_assignments WHERE id IN (?)", [assignIds]);
+  }
+
+  const quizRows = subjectIds.length > 0
+    ? await safeSelect(conn, "SELECT id FROM lms_quizzes WHERE course_id = ? OR subject_id IN (?)", [cid, subjectIds])
+    : await safeSelect(conn, "SELECT id FROM lms_quizzes WHERE course_id = ?", [cid]);
+  if (quizRows.length > 0) {
+    const quizIds = quizRows.map((q) => q.id);
+    await safeExec(conn, "DELETE FROM lms_quiz_questions WHERE quiz_id IN (?)", [quizIds]);
+    await safeExec(conn, "DELETE FROM lms_quiz_attempts WHERE quiz_id IN (?)", [quizIds]);
+    await safeExec(conn, "DELETE FROM lms_quizzes WHERE id IN (?)", [quizIds]);
+  }
+
+  if (subjectIds.length > 0) {
+    const testRows = await safeSelect(conn, "SELECT id FROM lms_test_papers WHERE subject_id IN (?)", [subjectIds]);
+    if (testRows.length > 0) {
+      const testIds = testRows.map((t) => t.id);
+      await safeExec(conn, "DELETE FROM lms_test_questions WHERE test_id IN (?)", [testIds]);
+      await safeExec(conn, "DELETE FROM lms_test_attempts WHERE test_id IN (?)", [testIds]);
+      await safeExec(conn, "DELETE FROM lms_results WHERE test_id IN (?)", [testIds]);
+      await safeExec(conn, "DELETE FROM lms_test_papers WHERE id IN (?)", [testIds]);
+    }
+  }
+  if (courseName) {
+    await safeExec(conn, "DELETE FROM lms_results WHERE course = ?", [courseName]);
+  }
+
+  if (subjectIds.length > 0) {
+    await safeExec(conn, "DELETE FROM lms_lessons WHERE course_id = ? OR subject_id IN (?)", [cid, subjectIds]);
+    await safeExec(conn, "DELETE FROM lms_materials WHERE course_id = ? OR subject_id IN (?)", [cid, subjectIds]);
+  } else {
+    await safeExec(conn, "DELETE FROM lms_lessons WHERE course_id = ?", [cid]);
+    await safeExec(conn, "DELETE FROM lms_materials WHERE course_id = ?", [cid]);
+  }
+  await safeExec(conn, "DELETE FROM lms_announcements WHERE course_id = ?", [cid]);
+  await safeExec(conn, "DELETE FROM course_enrollments WHERE course_id = ?", [cid]);
+  await safeExec(conn, "DELETE FROM lms_subjects WHERE course_id = ?", [cid]);
+
+  // 4. Delete the course itself
+  await conn.query("DELETE FROM course WHERE ID = ?", [cid]);
+
+  return { deleted: true, id: cid, deletedBatches, deletedStudents };
+};
+
+const runSinglePermanentDelete = async (res, id, coreFn, entityLabel) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await coreFn(conn, id, { requireHidden: true });
+    if (!result.deleted) {
+      await conn.rollback();
+      const status = result.notFound ? 404 : 400;
+      return res.status(status).json({ success: false, message: result.reason });
+    }
+    await conn.commit();
+    return res.json({
+      success: true,
+      message: `${entityLabel} and all related records permanently deleted.`,
+      ...result,
+    });
+  } catch (err) {
+    await conn.rollback();
+    console.error(`permanentDelete${entityLabel} error:`, err);
+    return res.status(500).json({ success: false, message: err.message });
+  } finally {
+    conn.release();
+  }
+};
+
+const runBulkPermanentDelete = async (res, ids, coreFn, entityPluralLabel) => {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ success: false, message: "No items selected" });
+  }
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    let count = 0;
+    let skipped = 0;
+    for (const id of ids) {
+      const r = await coreFn(conn, id, { requireHidden: true });
+      if (r.deleted) {
+        count += 1;
+      } else if (r.notFound) {
+        skipped += 1;
+      } else {
+        await conn.rollback();
+        return res.status(400).json({ success: false, message: r.reason });
+      }
+    }
+    await conn.commit();
+    return res.json({
+      success: true,
+      message: `${count} hidden ${entityPluralLabel} and all related records permanently deleted.`,
+      count,
+      skipped,
+    });
+  } catch (err) {
+    await conn.rollback();
+    console.error(`bulkPermanentDelete error:`, err);
+    return res.status(500).json({ success: false, message: err.message });
+  } finally {
+    conn.release();
+  }
+};
+
+export const permanentDeleteCourse = (req, res) =>
+  runSinglePermanentDelete(res, req.params.id, permanentDeleteCourseCore, "Course");
+
+export const bulkPermanentDeleteCourses = (req, res) =>
+  runBulkPermanentDelete(res, req.body?.ids, permanentDeleteCourseCore, "course(s)");
+
+export const permanentDeleteBatch = (req, res) =>
+  runSinglePermanentDelete(res, req.params.id, permanentDeleteBatchCore, "Batch");
+
+export const bulkPermanentDeleteBatches = (req, res) =>
+  runBulkPermanentDelete(res, req.body?.ids, permanentDeleteBatchCore, "batch(es)");
+
+export const permanentDeleteStudent = (req, res) =>
+  runSinglePermanentDelete(res, req.params.id, permanentDeleteStudentCore, "Student");
+
+export const bulkPermanentDeleteStudents = (req, res) =>
+  runBulkPermanentDelete(res, req.body?.ids, permanentDeleteStudentCore, "student(s)");
+
 
 
 

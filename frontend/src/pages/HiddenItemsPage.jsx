@@ -18,16 +18,62 @@ import {
   AlertCircle,
   HelpCircle,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
 import {
   showUnhideConfirm,
+  showConfirm,
   showSuccess,
   showError,
   showToast,
 } from "../utils/sweetalert";
 import "./HiddenItemsPage.css";
+
+const escapeHtml = (str) =>
+  String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const PERMANENT_DELETE_CONFIG = {
+  courses: {
+    singular: "Course",
+    plural: "course(s)",
+    getName: (c) => c.coursename || `Course #${c.ID}`,
+    singleWarning:
+      "all associated batches, enrolled students, payments, fee records, attendance, classes, LMS subjects, lessons, quizzes, assignments, and tests",
+    bulkWarning:
+      "all associated batches, enrolled students, payments, attendance, classes, LMS lessons, quizzes, assignments, and tests",
+    singleApi: (id) => crmAPI.permanentDeleteCourse(id),
+    bulkApi: (ids) => crmAPI.bulkPermanentDeleteCourses(ids),
+  },
+  batches: {
+    singular: "Batch",
+    plural: "batch(es)",
+    getName: (b) => b.batchname || `Batch #${b.ID}`,
+    singleWarning:
+      "all enrolled students, fee & payment records, attendance, class schedules, LMS tests, quizzes, lessons, and materials",
+    bulkWarning:
+      "all enrolled students, payments, attendance, class schedules, LMS tests, quizzes, lessons, and materials",
+    singleApi: (id) => crmAPI.permanentDeleteBatch(id),
+    bulkApi: (ids) => crmAPI.bulkPermanentDeleteBatches(ids),
+  },
+  students: {
+    singular: "Student",
+    plural: "student(s)",
+    getName: (s) => s.name || `Student #${s.ID}`,
+    singleWarning:
+      "their enrollments, payments, outstanding fees, attendance, assignment submissions, quiz attempts, and test results",
+    bulkWarning:
+      "their enrollments, payments, outstanding fees, attendance, submissions, quiz attempts, and test results",
+    singleApi: (id) => crmAPI.permanentDeleteStudent(id),
+    bulkApi: (ids) => crmAPI.bulkPermanentDeleteStudents(ids),
+  },
+};
 
 const HiddenItemsPage = () => {
   const [activeTab, setActiveTab] = useState("courses"); // "courses" | "batches" | "students"
@@ -257,6 +303,76 @@ const HiddenItemsPage = () => {
     }
   };
 
+  const [deletingKey, setDeletingKey] = useState(null);
+
+  const handlePermanentDelete = async (entityKey, item) => {
+    const cfg = PERMANENT_DELETE_CONFIG[entityKey];
+    if (!cfg || !item?.ID) return;
+    const itemName = cfg.getName(item);
+    const confirmed = await showConfirm("", {
+      title: `Permanently Delete ${cfg.singular}?`,
+      html: `<p style="margin:0 0 8px">You are about to <strong>permanently delete</strong> ${cfg.singular.toLowerCase()} <strong>${escapeHtml(
+        itemName
+      )}</strong> and everything related to it (${cfg.singleWarning}).</p><p style="margin:0;color:#b91c1c;font-weight:600">This action cannot be undone.</p>`,
+      confirmButtonText: "Delete Permanently",
+      cancelButtonText: "Cancel",
+    });
+    if (!confirmed) return;
+
+    const opKey = `${entityKey}-${item.ID}`;
+    setDeletingKey(opKey);
+    try {
+      const res = await cfg.singleApi(item.ID);
+      showSuccess(
+        res?.data?.message ||
+          `${cfg.singular} and all related records permanently deleted.`
+      );
+      setSelectedIds((prev) => prev.filter((id) => id !== item.ID));
+      await fetchHiddenData();
+    } catch (err) {
+      console.error(`Error permanently deleting ${entityKey}:`, err);
+      showError(
+        err?.response?.data?.message ||
+          `Failed to permanently delete ${cfg.singular.toLowerCase()}.`
+      );
+    } finally {
+      setDeletingKey(null);
+    }
+  };
+
+  const handleBulkPermanentDelete = async () => {
+    if (selectedIds.length === 0) return;
+    const cfg = PERMANENT_DELETE_CONFIG[activeTab];
+    if (!cfg) return;
+
+    const confirmed = await showConfirm("", {
+      title: `Permanently Delete ${selectedIds.length} ${cfg.plural}?`,
+      html: `<p style="margin:0 0 8px">You are about to <strong>permanently delete</strong> <strong>${selectedIds.length}</strong> selected ${cfg.plural} and everything related to them (${cfg.bulkWarning}).</p><p style="margin:0;color:#b91c1c;font-weight:600">This action cannot be undone.</p>`,
+      confirmButtonText: "Delete Permanently",
+      cancelButtonText: "Cancel",
+    });
+    if (!confirmed) return;
+
+    setDeletingKey(`bulk-${activeTab}`);
+    try {
+      const res = await cfg.bulkApi(selectedIds);
+      showSuccess(
+        res?.data?.message ||
+          `Selected ${cfg.plural} and all related records permanently deleted.`
+      );
+      setSelectedIds([]);
+      await fetchHiddenData();
+    } catch (err) {
+      console.error(`Error bulk permanently deleting ${activeTab}:`, err);
+      showError(
+        err?.response?.data?.message ||
+          `Failed to permanently delete selected ${cfg.plural}.`
+      );
+    } finally {
+      setDeletingKey(null);
+    }
+  };
+
   const formatCurrency = (val) => {
     if (val === null || val === undefined || val === "" || isNaN(val)) return "₹0";
     return `₹${Number(val).toLocaleString("en-IN")}`;
@@ -447,6 +563,7 @@ const HiddenItemsPage = () => {
                 <button
                   type="button"
                   className="hic-btn-bulk-restore"
+                  disabled={deletingKey !== null}
                   onClick={
                     activeTab === "courses"
                       ? handleBulkRestoreCourses
@@ -457,6 +574,19 @@ const HiddenItemsPage = () => {
                 >
                   <Eye size={14} />
                   <span>Restore Selected</span>
+                </button>
+                <button
+                  type="button"
+                  className="hic-btn-bulk-delete"
+                  disabled={deletingKey !== null}
+                  onClick={handleBulkPermanentDelete}
+                >
+                  <Trash2 size={14} />
+                  <span>
+                    {deletingKey === `bulk-${activeTab}`
+                      ? "Deleting..."
+                      : "Delete Permanently"}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -582,15 +712,30 @@ const HiddenItemsPage = () => {
                           </span>
                         </td>
                         <td style={{ textAlign: "center" }}>
-                          <button
-                            type="button"
-                            className="hic-btn-restore"
-                            onClick={() => handleRestoreCourse(c)}
-                            title="Restore course, batches, and students to active status"
-                          >
-                            <Eye size={13} />
-                            <span>Restore</span>
-                          </button>
+                          <div className="hic-action-group">
+                            <button
+                              type="button"
+                              className="hic-btn-restore"
+                              disabled={deletingKey !== null}
+                              onClick={() => handleRestoreCourse(c)}
+                              title="Restore course, batches, and students to active status"
+                            >
+                              <Eye size={13} />
+                              <span>Restore</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="hic-btn-delete"
+                              disabled={deletingKey !== null}
+                              onClick={() => handlePermanentDelete("courses", c)}
+                              title="Permanently delete course and all related batches, students, and records"
+                            >
+                              <Trash2 size={13} />
+                              <span>
+                                {deletingKey === `courses-${c.ID}` ? "Deleting..." : "Delete"}
+                              </span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -704,15 +849,30 @@ const HiddenItemsPage = () => {
                           )}
                         </td>
                         <td style={{ textAlign: "center" }}>
-                          <button
-                            type="button"
-                            className="hic-btn-restore"
-                            onClick={() => handleRestoreBatch(b)}
-                            title="Restore batch and enrolled students to active status"
-                          >
-                            <Eye size={13} />
-                            <span>Restore</span>
-                          </button>
+                          <div className="hic-action-group">
+                            <button
+                              type="button"
+                              className="hic-btn-restore"
+                              disabled={deletingKey !== null}
+                              onClick={() => handleRestoreBatch(b)}
+                              title="Restore batch and enrolled students to active status"
+                            >
+                              <Eye size={13} />
+                              <span>Restore</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="hic-btn-delete"
+                              disabled={deletingKey !== null}
+                              onClick={() => handlePermanentDelete("batches", b)}
+                              title="Permanently delete batch and all enrolled students and records"
+                            >
+                              <Trash2 size={13} />
+                              <span>
+                                {deletingKey === `batches-${b.ID}` ? "Deleting..." : "Delete"}
+                              </span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -825,15 +985,30 @@ const HiddenItemsPage = () => {
                           )}
                         </td>
                         <td style={{ textAlign: "center" }}>
-                          <button
-                            type="button"
-                            className="hic-btn-restore"
-                            onClick={() => handleRestoreStudent(s)}
-                            title="Restore student to active directory"
-                          >
-                            <Eye size={13} />
-                            <span>Restore</span>
-                          </button>
+                          <div className="hic-action-group">
+                            <button
+                              type="button"
+                              className="hic-btn-restore"
+                              disabled={deletingKey !== null}
+                              onClick={() => handleRestoreStudent(s)}
+                              title="Restore student to active directory"
+                            >
+                              <Eye size={13} />
+                              <span>Restore</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="hic-btn-delete"
+                              disabled={deletingKey !== null}
+                              onClick={() => handlePermanentDelete("students", s)}
+                              title="Permanently delete student and all related enrollments, payments, and records"
+                            >
+                              <Trash2 size={13} />
+                              <span>
+                                {deletingKey === `students-${s.ID}` ? "Deleting..." : "Delete"}
+                              </span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))

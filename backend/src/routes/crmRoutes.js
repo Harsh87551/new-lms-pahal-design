@@ -97,6 +97,12 @@ import {
   bulkHideStudents,
   bulkUnhideStudents,
   getHiddenItems,
+  permanentDeleteCourse,
+  bulkPermanentDeleteCourses,
+  permanentDeleteBatch,
+  bulkPermanentDeleteBatches,
+  permanentDeleteStudent,
+  bulkPermanentDeleteStudents,
 } from "../controllers/crmController.js";
 import {
   getLiveClasses,
@@ -251,8 +257,14 @@ router.post("/settings/batches/:id/unhide", unhideBatch);
 router.post("/settings/batches/bulk-hide", bulkHideBatches);
 router.post("/settings/batches/bulk-unhide", bulkUnhideBatches);
 
-// Centralized Hidden Items Route
+// Centralized Hidden Items Routes
 router.get("/hidden-items", getHiddenItems);
+router.delete("/hidden-items/courses/:id", permanentDeleteCourse);
+router.post("/hidden-items/courses/bulk-delete", bulkPermanentDeleteCourses);
+router.delete("/hidden-items/batches/:id", permanentDeleteBatch);
+router.post("/hidden-items/batches/bulk-delete", bulkPermanentDeleteBatches);
+router.delete("/hidden-items/students/:id", permanentDeleteStudent);
+router.post("/hidden-items/students/bulk-delete", bulkPermanentDeleteStudents);
 
 router.post("/settings/sources", createLeadSource);
 router.put("/settings/sources/:id", updateLeadSource);
