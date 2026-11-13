@@ -1103,8 +1103,25 @@ export const getLeadsManager = async (req, res) => {
       params.push(...leadScope.params);
     }
 
-    const effectiveFrom = startDate || from;
-    const effectiveTo = endDate || to;
+    const toISODateString = (val) => {
+      if (!val || typeof val !== "string") return null;
+      const trimmed = val.trim();
+      if (/^\d{2}-\d{2}-\d{4}$/.test(trimmed)) {
+        const [d, m, y] = trimmed.split("-");
+        return `${y}-${m}-${d}`;
+      }
+      if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
+        const [d, m, y] = trimmed.split("/");
+        return `${y}-${m}-${d}`;
+      }
+      if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+        return trimmed.slice(0, 10);
+      }
+      return trimmed;
+    };
+
+    const effectiveFrom = toISODateString(startDate || from);
+    const effectiveTo = toISODateString(endDate || to);
 
     if (effectiveFrom) {
       whereClauses.push("rd >= ?");
@@ -1180,7 +1197,7 @@ export const getLeadsManager = async (req, res) => {
         whereClauses.push("(utm_campaign LIKE ? OR utm_source LIKE ? OR course LIKE ? OR preparing_for LIKE ? OR course_preparation LIKE ? OR remarks LIKE ?)");
         params.push(qf, qf, qf, qf, qf, qf);
       } else if (qfs.length > 1) {
-        const qfOrs = qfs.map(() => "(utm_campaign LIKE ? OR utm_source LIKE ? OR course LIKE ? OR preparing_for LIKE ? OR course_preparation LIKE ? OR remarks ?)").join(" OR ");
+        const qfOrs = qfs.map(() => "(utm_campaign LIKE ? OR utm_source LIKE ? OR course LIKE ? OR preparing_for LIKE ? OR course_preparation LIKE ? OR remarks LIKE ?)").join(" OR ");
         whereClauses.push(`(${qfOrs})`);
         qfs.forEach(q => {
           const qf = `%${q}%`;

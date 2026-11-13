@@ -120,10 +120,30 @@ export const getLeadUserScope = (ctx) => {
     };
   }
 
-  // Standard user / counselor / operator scoping: ONLY this user's assigned or created leads
+  // Standard user / counselor / operator scoping: match assigned ID, creator ID, owner email/name, branch ID, or centre
+  const userConditions = ["assignid = ?", "addedby = ?"];
+  const params = [ctx.id, ctx.id];
+
+  if (ctx.branchid && Number(ctx.branchid) > 0) {
+    userConditions.push("branchid = ?");
+    params.push(Number(ctx.branchid));
+  }
+  if (ctx.center && String(ctx.center).trim() !== "" && String(ctx.center).toLowerCase() !== "na") {
+    userConditions.push("centre LIKE ?");
+    params.push(`%${String(ctx.center).trim()}%`);
+  }
+  if (ctx.name && String(ctx.name).trim() !== "") {
+    userConditions.push("centre LIKE ?");
+    params.push(`%${String(ctx.name).trim()}%`);
+  }
+  if (ctx.user?.email && String(ctx.user.email).trim() !== "") {
+    userConditions.push("owner = ?");
+    params.push(String(ctx.user.email).trim());
+  }
+
   return {
-    clause: "(assignid = ? OR addedby = ?)",
-    params: [ctx.id, ctx.id],
+    clause: `(${userConditions.join(" OR ")})`,
+    params,
   };
 };
 

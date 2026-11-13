@@ -217,7 +217,7 @@ export const resolveRoute = (url, name) => {
 
   // CRM & Leads direct routes
   if (clean === "enquiries" || clean === "enquiry-details" || clean === "enquiry") return "/enquiry-details";
-  if (clean === "lead-manager" || clean === "lead-details" || clean === "leads" || clean === "leads-manager") return "/lead-manager";
+  if (clean === "lead-manager" || clean === "lead-details" || clean === "leads" || clean === "leads-manager") return "/lead-details";
   if (clean === "college-leads" || clean === "college-lead" || clean === "college-lead-manager") return "/college-leads";
   if (clean === "download-question-lead" || clean === "download-question-leads" || clean === "download_question_lead") return "/download-question-lead";
   if (clean === "work-with-us" || clean === "work_with_us" || clean === "workwithus") return "/work-with-us";
@@ -282,7 +282,7 @@ export const resolveRoute = (url, name) => {
 
   // CRM & Leads
   if (lowerName.includes("enquiry")) return "/enquiry-details";
-  if (lowerName === "manage lead" || (lowerName.includes("lead") && !lowerName.includes("college") && !lowerName.includes("download") && !lowerName.includes("source") && !lowerName.includes("status") && !lowerName.includes("integration"))) return "/lead-manager";
+  if (lowerName === "manage lead" || (lowerName.includes("lead") && !lowerName.includes("college") && !lowerName.includes("download") && !lowerName.includes("source") && !lowerName.includes("status") && !lowerName.includes("integration"))) return "/lead-details";
   if (lowerName.includes("college lead")) return "/college-leads";
   if (lowerName.includes("download question")) return "/download-question-lead";
   if (lowerName.includes("work with us")) return "/work-with-us";
@@ -340,7 +340,7 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
     category: 1,
     isSection: false,
     submenus: [
-      { id: 171, name: "Manage Lead", url: "/lead-manager", icon: "fa fa-circle-o", sort: "1.71" },
+      { id: 171, name: "Manage Lead", url: "/lead-details", icon: "fa fa-circle-o", sort: "1.71" },
       { id: 172, name: "College Lead", url: "/college-leads", icon: "fa fa-circle-o", sort: "1.72" },
       { id: 173, name: "Download Question Lead", url: "/download-question-lead", icon: "fa fa-circle-o", sort: "1.73" },
       { id: 174, name: "Work with Us", url: "/work-with-us", icon: "fa fa-circle-o", sort: "1.74" },

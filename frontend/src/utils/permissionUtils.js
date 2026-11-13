@@ -16,9 +16,9 @@ export const ROUTE_PERMISSION_MAP = {
   "/enquiries": [55],
   "/enquiry": [55],
 
-  "/lead-manager": [22, 6],
-  "/lead-details": [22, 6],
-  "/leads": [22, 6],
+  "/lead-manager": [22, 6, 10, 2, 15, 16, 18, 19, 21, 24, 64, 65, 66, 67, 68],
+  "/lead-details": [22, 6, 10, 2, 15, 16, 18, 19, 21, 24, 64, 65, 66, 67, 68],
+  "/leads": [22, 6, 10, 2, 15, 16, 18, 19, 21, 24, 64, 65, 66, 67, 68],
 
   "/college-leads": [50],
   "/college-lead": [50],

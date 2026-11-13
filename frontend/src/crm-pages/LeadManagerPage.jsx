@@ -324,6 +324,23 @@ const drawerSelectStyles = {
         cursor: "pointer",
     }),
 };
+const toISODate = (val) => {
+    if (!val || typeof val !== "string") return undefined;
+    const trimmed = val.trim();
+    if (/^\d{2}-\d{2}-\d{4}$/.test(trimmed)) {
+        const [d, m, y] = trimmed.split("-");
+        return `${y}-${m}-${d}`;
+    }
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
+        const [d, m, y] = trimmed.split("/");
+        return `${y}-${m}-${d}`;
+    }
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+        return trimmed.slice(0, 10);
+    }
+    return trimmed || undefined;
+};
+
 const getTodayString = () => {
     const d = new Date();
     const year = d.getFullYear();
@@ -406,14 +423,23 @@ const LeadManagerPage = () => {
         { value: "", label: "Select Counselor" },
         ...ownersList.map((ow) => ({ value: String(ow.id), label: ow.name })),
     ];
+    const initialCampaign = searchParams.get("campaign") || searchParams.get("utm_campaign") || searchParams.get("utm_campaign[]") || "";
+    const initialStart = searchParams.get("startDate") || searchParams.get("from");
+    const initialEnd = searchParams.get("endDate") || searchParams.get("to");
     // Filter Bar state matching User Screenshot
-    const [startDate, setStartDate] = useState("2025-01-01");
-    const [endDate, setEndDate] = useState(getTodayString());
+    const [startDate, setStartDate] = useState(initialStart || "2025-01-01");
+    const [endDate, setEndDate] = useState(initialEnd || getTodayString());
     // Filter Dropdown selections (multi-select arrays)
     const [selectedLeadStatuses, setSelectedLeadStatuses] = useState([]);
     const [selectedAssignIds, setSelectedAssignIds] = useState([]);
     const [selectedSources, setSelectedSources] = useState([]);
-    const [selectedCampaigns, setSelectedCampaigns] = useState([]);
+
+    const [selectedCampaigns, setSelectedCampaigns] = useState(() => {
+        if (initialCampaign && initialCampaign.trim()) {
+            return [initialCampaign.trim()];
+        }
+        return [];
+    });
     // 3-Dots Dropdown & Drawers State
     const [activeMenuId, setActiveMenuId] = useState(null);
     // Side Slide Drawer State
@@ -503,8 +529,8 @@ const LeadManagerPage = () => {
         setLoading(true);
         try {
             const res = await crmAPI.getLeadsManager({
-                startDate: startDate || undefined,
-                endDate: endDate || undefined,
+                startDate: toISODate(startDate),
+                endDate: toISODate(endDate),
                 leadStage: selectedLeadStatuses.length > 0 ? selectedLeadStatuses.join(",") : undefined,
                 owner: selectedAssignIds.length > 0 ? selectedAssignIds.join(",") : undefined,
                 source: selectedSources.length > 0 ? selectedSources.join(",") : undefined,
@@ -893,7 +919,7 @@ const LeadManagerPage = () => {
                         <div className="floating-field-exact" style={{ flex: "1 1 200px", minWidth: "180px" }}>
                           <label>Lead Stage</label>
                           <Select isMulti closeMenuOnSelect={false} hideSelectedOptions={false} isClearable classNamePrefix="filter-select" options={filterStageOptions} value={filterStageOptions.filter((opt) => selectedLeadStatuses.includes(opt.value))} onChange={(selectedOptions) => {
-            setSelectedLeadStatuses(selectedOptions.map((opt) => opt.value));
+            setSelectedLeadStatuses((selectedOptions || []).map((opt) => opt.value));
         }} placeholder="Search..." components={{
             Option: CheckboxOption,
             ValueContainer: CommaValueContainer,
@@ -905,7 +931,7 @@ const LeadManagerPage = () => {
                         <div className="floating-field-exact" style={{ flex: "1 1 200px", minWidth: "180px" }}>
                           <label>Lead Owner/ Teams</label>
                           <Select isMulti closeMenuOnSelect={false} hideSelectedOptions={false} isClearable classNamePrefix="filter-select" options={filterOwnerOptions} value={filterOwnerOptions.filter((opt) => selectedAssignIds.includes(opt.value))} onChange={(selectedOptions) => {
-            setSelectedAssignIds(selectedOptions.map((opt) => opt.value));
+            setSelectedAssignIds((selectedOptions || []).map((opt) => opt.value));
         }} placeholder="Search..." components={{
             Option: CheckboxOption,
             ValueContainer: CommaValueContainer,
@@ -917,7 +943,7 @@ const LeadManagerPage = () => {
                         <div className="floating-field-exact" style={{ flex: "1 1 200px", minWidth: "180px" }}>
                           <label>Campaign Source</label>
                           <Select isMulti closeMenuOnSelect={false} hideSelectedOptions={false} isClearable classNamePrefix="filter-select" options={filterSourceOptions} value={filterSourceOptions.filter((opt) => selectedSources.includes(opt.value))} onChange={(selectedOptions) => {
-            setSelectedSources(selectedOptions.map((opt) => opt.value));
+            setSelectedSources((selectedOptions || []).map((opt) => opt.value));
         }} placeholder="Search..." components={{
             Option: CheckboxOption,
             ValueContainer: CommaValueContainer,
@@ -929,7 +955,7 @@ const LeadManagerPage = () => {
                         <div className="floating-field-exact" style={{ flex: "1 1 200px", minWidth: "180px" }}>
                           <label>Query For</label>
                           <Select isMulti closeMenuOnSelect={false} hideSelectedOptions={false} isClearable classNamePrefix="filter-select" options={filterCampaignOptions} value={filterCampaignOptions.filter((opt) => selectedCampaigns.includes(opt.value))} onChange={(selectedOptions) => {
-            setSelectedCampaigns(selectedOptions.map((opt) => opt.value));
+            setSelectedCampaigns((selectedOptions || []).map((opt) => opt.value));
         }} placeholder="Search..." components={{
             Option: CheckboxOption,
             ValueContainer: CommaValueContainer,
@@ -1087,7 +1113,7 @@ const LeadManagerPage = () => {
                                   {row.email || ""}
                                 </td>
                                 <td className="col-mobile">
-                                  <a href={row.contact ? `https://api.whatsapp.com/send?phone=91${row.contact.replace(/\D/g, '')}` : "#"} target="_blank" rel="noopener noreferrer" title="Send WhatsApp Message" style={{ textDecoration: "none" }}>
+                                  <a href={row.contact ? `https://api.whatsapp.com/send?phone=91${String(row.contact).replace(/\D/g, '')}` : "#"} target="_blank" rel="noopener noreferrer" title="Send WhatsApp Message" style={{ textDecoration: "none" }}>
                                     <i className="fa fa-whatsapp whatsapp-icon"></i>
                                   </a>
                                   <span>{row.contact || ""}</span>
