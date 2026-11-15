@@ -956,14 +956,14 @@ const StudentsPage = () => {
     const studentDbId = student.ID || 1;
     const studentCode = getCanonicalStudentId(student) || student.student_id || `STU-${studentDbId}`;
     const studentName = student.name || "Student";
-    const courseTitle = student.course || (coursesList[0]?.name || "NID & NIFT Foundation Masterclass");
-    const batchTitle = student.batchname || (batchesList[0]?.name || "Batch Alpha 2026-27");
+    const courseTitle = student.course || (coursesList[0]?.name || "Design Masterclass");
+    const batchTitle = student.batchname || (batchesList[0]?.name || "Regular Batch");
     const branchTitle = branches.find((b) => String(b.ID) === String(student.branchid))?.branchname || "Main Campus";
 
-    let totalFee = parseFloat(student.total_fee) || 45000;
+    let totalFee = parseFloat(student.total_fee) || 0;
     let discount = parseFloat(student.discount) || 0;
-    let netFee = parseFloat(student.net_fee) || Math.max(0, totalFee - discount);
-    let paidAmount = parseFloat(student.paid_amount) || 28000;
+    let netFee = Math.max(0, totalFee - discount);
+    let paidAmount = parseFloat(student.paid_amount) || 0;
     let outstanding = Math.max(0, netFee - paidAmount);
 
     let enrolledBatches = [];
@@ -978,7 +978,7 @@ const StudentsPage = () => {
       student.enrollments.forEach((e, idx) => {
         const fee = parseFloat(e.total_fee) || 0;
         const disc = parseFloat(e.discount) || 0;
-        const net = parseFloat(e.net_fee) || Math.max(0, fee - disc);
+        const net = Math.max(0, fee - disc);
         const paid = parseFloat(e.paid_amount) || 0;
         const due = Math.max(0, net - paid);
 
@@ -991,13 +991,14 @@ const StudentsPage = () => {
           ID: e.batchid || 100 + idx,
           batchname: e.batchname || `Batch #${idx + 1}`,
           coursename: e.course || "Design Program",
-          faculty: "Prof. Arvind Sharma",
+          faculty: "Faculty Mentor",
           center_name: e.branchname || branchTitle,
           batch_type: "Regular Program Batch",
           year: "2026-27",
           timings: "10:00 AM - 01:00 PM",
           status: e.status ?? 1,
           total_fee: fee,
+          discount: disc,
           net_fee: net,
           paid_amount: paid,
           outstanding: due,
@@ -1019,20 +1020,21 @@ const StudentsPage = () => {
         });
       });
 
-      outstanding = Math.max(0, netFee - paidAmount);
+      outstanding = Math.max(0, totalNetFee - totalPaid);
     } else {
       enrolledBatches = [
         {
           ID: 101,
           batchname: batchTitle,
           coursename: courseTitle,
-          faculty: "Prof. Arvind Sharma",
+          faculty: "Faculty Mentor",
           center_name: branchTitle,
           batch_type: "Regular Weekday Batch",
           year: "2026-27",
           timings: "10:00 AM - 01:00 PM",
           status: 1,
           total_fee: totalFee,
+          discount: discount,
           net_fee: netFee,
           paid_amount: paidAmount,
           outstanding: outstanding,
@@ -1064,81 +1066,18 @@ const StudentsPage = () => {
         ? "Partial"
         : "Unpaid";
 
-    // Scheduled & Conducted Classes Roster
-    const mockLectures = [
-      { topic: "Design Sketching & Perspective Basics", faculty: "Prof. Arvind Sharma", att: "Present", slot: "10:00 AM - 12:00 PM" },
-      { topic: "Color Theory & Creative Visualization", faculty: "Ms. Neha Verma", att: "Present", slot: "10:00 AM - 12:00 PM" },
-      { topic: "Spatial Ability & Orthographic Views", faculty: "Prof. Arvind Sharma", att: "Present", slot: "02:00 PM - 04:00 PM" },
-      { topic: "Materials & 3D Model Making Workshop", faculty: "Mr. Rohan Mehta", att: "Late", slot: "10:00 AM - 01:00 PM" },
-      { topic: "General Mental Ability & Logical Puzzles", faculty: "Dr. K. S. Nair", att: "Present", slot: "11:00 AM - 01:00 PM" },
-      { topic: "Art History, Indian Culture & Design Heritage", faculty: "Ms. Neha Verma", att: "Absent", slot: "10:00 AM - 12:00 PM" },
-      { topic: "Fashion Forecasting & Textile Rendering", faculty: "Ms. Simran Kaur", att: "Present", slot: "02:00 PM - 04:00 PM" },
-      { topic: "Creative Thinking & Problem Solving Techniques", faculty: "Prof. Arvind Sharma", att: "Present", slot: "10:00 AM - 12:00 PM" },
-      { topic: "NID/NIFT Studio Test & Situation Test Mock", faculty: "Panel Faculty", att: "Upcoming", slot: "10:00 AM - 01:00 PM" },
-      { topic: "Portfolio Review & Mock Interview Session", faculty: "Dr. K. S. Nair", att: "Upcoming", slot: "02:00 PM - 05:00 PM" },
-    ];
-
-    const today = new Date();
-    const processedClasses = mockLectures.map((m, i) => {
-      const classDate = new Date(today);
-      classDate.setDate(today.getDate() - (mockLectures.length - 1 - i) * 3);
-      const isConducted = m.att !== "Upcoming";
-      return {
-        ID: 200 + i,
-        classname: `Lecture #${i + 1}: ${m.topic.split("&")[0].trim()}`,
-        topic: m.topic,
-        faculty: m.faculty,
-        class_date: classDate.toISOString().slice(0, 10),
-        sessiontime: m.slot,
-        classstatus: isConducted ? "Completed" : "Scheduled",
-        isConducted,
-        attendanceStatus: m.att,
-        remarks:
-          m.att === "Present"
-            ? "Attended in full"
-            : m.att === "Late"
-            ? "Joined 15m late"
-            : m.att === "Absent"
-            ? "Medical absence noted"
-            : "Upcoming scheduled session",
-      };
-    });
-
-    const conductedList = processedClasses.filter((c) => c.isConducted);
-    const classesAttended = conductedList.filter(
-      (c) => c.attendanceStatus === "Present" || c.attendanceStatus === "Late"
-    ).length;
-    const classesAbsent = conductedList.filter((c) => c.attendanceStatus === "Absent").length;
-    const classesLate = conductedList.filter((c) => c.attendanceStatus === "Late").length;
-    const attendanceRate =
-      conductedList.length > 0
-        ? Math.round((classesAttended / conductedList.length) * 100)
-        : 100;
-
-    // Payment receipts
-    const recentPayments = [
-      {
-        id: 301,
-        student_id: studentDbId,
-        student_code: studentCode,
-        student_name: studentName,
-        payment_date: student.admission_date || "2026-09-15",
-        payment_amount: paidAmount > 0 ? Math.round(paidAmount * 0.6) : 0,
-        payment_mode: student.payment_mode || "UPI / QR",
-        transaction_id: `TXN-${studentDbId}-01`,
-        status: "Verified",
-      },
-    ];
-    if (paidAmount > 10000) {
+    // Fallback payment receipts (from actual student paid amount)
+    const recentPayments = [];
+    if (paidAmount > 0) {
       recentPayments.push({
-        id: 302,
+        id: `adm-${studentDbId}`,
         student_id: studentDbId,
         student_code: studentCode,
         student_name: studentName,
-        payment_date: "2026-10-10",
-        payment_amount: Math.round(paidAmount * 0.4),
-        payment_mode: "Cash / Center Counter",
-        transaction_id: `TXN-${studentDbId}-02`,
+        payment_date: student.admission_date || student.register_date || "2026-11-14",
+        payment_amount: paidAmount,
+        payment_mode: student.payment_mode || "Cash",
+        transaction_id: student.transaction_id || `TXN-${studentDbId}-01`,
         status: "Verified",
       });
     }
@@ -1150,21 +1089,22 @@ const StudentsPage = () => {
         computedPaymentStatus,
         net_fee: netFee,
         total_fee: totalFee,
+        discount: discount,
         paid_amount: paidAmount,
         outstanding,
       },
       courseBreakdown,
       batches: enrolledBatches,
-      classes: processedClasses,
+      classes: [],
       payments: recentPayments,
       stats: {
         totalBatches: enrolledBatches.length,
-        totalClasses: processedClasses.length,
-        classesTaken: conductedList.length,
-        classesAttended,
-        classesAbsent,
-        classesLate,
-        attendanceRate,
+        totalClasses: 0,
+        classesTaken: 0,
+        classesAttended: 0,
+        classesAbsent: 0,
+        classesLate: 0,
+        attendanceRate: 0,
         totalFee,
         discount,
         netFee,
@@ -1268,13 +1208,33 @@ const StudentsPage = () => {
   // Modal Course & Batch Fee Breakdown List
   const breakdownList = useMemo(() => {
     if (Array.isArray(reportData?.courseBreakdown) && reportData.courseBreakdown.length > 0) {
-      return reportData.courseBreakdown;
+      return reportData.courseBreakdown.map((item, idx) => {
+        const fee = parseFloat(item.total_fee) || 0;
+        const disc = parseFloat(item.discount) || 0;
+        const net = Math.max(0, fee - disc);
+        const paid = parseFloat(item.paid_amount) || 0;
+        const due = Math.max(0, net - paid);
+        let ps = "Unpaid";
+        if (net > 0 && paid >= net) ps = "Paid";
+        else if (paid > 0 && due > 0) ps = "Partial";
+        else if (net === 0 && paid === 0) ps = "Complimentary";
+        return {
+          ...item,
+          id: item.id || idx + 1,
+          total_fee: fee,
+          discount: disc,
+          net_fee: net,
+          paid_amount: paid,
+          outstanding: due,
+          paymentstatus: ps,
+        };
+      });
     }
     if (Array.isArray(reportStudent?.enrollments) && reportStudent.enrollments.length > 0) {
       return reportStudent.enrollments.map((e, idx) => {
         const fee = parseFloat(e.total_fee) || 0;
         const disc = parseFloat(e.discount) || 0;
-        const net = parseFloat(e.net_fee) || Math.max(0, fee - disc);
+        const net = Math.max(0, fee - disc);
         const paid = parseFloat(e.paid_amount) || 0;
         const due = Math.max(0, net - paid);
         let ps = "Unpaid";
@@ -1295,17 +1255,27 @@ const StudentsPage = () => {
         };
       });
     }
+    const fallbackFee = parseFloat(reportData?.stats?.totalFee ?? reportStudent?.total_fee ?? 0);
+    const fallbackDisc = parseFloat(reportData?.stats?.discount ?? reportStudent?.discount ?? 0);
+    const fallbackNet = Math.max(0, fallbackFee - fallbackDisc);
+    const fallbackPaid = parseFloat(reportData?.stats?.paidAmount ?? reportStudent?.paid_amount ?? 0);
+    const fallbackDue = Math.max(0, fallbackNet - fallbackPaid);
+    let fallbackPs = "Unpaid";
+    if (fallbackNet > 0 && fallbackPaid >= fallbackNet) fallbackPs = "Paid";
+    else if (fallbackPaid > 0 && fallbackDue > 0) fallbackPs = "Partial";
+    else if (fallbackNet === 0 && fallbackPaid === 0) fallbackPs = "Complimentary";
+
     return [
       {
         id: 1,
         course: reportStudent?.course || "Main Course",
         batchname: reportStudent?.batchname || "Main Batch",
-        total_fee: parseFloat(reportData?.stats?.totalFee ?? reportStudent?.total_fee ?? 0),
-        discount: parseFloat(reportData?.stats?.discount ?? reportStudent?.discount ?? 0),
-        net_fee: parseFloat(reportData?.stats?.netFee ?? reportStudent?.net_fee ?? 0),
-        paid_amount: parseFloat(reportData?.stats?.paidAmount ?? reportStudent?.paid_amount ?? 0),
-        outstanding: parseFloat(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0),
-        paymentstatus: reportData?.stats?.computedPaymentStatus || reportStudent?.computed_payment_status || "Unpaid",
+        total_fee: fallbackFee,
+        discount: fallbackDisc,
+        net_fee: fallbackNet,
+        paid_amount: fallbackPaid,
+        outstanding: fallbackDue,
+        paymentstatus: reportData?.stats?.computedPaymentStatus || fallbackPs,
         admission_date: reportStudent?.admission_date || "",
       },
     ];
@@ -2538,14 +2508,14 @@ const StudentsPage = () => {
                         {reportStudent?.contact || "No Contact"}
                       </span>
                       <span>•</span>
-                      <span title={reportStudent?.courses && reportStudent.courses.length > 0 ? reportStudent.courses.join(", ") : reportStudent?.course || "General Course"}>
+                      <span title={(reportData?.student?.courses || reportStudent?.courses || [reportStudent?.course]).filter(Boolean).join(", ")}>
                         <BookOpen size={11} style={{ display: "inline", verticalAlign: "middle", marginRight: "3px" }} />
-                        Courses: {reportStudent?.courses && reportStudent.courses.length > 0 ? reportStudent.courses.join(", ") : reportStudent?.course || "General Course"}
+                        Courses ({reportData?.enrolledCoursesCount || breakdownList.length}): {(reportData?.student?.courses || reportStudent?.courses || [reportStudent?.course]).filter(Boolean).join(", ") || "General Course"}
                       </span>
                       <span>•</span>
-                      <span title={reportStudent?.batches && reportStudent.batches.length > 0 ? reportStudent.batches.join(", ") : reportStudent?.batchname || "Main Batch"}>
+                      <span title={(reportData?.student?.batches || reportStudent?.batches || [reportStudent?.batchname]).filter(Boolean).join(", ")}>
                         <Users size={11} style={{ display: "inline", verticalAlign: "middle", marginRight: "3px" }} />
-                        Batches: {reportStudent?.batches && reportStudent.batches.length > 0 ? reportStudent.batches.join(", ") : reportStudent?.batchname || "Main Batch"}
+                        Batches: {(reportData?.student?.batches || reportStudent?.batches || [reportStudent?.batchname]).filter(Boolean).join(", ") || "Main Batch"}
                       </span>
                       <span>•</span>
                       <span className="batch-report-header-tag" style={{ background: "rgba(16, 185, 129, 0.15)", color: "#34d399", borderColor: "rgba(16, 185, 129, 0.3)" }}>
@@ -2660,7 +2630,10 @@ const StudentsPage = () => {
                           </div>
                         </div>
                         <div className="batch-kpi-value" style={{ color: "#2563eb" }}>
-                          {formatCurrency(reportData?.stats?.netFee ?? reportStudent?.net_fee ?? reportStudent?.total_fee)}
+                          {formatCurrency(
+                            reportData?.stats?.netFee ??
+                            Math.max(0, (parseFloat(reportStudent?.total_fee) || 0) - (parseFloat(reportStudent?.discount) || 0))
+                          )}
                         </div>
                         <div className="batch-kpi-sub">
                           <span>
@@ -3033,6 +3006,7 @@ const StudentsPage = () => {
                                   const isPresent = c.attendanceStatus === "Present";
                                   const isAbsent = c.attendanceStatus === "Absent";
                                   const isLate = c.attendanceStatus === "Late";
+                                  const isPreAdmission = c.attendanceStatus === "Pre-Admission";
 
                                   return (
                                     <tr key={c.ID || i}>
@@ -3118,13 +3092,28 @@ const StudentsPage = () => {
                                           >
                                             <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#d97706", marginRight: "4px" }} /> Late
                                           </span>
-                                        ) : (
+                                        ) : isPreAdmission ? (
                                           <span
                                             className="cv-status-pill"
                                             style={{
                                               background: "#f1f5f9",
                                               color: "#64748b",
-                                              borderColor: "#e2e8f0",
+                                              borderColor: "#cbd5e1",
+                                              padding: "4px 10px",
+                                              fontSize: "11.5px",
+                                              fontWeight: 600,
+                                            }}
+                                            title="Conducted prior to student enrollment date"
+                                          >
+                                            Pre-Admission
+                                          </span>
+                                        ) : (
+                                          <span
+                                            className="cv-status-pill"
+                                            style={{
+                                              background: "#eff6ff",
+                                              color: "#2563eb",
+                                              borderColor: "#bfdbfe",
                                               padding: "4px 10px",
                                               fontSize: "11.5px",
                                               fontWeight: 600,
@@ -3141,14 +3130,14 @@ const StudentsPage = () => {
                                             fontWeight: 600,
                                             padding: "3px 9px",
                                             borderRadius: "5px",
-                                            background: c.isConducted ? "#f8fafc" : "#eff6ff",
-                                            color: c.isConducted ? "#475569" : "#2563eb",
+                                            background: isPreAdmission ? "#f8fafc" : (c.isConducted ? "#f8fafc" : "#eff6ff"),
+                                            color: isPreAdmission ? "#64748b" : (c.isConducted ? "#475569" : "#2563eb"),
                                             border: "1px solid",
-                                            borderColor: c.isConducted ? "#e2e8f0" : "#bfdbfe",
+                                            borderColor: isPreAdmission ? "#e2e8f0" : (c.isConducted ? "#e2e8f0" : "#bfdbfe"),
                                             whiteSpace: "nowrap",
                                           }}
                                         >
-                                          {c.classstatus || (c.isConducted ? "Completed" : "Scheduled")}
+                                          {isPreAdmission ? "Pre-Admission" : (c.classstatus || (c.isConducted ? "Completed" : "Scheduled"))}
                                         </span>
                                       </td>
                                     </tr>
@@ -3393,10 +3382,10 @@ const StudentsPage = () => {
                             </div>
                             <div className="student-fee-breakdown-summary-pills">
                               <span className="student-fee-pill-received">
-                                Fees Received: <b>{formatCurrency(reportData?.stats?.paidAmount ?? reportStudent?.paid_amount ?? 0)}</b>
+                                Fees Received: <b>{formatCurrency(breakdownList.reduce((acc, it) => acc + (parseFloat(it.paid_amount) || 0), 0))}</b>
                               </span>
                               <span className="student-fee-pill-due">
-                                Outstanding Fees: <b>{formatCurrency(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0)}</b>
+                                Outstanding Fees: <b>{formatCurrency(Math.max(0, breakdownList.reduce((acc, it) => acc + Math.max(0, (parseFloat(it.total_fee) || 0) - (parseFloat(it.discount) || 0)), 0) - breakdownList.reduce((acc, it) => acc + (parseFloat(it.paid_amount) || 0), 0)))}</b>
                               </span>
                             </div>
                           </div>
@@ -3420,7 +3409,7 @@ const StudentsPage = () => {
                                 {breakdownList.map((item, idx) => {
                                   const fee = parseFloat(item.total_fee) || 0;
                                   const disc = parseFloat(item.discount) || 0;
-                                  const net = parseFloat(item.net_fee) || Math.max(0, fee - disc);
+                                  const net = Math.max(0, fee - disc);
                                   const paid = parseFloat(item.paid_amount) || 0;
                                   const due = Math.max(0, net - paid);
                                   const ps = item.paymentstatus || (due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid");
@@ -3471,46 +3460,52 @@ const StudentsPage = () => {
                                 })}
                               </tbody>
                               <tfoot>
-                                <tr style={{ background: "#f8fafc", fontWeight: 800, borderTop: "2px solid #cbd5e1" }}>
-                                  <td colSpan={3} style={{ textAlign: "right", color: "#1e293b", fontSize: "13px" }}>
-                                    TOTAL FOR ALL ENROLLED COURSES:
-                                  </td>
-                                  <td style={{ textAlign: "right", fontSize: "13px" }}>
-                                    {formatCurrency(reportData?.stats?.totalFee ?? reportStudent?.total_fee ?? 0)}
-                                  </td>
-                                  <td style={{ textAlign: "right", color: "#64748b", fontSize: "13px" }}>
-                                    {formatCurrency(reportData?.stats?.discount ?? reportStudent?.discount ?? 0)}
-                                  </td>
-                                  <td style={{ textAlign: "right", color: "#2563eb", fontSize: "13.5px" }}>
-                                    {formatCurrency(reportData?.stats?.netFee ?? reportStudent?.net_fee ?? 0)}
-                                  </td>
-                                  <td style={{ textAlign: "right", color: "#059669", fontSize: "13.5px", background: "rgba(236, 253, 245, 0.9)" }}>
-                                    {formatCurrency(reportData?.stats?.paidAmount ?? reportStudent?.paid_amount ?? 0)}
-                                  </td>
-                                  <td
-                                    style={{
-                                      textAlign: "right",
-                                      color: Number(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0) > 0 ? "#dc2626" : "#059669",
-                                      fontSize: "13.5px",
-                                      background: Number(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0) > 0 ? "rgba(254, 242, 242, 0.9)" : "transparent",
-                                    }}
-                                  >
-                                    {formatCurrency(reportData?.stats?.outstanding ?? reportStudent?.outstanding ?? 0)}
-                                  </td>
-                                  <td style={{ textAlign: "center" }}>
-                                    <span
-                                      className={`student-status-badge student-status-${(
-                                        reportData?.stats?.computedPaymentStatus ||
-                                        reportStudent?.computed_payment_status ||
-                                        "unpaid"
-                                      ).toLowerCase()}`}
-                                    >
-                                      {reportData?.stats?.computedPaymentStatus ||
-                                        reportStudent?.computed_payment_status ||
-                                        "Unpaid"}
-                                    </span>
-                                  </td>
-                                </tr>
+                                {(() => {
+                                  const totalFeeSum = breakdownList.reduce((acc, it) => acc + (parseFloat(it.total_fee) || 0), 0);
+                                  const discountSum = breakdownList.reduce((acc, it) => acc + (parseFloat(it.discount) || 0), 0);
+                                  const netFeeSum = Math.max(0, totalFeeSum - discountSum);
+                                  const paidAmountSum = breakdownList.reduce((acc, it) => acc + (parseFloat(it.paid_amount) || 0), 0);
+                                  const outstandingSum = Math.max(0, netFeeSum - paidAmountSum);
+
+                                  return (
+                                    <tr style={{ background: "#f8fafc", fontWeight: 800, borderTop: "2px solid #cbd5e1" }}>
+                                      <td colSpan={3} style={{ textAlign: "right", color: "#1e293b", fontSize: "13px" }}>
+                                        TOTAL FOR ALL ENROLLED COURSES:
+                                      </td>
+                                      <td style={{ textAlign: "right", fontSize: "13px" }}>
+                                        {formatCurrency(totalFeeSum)}
+                                      </td>
+                                      <td style={{ textAlign: "right", color: "#64748b", fontSize: "13px" }}>
+                                        {formatCurrency(discountSum)}
+                                      </td>
+                                      <td style={{ textAlign: "right", color: "#2563eb", fontSize: "13.5px" }}>
+                                        {formatCurrency(netFeeSum)}
+                                      </td>
+                                      <td style={{ textAlign: "right", color: "#059669", fontSize: "13.5px", background: "rgba(236, 253, 245, 0.9)" }}>
+                                        {formatCurrency(paidAmountSum)}
+                                      </td>
+                                      <td
+                                        style={{
+                                          textAlign: "right",
+                                          color: outstandingSum > 0 ? "#dc2626" : "#059669",
+                                          fontSize: "13.5px",
+                                          background: outstandingSum > 0 ? "rgba(254, 242, 242, 0.9)" : "transparent",
+                                        }}
+                                      >
+                                        {formatCurrency(outstandingSum)}
+                                      </td>
+                                      <td style={{ textAlign: "center" }}>
+                                        <span
+                                          className={`student-status-badge student-status-${(
+                                            (paidAmountSum >= netFeeSum && netFeeSum > 0 ? "Paid" : paidAmountSum > 0 ? "Partial" : netFeeSum === 0 ? "Complimentary" : "Unpaid")
+                                          ).toLowerCase()}`}
+                                        >
+                                          {paidAmountSum >= netFeeSum && netFeeSum > 0 ? "Paid" : paidAmountSum > 0 ? "Partial" : netFeeSum === 0 ? "Complimentary" : "Unpaid"}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  );
+                                })()}
                               </tfoot>
                             </table>
                           </div>

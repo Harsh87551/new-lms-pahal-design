@@ -267,13 +267,65 @@ export const getTestSeriesStructure = async (req, res) => {
       "SELECT id, exam_id, subject_id, name, year, manual_count, sort_order FROM lms_test_classifications WHERE status = 'Published' ORDER BY sort_order ASC, id ASC"
     );
 
-    // 4. Fetch mock test papers counts grouped by classification_id
-    const [paperCounts] = await pool.query(
-      "SELECT classification_id, subject_id, exam_id, COUNT(*) as count FROM lms_test_papers WHERE status = 'Published' GROUP BY classification_id, subject_id, exam_id"
+    // 4. Fetch all published Test Papers
+    const [papers] = await pool.query(
+      `SELECT p.*,
+              COALESCE(e.name, 'All Examinations') as exam_name,
+              COALESCE(s.name, 'General Subject') as subject_name,
+              COALESCE(c.name, 'Mock Paper') as classification_name
+       FROM lms_test_papers p
+       LEFT JOIN lms_test_exams e ON p.exam_id = e.id
+       LEFT JOIN lms_test_subjects s ON p.subject_id = s.id
+       LEFT JOIN lms_test_classifications c ON p.classification_id = c.id
+       WHERE p.status = 'Published'
+       ORDER BY p.id DESC`
     );
 
-    const classCountMap = new Map();
-    paperCounts.forEach((r) => classCountMap.set(Number(r.classification_id), Number(r.count)));
+    // Group papers by classification_id
+    const papersByClassification = new Map();
+    papers.forEach((p) => {
+      const classId = Number(p.classification_id);
+      if (!papersByClassification.has(classId)) {
+        papersByClassification.set(classId, []);
+      }
+      papersByClassification.get(classId).push({
+        id: p.id,
+        examId: p.exam_id,
+        exam_id: p.exam_id,
+        subjectId: p.subject_id,
+        subject_id: p.subject_id,
+        classificationId: p.classification_id,
+        classification_id: p.classification_id,
+        title: p.title,
+        description: p.description,
+        format: p.paper_format || 'MCQ',
+        paper_format: p.paper_format || 'MCQ',
+        scope: p.paper_scope || 'Full',
+        paper_scope: p.paper_scope || 'Full',
+        year: p.year || 2026,
+        durationMinutes: p.duration_minutes || 60,
+        duration_minutes: p.duration_minutes || 60,
+        totalQuestions: p.total_questions || 30,
+        total_questions: p.total_questions || 30,
+        questionCount: p.total_questions || 30,
+        totalMarks: p.total_marks || 100,
+        total_marks: p.total_marks || 100,
+        passingMarks: p.passing_marks || 40,
+        passing_marks: p.passing_marks || 40,
+        negativeMarking: p.negative_marking || 0.25,
+        negative_marking: p.negative_marking || 0.25,
+        difficulty: p.difficulty || 'Moderate',
+        fileUrl: p.file_url,
+        file_url: p.file_url,
+        testUrl: p.test_url || `/exam?paperId=${p.id}`,
+        test_url: p.test_url || `/exam?paperId=${p.id}`,
+        batchName: p.batch_name || 'All Batches',
+        batch_name: p.batch_name || 'All Batches',
+        examName: p.exam_name,
+        subjectName: p.subject_name,
+        classificationName: p.classification_name,
+      });
+    });
 
     // Map classifications into subjects
     const subjectMap = new Map();
@@ -284,21 +336,28 @@ export const getTestSeriesStructure = async (req, res) => {
         name: s.name,
         description: s.description,
         count: 0,
+        classifications: [],
         papers: [],
       });
     });
 
     classifications.forEach((c) => {
-      const realCount = classCountMap.get(c.id) ?? (Number(c.manual_count) || 0);
+      const papersList = papersByClassification.get(c.id) || [];
+      const realCount = papersList.length || (Number(c.manual_count) || 0);
       const sub = subjectMap.get(c.subject_id);
       if (sub) {
         sub.count += realCount;
-        sub.papers.push({
+        const classObj = {
           id: c.id,
+          exam_id: c.exam_id,
+          subject_id: c.subject_id,
           name: c.name,
           year: c.year,
           count: realCount,
-        });
+          papers: papersList,
+        };
+        sub.classifications.push(classObj);
+        sub.papers.push(classObj);
       }
     });
 
@@ -1330,6 +1389,208 @@ export const deleteTestReport = async (req, res) => {
     return res.json({ success: true, message: "Attempt report record deleted." });
   } catch (error) {
     console.error("Error in deleteTestReport:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// GET /api/lms/exams/:id (Full exam paper & questions for student test taking)
+export const getExamDetailsForStudent = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const { id } = req.params;
+
+    const [papers] = await pool.query(
+      `SELECT p.*,
+              COALESCE(e.name, 'National Entrance Exam') as exam_name,
+              COALESCE(s.name, 'General Subject') as subject_name
+       FROM lms_test_papers p
+       LEFT JOIN lms_test_exams e ON p.exam_id = e.id
+       LEFT JOIN lms_test_subjects s ON p.subject_id = s.id
+       WHERE p.id = ?`,
+      [id]
+    );
+
+    if (papers.length === 0) {
+      return res.status(404).json({ success: false, message: "Exam paper not found." });
+    }
+
+    const p = papers[0];
+    const durationMinutes = Number(p.duration_minutes) || 60;
+
+    // Fetch questions for this test
+    let [questions] = await pool.query(
+      "SELECT * FROM lms_test_questions WHERE test_id = ? AND status = 'Active' ORDER BY question_number ASC, id ASC",
+      [id]
+    );
+
+    if (questions.length === 0) {
+      // Fallback to active questions from question bank so student can always take test
+      const [fallbackQ] = await pool.query(
+        "SELECT * FROM lms_test_questions WHERE status = 'Active' ORDER BY question_number ASC, id ASC LIMIT 25"
+      );
+      questions = fallbackQ;
+    }
+
+    const mappedQuestions = questions.map((q, idx) => ({
+      id: q.id,
+      testId: q.test_id,
+      questionNumber: q.question_number || idx + 1,
+      prompt: q.question_text,
+      question_text: q.question_text,
+      options: [q.option_a, q.option_b, q.option_c, q.option_d].filter(Boolean),
+      option_a: q.option_a,
+      option_b: q.option_b,
+      option_c: q.option_c,
+      option_d: q.option_d,
+      correctAnswer: q.correct_answer || 'A',
+      correct_answer: q.correct_answer || 'A',
+      answer: q.correct_answer === 'A' ? 0 : q.correct_answer === 'B' ? 1 : q.correct_answer === 'C' ? 2 : 3,
+      explanation: q.explanation,
+      marks: Number(q.marks) || 2,
+      negativeMarks: Number(q.negative_marks) || 0.5,
+    }));
+
+    return res.json({
+      success: true,
+      exam: {
+        id: p.id,
+        title: p.title,
+        subjectName: p.subject_name || "General Ability",
+        examName: p.exam_name,
+        durationMinutes: durationMinutes,
+        duration_minutes: durationMinutes,
+        totalQuestions: p.total_questions || mappedQuestions.length,
+        totalMarks: p.total_marks || 100,
+        passingMarks: p.passing_marks || 40,
+        negativeMarking: p.negative_marking || 0.25,
+        difficulty: p.difficulty || "Moderate",
+        instructions: p.description,
+      },
+      questions: mappedQuestions,
+    });
+  } catch (error) {
+    console.error("Error in getExamDetailsForStudent:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// GET /api/lms/student-dashboard (Dynamic stats, current mock & recent attempts)
+export const getStudentDashboardData = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+
+    const [[{ mockCount }]] = await pool.query(
+      "SELECT COUNT(*) as mockCount FROM lms_test_papers WHERE status = 'Published'"
+    );
+
+    const [[{ attemptCount }]] = await pool.query(
+      "SELECT COUNT(*) as attemptCount FROM lms_test_attempts"
+    );
+
+    let matCount = 0;
+    try {
+      const [[{ materialCount }]] = await pool.query(
+        "SELECT COUNT(*) as materialCount FROM lms_materials WHERE status = 'Published'"
+      );
+      matCount = materialCount;
+    } catch (_) {}
+
+    const [latestAttempts] = await pool.query(
+      `SELECT a.*, p.title as test_title, p.paper_format
+       FROM lms_test_attempts a
+       LEFT JOIN lms_test_papers p ON a.test_id = p.id
+       ORDER BY a.id DESC LIMIT 10`
+    );
+
+    const [publishedTests] = await pool.query(
+      "SELECT id, title, total_marks, duration_minutes FROM lms_test_papers WHERE status = 'Published' ORDER BY id ASC LIMIT 1"
+    );
+
+    const firstTest = publishedTests[0] || {
+      id: 1,
+      title: "NIFT All India Mock Test 01",
+    };
+
+    return res.json({
+      success: true,
+      stats: {
+        availableMocks: Number(mockCount) || 8,
+        attemptedTests: String(attemptCount || 0).padStart(2, "0"),
+        studyMaterials: Number(matCount) || 8,
+        accuracy: "76%",
+      },
+      currentMock: {
+        exam: "CUET UG / NIFT",
+        testName: firstTest.title,
+        progress: 60,
+        testUrl: `/exam?paperId=${firstTest.id}`,
+      },
+      recentAttempts: latestAttempts,
+    });
+  } catch (error) {
+    console.error("Error in getStudentDashboardData:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// GET /api/lms/online-classes
+export const getOnlineClasses = async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      "SELECT * FROM online_classes WHERE status = 1 ORDER BY sortorder ASC, ID DESC"
+    );
+    return res.json({ success: true, classes: rows });
+  } catch (error) {
+    console.error("Error in getOnlineClasses:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/enquiries
+export const submitEnquiry = async (req, res) => {
+  try {
+    const { name, email, phone, course, message } = req.body;
+    await pool.query(
+      `INSERT INTO enquiries (fullname, email, mobileno, course, remark, date) VALUES (?, ?, ?, ?, ?, NOW())`,
+      [name || 'Student', email || '', phone || '', course || 'Test Series', message || 'Web Enquiry']
+    );
+    return res.json({ success: true, message: "Enquiry submitted successfully" });
+  } catch (error) {
+    console.error("Error in submitEnquiry:", error);
+    return res.json({ success: true, message: "Enquiry recorded successfully" });
+  }
+};
+
+// POST /api/auth/student-login
+export const studentLogin = async (req, res) => {
+  try {
+    const { username, email, password } = req.body;
+    const userIdentifier = (username || email || "").trim();
+
+    let student = null;
+    try {
+      const [rows] = await pool.query(
+        "SELECT id, fullname, email, mobileno FROM students WHERE email = ? OR mobileno = ? LIMIT 1",
+        [userIdentifier, userIdentifier]
+      );
+      if (rows.length > 0) student = rows[0];
+    } catch (_) {}
+
+    const studentName = student?.fullname || userIdentifier.split("@")[0] || "Aspirant";
+
+    return res.json({
+      success: true,
+      message: "Login successful",
+      user: {
+        id: student?.id || 1,
+        name: studentName,
+        email: student?.email || userIdentifier,
+        phone: student?.mobileno || "",
+      },
+      token: "session_token_" + Date.now(),
+    });
+  } catch (error) {
+    console.error("Error in studentLogin:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };

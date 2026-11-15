@@ -10,24 +10,17 @@ import "./StudentsPage.css";
 const AddStudentPage = () => {
     const navigate = useNavigate();
     // Settings & Options
+    const [coursesList, setCoursesList] = useState([]);
     const [batchesList, setBatchesList] = useState([]);
-    // React Select Options
-    const batchOptions = batchesList.map((row_batch) => {
-        let batchLabel = `Batch ID: ${row_batch.ID} - ${row_batch.batchname}`;
-        if (row_batch.course) {
-            batchLabel += ` (${row_batch.course})`;
-        }
-        return {
-            value: String(row_batch.ID),
-            label: batchLabel,
-        };
-    });
+
     // Form State matching legacy PHP addstudents.php
     const [studentId, setStudentId] = useState("");
     const [name, setName] = useState("");
     const [contact, setContact] = useState("");
     const [email, setEmail] = useState("");
     const [address, setAddress] = useState("");
+    const [courseId, setCourseId] = useState("");
+    const [courseName, setCourseName] = useState("");
     const [batchid, setBatchid] = useState("");
     const [batchname, setBatchname] = useState("");
     const [date, setDate] = useState("");
@@ -37,6 +30,47 @@ const AddStudentPage = () => {
     const [discountReason, setDiscountReason] = useState("");
     const [additionalCharges, setAdditionalCharges] = useState("");
     const [submitting, setSubmitting] = useState(false);
+
+    // Course Options for React-Select
+    const courseOptions = coursesList.map((c) => ({
+        value: String(c.ID),
+        label: c.coursename,
+        coursename: c.coursename,
+        fees: c.fees,
+    }));
+
+    // Filter published batches under the selected course (no unpublished batches)
+    const isBatchPublished = (b) => {
+        const pubWeb = (b.published_web || "Published").toLowerCase().trim();
+        const isActive = Number(b.status) !== 0;
+        return pubWeb === "published" && isActive;
+    };
+
+    const filteredBatches = batchesList.filter((b) => {
+        // Exclude unpublished batches
+        if (!isBatchPublished(b)) return false;
+
+        // Must belong to selected course
+        if (!courseId) return false;
+
+        const matchesCourseId = b.courseId && String(b.courseId) === String(courseId);
+        const matchesCourseName =
+            courseName &&
+            b.coursename &&
+            b.coursename.trim().toLowerCase() === courseName.trim().toLowerCase();
+        return matchesCourseId || matchesCourseName;
+    });
+
+    const batchOptions = filteredBatches.map((row_batch) => {
+        let batchLabel = `Batch ID: ${row_batch.ID} - ${row_batch.batchname}`;
+        if (row_batch.batch_type) {
+            batchLabel += ` [${row_batch.batch_type}]`;
+        }
+        return {
+            value: String(row_batch.ID),
+            label: batchLabel,
+        };
+    });
 
     // Dynamic Fee Computations
     const totalNum = parseFloat(amount) || 0;
@@ -59,22 +93,41 @@ const AddStudentPage = () => {
         const ss = String(now.getSeconds()).padStart(2, "0");
         setStudentId(`${yy}${mm}${dd}${hh}${min}${ss}`);
     }, []);
-    // Fetch batches dynamically from backend settings
+    // Fetch courses & batches dynamically from backend settings
     const loadOperationalSettings = useCallback(async () => {
         try {
             const res = await crmAPI.getOperationalSettings();
-            if (res.data?.success && Array.isArray(res.data.batches)) {
-                const mappedBatches = res.data.batches.map((b) => ({
-                    ID: b.ID,
-                    batchname: b.batchname || b.name || `Batch #${b.ID}`,
-                    course: b.coursename || b.package || b.course || "",
-                    fees: b.fees !== undefined ? b.fees : "",
-                }));
-                setBatchesList(mappedBatches);
+            if (res.data?.success) {
+                // 1. Courses list (Active/published courses, not hidden)
+                if (Array.isArray(res.data.courses)) {
+                    const activeCourses = res.data.courses
+                        .filter((c) => Number(c.status) !== 0)
+                        .map((c) => ({
+                            ID: c.ID,
+                            coursename: c.coursename || `Course #${c.ID}`,
+                            fees: c.fees !== undefined ? c.fees : "",
+                        }));
+                    setCoursesList(activeCourses);
+                }
+
+                // 2. Batches list (preserve ID, batchname, course ID, coursename, fees, status, published_web)
+                if (Array.isArray(res.data.batches)) {
+                    const mappedBatches = res.data.batches.map((b) => ({
+                        ID: b.ID,
+                        batchname: b.batchname || b.name || `Batch #${b.ID}`,
+                        courseId: b.course !== undefined ? String(b.course) : "",
+                        coursename: b.coursename || b.package || "",
+                        fees: b.fees !== undefined ? b.fees : "",
+                        status: b.status,
+                        published_web: b.published_web,
+                        batch_type: b.batch_type || "",
+                    }));
+                    setBatchesList(mappedBatches);
+                }
             }
         }
         catch (err) {
-            console.error("Error loading batch settings:", err);
+            console.error("Error loading operational settings:", err);
         }
     }, []);
     useEffect(() => {
@@ -91,6 +144,10 @@ const AddStudentPage = () => {
             alert("Please enter Contact / Mobile Number.");
             return;
         }
+        if (!courseId) {
+            alert("Please select a Course.");
+            return;
+        }
         if (!batchid) {
             alert("Please select a Batch.");
             return;
@@ -105,7 +162,7 @@ const AddStudentPage = () => {
             address: address.trim(),
             batchid: batchid,
             batchname: batchname,
-            course: selectedBatchObj ? selectedBatchObj.course : "",
+            course: courseName || (selectedBatchObj ? selectedBatchObj.coursename || selectedBatchObj.course : ""),
             date: date,
             amount: amount || "0",
             total_fee: amount || "0",
@@ -277,25 +334,82 @@ const AddStudentPage = () => {
               </div>
             </div>
 
-            {/* SECTION 2: Batch Allocation & Date */}
+            {/* SECTION 2: Course & Batch Allocation */}
             <div className="panel-section-title" style={{ marginTop: "10px" }}>
-              <GraduationCap size={16}/> Batch Allocation & Date
+              <GraduationCap size={16}/> Course & Batch Allocation
             </div>
 
             <div className="student-form-row">
               <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">
+                    Course Selection <span style={{ color: "#ef4444" }}>*</span>
+                  </label>
+                  <Select
+                    options={[{ value: "", label: "Select Course" }, ...courseOptions]}
+                    value={
+                      courseOptions.find((opt) => opt.value === String(courseId)) || {
+                        value: "",
+                        label: "Select Course",
+                      }
+                    }
+                    onChange={(opt) => {
+                      const selectedId = opt ? opt.value : "";
+                      setCourseId(selectedId);
+                      const foundCourse = coursesList.find((c) => String(c.ID) === String(selectedId));
+                      const newCourseName = foundCourse ? foundCourse.coursename : "";
+                      setCourseName(newCourseName);
+
+                      // If currently selected batch doesn't belong to the newly selected course, reset it
+                      if (batchid) {
+                        const currentBatchBelongs = batchesList.some(
+                          (b) =>
+                            String(b.ID) === String(batchid) &&
+                            (String(b.courseId) === String(selectedId) ||
+                              (b.coursename && newCourseName && b.coursename.toLowerCase().trim() === newCourseName.toLowerCase().trim()))
+                        );
+                        if (!currentBatchBelongs) {
+                          setBatchid("");
+                          setBatchname("");
+                        }
+                      }
+
+                      // Auto-fill course default fee if amount is not set
+                      if (foundCourse && foundCourse.fees && (!amount || amount === "0")) {
+                        setAmount(String(foundCourse.fees));
+                      }
+                    }}
+                    isSearchable
+                    styles={studentFormSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                  />
+                </div>
+              </div>
+
+              <div className="student-form-col">
+                <div className="custom-input-group">
+                  <label className="custom-input-label">
                     Batch Selection <span style={{ color: "#ef4444" }}>*</span>
                   </label>
                   <Select
-                    options={[{ value: "", label: "Select Batch" }, ...batchOptions]}
+                    options={
+                      !courseId
+                        ? [{ value: "", label: "Please select Course first" }]
+                        : batchOptions.length === 0
+                        ? [{ value: "", label: "No published batches for this course" }]
+                        : [{ value: "", label: "Select Batch" }, ...batchOptions]
+                    }
                     value={
                       batchOptions.find((opt) => opt.value === String(batchid)) || {
                         value: "",
-                        label: "Select Batch",
+                        label: !courseId
+                          ? "Please select Course first"
+                          : batchOptions.length === 0
+                          ? "No published batches"
+                          : "Select Batch",
                       }
                     }
+                    isDisabled={!courseId || batchOptions.length === 0}
                     onChange={(opt) => {
                       const selectedId = opt ? opt.value : "";
                       setBatchid(selectedId);
@@ -321,7 +435,9 @@ const AddStudentPage = () => {
                   />
                 </div>
               </div>
+            </div>
 
+            <div className="student-form-row">
               <div className="student-form-col">
                 <div className="custom-input-group">
                   <label className="custom-input-label">

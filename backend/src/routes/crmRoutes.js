@@ -2,6 +2,7 @@ import express from "express";
 import {
   getStudents,
   createStudent,
+  getStudentReport,
   updateStudent,
   deleteStudent,
   bulkStudentsAction,
@@ -144,6 +145,7 @@ router.post("/institutes/bulk", bulkInstitutesAction);
 // Students Routes
 router.get("/students", getStudents);
 router.post("/students", createStudent);
+router.get("/students/:id/report", getStudentReport);
 router.put("/students/:id", updateStudent);
 router.delete("/students/:id", deleteStudent);
 router.post("/students/:id/hide", hideStudent);

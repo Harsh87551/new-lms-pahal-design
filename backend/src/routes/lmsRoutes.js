@@ -57,6 +57,11 @@ import {
   getTestReports,
   createTestReport,
   deleteTestReport,
+  getExamDetailsForStudent,
+  getStudentDashboardData,
+  getOnlineClasses,
+  submitEnquiry,
+  studentLogin,
 } from "../controllers/testSeriesController.js";
 
 import {
@@ -141,6 +146,8 @@ router.get("/test-series/reports", getTestReports);
 router.delete("/test-series/reports/:id", deleteTestReport);
 
 // Also support prefixed /lms/test-series
+router.get("/lms/test-series", getTestSeriesStructure);
+router.get("/test-series", getTestSeriesStructure);
 router.get("/lms/test-series/options", getTestSeriesOptions);
 router.get("/lms/test-series/structure", getTestSeriesStructure);
 router.get("/lms/test-series/tests", getTestSeriesPapers);
@@ -160,6 +167,16 @@ router.get("/lms/test-series/tests/:id/reports", getTestReports);
 router.post("/lms/test-series/tests/:id/reports", createTestReport);
 router.get("/lms/test-series/reports", getTestReports);
 router.delete("/lms/test-series/reports/:id", deleteTestReport);
+
+// Student Exam & Dashboard APIs for Test-frontend-web
+router.get("/lms/exams/:id", getExamDetailsForStudent);
+router.get("/lms/exams", getTestSeriesPapers);
+router.get("/lms/student-dashboard", getStudentDashboardData);
+router.get("/lms/online-classes", getOnlineClasses);
+router.post("/enquiries", submitEnquiry);
+router.post("/lms/enquiries", submitEnquiry);
+router.post("/auth/student-login", studentLogin);
+router.post("/lms/student-login", studentLogin);
 
 // Scholarship Entrance Exams, Slabs & Applicant Scorecards
 router.get("/scholarship/applicants", getScholarshipApplicants);
