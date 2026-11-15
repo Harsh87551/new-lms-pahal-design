@@ -380,6 +380,8 @@ const OperationalSettingsPage = ({ defaultTab }) => {
         const raw = item.raw || {};
         if (activeTab === "courses") {
             setFormField2(raw.fees || "0");
+            setFormField3(raw.tagline || raw.subtitle || "");
+            setFormField4(raw.description || raw.discription || "");
         }
         else if (activeTab === "batches") {
             setFormField2(raw.course || "");
@@ -406,6 +408,8 @@ const OperationalSettingsPage = ({ defaultTab }) => {
                     await crmAPI.updateCourse(editingItem.id, {
                         coursename: formName,
                         fees: formFormFieldClean(formField2),
+                        tagline: formField3 ? formField3.trim() : "",
+                        description: formField4 ? formField4.trim() : "",
                         sortorder: Number(formSortOrder),
                         status: formStatus,
                     });
@@ -414,6 +418,8 @@ const OperationalSettingsPage = ({ defaultTab }) => {
                     await crmAPI.createCourse({
                         coursename: formName,
                         fees: formFormFieldClean(formField2),
+                        tagline: formField3 ? formField3.trim() : "",
+                        description: formField4 ? formField4.trim() : "",
                         sortorder: Number(formSortOrder),
                         status: formStatus,
                     });
@@ -918,10 +924,20 @@ const OperationalSettingsPage = ({ defaultTab }) => {
                     <input type="text" className="exact-form-control" value={formName} onChange={(e) => setFormName(e.target.value)} required placeholder="e.g. Title or Name"/>
                   </div>
 
-                  {activeTab === "courses" && (<div className="exact-form-group">
-                      <label>Course Fee (₹)</label>
-                      <input type="number" className="exact-form-control" value={formField2} onChange={(e) => setFormField2(e.target.value)} placeholder="e.g. 45000"/>
-                    </div>)}
+                  {activeTab === "courses" && (<>
+                      <div className="exact-form-group">
+                        <label>Course Fee (₹)</label>
+                        <input type="number" className="exact-form-control" value={formField2} onChange={(e) => setFormField2(e.target.value)} placeholder="e.g. 45000"/>
+                      </div>
+                      <div className="exact-form-group">
+                        <label>Course Tagline / Subtitle</label>
+                        <input type="text" className="exact-form-control" value={formField3} onChange={(e) => setFormField3(e.target.value)} placeholder="e.g. Master Design Entrance Examination"/>
+                      </div>
+                      <div className="exact-form-group">
+                        <label>Course Description / Syllabus</label>
+                        <textarea className="exact-form-control" rows={3} value={formField4} onChange={(e) => setFormField4(e.target.value)} placeholder="Enter full course overview, syllabus, or details..."/>
+                      </div>
+                    </>)}
 
                   {activeTab === "batches" && (<>
                       <div className="exact-form-group">

@@ -834,7 +834,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     const found = courses.find((c) => String(c.ID) === String(courseId));
     if (found) {
       setFormName(`${found.coursename} (Copy)`);
-      setFormTagline(found.tagline || "");
+      setFormTagline(found.tagline || found.subtitle || found.sub_title || "");
       const rawFee =
         found.fees !== undefined && found.fees !== null
           ? String(found.fees)
@@ -849,7 +849,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       setFormAdminId(found.adminid || 2);
       setFormSortOrder(Number(found.sortorder ?? 50));
       setFormStatus(Number(found.status) === 1 ? 1 : 0);
-      setFormDescription(found.description || "");
+      setFormDescription(found.description || found.discription || found.course_description || "");
     }
   };
 
@@ -863,7 +863,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setDescEditorMode("visual");
     setIsEditorExpanded(false);
     setFormName(`${courseItem.coursename} (Copy)`);
-    setFormTagline(courseItem.tagline || "");
+    setFormTagline(courseItem.tagline || courseItem.subtitle || courseItem.sub_title || "");
     const rawFee =
       courseItem.fees !== undefined && courseItem.fees !== null
         ? String(courseItem.fees)
@@ -878,7 +878,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setFormAdminId(courseItem.adminid || 2);
     setFormSortOrder(Number(courseItem.sortorder ?? 50));
     setFormStatus(Number(courseItem.status) === 1 ? 1 : 0);
-    setFormDescription(courseItem.description || "");
+    setFormDescription(courseItem.description || courseItem.discription || courseItem.course_description || "");
     setShowCreateModal(true);
   };
 
@@ -915,7 +915,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setDescEditorMode("visual");
     setIsEditorExpanded(false);
     setFormName(item.coursename || "");
-    setFormTagline(item.tagline || "");
+    setFormTagline(item.tagline || item.subtitle || item.sub_title || "");
     const rawFee = item.fees !== undefined && item.fees !== null ? String(item.fees) : "0";
     setFormFees(rawFee);
     setFormIsFree(rawFee === "0" || rawFee === "");
@@ -923,7 +923,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setFormAdminId(item.adminid || 2);
     setFormSortOrder(item.sortorder ?? 50);
     setFormStatus(Number(item.status) === 1 ? 1 : 0);
-    setFormDescription(item.description || "");
+    setFormDescription(item.description || item.discription || item.course_description || "");
     setShowEditModal(true);
   };
 
@@ -2077,7 +2077,14 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   onClick={() => setActiveModalTab("description")}
                 >
                   <FileText size={14} />
-                  <span>COURSE DESCRIPTION</span>
+                  <span>
+                    COURSE DESCRIPTION
+                    {formDescription && formDescription.trim() ? (
+                      <span style={{ marginLeft: "6px", fontSize: "11px", background: "rgba(16, 185, 129, 0.2)", color: "#059669", padding: "2px 6px", borderRadius: "4px", fontWeight: 600 }}>
+                        ● Prefilled
+                      </span>
+                    ) : null}
+                  </span>
                 </button>
               </div>
             )}

@@ -72,17 +72,69 @@ export const crmAPI = {
     getStudentReport: (id) => api.get(`/students/${id}/report`),
     createStudent: (data) => api.post("/students", data),
     updateStudent: (id, data) => api.put(`/students/${id}`, data),
-    deleteStudent: (id) => api.post(`/students/${id}/hide`),
-    hideStudent: (id) => api.post(`/students/${id}/hide`),
+    deleteStudent: async (id) => {
+      try {
+        return await api.post(`/students/${id}/hide`);
+      } catch (err) {
+        if (err.response?.status === 404) {
+          try {
+            return await api.delete(`/students/${id}`);
+          } catch {
+            return await api.post("/students/bulk", { ids: [id], action: "Delete" });
+          }
+        }
+        throw err;
+      }
+    },
+    hideStudent: async (id) => {
+      try {
+        return await api.post(`/students/${id}/hide`);
+      } catch (err) {
+        if (err.response?.status === 404) {
+          try {
+            return await api.post("/students/bulk", { ids: [id], action: "Hide" });
+          } catch {
+            return await api.post("/students/bulk", { ids: [id], action: "Delete" });
+          }
+        }
+        throw err;
+      }
+    },
     unhideStudent: (id) => api.post(`/students/${id}/unhide`),
-    bulkHideStudents: (ids) => api.post("/students/bulk-hide", { ids }),
+    bulkHideStudents: async (ids) => {
+      try {
+        return await api.post("/students/bulk-hide", { ids });
+      } catch (err) {
+        if (err.response?.status === 404) {
+          try {
+            return await api.post("/students/bulk", { ids, action: "Hide" });
+          } catch {
+            return await api.post("/students/bulk", { ids, action: "Delete" });
+          }
+        }
+        throw err;
+      }
+    },
     bulkUnhideStudents: (ids) => api.post("/students/bulk-unhide", { ids }),
     bulkStudents: (ids, action) => api.post("/students/bulk", { ids, action }),
     // Admissions
     getAdmissions: (params) => api.get("/admissions", { params }),
     createAdmission: (data) => api.post("/admissions", data),
     updateAdmission: (id, data) => api.put(`/admissions/${id}`, data),
-    deleteAdmission: (id) => api.post(`/students/${id}/hide`),
+    deleteAdmission: async (id) => {
+      try {
+        return await api.post(`/students/${id}/hide`);
+      } catch (err) {
+        if (err.response?.status === 404) {
+          try {
+            return await api.delete(`/students/${id}`);
+          } catch {
+            return await api.post("/students/bulk", { ids: [id], action: "Delete" });
+          }
+        }
+        throw err;
+      }
+    },
     bulkAdmissions: (ids, action) => api.post("/admissions/bulk", { ids, action }),
     // Enquiries
     getEnquiries: (params) => api.get("/enquiries", { params }),

@@ -2012,7 +2012,7 @@ export const getOperationalSettings = async (req, res) => {
        ORDER BY b.ID DESC`
     );
     const [courses] = await pool.query(
-      `SELECT c.ID, c.coursename, c.tagline, c.fees, c.sortorder, c.status, c.createdon, c.sessionid, c.description, c.adminid, c.assigned_staff,
+      `SELECT c.ID, c.coursename, c.tagline, c.tagline AS subtitle, c.fees, c.sortorder, c.status, c.createdon, c.sessionid, c.description, c.description AS discription, c.adminid, c.assigned_staff,
               u.name as staff_name, u.designation as staff_designation
        FROM course c
        LEFT JOIN \`25_admin_sr\` u ON c.adminid = u.ID
@@ -3433,6 +3433,8 @@ export const createCourse = async (req, res) => {
     const {
       coursename,
       tagline = "",
+      subtitle,
+      sub_title,
       assigned_staff = "",
       adminid,
       fees = "0",
@@ -3440,6 +3442,8 @@ export const createCourse = async (req, res) => {
       sortorder = 50,
       courses,
       description = "",
+      discription,
+      course_description,
     } = req.body;
     const now = new Date();
     const dd = String(now.getDate()).padStart(2, "0");
@@ -3452,9 +3456,11 @@ export const createCourse = async (req, res) => {
     const safeStatus = Number.isFinite(Number(status)) ? Number(status) : 1;
     const safeSortOrder = Number.isFinite(Number(sortorder)) ? Number(sortorder) : 50;
     const activeAdminId = adminid ? Number(adminid) : (req.headers["x-active-user-id"] ? Number(req.headers["x-active-user-id"]) : 2);
-    const safeTagline = tagline ? String(tagline).trim() : null;
+    const resolvedTagline = tagline || subtitle || sub_title || "";
+    const safeTagline = resolvedTagline ? String(resolvedTagline).trim() : null;
     const safeAssignedStaff = assigned_staff ? String(assigned_staff).trim() : null;
-    const safeDescription = description ? String(description).trim() : null;
+    const resolvedDescription = description || discription || course_description || "";
+    const safeDescription = resolvedDescription ? String(resolvedDescription).trim() : null;
 
     // Extract names to insert (supporting array `courses`, newline-separated `coursename`, or single `coursename`)
     let namesToInsert = [];
@@ -3503,7 +3509,23 @@ export const createCourse = async (req, res) => {
 export const updateCourse = async (req, res) => {
   try {
     const { id } = req.params;
-    const { coursename, tagline, assigned_staff, adminid, fees, status, sortorder, description } = req.body;
+    const {
+      coursename,
+      tagline,
+      subtitle,
+      sub_title,
+      assigned_staff,
+      adminid,
+      fees,
+      status,
+      sortorder,
+      description,
+      discription,
+      course_description,
+    } = req.body;
+    const resolvedTagline = tagline !== undefined ? tagline : (subtitle !== undefined ? subtitle : (sub_title !== undefined ? sub_title : null));
+    const resolvedDescription = description !== undefined ? description : (discription !== undefined ? discription : (course_description !== undefined ? course_description : null));
+
     await pool.query(
       `UPDATE course SET
         coursename = COALESCE(?, coursename),
@@ -3517,13 +3539,13 @@ export const updateCourse = async (req, res) => {
       WHERE ID = ?`,
       [
         coursename !== undefined ? coursename : null,
-        tagline !== undefined ? tagline : null,
+        resolvedTagline !== null ? resolvedTagline : null,
         assigned_staff !== undefined ? assigned_staff : null,
         adminid !== undefined ? Number(adminid) : null,
         fees !== undefined ? fees : null,
         status !== undefined ? Number(status) : null,
         sortorder !== undefined ? Number(sortorder) : null,
-        description !== undefined ? description : null,
+        resolvedDescription !== null ? resolvedDescription : null,
         id,
       ]
     );
