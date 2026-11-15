@@ -26,17 +26,34 @@
   box-sizing: border-box;
 }
 
-/* Ensure Font Awesome icons retain their icon font family */
+/* Ensure Font Awesome icons retain their proper icon font family and weight */
 .fa,
 .fas,
 .far,
 .fab,
 [class^="fa-"],
 [class*=" fa-"] {
-  font-family:
-    "FontAwesome", "Font Awesome 6 Free", "Font Awesome 5 Free" !important;
   font-style: normal;
-  font-weight: normal;
+  display: inline-block;
+  line-height: 1;
+}
+.fa {
+  font-family: "FontAwesome", "Font Awesome 6 Free", "Font Awesome 5 Free" !important;
+}
+.far,
+.fa-regular {
+  font-family: "Font Awesome 6 Free", "FontAwesome" !important;
+  font-weight: 400 !important;
+}
+.fas,
+.fa-solid {
+  font-family: "Font Awesome 6 Free", "FontAwesome" !important;
+  font-weight: 900 !important;
+}
+.fab,
+.fa-brands {
+  font-family: "Font Awesome 6 Brands", "FontAwesome" !important;
+  font-weight: 400 !important;
 }
 
 html,

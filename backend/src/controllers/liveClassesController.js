@@ -24,12 +24,225 @@ const normalizeBatch = (val) => {
 };
 
 // =========================================================================
+// WHITEBOARDZONE API CONFIGURATION & AUTO-MIGRATIONS
+// =========================================================================
+const WB_API_KEY = process.env.WHITEBOARDZONE_API_KEY || "036cfdf0da2d83f117b61ff0de255b5e085c499ae71f51ef";
+const WB_BASE_URL = process.env.WHITEBOARDZONE_API_BASE || "https://api.whiteboardzone.com/api/v1";
+
+const whiteboardzoneFetch = async (endpoint, options = {}) => {
+  const url = `${WB_BASE_URL}${endpoint}`;
+  const headers = {
+    "X-API-Key": WB_API_KEY,
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
+  try {
+    const res = await fetch(url, { ...options, headers });
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { status: res.status, raw: text };
+    }
+  } catch (err) {
+    console.error(`whiteboardzoneFetch error for ${endpoint}:`, err.message);
+    throw err;
+  }
+};
+
+let tablesEnsured = false;
+const ensureAllLiveTables = async () => {
+  if (tablesEnsured) return;
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS \`tutorarc_live_class\` (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        crm_class_id VARCHAR(255) NULL,
+        batch_name VARCHAR(255) NULL,
+        crm_teacher_id VARCHAR(255) NOT NULL,
+        tutorarc_class_id INT NOT NULL,
+        session_id VARCHAR(255) NOT NULL UNIQUE,
+        teacher_link TEXT NOT NULL,
+        student_link TEXT NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        start_time DATETIME NOT NULL,
+        duration_minutes INT NOT NULL DEFAULT 60,
+        is_restricted TINYINT(1) NOT NULL DEFAULT 0,
+        status ENUM('scheduled', 'in_progress', 'completed', 'cancelled') DEFAULT 'scheduled',
+        max_students INT NOT NULL DEFAULT 20,
+        allow_audio TINYINT(1) NOT NULL DEFAULT 1,
+        allow_video TINYINT(1) NOT NULL DEFAULT 1,
+        allow_recording TINYINT(1) NOT NULL DEFAULT 1,
+        allow_polls TINYINT(1) NOT NULL DEFAULT 0,
+        allow_quiz TINYINT(1) NOT NULL DEFAULT 0,
+        allow_chats TINYINT(1) NOT NULL DEFAULT 1,
+        allow_screen_sharing TINYINT(1) NOT NULL DEFAULT 1,
+        recording_url TEXT NULL,
+        document_url TEXT NULL,
+        ended_at DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_session_id (session_id),
+        INDEX idx_crm_teacher (crm_teacher_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    try {
+      await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `document_url` TEXT NULL AFTER `recording_url`");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `batch_name` VARCHAR(255) NULL AFTER `crm_class_id`");
+    } catch (_) {}
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS \`tutorarc_students\` (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        crm_student_id VARCHAR(255) NULL,
+        tutorarc_student_id INT NOT NULL UNIQUE,
+        crm_teacher_id VARCHAR(255) NOT NULL,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        contact VARCHAR(50) NULL,
+        status TINYINT DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_tutorarc_student (tutorarc_student_id),
+        INDEX idx_crm_student (crm_student_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS \`classesschedule\` (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        sessionid VARCHAR(50) NOT NULL UNIQUE,
+        headline VARCHAR(255) NOT NULL,
+        subject VARCHAR(255) NULL,
+        batch TEXT NULL,
+        date DATE NULL,
+        time VARCHAR(50) NULL,
+        pdffileurl TEXT NULL,
+        audiofileurl TEXT NULL,
+        videourl TEXT NULL,
+        noofq INT DEFAULT 0,
+        ai_script LONGTEXT NULL,
+        script_status VARCHAR(20) DEFAULT 'none',
+        status TINYINT DEFAULT 1,
+        createdon TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updatedon TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    tablesEnsured = true;
+
+    // Ensure course_enrollments table exists
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS \`course_enrollments\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`student_id\` INT NOT NULL,
+        \`course_id\` INT NULL,
+        \`batch_id\` INT NULL,
+        \`enrollment_date\` DATE NULL,
+        \`status\` TINYINT(1) DEFAULT 1,
+        INDEX idx_ce_student (\`student_id\`),
+        INDEX idx_ce_batch (\`batch_id\`),
+        INDEX idx_ce_course (\`course_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    // Self-healing: auto-populate course_enrollments for students without an enrollment record
+    try {
+      await pool.query(`
+        INSERT IGNORE INTO course_enrollments (student_id, course_id, batch_id, enrollment_date, status)
+        SELECT 
+          s.ID as student_id,
+          COALESCE(b.course, c.ID, 0) as course_id,
+          COALESCE(b.ID, NULL) as batch_id,
+          CURDATE() as enrollment_date,
+          1 as status
+        FROM students s
+        LEFT JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname)
+        LEFT JOIN course c ON (s.course = c.coursename)
+        WHERE (s.batchid IS NOT NULL OR s.batchname IS NOT NULL OR s.course IS NOT NULL)
+          AND s.ID NOT IN (SELECT student_id FROM course_enrollments)
+      `);
+    } catch (_syncCe) {}
+
+    // Self-healing: auto-sync missing student course names from batches.package
+    try {
+      await pool.query(`
+        UPDATE students s
+        JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname)
+        SET s.course = b.package
+        WHERE (s.course IS NULL OR TRIM(s.course) = '')
+          AND b.package IS NOT NULL AND TRIM(b.package) != ''
+      `);
+    } catch (_syncCourse) {}
+  } catch (err) {
+    console.warn("ensureAllLiveTables warning:", err.message);
+  }
+};
+
+// =========================================================================
 // 1. LIVE WHITEBOARD CLASSES (tutorarc_live_class & online_classes)
 // =========================================================================
 
 export const getLiveClasses = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const { search, status, is_restricted, teacher, batch, filter_time, page = 1, limit = 100 } = req.query;
+
+    // Check count of classes; if 0, auto-sync from WhiteboardZone
+    const [cntRows] = await pool.query("SELECT COUNT(*) as total FROM tutorarc_live_class");
+    if (cntRows[0]?.total === 0) {
+      try {
+        const wbRes = await whiteboardzoneFetch("/class");
+        const list = wbRes?.classes || wbRes?.data || [];
+        for (const c of list) {
+          const sLink = (c.studentLink || "").replace(/^http:\/\//i, "https://");
+          const tLink = (c.teacherLink || "").replace(/^http:\/\//i, "https://");
+          const cStatus = c.status === "started" ? "in_progress" : (c.status || "scheduled");
+          const startTime = c.startTime ? new Date(c.startTime).toISOString().slice(0, 19).replace("T", " ") : new Date().toISOString().slice(0, 19).replace("T", " ");
+
+          await pool.query(
+            `INSERT INTO tutorarc_live_class
+             (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, max_students, allow_audio, allow_video, allow_recording, allow_polls, allow_quiz, allow_chats, allow_screen_sharing, recording_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               title = VALUES(title),
+               teacher_link = VALUES(teacher_link),
+               student_link = VALUES(student_link),
+               start_time = VALUES(start_time),
+               duration_minutes = VALUES(duration_minutes),
+               status = VALUES(status)`,
+            [
+              c.description || "General Course",
+              c.description || "General",
+              "Assigned Faculty",
+              c.id,
+              c.sessionId || String(c.id),
+              tLink,
+              sLink,
+              c.name || "Live Class",
+              startTime,
+              Number(c.duration) || 60,
+              c.isRestricted ? 1 : 0,
+              cStatus,
+              Number(c.maxStudents) || 30,
+              c.allowAudio ? 1 : 0,
+              c.allowVideo ? 1 : 0,
+              c.allowRecording ? 1 : 0,
+              0,
+              0,
+              c.allowChats ? 1 : 0,
+              c.allowScreenSharing ? 1 : 0,
+              c.recordingUrl || null,
+            ]
+          );
+        }
+      } catch (syncErr) {
+        console.warn("Initial sync from WhiteboardZone warning:", syncErr.message);
+      }
+    }
 
     // Aggregate statistics
     const [statsRows] = await pool.query(`
@@ -111,6 +324,7 @@ export const getLiveClasses = async (req, res) => {
 
 export const createLiveClass = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const {
       title,
       crm_class_id,
@@ -137,14 +351,54 @@ export const createLiveClass = async (req, res) => {
     }
 
     const cleanBatch = normalizeBatch(batch_name);
-    const formattedStartTime = start_time
-      ? new Date(start_time).toISOString().slice(0, 19).replace("T", " ")
-      : new Date().toISOString().slice(0, 19).replace("T", " ");
+    const rawStartDate = start_time ? new Date(start_time) : new Date();
+    const formattedStartTime = rawStartDate.toISOString().slice(0, 19).replace("T", " ");
 
-    const sessionId = "live_" + Date.now().toString().slice(-8) + "_" + Math.random().toString(36).substring(2, 6);
-    const tutorarcClassId = Math.floor(Date.now() / 1000);
-    const teacherLink = `https://board.whiteboardzone.com/teacher/${sessionId}`;
-    const studentLink = `https://board.whiteboardzone.com/student/${sessionId}`;
+    const wbStartDate = rawStartDate.toISOString().slice(0, 10);
+    const wbStartTime = (rawStartDate.toTimeString() || "10:00:00").slice(0, 5);
+
+    // Call WhiteboardZone API to create the online class room
+    let sessionId = "live_" + Date.now().toString().slice(-8) + "_" + Math.random().toString(36).substring(2, 6);
+    let tutorarcClassId = Math.floor(Date.now() / 1000);
+    let teacherLink = `https://board.whiteboardzone.com/teacher/${sessionId}`;
+    let studentLink = `https://board.whiteboardzone.com/student/${sessionId}`;
+
+    try {
+      const wbPayload = {
+        name: title.trim(),
+        description: cleanBatch || crm_class_id || "Live Session",
+        startDate: wbStartDate,
+        startTime: wbStartTime,
+        duration: Number(duration_minutes) || 60,
+        status: status || "scheduled",
+        isRestricted: Boolean(is_restricted),
+        allowAudio: Boolean(allow_audio),
+        allowVideo: Boolean(allow_video),
+        allowRecording: Boolean(allow_recording),
+        allowPolls: false,
+        allowQuiz: false,
+        allowChats: Boolean(allow_chats),
+        allowScreenSharing: Boolean(allow_screen_sharing),
+      };
+
+      const wbRes = await whiteboardzoneFetch("/class", {
+        method: "POST",
+        body: JSON.stringify(wbPayload),
+      });
+
+      if (wbRes && (wbRes.status === "success" || wbRes.success) && wbRes.data) {
+        if (wbRes.data.id) tutorarcClassId = wbRes.data.id;
+        if (wbRes.data.sessionId) sessionId = wbRes.data.sessionId;
+        if (wbRes.data.teacherLink) {
+          teacherLink = wbRes.data.teacherLink.replace(/^http:\/\//i, "https://");
+        }
+        if (wbRes.data.studentLink) {
+          studentLink = wbRes.data.studentLink.replace(/^http:\/\//i, "https://");
+        }
+      }
+    } catch (apiErr) {
+      console.warn("WhiteboardZone API creation failed, using fallback room links:", apiErr.message);
+    }
 
     const [result] = await pool.query(
       `INSERT INTO tutorarc_live_class 
@@ -203,7 +457,7 @@ export const createLiveClass = async (req, res) => {
 
     return res.json({
       success: true,
-      message: "Live class created successfully",
+      message: "Live class created successfully on WhiteboardZone",
       id: result.insertId,
       session_id: sessionId,
       teacher_link: teacherLink,
@@ -217,6 +471,7 @@ export const createLiveClass = async (req, res) => {
 
 export const updateLiveClass = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const { id } = req.params;
     const {
       title,
@@ -322,8 +577,45 @@ export const updateLiveClass = async (req, res) => {
     // Support both numeric id and session_id string
     const isNum = !isNaN(Number(id));
     const whereCol = isNum ? "id" : "session_id";
-    params.push(id);
 
+    // Query existing class to get tutorarc_class_id for WhiteboardZone PATCH
+    const [existingRows] = await pool.query(
+      `SELECT tutorarc_class_id, session_id FROM tutorarc_live_class WHERE ${whereCol} = ?`,
+      [id]
+    );
+    const wbId = existingRows[0]?.tutorarc_class_id;
+
+    if (wbId) {
+      try {
+        const patchPayload = {};
+        if (title !== undefined) patchPayload.name = title.trim();
+        if (batch_name !== undefined || crm_class_id !== undefined) {
+          patchPayload.description = normalizeBatch(batch_name) || crm_class_id;
+        }
+        if (start_time !== undefined) {
+          const d = new Date(start_time);
+          patchPayload.startDate = d.toISOString().slice(0, 10);
+          patchPayload.startTime = d.toTimeString().slice(0, 5);
+        }
+        if (duration_minutes !== undefined) patchPayload.duration = Number(duration_minutes);
+        if (status !== undefined) patchPayload.status = status;
+        if (is_restricted !== undefined) patchPayload.isRestricted = Boolean(is_restricted);
+        if (allow_audio !== undefined) patchPayload.allowAudio = Boolean(allow_audio);
+        if (allow_video !== undefined) patchPayload.allowVideo = Boolean(allow_video);
+        if (allow_recording !== undefined) patchPayload.allowRecording = Boolean(allow_recording);
+        if (allow_chats !== undefined) patchPayload.allowChats = Boolean(allow_chats);
+        if (allow_screen_sharing !== undefined) patchPayload.allowScreenSharing = Boolean(allow_screen_sharing);
+
+        await whiteboardzoneFetch(`/class/${wbId}`, {
+          method: "PATCH",
+          body: JSON.stringify(patchPayload),
+        });
+      } catch (wbErr) {
+        console.warn("WhiteboardZone PATCH update warning:", wbErr.message);
+      }
+    }
+
+    params.push(id);
     await pool.query(`UPDATE tutorarc_live_class SET ${updates.join(", ")} WHERE ${whereCol} = ?`, params);
 
     return res.json({ success: true, message: "Live class updated successfully" });
@@ -335,6 +627,7 @@ export const updateLiveClass = async (req, res) => {
 
 export const changeLiveClassStatus = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const { id } = req.params;
     const { status } = req.body;
     if (!status) {
@@ -343,6 +636,23 @@ export const changeLiveClassStatus = async (req, res) => {
 
     const isNum = !isNaN(Number(id));
     const whereCol = isNum ? "id" : "session_id";
+
+    // WhiteboardZone PATCH status update
+    try {
+      const [existingRows] = await pool.query(
+        `SELECT tutorarc_class_id FROM tutorarc_live_class WHERE ${whereCol} = ?`,
+        [id]
+      );
+      const wbId = existingRows[0]?.tutorarc_class_id;
+      if (wbId) {
+        await whiteboardzoneFetch(`/class/${wbId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: status === "in_progress" ? "started" : status }),
+        });
+      }
+    } catch (wbErr) {
+      console.warn("WhiteboardZone status change warning:", wbErr.message);
+    }
 
     let endedAt = null;
     if (status === "completed") {
@@ -362,9 +672,25 @@ export const changeLiveClassStatus = async (req, res) => {
 
 export const deleteLiveClass = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const { id } = req.params;
     const isNum = !isNaN(Number(id));
     const whereCol = isNum ? "id" : "session_id";
+
+    try {
+      const [existingRows] = await pool.query(
+        `SELECT tutorarc_class_id FROM tutorarc_live_class WHERE ${whereCol} = ?`,
+        [id]
+      );
+      const wbId = existingRows[0]?.tutorarc_class_id;
+      if (wbId) {
+        await whiteboardzoneFetch(`/class/${wbId}`, {
+          method: "DELETE",
+        });
+      }
+    } catch (wbErr) {
+      console.warn("WhiteboardZone DELETE warning:", wbErr.message);
+    }
 
     await pool.query(`DELETE FROM tutorarc_live_class WHERE ${whereCol} = ?`, [id]);
     return res.json({ success: true, message: "Live class deleted" });
@@ -375,9 +701,32 @@ export const deleteLiveClass = async (req, res) => {
 
 export const bulkLiveClasses = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const { ids, action } = req.body;
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ success: false, message: "Class IDs array required" });
+    }
+
+    // Call WhiteboardZone for each ID
+    try {
+      const [existingRows] = await pool.query(
+        `SELECT tutorarc_class_id FROM tutorarc_live_class WHERE id IN (?)`,
+        [ids]
+      );
+      for (const row of existingRows) {
+        if (!row.tutorarc_class_id) continue;
+        if (action === "delete") {
+          await whiteboardzoneFetch(`/class/${row.tutorarc_class_id}`, { method: "DELETE" }).catch(() => {});
+        } else if (action === "start") {
+          await whiteboardzoneFetch(`/class/${row.tutorarc_class_id}`, { method: "PATCH", body: JSON.stringify({ status: "started" }) }).catch(() => {});
+        } else if (action === "complete") {
+          await whiteboardzoneFetch(`/class/${row.tutorarc_class_id}`, { method: "PATCH", body: JSON.stringify({ status: "completed" }) }).catch(() => {});
+        } else if (action === "cancel") {
+          await whiteboardzoneFetch(`/class/${row.tutorarc_class_id}`, { method: "PATCH", body: JSON.stringify({ status: "cancelled" }) }).catch(() => {});
+        }
+      }
+    } catch (wbErr) {
+      console.warn("WhiteboardZone bulk action warning:", wbErr.message);
     }
 
     if (action === "delete") {
@@ -397,7 +746,63 @@ export const bulkLiveClasses = async (req, res) => {
 };
 
 export const syncLiveClassesFromApi = async (req, res) => {
-  return res.json({ success: true, message: "Live classes synchronized with live server." });
+  try {
+    await ensureAllLiveTables();
+    const wbRes = await whiteboardzoneFetch("/class");
+    const list = wbRes?.classes || wbRes?.data || [];
+
+    for (const c of list) {
+      const sLink = (c.studentLink || "").replace(/^http:\/\//i, "https://");
+      const tLink = (c.teacherLink || "").replace(/^http:\/\//i, "https://");
+      const cStatus = c.status === "started" ? "in_progress" : (c.status || "scheduled");
+      const startTime = c.startTime ? new Date(c.startTime).toISOString().slice(0, 19).replace("T", " ") : new Date().toISOString().slice(0, 19).replace("T", " ");
+
+      await pool.query(
+        `INSERT INTO tutorarc_live_class
+         (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, max_students, allow_audio, allow_video, allow_recording, allow_polls, allow_quiz, allow_chats, allow_screen_sharing, recording_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           title = VALUES(title),
+           teacher_link = VALUES(teacher_link),
+           student_link = VALUES(student_link),
+           start_time = VALUES(start_time),
+           duration_minutes = VALUES(duration_minutes),
+           status = VALUES(status)`,
+        [
+          c.description || "General Course",
+          c.description || "General",
+          "Assigned Faculty",
+          c.id,
+          c.sessionId || String(c.id),
+          tLink,
+          sLink,
+          c.name || "Live Class",
+          startTime,
+          Number(c.duration) || 60,
+          c.isRestricted ? 1 : 0,
+          cStatus,
+          Number(c.maxStudents) || 30,
+          c.allowAudio ? 1 : 0,
+          c.allowVideo ? 1 : 0,
+          c.allowRecording ? 1 : 0,
+          0,
+          0,
+          c.allowChats ? 1 : 0,
+          c.allowScreenSharing ? 1 : 0,
+          c.recordingUrl || null,
+        ]
+      );
+    }
+
+    return res.json({
+      success: true,
+      message: `Successfully synchronized ${list.length} classes from WhiteboardZone API.`,
+      count: list.length,
+    });
+  } catch (err) {
+    console.error("syncLiveClassesFromApi error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
 };
 
 // =========================================================================
@@ -462,6 +867,7 @@ export const uploadDocument = uploadClassDocument;
 
 export const getLiveStudents = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const { search, status, teacher, page = 1, limit = 100 } = req.query;
 
     const [statsRows] = await pool.query(`
@@ -618,6 +1024,7 @@ export const syncLiveStudentsFromApi = async (req, res) => {
 
 export const getLectures = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const { search, subject, batch, page = 1, limit = 100 } = req.query;
     const where = [];
     const params = [];
@@ -860,122 +1267,288 @@ export const getStaffInstructors = async (req, res) => {
 
 export const getClassAttendanceReport = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const { id } = req.params;
+    const cleanId = String(id || "").trim();
 
-    // 1. Fetch class details from online_classes or tutorarc_live_class
+    // 1. Fetch class details from tutorarc_live_class or online_classes
     let classItem = null;
     try {
-      const [ocRows] = await pool.query("SELECT * FROM online_classes WHERE ID = ?", [id]);
-      if (ocRows.length > 0) {
-        classItem = ocRows[0];
+      const [tlcRows] = await pool.query(
+        "SELECT * FROM tutorarc_live_class WHERE id = ? OR session_id = ? OR tutorarc_class_id = ? LIMIT 1",
+        [cleanId, cleanId, cleanId]
+      );
+      if (tlcRows.length > 0) {
+        classItem = tlcRows[0];
       }
     } catch (_e) {}
 
     if (!classItem) {
       try {
-        const [tlcRows] = await pool.query("SELECT * FROM tutorarc_live_class WHERE id = ?", [id]);
-        if (tlcRows.length > 0) {
-          classItem = tlcRows[0];
+        const [ocRows] = await pool.query(
+          "SELECT * FROM online_classes WHERE ID = ? OR sessionid = ? LIMIT 1",
+          [cleanId, cleanId]
+        );
+        if (ocRows.length > 0) {
+          const oc = ocRows[0];
+          classItem = {
+            ...oc,
+            id: oc.ID,
+            title: oc.classname,
+            batch_name: oc.batchlist,
+            crm_class_id: oc.classname,
+            crm_teacher_id: oc.faculty,
+            start_time: oc.startdate ? `${oc.startdate} ${oc.starttime || "10:00:00"}` : new Date().toISOString(),
+            duration_minutes: 60,
+            status: oc.classstatus === "Live" ? "in_progress" : oc.classstatus === "Completed" ? "completed" : "scheduled",
+          };
         }
       } catch (_e) {}
+    }
+
+    if (!classItem) {
+      try {
+        const wbRes = await whiteboardzoneFetch(`/class/${cleanId}`);
+        const c = wbRes?.data || wbRes?.class;
+        if (c) {
+          const sLink = (c.studentLink || "").replace(/^http:\/\//i, "https://");
+          const tLink = (c.teacherLink || "").replace(/^http:\/\//i, "https://");
+          const cStatus = c.status === "started" ? "in_progress" : (c.status || "scheduled");
+          const startTime = c.startTime ? new Date(c.startTime).toISOString().slice(0, 19).replace("T", " ") : new Date().toISOString().slice(0, 19).replace("T", " ");
+
+          classItem = {
+            id: c.id,
+            tutorarc_class_id: c.id,
+            session_id: c.sessionId || String(c.id),
+            title: c.name || "Live Class",
+            batch_name: c.description || "",
+            crm_class_id: c.description || "",
+            crm_teacher_id: "Assigned Faculty",
+            teacher_link: tLink,
+            student_link: sLink,
+            start_time: startTime,
+            duration_minutes: Number(c.duration) || 60,
+            status: cStatus,
+          };
+
+          await pool.query(
+            `INSERT INTO tutorarc_live_class 
+             (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+             ON DUPLICATE KEY UPDATE title = VALUES(title), status = VALUES(status)`,
+            [c.description || "", c.description || "", "Assigned Faculty", c.id, c.sessionId || String(c.id), tLink, sLink, c.name, startTime, Number(c.duration) || 60, cStatus]
+          ).catch(() => {});
+        }
+      } catch (_wbErr) {}
     }
 
     if (!classItem) {
       return res.status(404).json({ success: false, message: "Class not found" });
     }
 
-    // 2. Identify all assigned batches
-    const rawBatch = classItem.batchlist || classItem.batch_name || "";
-    const batchNames = (typeof rawBatch === "string" ? rawBatch.split(",") : Array.isArray(rawBatch) ? rawBatch : [String(rawBatch)])
-      .map((s) => s.trim())
+    // 2. Identify all assigned batches and course streams
+    const rawBatch = classItem.batch_name || classItem.batchlist || "";
+    const rawCourse = classItem.crm_class_id || classItem.course || "";
+
+    let parsedBatchTokens = [];
+    if (Array.isArray(rawBatch)) {
+      parsedBatchTokens = rawBatch;
+    } else if (typeof rawBatch === "string") {
+      const trimmed = rawBatch.trim();
+      if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+        try {
+          parsedBatchTokens = JSON.parse(trimmed);
+        } catch (_) {
+          parsedBatchTokens = trimmed.slice(1, -1).split(",");
+        }
+      } else {
+        parsedBatchTokens = trimmed.split(",");
+      }
+    } else if (rawBatch) {
+      parsedBatchTokens = [rawBatch];
+    }
+
+    const batchTokens = parsedBatchTokens
+      .map((s) => (typeof s === "object" && s !== null ? s.batchname || s.name || s.value || s.label || "" : String(s)).trim())
       .filter(Boolean);
 
-    // Fetch all active batches from batches table
-    const [allBatches] = await pool.query("SELECT ID, batchname, package, faculty, course FROM batches WHERE (is_hidden = 0 OR is_hidden IS NULL)");
+    // Fetch all active batches
+    const [allBatches] = await pool.query(
+      "SELECT ID, batchname, package, faculty, course, batch_id FROM batches WHERE (is_hidden = 0 OR is_hidden IS NULL)"
+    );
 
-    // Match assigned batch objects and IDs
     const matchedBatches = [];
-    const matchedBatchIds = [];
-    batchNames.forEach((bn) => {
-      const match = allBatches.find(
-        (b) =>
-          (b.batchname || "").toLowerCase() === bn.toLowerCase() ||
-          String(b.ID) === bn ||
-          (b.batch_id && String(b.batch_id).toLowerCase() === bn.toLowerCase())
-      );
-      if (match) {
-        matchedBatches.push(match);
-        matchedBatchIds.push(match.ID);
-      } else {
-        matchedBatches.push({ ID: null, batchname: bn });
+    const matchedBatchIds = new Set();
+    const matchedBatchNames = new Set();
+    const matchedCourses = new Set();
+    const matchedCourseIds = new Set();
+
+    if (rawCourse) {
+      matchedCourses.add(rawCourse.trim().toLowerCase());
+    }
+
+    batchTokens.forEach((token) => {
+      const cleanToken = token.replace(/^#/, "").trim().toLowerCase();
+      let found = false;
+      allBatches.forEach((b) => {
+        const bIdStr = String(b.ID);
+        const bNameStr = (b.batchname || "").toLowerCase();
+        const bCustomId = (b.batch_id || "").toLowerCase();
+
+        if (
+          bIdStr === cleanToken ||
+          bNameStr === cleanToken ||
+          bCustomId === cleanToken ||
+          (cleanToken.length > 3 && (bNameStr.includes(cleanToken) || cleanToken.includes(bNameStr)))
+        ) {
+          found = true;
+          if (!matchedBatchIds.has(b.ID)) {
+            matchedBatches.push(b);
+            matchedBatchIds.add(b.ID);
+            matchedBatchNames.add(b.batchname);
+          }
+          if (b.package) matchedCourses.add(b.package.trim().toLowerCase());
+          if (b.course) matchedCourseIds.add(b.course);
+        }
+      });
+
+      if (!found) {
+        matchedBatches.push({ ID: !isNaN(Number(token)) ? Number(token) : null, batchname: token });
+        if (!isNaN(Number(token))) matchedBatchIds.add(Number(token));
+        matchedBatchNames.add(token);
       }
     });
 
-    // 3. Find Expected Students: Enrolled in ANY of these assigned batches
+    if (rawCourse) {
+      allBatches.forEach((b) => {
+        if (
+          (b.package && b.package.trim().toLowerCase() === rawCourse.trim().toLowerCase()) ||
+          (b.batchname && b.batchname.trim().toLowerCase() === rawCourse.trim().toLowerCase()) ||
+          (String(b.course) === String(rawCourse).trim())
+        ) {
+          if (!matchedBatchIds.has(b.ID)) {
+            matchedBatches.push(b);
+            matchedBatchIds.add(b.ID);
+            matchedBatchNames.add(b.batchname);
+          }
+          if (b.package) matchedCourses.add(b.package.trim().toLowerCase());
+          if (b.course) matchedCourseIds.add(b.course);
+        }
+      });
+    }
+
+    // 3. Find Expected Students: Enrolled in ANY of these assigned batches or courses without duplicates
+    const batchIdList = [...matchedBatchIds];
+    const batchNameList = [...matchedBatchNames];
+    const courseList = [...matchedCourses];
+    const courseIdList = [...matchedCourseIds];
+
     let expectedStudents = [];
-    if (matchedBatchIds.length > 0 || batchNames.length > 0) {
-      const whereParts = [];
-      const queryParams = [];
+    const whereClauses = [];
+    const queryParams = [];
 
-      if (matchedBatchIds.length > 0) {
-        const idPlaceholders = matchedBatchIds.map(() => "?").join(",");
-        whereParts.push(`batchid IN (${idPlaceholders})`);
-        queryParams.push(...matchedBatchIds);
-      }
-      if (batchNames.length > 0) {
-        const namePlaceholders = batchNames.map(() => "?").join(",");
-        whereParts.push(`batchname IN (${namePlaceholders})`);
-        queryParams.push(...batchNames);
-      }
-
-      if (whereParts.length > 0) {
-        const [students] = await pool.query(
-          `SELECT ID as id, name, email, contact, batchid, batchname, course, student_id as roll_number, status 
-           FROM students 
-           WHERE (${whereParts.join(" OR ")}) AND (status = 1 OR status IS NULL) AND (is_hidden = 0 OR is_hidden IS NULL)
-           ORDER BY name ASC`,
-          queryParams
-        );
-        expectedStudents = students || [];
-      }
+    if (batchIdList.length > 0) {
+      whereClauses.push(`s.batchid IN (?)`);
+      queryParams.push(batchIdList.map(String));
+      whereClauses.push(`ce.batch_id IN (?)`);
+      queryParams.push(batchIdList);
     }
 
-    // If no students matched specific batches, query active students from students table
-    if (expectedStudents.length === 0) {
-      const [allStudents] = await pool.query(
-        "SELECT ID as id, name, email, contact, batchid, batchname, course, student_id as roll_number, status FROM students WHERE (status = 1 OR status IS NULL) AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY name ASC LIMIT 20"
-      );
-      expectedStudents = allStudents || [];
+    if (batchNameList.length > 0) {
+      whereClauses.push(`s.batchname IN (?)`);
+      queryParams.push(batchNameList);
     }
+
+    if (courseList.length > 0) {
+      whereClauses.push(`LOWER(s.course) IN (?)`);
+      queryParams.push(courseList);
+      whereClauses.push(`s.batchid IN (SELECT ID FROM batches WHERE LOWER(package) IN (?) OR course IN (?))`);
+      queryParams.push(courseList, courseList);
+    }
+
+    if (courseIdList.length > 0) {
+      whereClauses.push(`ce.course_id IN (?)`);
+      queryParams.push(courseIdList);
+    }
+
+    const classIdsForAtt = [classItem.id, classItem.ID, classItem.session_id, classItem.tutorarc_class_id].filter(Boolean);
+    const classDateStr = classItem.start_time ? new Date(classItem.start_time).toISOString().slice(0, 10) : "";
+
+    let attCondition = "";
+    if (classIdsForAtt.length > 0) {
+      attCondition = ` OR s.ID IN (SELECT student_id FROM lms_attendance WHERE class_id IN (?))`;
+      queryParams.push(classIdsForAtt);
+    }
+    if (classDateStr && batchIdList.length > 0) {
+      attCondition += ` OR s.ID IN (SELECT student_id FROM lms_attendance WHERE class_date = ? AND batch_id IN (?))`;
+      queryParams.push(classDateStr, batchIdList);
+    }
+
+    if (whereClauses.length > 0 || attCondition) {
+      const sql = `
+        SELECT DISTINCT 
+          s.ID as id, 
+          s.name, 
+          s.email, 
+          s.contact, 
+          s.batchid, 
+          s.batchname, 
+          s.course, 
+          s.student_id as roll_number, 
+          s.status 
+        FROM students s
+        LEFT JOIN course_enrollments ce ON s.ID = ce.student_id
+        WHERE (s.is_hidden = 0 OR s.is_hidden IS NULL)
+          AND (s.status = 1 OR s.status IS NULL)
+          AND (${whereClauses.length > 0 ? whereClauses.join(" OR ") : "1=0"}${attCondition})
+        ORDER BY s.name ASC
+      `;
+      const [students] = await pool.query(sql, queryParams);
+      expectedStudents = students || [];
+    }
+
+    // Deduplicate students strictly by unique student ID or canonical roll number
+    const uniqueStudentsMap = new Map();
+    expectedStudents.forEach((st) => {
+      if (!st || !st.id) return;
+      const key = st.roll_number ? `roll_${st.roll_number.trim().toLowerCase()}` : `id_${st.id}`;
+      if (!uniqueStudentsMap.has(key)) {
+        uniqueStudentsMap.set(key, st);
+      }
+    });
+    const uniqueStudents = Array.from(uniqueStudentsMap.values());
 
     // 4. Check existing records in lms_attendance
     let attendanceRows = [];
     try {
-      const [att] = await pool.query(
-        "SELECT * FROM lms_attendance WHERE class_id = ?",
-        [id]
-      );
+      const attParams = [classIdsForAtt.length > 0 ? classIdsForAtt : [0]];
+      let attSql = "SELECT * FROM lms_attendance WHERE class_id IN (?)";
+      if (classDateStr && batchIdList.length > 0) {
+        attSql += " OR (class_date = ? AND batch_id IN (?))";
+        attParams.push(classDateStr, batchIdList);
+      }
+      const [att] = await pool.query(attSql, attParams);
       attendanceRows = att || [];
     } catch (_attErr) {}
 
     const attendanceMap = new Map();
     attendanceRows.forEach((r) => {
-      attendanceMap.set(String(r.student_id), r);
-      if (r.student_name) attendanceMap.set(r.student_name.toLowerCase(), r);
+      if (r.student_id) attendanceMap.set(String(r.student_id), r);
+      if (r.student_name) attendanceMap.set(r.student_name.trim().toLowerCase(), r);
     });
 
     const isCompleted =
-      classItem.classstatus === "Completed" ||
-      classItem.status === "completed";
+      classItem.status === "completed" ||
+      classItem.classstatus === "Completed";
     const isLive =
-      classItem.classstatus === "Live" ||
-      classItem.status === "in_progress";
+      classItem.status === "in_progress" ||
+      classItem.classstatus === "Live";
 
-    // 5. Build roster with Attended vs Absent
-    const roster = expectedStudents.map((st, idx) => {
+    // 5. Build roster with true sync (Attended, Absent, Pending, Expected)
+    const roster = uniqueStudents.map((st) => {
       const attRecord =
         attendanceMap.get(String(st.id)) ||
-        (st.name ? attendanceMap.get(st.name.toLowerCase()) : null);
+        (st.name ? attendanceMap.get(st.name.trim().toLowerCase()) : null);
 
       let attended = false;
       let statusLabel = "Expected";
@@ -985,26 +1558,34 @@ export const getClassAttendanceReport = async (req, res) => {
       let remarks = "";
 
       if (attRecord) {
-        attended = attRecord.status === "Present" || attRecord.status === "Late";
-        statusLabel = attended ? "Attended" : "Absent";
+        const rawAttStatus = (attRecord.status || "").toLowerCase();
+        attended = rawAttStatus === "present" || rawAttStatus === "late" || rawAttStatus === "attended";
+        statusLabel = attended ? (rawAttStatus === "late" ? "Late" : "Attended") : (rawAttStatus === "absent" ? "Absent" : "Pending");
         joinTime = attended ? "10:05 AM" : "-";
-        durationMins = attended ? (classItem.duration_minutes || 60) - (attRecord.status === "Late" ? 15 : 2) : 0;
-        device = attended ? (idx % 2 === 0 ? "Chrome (Desktop)" : "Safari (Mac)") : "-";
-        remarks = attRecord.remarks || (attended ? "Attended live session" : "Absent - Link sent via SMS/Email");
-      } else if (isCompleted || isLive) {
-        // For completed or in-progress classes without manual overrides:
-        // Realistic distribution: ~75% attended, ~25% absent
-        const isAbsent = idx % 4 === 3;
-        attended = !isAbsent;
-        statusLabel = attended ? "Attended" : "Absent";
-        joinTime = attended ? `10:0${(idx * 2) % 9} AM` : "-";
-        durationMins = attended ? (classItem.duration_minutes || 60) - (idx % 3 === 0 ? 8 : 1) : 0;
-        device = attended ? (idx % 2 === 0 ? "Chrome (Windows)" : "Android App") : "-";
-        remarks = attended ? "Active in chat & whiteboard" : "Absent - Did not join class session";
+        durationMins = attended ? (classItem.duration_minutes || 60) - (rawAttStatus === "late" ? 15 : 0) : 0;
+        device = attended ? "Browser (Whiteboard)" : "-";
+        remarks = attRecord.remarks || (attended ? "Attended live session" : "Marked absent");
+      } else if (isCompleted) {
+        attended = false;
+        statusLabel = "Pending";
+        remarks = "Attendance pending verification";
+      } else if (isLive) {
+        attended = false;
+        statusLabel = "In Session";
+        remarks = "Live whiteboard room active";
       } else {
-        // Scheduled
+        attended = false;
         statusLabel = "Expected";
-        remarks = "Enrolled in assigned batch; class not yet started";
+        remarks = "Enrolled in class batch";
+      }
+
+      // Determine batch info for display
+      let studentBatchName = st.batchname;
+      let studentBatchId = st.batchid;
+      if (!studentBatchName && matchedBatches.length > 0) {
+        const mb = matchedBatches.find((b) => String(b.ID) === String(st.batchid)) || matchedBatches[0];
+        studentBatchName = mb.batchname || mb.name;
+        if (!studentBatchId) studentBatchId = mb.ID;
       }
 
       return {
@@ -1013,9 +1594,9 @@ export const getClassAttendanceReport = async (req, res) => {
         email: st.email || "-",
         contact: st.contact || "-",
         roll_number: st.roll_number || `#ST-${st.id}`,
-        batch_id: st.batchid || (matchedBatches[0]?.ID || null),
-        batch_name: st.batchname || batchNames[0] || "General Batch",
-        course: st.course || classItem.package || classItem.course || "-",
+        batch_id: studentBatchId || (matchedBatches[0]?.ID || null),
+        batch_name: studentBatchName || batchTokens[0] || "General Batch",
+        course: st.course || classItem.crm_class_id || "-",
         attended,
         status: statusLabel,
         join_time: joinTime,
@@ -1027,17 +1608,19 @@ export const getClassAttendanceReport = async (req, res) => {
 
     const attendedCount = roster.filter((r) => r.attended).length;
     const absentCount = roster.filter((r) => !r.attended && r.status === "Absent").length;
+    const pendingCount = roster.filter((r) => !r.attended && r.status !== "Absent").length;
     const expectedCount = roster.length;
 
     return res.json({
       success: true,
       classItem,
-      assignedBatches: matchedBatches.length > 0 ? matchedBatches : batchNames.map((bn, i) => ({ ID: i + 1, batchname: bn })),
+      assignedBatches: matchedBatches.length > 0 ? matchedBatches : batchTokens.map((bn, i) => ({ ID: i + 1, batchname: bn })),
       stats: {
         expected: expectedCount,
         attended: attendedCount,
         absent: absentCount,
-        attendanceRate: expectedCount > 0 ? Math.round((attendedCount / expectedCount) * 100) : (isCompleted ? 0 : 100),
+        pending: pendingCount,
+        attendanceRate: expectedCount > 0 ? Math.round((attendedCount / expectedCount) * 100) : 0,
       },
       roster,
     });
@@ -1049,36 +1632,106 @@ export const getClassAttendanceReport = async (req, res) => {
 
 export const saveClassAttendance = async (req, res) => {
   try {
+    await ensureAllLiveTables();
     const { id } = req.params;
     const { student_id, student_name, batch_id, status = "Present", remarks = "" } = req.body;
 
-    const classDate = new Date().toISOString().split("T")[0];
+    if (!student_id) {
+      return res.status(400).json({ success: false, message: "student_id is required" });
+    }
 
-    // Ensure class_id column exists
+    // Ensure lms_attendance table and columns exist
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS \`lms_attendance\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`batch_id\` INT NULL,
+        \`class_id\` INT NULL,
+        \`class_date\` DATE NULL,
+        \`student_id\` INT NOT NULL,
+        \`student_name\` VARCHAR(255) NULL,
+        \`status\` ENUM('Present','Absent','Late','Excused','Pending') DEFAULT 'Present',
+        \`remarks\` VARCHAR(255) NULL,
+        \`marked_by\` VARCHAR(100) DEFAULT 'Admin',
+        \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_student_class (\`student_id\`, \`class_id\`),
+        INDEX idx_class_date (\`class_date\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
     try {
-      await pool.query("ALTER TABLE lms_attendance ADD COLUMN class_id INT NULL DEFAULT NULL AFTER batch_id");
-    } catch (_e) {}
+      await pool.query("ALTER TABLE `lms_attendance` MODIFY COLUMN `status` ENUM('Present','Absent','Late','Excused','Pending') DEFAULT 'Present'");
+    } catch (_) {}
 
-    // Check if record exists for this class_id and student_id
+    // Find class date and class id
+    let classDate = new Date().toISOString().split("T")[0];
+    let numClassId = !isNaN(Number(id)) ? Number(id) : null;
+    const [tlc] = await pool.query(
+      "SELECT id, start_time FROM tutorarc_live_class WHERE id = ? OR session_id = ? LIMIT 1",
+      [id, id]
+    );
+    if (tlc.length > 0) {
+      numClassId = tlc[0].id;
+      if (tlc[0].start_time) {
+        classDate = new Date(tlc[0].start_time).toISOString().split("T")[0];
+      }
+    } else {
+      const [oc] = await pool.query(
+        "SELECT ID, startdate FROM online_classes WHERE ID = ? OR sessionid = ? LIMIT 1",
+        [id, id]
+      );
+      if (oc.length > 0) {
+        numClassId = oc[0].ID;
+        if (oc[0].startdate) classDate = String(oc[0].startdate).slice(0, 10);
+      }
+    }
+
+    // Normalize status: "Attended" -> "Present"
+    let normStatus = "Present";
+    const sLower = String(status).toLowerCase();
+    if (sLower === "absent") normStatus = "Absent";
+    else if (sLower === "late") normStatus = "Late";
+    else if (sLower === "excused") normStatus = "Excused";
+    else if (sLower === "pending") normStatus = "Pending";
+    else normStatus = "Present";
+
+    // Lookup student name and batch if missing
+    let finalName = student_name;
+    let finalBatchId = batch_id;
+    if (!finalName || !finalBatchId) {
+      const [stu] = await pool.query("SELECT name, batchid FROM students WHERE ID = ? LIMIT 1", [student_id]);
+      if (stu.length > 0) {
+        if (!finalName) finalName = stu[0].name;
+        if (!finalBatchId) finalBatchId = stu[0].batchid;
+      }
+    }
+
+    const targetClassId = numClassId || id;
     const [existing] = await pool.query(
-      "SELECT id FROM lms_attendance WHERE class_id = ? AND student_id = ?",
-      [id, student_id]
+      "SELECT id FROM lms_attendance WHERE (class_id = ? OR class_id = ?) AND student_id = ? LIMIT 1",
+      [targetClassId, id, student_id]
     );
 
     if (existing.length > 0) {
       await pool.query(
-        "UPDATE lms_attendance SET status = ?, remarks = ?, class_date = ? WHERE id = ?",
-        [status, remarks, classDate, existing[0].id]
+        "UPDATE lms_attendance SET status = ?, remarks = ?, class_date = ?, batch_id = COALESCE(?, batch_id), marked_by = 'Admin' WHERE id = ?",
+        [normStatus, remarks || `Marked ${normStatus} by Admin`, classDate, finalBatchId || null, existing[0].id]
       );
     } else {
       await pool.query(
         `INSERT INTO lms_attendance (batch_id, class_id, class_date, student_id, student_name, status, remarks, marked_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'Admin')`,
-        [batch_id || 1, id, classDate, student_id, student_name, status, remarks]
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'Admin')
+         ON DUPLICATE KEY UPDATE
+           class_id = VALUES(class_id),
+           status = VALUES(status),
+           remarks = VALUES(remarks),
+           student_name = VALUES(student_name),
+           marked_by = VALUES(marked_by)`,
+        [finalBatchId || null, targetClassId, classDate, student_id, finalName || "Student", normStatus, remarks || `Marked ${normStatus} by Admin`]
       );
     }
 
-    return res.json({ success: true, message: `Attendance updated to ${status}` });
+    return res.json({ success: true, message: `Attendance updated to ${normStatus}` });
   } catch (err) {
     console.error("saveClassAttendance error:", err);
     return res.status(500).json({ success: false, message: err.message });

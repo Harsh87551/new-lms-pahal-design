@@ -1173,12 +1173,18 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     if (!confirmed) return;
 
     try {
-      await crmAPI.bulkBatches(selectedIds, actionText);
+      const newPublishedWeb = newStatus === 1 ? "Published" : "Unpublished";
+      await Promise.all(
+        selectedIds.map((id) =>
+          crmAPI.updateBatch(id, { status: newStatus, published_web: newPublishedWeb })
+        )
+      );
       showSuccess(`Updated status to ${actionText} for ${selectedIds.length} batch(es)`);
       setSelectedIds([]);
       await fetchBatches();
       if (onRefresh) onRefresh();
     } catch (err) {
+      console.error("Bulk batch status update error:", err);
       showError("Failed to update selected records");
     }
   };

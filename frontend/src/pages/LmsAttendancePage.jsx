@@ -631,19 +631,19 @@ export default function LmsAttendancePage() {
 
         {/* Status Legend Pill Bar */}
         <div className="att-legend-header-bar">
-          <div className="cv-legend-container">
-            <span className="cv-legend-title">STATUS:</span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot" style={{ backgroundColor: "#10b981" }} /> Present
+          <div className="att-legend-container">
+            <span className="att-legend-title">STATUS:</span>
+            <span className="att-legend-item">
+              <span className="att-legend-dot" style={{ backgroundColor: "#10b981" }} /> Present
             </span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot" style={{ backgroundColor: "#ef4444" }} /> Absent
+            <span className="att-legend-item">
+              <span className="att-legend-dot" style={{ backgroundColor: "#ef4444" }} /> Absent
             </span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot" style={{ backgroundColor: "#f59e0b" }} /> Late
+            <span className="att-legend-item">
+              <span className="att-legend-dot" style={{ backgroundColor: "#f59e0b" }} /> Late
             </span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot" style={{ backgroundColor: "#0284c7" }} /> Excused
+            <span className="att-legend-item">
+              <span className="att-legend-dot" style={{ backgroundColor: "#0284c7" }} /> Excused
             </span>
           </div>
 
@@ -733,7 +733,7 @@ export default function LmsAttendancePage() {
                         {/* Column 1: Index + Status Strip */}
                         <td className="col-idx-c">
                           <span
-                            className="cv-row-status-strip"
+                            className="att-row-status-strip"
                             style={{ backgroundColor: stripColor }}
                             title={`Status: ${currentStatus}`}
                           />

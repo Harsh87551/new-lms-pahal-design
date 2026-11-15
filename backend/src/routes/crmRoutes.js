@@ -93,6 +93,9 @@ import {
   unhideBatch,
   bulkHideBatches,
   bulkUnhideBatches,
+  bulkBatches,
+  getBatchReport,
+  saveBatchAttendance,
   hideStudent,
   unhideStudent,
   bulkHideStudents,
@@ -104,6 +107,8 @@ import {
   bulkPermanentDeleteBatches,
   permanentDeleteStudent,
   bulkPermanentDeleteStudents,
+  getCourseReport,
+  updateStudentAttendance,
 } from "../controllers/crmController.js";
 import {
   getLiveClasses,
@@ -146,6 +151,7 @@ router.post("/institutes/bulk", bulkInstitutesAction);
 router.get("/students", getStudents);
 router.post("/students", createStudent);
 router.get("/students/:id/report", getStudentReport);
+router.post("/students/:id/attendance", updateStudentAttendance);
 router.put("/students/:id", updateStudent);
 router.delete("/students/:id", deleteStudent);
 router.post("/students/:id/hide", hideStudent);
@@ -250,6 +256,7 @@ router.post("/settings/courses/:id/hide", hideCourse);
 router.post("/settings/courses/:id/unhide", unhideCourse);
 router.post("/settings/courses/bulk-hide", bulkHideCourses);
 router.post("/settings/courses/bulk-unhide", bulkUnhideCourses);
+router.get("/settings/courses/:id/report", getCourseReport);
 
 router.post("/settings/batches", createBatch);
 router.put("/settings/batches/:id", updateBatch);
@@ -258,6 +265,9 @@ router.post("/settings/batches/:id/hide", hideBatch);
 router.post("/settings/batches/:id/unhide", unhideBatch);
 router.post("/settings/batches/bulk-hide", bulkHideBatches);
 router.post("/settings/batches/bulk-unhide", bulkUnhideBatches);
+router.post("/settings/batches/bulk", bulkBatches);
+router.get("/settings/batches/:id/report", getBatchReport);
+router.post("/settings/batches/:id/attendance", saveBatchAttendance);
 
 // Centralized Hidden Items Routes
 router.get("/hidden-items", getHiddenItems);

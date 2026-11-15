@@ -454,7 +454,7 @@
   border-radius: 4px 4px 0 0;
 }
 
-.cv-legend-container {
+.att-legend-container {
   display: inline-flex;
   align-items: center;
   gap: 12px;
@@ -466,13 +466,13 @@
   color: #475569;
 }
 
-.cv-legend-title {
+.att-legend-title {
   font-weight: 700;
   color: #64748b;
   margin-right: 2px;
 }
 
-.cv-legend-item {
+.att-legend-item {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -480,7 +480,7 @@
   color: #334155;
 }
 
-.cv-legend-dot {
+.att-legend-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -563,7 +563,7 @@
   width: 42px;
 }
 
-.cv-row-status-strip {
+.att-row-status-strip {
   position: absolute;
   left: 2px;
   top: 50%;
