@@ -689,7 +689,7 @@ const LiveClassesHub = () => {
 
       if (res.data?.success) {
         setUploadProgress(100);
-        const genUrl = res.data.document_url || res.data.fileUrl || "";
+        const genUrl = res.data.url || res.data.fileUrl || res.data.document_url || res.data.file_url || "";
         setUploadedSuccessUrl(genUrl);
         setDocUrlInput(genUrl);
         setIsUploading(false);
@@ -768,7 +768,7 @@ const LiveClassesHub = () => {
 
       if (res.data?.success) {
         setDrawerUploadProgress(100);
-        const genUrl = res.data.document_url || res.data.fileUrl || "";
+        const genUrl = res.data.url || res.data.fileUrl || res.data.document_url || res.data.file_url || "";
         setLiveFormData((prev) => ({
           ...prev,
           document_url: genUrl,

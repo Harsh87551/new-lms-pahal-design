@@ -461,144 +461,146 @@ export const getStudentReport = async (req, res) => {
     const classMap = new Map();
     const attClassIds = attRows.map((a) => a.class_id).filter(Boolean);
 
-    // A. Query tutorarc_live_class (Live Whiteboard Classes)
-    const tlcWhere = [];
-    const tlcParams = [];
-    if (batchNames.length > 0) {
-      batchNames.forEach((bn) => {
-        tlcWhere.push("batch_name LIKE ?");
-        tlcParams.push(`%${bn}%`);
-      });
-    }
-    if (batchIds.length > 0) {
-      batchIds.forEach((bid) => {
-        tlcWhere.push("batch_name LIKE ?");
-        tlcParams.push(`%${bid}%`);
-      });
-    }
-    const studentCourses = [
-      ...new Set([
-        ...activeEnrollments.map((e) => e.course).filter(Boolean),
-        ...batchDetails.map((b) => b.package).filter(Boolean),
-      ]),
-    ];
-    if (studentCourses.length > 0) {
-      studentCourses.forEach((cName) => {
-        tlcWhere.push("crm_class_id LIKE ?");
-        tlcParams.push(`%${cName}%`);
-      });
-    }
-    if (attClassIds.length > 0) {
-      tlcWhere.push("id IN (?) OR session_id IN (?)");
-      tlcParams.push(attClassIds, attClassIds);
-    }
+    const parseBatchTokens = (rawBatch) => {
+      if (!rawBatch) return [];
+      let items = [];
+      if (Array.isArray(rawBatch)) items = rawBatch;
+      else if (typeof rawBatch === "string") {
+        const trimmed = rawBatch.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+          try { items = JSON.parse(trimmed); } catch (_) { items = trimmed.slice(1, -1).split(","); }
+        } else { items = trimmed.split(","); }
+      } else { items = [String(rawBatch)]; }
+      return items
+        .map((i) => typeof i === "object" && i !== null ? (i.batchname || i.name || i.value || String(i.ID || "")) : String(i))
+        .map((s) => s.replace(/^#/, "").trim().toLowerCase())
+        .filter(Boolean);
+    };
 
-    if (tlcWhere.length > 0) {
-      try {
-        const [tlcRows] = await pool.query(
-          `SELECT * FROM tutorarc_live_class WHERE (${tlcWhere.join(" OR ")}) ORDER BY start_time DESC`,
-          tlcParams
-        );
-        (tlcRows || []).forEach((c) => {
-          const sDate = c.start_time ? new Date(c.start_time).toISOString().slice(0, 10) : "";
-          const sTime = c.start_time
-            ? new Date(c.start_time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
-            : "10:00 AM";
-          const dur = c.duration_minutes || 60;
-          const key = c.session_id || `tlc-${c.id}`;
-          classMap.set(key, {
-            ID: c.id,
-            session_id: c.session_id,
-            classname: c.title,
-            topic: c.title,
-            faculty: c.crm_teacher_id || "Faculty Mentor",
-            class_date: sDate,
-            sessiontime: `${sTime} (${dur} mins)`,
-            classstatus: c.status === "in_progress" ? "Live" : c.status === "completed" ? "Completed" : "Scheduled",
-            rawStatus: c.status,
-            source: "live_class",
-          });
-        });
-      } catch (_tlcErr) {
-        console.warn("tutorarc_live_class query error:", _tlcErr?.message);
+    const studentBatchIds = new Set(
+      [
+        ...activeEnrollments.map((e) => String(e.batchid || "").trim()).filter(Boolean),
+        ...batchDetails.map((b) => String(b.ID || "").trim()).filter(Boolean),
+        ...batchDetails.map((b) => String(b.batch_id || "").trim()).filter(Boolean),
+      ].map((s) => s.toLowerCase())
+    );
+
+    const studentBatchNames = new Set(
+      [
+        ...activeEnrollments.map((e) => (e.batchname || "").trim()).filter(Boolean),
+        ...batchDetails.map((b) => (b.batchname || "").trim()).filter(Boolean),
+      ].map((s) => s.toLowerCase())
+    );
+
+    const studentCourses = new Set(
+      [
+        ...activeEnrollments.map((e) => (e.course || "").trim()).filter(Boolean),
+        ...batchDetails.map((b) => (b.package || "").trim()).filter(Boolean),
+      ].map((s) => s.toLowerCase())
+    );
+
+    const doesClassBelongToStudent = (classBatchRaw, classCourseRaw, classId, classSessionId) => {
+      // If student was explicitly marked in attendance for this class, always include
+      if (attClassIds.some((id) => String(id) === String(classId) || (classSessionId && String(id) === String(classSessionId)))) {
+        return true;
       }
+      const classTokens = parseBatchTokens(classBatchRaw);
+      if (classTokens.length > 0) {
+        return classTokens.some((token) => studentBatchIds.has(token) || studentBatchNames.has(token));
+      }
+      if (classCourseRaw) {
+        const cleanCourse = classCourseRaw.trim().toLowerCase();
+        if (studentCourses.has(cleanCourse)) return true;
+      }
+      return false;
+    };
+
+    // A. Query tutorarc_live_class (Live Whiteboard Classes)
+    try {
+      const [tlcRows] = await pool.query("SELECT * FROM tutorarc_live_class ORDER BY start_time DESC LIMIT 200");
+      (tlcRows || []).forEach((c) => {
+        if (!doesClassBelongToStudent(c.batch_name, c.crm_class_id, c.id, c.session_id)) {
+          return;
+        }
+        const sDate = c.start_time ? new Date(c.start_time).toISOString().slice(0, 10) : "";
+        const sTime = c.start_time
+          ? new Date(c.start_time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+          : "10:00 AM";
+        const dur = c.duration_minutes || 60;
+        const key = c.session_id || `tlc-${c.id}`;
+        classMap.set(key, {
+          ID: c.id,
+          session_id: c.session_id,
+          classname: c.title,
+          topic: c.title,
+          faculty: c.crm_teacher_id || "Faculty Mentor",
+          class_date: sDate,
+          sessiontime: `${sTime} (${dur} mins)`,
+          classstatus: c.status === "in_progress" ? "Live" : c.status === "completed" ? "Completed" : "Scheduled",
+          rawStatus: c.status,
+          source: "live_class",
+        });
+      });
+    } catch (_tlcErr) {
+      console.warn("tutorarc_live_class query error:", _tlcErr?.message);
     }
 
     // B. Query online_classes
-    let ocWhere = [];
-    let ocParams = [];
-    if (batchNames.length > 0) {
-      batchNames.forEach((bn) => {
-        ocWhere.push("batchlist LIKE ?");
-        ocParams.push(`%${bn}%`);
+    try {
+      const [ocRows] = await pool.query(
+        "SELECT * FROM online_classes WHERE (status != 0 OR status IS NULL) ORDER BY startdate DESC LIMIT 200"
+      );
+      (ocRows || []).forEach((c) => {
+        if (!doesClassBelongToStudent(c.batchlist, c.classname, c.ID, c.sessionid)) {
+          return;
+        }
+        const key = c.sessionid || `oc-${c.ID}`;
+        if (!classMap.has(key)) {
+          classMap.set(key, {
+            ID: c.ID,
+            session_id: c.sessionid,
+            classname: c.classname,
+            topic: c.classname,
+            faculty: c.faculty || "Faculty Mentor",
+            class_date: c.startdate ? String(c.startdate).slice(0, 10) : "",
+            sessiontime: c.starttime ? `${c.starttime} - ${c.endtime || "TBD"}` : "Regular Slot",
+            classstatus: c.classstatus || "Scheduled",
+            rawStatus: c.classstatus === "Live" ? "in_progress" : c.classstatus === "Completed" ? "completed" : "scheduled",
+            source: "online_class",
+          });
+        }
       });
-    }
-    if (batchIds.length > 0) {
-      batchIds.forEach((bid) => {
-        ocWhere.push("batchlist LIKE ?");
-        ocParams.push(`%${bid}%`);
-      });
-    }
-    if (attClassIds.length > 0) {
-      ocWhere.push("ID IN (?) OR sessionid IN (?)");
-      ocParams.push(attClassIds, attClassIds);
-    }
-
-    if (ocWhere.length > 0) {
-      try {
-        const [ocRows] = await pool.query(
-          `SELECT * FROM online_classes WHERE (status != 0 OR status IS NULL) AND (${ocWhere.join(" OR ")}) ORDER BY startdate DESC`,
-          ocParams
-        );
-        (ocRows || []).forEach((c) => {
-          const key = c.sessionid || `oc-${c.ID}`;
-          if (!classMap.has(key)) {
-            classMap.set(key, {
-              ID: c.ID,
-              session_id: c.sessionid,
-              classname: c.classname,
-              topic: c.classname,
-              faculty: c.faculty || "Faculty Mentor",
-              class_date: c.startdate ? String(c.startdate).slice(0, 10) : "",
-              sessiontime: c.starttime ? `${c.starttime} - ${c.endtime || "TBD"}` : "Regular Slot",
-              classstatus: c.classstatus || "Scheduled",
-              rawStatus: c.classstatus === "Live" ? "in_progress" : c.classstatus === "Completed" ? "completed" : "scheduled",
-              source: "online_class",
-            });
-          }
-        });
-      } catch (_cErr) {
-        console.warn("online_classes query failed:", _cErr?.message);
-      }
+    } catch (_cErr) {
+      console.warn("online_classes query failed:", _cErr?.message);
     }
 
     // C. Query classesschedule
-    if (batchNames.length > 0) {
-      try {
-        const [schedRows] = await pool.query(
-          `SELECT * FROM classesschedule WHERE (status != 0 OR status IS NULL) AND (${batchNames.map(() => "batch LIKE ?").join(" OR ")}) ORDER BY date DESC`,
-          batchNames.map((bn) => `%${bn}%`)
-        );
-        (schedRows || []).forEach((sc) => {
-          const key = sc.sessionid || `sc-${sc.id}`;
-          if (!classMap.has(key)) {
-            classMap.set(key, {
-              ID: `sc-${sc.id}`,
-              session_id: sc.sessionid,
-              classname: sc.headline || sc.subject,
-              topic: sc.subject || sc.headline,
-              faculty: "Faculty Mentor",
-              class_date: sc.date ? new Date(sc.date).toISOString().slice(0, 10) : "",
-              sessiontime: sc.time || "Regular Slot",
-              classstatus: "Completed",
-              rawStatus: "completed",
-              source: "schedule",
-            });
-          }
-        });
-      } catch (_scErr) {
-        console.warn("classesschedule query failed:", _scErr?.message);
-      }
+    try {
+      const [schedRows] = await pool.query(
+        "SELECT * FROM classesschedule WHERE (status != 0 OR status IS NULL) ORDER BY date DESC LIMIT 200"
+      );
+      (schedRows || []).forEach((sc) => {
+        if (!doesClassBelongToStudent(sc.batch, sc.subject || sc.headline, sc.id, sc.sessionid)) {
+          return;
+        }
+        const key = sc.sessionid || `sc-${sc.id}`;
+        if (!classMap.has(key)) {
+          classMap.set(key, {
+            ID: `sc-${sc.id}`,
+            session_id: sc.sessionid,
+            classname: sc.headline || sc.subject,
+            topic: sc.subject || sc.headline,
+            faculty: "Faculty Mentor",
+            class_date: sc.date ? new Date(sc.date).toISOString().slice(0, 10) : "",
+            sessiontime: sc.time || "Regular Slot",
+            classstatus: "Completed",
+            rawStatus: "completed",
+            source: "schedule",
+          });
+        }
+      });
+    } catch (_scErr) {
+      console.warn("classesschedule query failed:", _scErr?.message);
     }
 
     const consolidatedClasses = Array.from(classMap.values());

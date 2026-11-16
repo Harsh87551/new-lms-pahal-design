@@ -16,7 +16,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
-import { lmsAPI } from "../services/api";
+import { lmsAPI, API_BASE } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import "./CoursesView.css";
@@ -43,6 +43,13 @@ export default function LmsMaterialsPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadFileName, setUploadFileName] = useState("");
   const fileInputRef = useRef(null);
+
+  const resolveDocUrl = (url) => {
+    if (!url) return "";
+    if (url.startsWith("http://") || url.startsWith("https://")) return url;
+    const base = API_BASE ? API_BASE.replace(/\/api\/?$/, "") : window.location.origin;
+    return `${base}${url.startsWith("/") ? "" : "/"}${url}`;
+  };
 
   const fetchMaterials = async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -123,7 +130,7 @@ export default function LmsMaterialsPage() {
 
       if (res.data?.success) {
         setUploadProgress(100);
-        const genUrl = res.data.document_url || res.data.fileUrl || res.data.sharable_url || "";
+        const genUrl = res.data.url || res.data.fileUrl || res.data.document_url || res.data.file_url || res.data.sharable_url || "";
         setFormFileUrl(genUrl);
         if (res.data.file_size) setFormFileSize(res.data.file_size);
         if (res.data.file_type) setFormType(res.data.file_type);
@@ -141,9 +148,10 @@ export default function LmsMaterialsPage() {
 
   const handleCopyLink = (url, title = "Material") => {
     if (!url) return;
-    const fullUrl = url.startsWith("http")
+    const fullUrl = resolveDocUrl(url);
+    if (false) { const _unused = url.startsWith("http")
       ? url
-      : `${window.location.origin}${url.startsWith("/") ? "" : "/"}${url}`;
+      : `${window.location.origin}${url.startsWith("/") ? "" : "/"}${url}`; }
     navigator.clipboard.writeText(fullUrl);
     showSuccess(`Sharable link for "${title}" copied to clipboard! Ready to share across any site.`);
   };
@@ -330,7 +338,7 @@ export default function LmsMaterialsPage() {
                             <div>
                               {m.file_url ? (
                                 <a
-                                  href={m.file_url}
+                                  href={resolveDocUrl(m.file_url)}
                                   target="_blank"
                                   rel="noreferrer"
                                   style={{ fontWeight: "600", color: "#0f172a", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "4px" }}
@@ -368,7 +376,7 @@ export default function LmsMaterialsPage() {
                             {m.file_url && (
                               <>
                                 <a
-                                  href={m.file_url}
+                                  href={resolveDocUrl(m.file_url)}
                                   target="_blank"
                                   rel="noreferrer"
                                   title="Open & view document in new tab"
@@ -385,7 +393,7 @@ export default function LmsMaterialsPage() {
                                   <Copy size={11} /> Share
                                 </button>
                                 <a
-                                  href={m.file_url}
+                                  href={resolveDocUrl(m.file_url)}
                                   target="_blank"
                                   rel="noreferrer"
                                   download
@@ -532,7 +540,7 @@ export default function LmsMaterialsPage() {
                     {formFileUrl && (
                       <div style={{ marginTop: "6px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", fontSize: "11.5px" }}>
                         <a
-                          href={formFileUrl}
+                          href={resolveDocUrl(formFileUrl)}
                           target="_blank"
                           rel="noreferrer"
                           style={{ color: "#2563eb", display: "inline-flex", alignItems: "center", gap: "4px", fontWeight: 600, textDecoration: "none" }}

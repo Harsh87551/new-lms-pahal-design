@@ -843,11 +843,25 @@ export const uploadClassDocument = async (req, res) => {
           await pool.query(`UPDATE tutorarc_live_class SET document_url = ? WHERE ${col} = ?`, [fileUrl, classId]);
         }
 
+        const sizeInMb = (buffer.length / (1024 * 1024)).toFixed(1);
+        const ext = path.extname(originalName).replace(".", "").toLowerCase() || "pdf";
+        const protocol = req.headers["x-forwarded-proto"] || (req.secure ? "https" : "http");
+        const host = req.headers["x-forwarded-host"] || req.headers.host || "localhost:3009";
+        const absoluteUrl = `${protocol}://${host}${fileUrl}`;
+
         return res.json({
           success: true,
           message: "Document uploaded successfully",
-          url: fileUrl,
+          url: absoluteUrl,
+          fileUrl: absoluteUrl,
+          document_url: absoluteUrl,
+          file_url: absoluteUrl,
+          sharable_url: absoluteUrl,
+          relative_url: fileUrl,
           name: originalName,
+          file_name: originalName,
+          file_size: `${sizeInMb} MB`,
+          file_type: ext,
         });
       }
     }
@@ -1391,97 +1405,63 @@ export const getClassAttendanceReport = async (req, res) => {
       const cleanToken = token.replace(/^#/, "").trim().toLowerCase();
       let found = false;
       allBatches.forEach((b) => {
-        const bIdStr = String(b.ID);
-        const bNameStr = (b.batchname || "").toLowerCase();
-        const bCustomId = (b.batch_id || "").toLowerCase();
+        const bIdStr = String(b.ID).toLowerCase();
+        const bNameStr = (b.batchname || "").trim().toLowerCase();
+        const bCustomId = (b.batch_id || "").trim().toLowerCase();
 
-        if (
-          bIdStr === cleanToken ||
-          bNameStr === cleanToken ||
-          bCustomId === cleanToken ||
-          (cleanToken.length > 3 && (bNameStr.includes(cleanToken) || cleanToken.includes(bNameStr)))
-        ) {
+        // STRICT EXACT MATCHING (avoids false positives like 'demo' matching 'History Demo BATCH-104')
+        if (bIdStr === cleanToken || bNameStr === cleanToken || bCustomId === cleanToken) {
           found = true;
           if (!matchedBatchIds.has(b.ID)) {
             matchedBatches.push(b);
             matchedBatchIds.add(b.ID);
-            matchedBatchNames.add(b.batchname);
+            matchedBatchNames.add(b.batchname.trim().toLowerCase());
           }
-          if (b.package) matchedCourses.add(b.package.trim().toLowerCase());
-          if (b.course) matchedCourseIds.add(b.course);
         }
       });
 
       if (!found) {
-        matchedBatches.push({ ID: !isNaN(Number(token)) ? Number(token) : null, batchname: token });
-        if (!isNaN(Number(token))) matchedBatchIds.add(Number(token));
-        matchedBatchNames.add(token);
+        const numToken = !isNaN(Number(token)) ? Number(token) : null;
+        matchedBatches.push({ ID: numToken, batchname: token });
+        if (numToken) matchedBatchIds.add(numToken);
+        matchedBatchNames.add(cleanToken);
       }
     });
 
-    if (rawCourse) {
-      allBatches.forEach((b) => {
-        if (
-          (b.package && b.package.trim().toLowerCase() === rawCourse.trim().toLowerCase()) ||
-          (b.batchname && b.batchname.trim().toLowerCase() === rawCourse.trim().toLowerCase()) ||
-          (String(b.course) === String(rawCourse).trim())
-        ) {
-          if (!matchedBatchIds.has(b.ID)) {
-            matchedBatches.push(b);
-            matchedBatchIds.add(b.ID);
-            matchedBatchNames.add(b.batchname);
-          }
-          if (b.package) matchedCourses.add(b.package.trim().toLowerCase());
-          if (b.course) matchedCourseIds.add(b.course);
-        }
-      });
-    }
-
-    // 3. Find Expected Students: Enrolled in ANY of these assigned batches or courses without duplicates
     const batchIdList = [...matchedBatchIds];
     const batchNameList = [...matchedBatchNames];
-    const courseList = [...matchedCourses];
-    const courseIdList = [...matchedCourseIds];
 
     let expectedStudents = [];
     const whereClauses = [];
     const queryParams = [];
 
-    if (batchIdList.length > 0) {
-      whereClauses.push(`s.batchid IN (?)`);
-      queryParams.push(batchIdList.map(String));
-      whereClauses.push(`ce.batch_id IN (?)`);
-      queryParams.push(batchIdList);
-    }
-
-    if (batchNameList.length > 0) {
-      whereClauses.push(`s.batchname IN (?)`);
-      queryParams.push(batchNameList);
-    }
-
-    if (courseList.length > 0) {
-      whereClauses.push(`LOWER(s.course) IN (?)`);
-      queryParams.push(courseList);
-      whereClauses.push(`s.batchid IN (SELECT ID FROM batches WHERE LOWER(package) IN (?) OR course IN (?))`);
-      queryParams.push(courseList, courseList);
-    }
-
-    if (courseIdList.length > 0) {
-      whereClauses.push(`ce.course_id IN (?)`);
-      queryParams.push(courseIdList);
+    // If specific batches were assigned to the class, ONLY students in those batches are expected
+    if (batchIdList.length > 0 || batchNameList.length > 0) {
+      if (batchIdList.length > 0) {
+        whereClauses.push(`s.batchid IN (?)`);
+        queryParams.push(batchIdList.map(String));
+        whereClauses.push(`ce.batch_id IN (?)`);
+        queryParams.push(batchIdList);
+      }
+      if (batchNameList.length > 0) {
+        whereClauses.push(`LOWER(TRIM(s.batchname)) IN (?)`);
+        queryParams.push(batchNameList);
+      }
+    } else if (rawCourse && rawCourse.trim()) {
+      // ONLY when NO batch was specified (a class open to an entire course), query by course
+      const cleanCourse = rawCourse.trim().toLowerCase();
+      whereClauses.push(`LOWER(TRIM(s.course)) = ?`);
+      queryParams.push(cleanCourse);
+      whereClauses.push(`ce.course_id IN (SELECT ID FROM course WHERE LOWER(TRIM(coursename)) = ?)`);
+      queryParams.push(cleanCourse);
     }
 
     const classIdsForAtt = [classItem.id, classItem.ID, classItem.session_id, classItem.tutorarc_class_id].filter(Boolean);
-    const classDateStr = classItem.start_time ? new Date(classItem.start_time).toISOString().slice(0, 10) : "";
 
     let attCondition = "";
     if (classIdsForAtt.length > 0) {
       attCondition = ` OR s.ID IN (SELECT student_id FROM lms_attendance WHERE class_id IN (?))`;
       queryParams.push(classIdsForAtt);
-    }
-    if (classDateStr && batchIdList.length > 0) {
-      attCondition += ` OR s.ID IN (SELECT student_id FROM lms_attendance WHERE class_date = ? AND batch_id IN (?))`;
-      queryParams.push(classDateStr, batchIdList);
     }
 
     if (whereClauses.length > 0 || attCondition) {
