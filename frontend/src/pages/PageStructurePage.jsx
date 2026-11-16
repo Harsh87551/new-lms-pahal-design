@@ -25,6 +25,7 @@ import {
   Pencil,
   Power,
   Plus,
+  Trash2,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { lmsAPI } from "../services/api";
@@ -224,6 +225,10 @@ export default function PageStructurePage() {
     newSubUrl: "",
     newSubPermission: "",
   });
+
+  // State for editing a submenu directly inside the main menu modal
+  const [editingSubIdx, setEditingSubIdx] = useState(null);
+  const [editingSubData, setEditingSubData] = useState({ name: "", url: "", permission: "" });
 
   // Flat sidebar order computed from the current hierarchy
   const currentSidebarOrder = useMemo(() => {
@@ -596,6 +601,7 @@ export default function PageStructurePage() {
   };
 
   const handleCloseStructureModal = () => {
+    setEditingSubIdx(null);
     setStructureModal((prev) => ({ ...prev, isOpen: false }));
   };
 
@@ -678,6 +684,9 @@ export default function PageStructurePage() {
       if (type === "section" && nextHierarchy[secIdx]) {
         const sec = { ...nextHierarchy[secIdx] };
         sec.name = name.trim();
+        if (structureModal.item?.mainMenus) {
+          sec.mainMenus = structureModal.item.mainMenus;
+        }
         nextHierarchy[secIdx] = sec;
       } else if (type === "menu" && nextHierarchy[secIdx]?.mainMenus?.[menuIdx]) {
         const sec = { ...nextHierarchy[secIdx] };
@@ -685,7 +694,13 @@ export default function PageStructurePage() {
         const menu = { ...menus[menuIdx] };
         menu.name = name.trim();
         menu.url = url.trim() || "#";
-        menu.description = description.trim();
+        menu.description = description ? description.trim() : "";
+        if (permission !== undefined) {
+          menu.permission = permission.trim();
+        }
+        if (structureModal.item?.submenus) {
+          menu.submenus = structureModal.item.submenus;
+        }
         menus[menuIdx] = menu;
         sec.mainMenus = menus;
         nextHierarchy[secIdx] = sec;
@@ -874,6 +889,138 @@ export default function PageStructurePage() {
     }
 
     showToast("Submenu removed.");
+  };
+
+  const handleMoveMenuInSection = async (mIdx, direction) => {
+    const { secIdx } = structureModal;
+    const targetIdx = direction === "up" ? mIdx - 1 : mIdx + 1;
+    const currentMenus = structureModal.item?.mainMenus || [];
+    if (targetIdx < 0 || targetIdx >= currentMenus.length) return;
+
+    let updatedHierarchy = null;
+    setHierarchy((prev) => {
+      const next = [...prev];
+      const sec = { ...next[secIdx] };
+      const menus = [...sec.mainMenus];
+      const [moved] = menus.splice(mIdx, 1);
+      menus.splice(targetIdx, 0, moved);
+      sec.mainMenus = menus;
+      next[secIdx] = sec;
+      updatedHierarchy = next;
+      return next;
+    });
+
+    setStructureModal((prev) => {
+      const menus = [...(prev.item?.mainMenus || [])];
+      const [moved] = menus.splice(mIdx, 1);
+      menus.splice(targetIdx, 0, moved);
+      return {
+        ...prev,
+        item: { ...prev.item, mainMenus: menus },
+      };
+    });
+
+    if (updatedHierarchy) {
+      await persistNavigationState(updatedHierarchy, settingsOrder, inactiveSidebarItems, inactiveSettingsItems);
+    }
+  };
+
+  const handleMoveSubmenuInMenu = async (sIdx, direction) => {
+    const { secIdx, menuIdx } = structureModal;
+    const targetIdx = direction === "up" ? sIdx - 1 : sIdx + 1;
+    const currentSubs = structureModal.item?.submenus || [];
+    if (targetIdx < 0 || targetIdx >= currentSubs.length) return;
+
+    let updatedHierarchy = null;
+    setHierarchy((prev) => {
+      const next = [...prev];
+      const sec = { ...next[secIdx] };
+      const menus = [...sec.mainMenus];
+      const menu = { ...menus[menuIdx] };
+      const subs = [...(menu.submenus || [])];
+      const [moved] = subs.splice(sIdx, 1);
+      subs.splice(targetIdx, 0, moved);
+      menu.submenus = subs;
+      menus[menuIdx] = menu;
+      sec.mainMenus = menus;
+      next[secIdx] = sec;
+      updatedHierarchy = next;
+      return next;
+    });
+
+    setStructureModal((prev) => {
+      const subs = [...(prev.item?.submenus || [])];
+      const [moved] = subs.splice(sIdx, 1);
+      subs.splice(targetIdx, 0, moved);
+      return {
+        ...prev,
+        item: { ...prev.item, submenus: subs },
+      };
+    });
+
+    if (updatedHierarchy) {
+      await persistNavigationState(updatedHierarchy, settingsOrder, inactiveSidebarItems, inactiveSettingsItems);
+    }
+  };
+
+  const handleStartEditSubmenu = (sIdx, sub) => {
+    setEditingSubIdx(sIdx);
+    setEditingSubData({
+      name: sub.name || "",
+      url: sub.url || "",
+      permission: sub.permission || "",
+    });
+  };
+
+  const handleSaveSubmenuInline = async (sIdx) => {
+    const { secIdx, menuIdx } = structureModal;
+    if (!editingSubData.name.trim()) {
+      showWarning("Submenu name cannot be empty");
+      return;
+    }
+
+    let updatedHierarchy = null;
+    setHierarchy((prev) => {
+      const next = [...prev];
+      const sec = { ...next[secIdx] };
+      const menus = [...sec.mainMenus];
+      const menu = { ...menus[menuIdx] };
+      const subs = [...(menu.submenus || [])];
+      subs[sIdx] = {
+        ...subs[sIdx],
+        name: editingSubData.name.trim(),
+        url: editingSubData.url.trim() || "#",
+        permission: editingSubData.permission.trim(),
+      };
+      menu.submenus = subs;
+      menus[menuIdx] = menu;
+      sec.mainMenus = menus;
+      next[secIdx] = sec;
+      updatedHierarchy = next;
+      return next;
+    });
+
+    setStructureModal((prev) => {
+      const subs = [...(prev.item?.submenus || [])];
+      subs[sIdx] = {
+        ...subs[sIdx],
+        name: editingSubData.name.trim(),
+        url: editingSubData.url.trim() || "#",
+        permission: editingSubData.permission.trim(),
+      };
+      return {
+        ...prev,
+        item: { ...prev.item, submenus: subs },
+      };
+    });
+
+    setEditingSubIdx(null);
+
+    if (updatedHierarchy) {
+      await persistNavigationState(updatedHierarchy, settingsOrder, inactiveSidebarItems, inactiveSettingsItems);
+    }
+
+    showToast("Submenu updated.");
   };
 
   const handleDeleteHierarchyItem = async (type, item, secIdx, menuIdx = null, subIdx = null) => {
@@ -2153,7 +2300,7 @@ export default function PageStructurePage() {
                     </div>
                   )}
 
-                  {structureModal.type === "submenu" && (
+                  {(structureModal.type === "menu" || structureModal.type === "submenu") && (
                     <div className="exact-form-group">
                       <label style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>
                         Permission / Access Role (Optional)
@@ -2168,7 +2315,7 @@ export default function PageStructurePage() {
                             permission: e.target.value,
                           }))
                         }
-                        placeholder="e.g. courses.view or all"
+                        placeholder="e.g. classes:read or users:manage"
                       />
                     </div>
                   )}
@@ -2189,12 +2336,44 @@ export default function PageStructurePage() {
                         ) : (
                           structureModal.item.mainMenus.map((m, mIdx) => (
                             <div key={m.id || mIdx} className="nav-edit-sub-item-row">
-                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                <FolderOpen size={14} style={{ color: "#2563eb" }} />
-                                <div>
-                                  <div style={{ fontWeight: 600, color: "#1e293b" }}>{m.name}</div>
-                                  <div style={{ fontSize: "11px", color: "#64748b" }}>{m.url || "#"} • {m.submenus?.length || 0} submenus</div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1 }}>
+                                <FolderOpen size={14} style={{ color: "#2563eb", flexShrink: 0 }} />
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 600, color: "#1e293b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                    {m.name}
+                                  </div>
+                                  <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                    {m.url || "#"} • {m.submenus?.length || 0} submenus
+                                  </div>
                                 </div>
+                              </div>
+                              <div className="nav-edit-sub-item-actions">
+                                <button
+                                  type="button"
+                                  className="nav-edit-sub-btn"
+                                  disabled={mIdx === 0}
+                                  onClick={() => handleMoveMenuInSection(mIdx, "up")}
+                                  title="Move Up"
+                                >
+                                  <ChevronUp size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="nav-edit-sub-btn"
+                                  disabled={mIdx === ((structureModal.item?.mainMenus?.length || 1) - 1)}
+                                  onClick={() => handleMoveMenuInSection(mIdx, "down")}
+                                  title="Move Down"
+                                >
+                                  <ChevronDown size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="nav-edit-sub-btn delete"
+                                  onClick={() => handleRemoveMenuFromSection(mIdx)}
+                                  title="Remove Main Menu from Section"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
                               </div>
                             </div>
                           ))
@@ -2269,7 +2448,7 @@ export default function PageStructurePage() {
                         <span>Submenu Pages inside this Menu ({structureModal.item?.submenus?.length || 0})</span>
                       </div>
 
-                      {/* List existing submenus */}
+                      {/* List existing submenus with full edit, reorder & delete support */}
                       <div className="nav-edit-items-list">
                         {(structureModal.item?.submenus || []).length === 0 ? (
                           <div style={{ padding: "8px", fontSize: "12px", color: "#94a3b8", textAlign: "center" }}>
@@ -2278,13 +2457,111 @@ export default function PageStructurePage() {
                         ) : (
                           structureModal.item.submenus.map((s, sIdx) => (
                             <div key={s.id || sIdx} className="nav-edit-sub-item-row">
-                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                <FolderOpen size={14} style={{ color: "#0284c7" }} />
-                                <div>
-                                  <div style={{ fontWeight: 600, color: "#1e293b" }}>{s.name}</div>
-                                  <div style={{ fontSize: "11px", color: "#64748b" }}>{s.url || "#"} {s.permission ? `• [${s.permission}]` : ""}</div>
+                              {editingSubIdx === sIdx ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: "6px", width: "100%" }}>
+                                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
+                                    <input
+                                      type="text"
+                                      className="exact-form-input"
+                                      style={{ fontSize: "12px", padding: "4px 8px" }}
+                                      placeholder="Submenu Name"
+                                      value={editingSubData.name}
+                                      onChange={(e) =>
+                                        setEditingSubData((prev) => ({ ...prev, name: e.target.value }))
+                                      }
+                                    />
+                                    <input
+                                      type="text"
+                                      className="exact-form-input"
+                                      style={{ fontSize: "12px", padding: "4px 8px" }}
+                                      placeholder="Route / URL"
+                                      value={editingSubData.url}
+                                      onChange={(e) =>
+                                        setEditingSubData((prev) => ({ ...prev, url: e.target.value }))
+                                      }
+                                    />
+                                  </div>
+                                  <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                                    <input
+                                      type="text"
+                                      className="exact-form-input"
+                                      style={{ fontSize: "12px", padding: "4px 8px", flex: 1 }}
+                                      placeholder="Permission (optional)"
+                                      value={editingSubData.permission}
+                                      onChange={(e) =>
+                                        setEditingSubData((prev) => ({ ...prev, permission: e.target.value }))
+                                      }
+                                    />
+                                    <button
+                                      type="button"
+                                      className="nav-edit-sub-btn"
+                                      style={{ color: "#059669", borderColor: "#a7f3d0" }}
+                                      onClick={() => handleSaveSubmenuInline(sIdx)}
+                                      title="Save Submenu"
+                                    >
+                                      <Check size={13} strokeWidth={2.5} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="nav-edit-sub-btn"
+                                      onClick={() => setEditingSubIdx(null)}
+                                      title="Cancel"
+                                    >
+                                      <X size={13} />
+                                    </button>
+                                  </div>
                                 </div>
-                              </div>
+                              ) : (
+                                <>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1 }}>
+                                    <FolderOpen size={14} style={{ color: "#0284c7", flexShrink: 0 }} />
+                                    <div style={{ minWidth: 0 }}>
+                                      <div style={{ fontWeight: 600, color: "#1e293b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                        {s.name}
+                                      </div>
+                                      <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                        {s.url || "#"} {s.permission ? `• [${s.permission}]` : ""}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="nav-edit-sub-item-actions">
+                                    <button
+                                      type="button"
+                                      className="nav-edit-sub-btn"
+                                      disabled={sIdx === 0}
+                                      onClick={() => handleMoveSubmenuInMenu(sIdx, "up")}
+                                      title="Move Up"
+                                    >
+                                      <ChevronUp size={13} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="nav-edit-sub-btn"
+                                      disabled={sIdx === ((structureModal.item?.submenus?.length || 1) - 1)}
+                                      onClick={() => handleMoveSubmenuInMenu(sIdx, "down")}
+                                      title="Move Down"
+                                    >
+                                      <ChevronDown size={13} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="nav-edit-sub-btn"
+                                      onClick={() => handleStartEditSubmenu(sIdx, s)}
+                                      title="Edit Submenu Details"
+                                    >
+                                      <Pencil size={12} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="nav-edit-sub-btn delete"
+                                      onClick={() => handleRemoveSubmenuFromMenu(sIdx)}
+                                      title="Remove Submenu Page from Menu"
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </div>
+                                </>
+                              )}
                             </div>
                           ))
                         )}

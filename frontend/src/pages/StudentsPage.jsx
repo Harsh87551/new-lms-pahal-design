@@ -786,16 +786,40 @@ const StudentsPage = () => {
   };
 
   // Filter batches matching currently selected course in enrollment modal
-  const availableBatchesForCourse = useMemo(() => {
-    if (!newCourseName) return batchesList;
-    const q = newCourseName.trim().toLowerCase();
-    const matches = batchesList.filter((b) => {
-      const cName = (b.coursename || b.package || "").toLowerCase();
-      const cId = String(b.course || "");
-      return cName === q || cName.includes(q) || cId === q;
+  const getBatchesForCourse = useCallback((courseNameOrId, batches = batchesList, courses = coursesList) => {
+    if (!courseNameOrId) return [];
+    const q = String(courseNameOrId).trim().toLowerCase();
+    const foundCourse = (courses || []).find(
+      (c) => (c.name || "").trim().toLowerCase() === q || String(c.id) === q
+    );
+    const courseIdStr = foundCourse ? String(foundCourse.id) : "";
+    const courseNameStr = foundCourse ? (foundCourse.name || "").trim().toLowerCase() : q;
+
+    return (batches || []).filter((b) => {
+      const bCourseStr = String(b.course || "").trim();
+      const bCourseName = (b.coursename || "").trim().toLowerCase();
+      const bPackage = (b.package || "").trim().toLowerCase();
+
+      // 1. Direct course ID match (e.g. b.course === course.id)
+      if (courseIdStr && bCourseStr && bCourseStr === courseIdStr) return true;
+
+      // 2. Exact course name or package match
+      if (bCourseName && (bCourseName === courseNameStr || bCourseName === q)) return true;
+      if (bPackage && (bPackage === courseNameStr || bPackage === q)) return true;
+
+      // 3. Substring match for descriptive course names (length > 3)
+      if (courseNameStr.length > 3) {
+        if (bCourseName && (bCourseName.includes(courseNameStr) || courseNameStr.includes(bCourseName))) return true;
+        if (bPackage && (bPackage.includes(courseNameStr) || courseNameStr.includes(bPackage))) return true;
+      }
+
+      return false;
     });
-    return matches.length > 0 ? matches : batchesList;
-  }, [batchesList, newCourseName]);
+  }, [batchesList, coursesList]);
+
+  const availableBatchesForCourse = useMemo(() => {
+    return getBatchesForCourse(newCourseName, batchesList, coursesList);
+  }, [getBatchesForCourse, newCourseName, batchesList, coursesList]);
 
   // + Course Modal
   const openCourseModal = async (student) => {
@@ -838,23 +862,39 @@ const StudentsPage = () => {
       console.warn("Could not refresh settings for course modal:", fetchErr);
     }
 
-    const firstCourse = freshCourses[0]?.name || "";
-    setNewCourseName(firstCourse);
-    const matching = freshBatches.filter((b) => {
-      const c = (b.coursename || b.package || "").toLowerCase();
-      const cId = String(b.course || "");
-      return c === firstCourse.toLowerCase() || c.includes(firstCourse.toLowerCase()) || cId === firstCourse.toLowerCase();
-    });
-    const chosenBatch = matching[0] || freshBatches[0];
-    setNewBatchName(chosenBatch?.name || "");
+    // Determine candidate course: prefer a course the student has not yet taken
+    const studentSid = getCanonicalStudentId(student) || student.student_id;
+    const takenCourses = (students || []).filter(
+      (s) =>
+        (studentSid && getCanonicalStudentId(s) === studentSid) ||
+        (s.contact && student.contact && s.contact === student.contact) ||
+        (s.name && student.name && s.name.toLowerCase() === student.name.toLowerCase())
+    );
+    const enrolledCourseNames = new Set(
+      takenCourses.map((atc) => (atc.course || "").trim().toLowerCase()).filter(Boolean)
+    );
+    const candidateCourse =
+      freshCourses.find((c) => !enrolledCourseNames.has((c.name || "").trim().toLowerCase())) ||
+      freshCourses[0];
+    const initialCourseName = candidateCourse?.name || "";
+    setNewCourseName(initialCourseName);
 
-    const batchFee = chosenBatch?.fees || chosenBatch?.fee;
-    if (batchFee !== undefined && batchFee !== null && String(batchFee).trim() !== "" && Number(batchFee) > 0) {
-      setNewCourseFee(String(batchFee));
-    } else if (freshCourses[0]?.fee) {
-      setNewCourseFee(String(freshCourses[0].fee));
+    // Strictly match batches for this course ONLY - never pick batches belonging to other courses
+    const matching = getBatchesForCourse(initialCourseName, freshBatches, freshCourses);
+    if (matching.length > 0) {
+      const chosenBatch = matching[0];
+      setNewBatchName(chosenBatch.name);
+      const batchFee = chosenBatch.fees || chosenBatch.fee;
+      if (batchFee !== undefined && batchFee !== null && String(batchFee).trim() !== "" && Number(batchFee) > 0) {
+        setNewCourseFee(String(batchFee));
+      } else if (candidateCourse?.fee) {
+        setNewCourseFee(String(candidateCourse.fee));
+      } else {
+        setNewCourseFee("0");
+      }
     } else {
-      setNewCourseFee("0");
+      setNewBatchName("");
+      setNewCourseFee(String(candidateCourse?.fee || 0));
     }
     setNewPaidAmount("0");
   };
@@ -1153,6 +1193,8 @@ const StudentsPage = () => {
       list = list.filter((c) => c.attendanceStatus === "Absent");
     } else if (reportAttFilter === "late") {
       list = list.filter((c) => c.attendanceStatus === "Late");
+    } else if (reportAttFilter === "pending") {
+      list = list.filter((c) => c.attendanceStatus === "Pending");
     } else if (reportAttFilter === "upcoming") {
       list = list.filter((c) => c.attendanceStatus === "Upcoming" || !c.isConducted);
     }
@@ -2316,26 +2358,34 @@ const StudentsPage = () => {
                       <Select
                         options={[
                           { value: "", label: "Select New Course *" },
-                          ...coursesList.map((c) => ({ value: c.name, label: c.name })),
+                          ...coursesList.map((c) => {
+                            const isEnrolled = alreadyTakenCourses.some(
+                              (atc) => (atc.course || "").trim().toLowerCase() === (c.name || "").trim().toLowerCase()
+                            );
+                            return {
+                              value: c.name,
+                              label: isEnrolled ? `${c.name} (Already Enrolled)` : c.name,
+                            };
+                          }),
                         ]}
                         value={
                           newCourseName
-                            ? { value: newCourseName, label: newCourseName }
+                            ? {
+                                value: newCourseName,
+                                label: alreadyTakenCourses.some(
+                                  (atc) => (atc.course || "").trim().toLowerCase() === newCourseName.trim().toLowerCase()
+                                )
+                                  ? `${newCourseName} (Already Enrolled)`
+                                  : newCourseName,
+                              }
                             : { value: "", label: "Select New Course *" }
                         }
                         onChange={(opt) => {
                           const chosen = opt ? opt.value : "";
                           setNewCourseName(chosen);
-                          const foundCourse = coursesList.find((c) => c.name === chosen);
-                          const matching = batchesList.filter((b) => {
-                            const cName = (b.coursename || b.package || "").toLowerCase();
-                            const cId = String(b.course || "");
-                            return (
-                              cName === chosen.toLowerCase() ||
-                              cName.includes(chosen.toLowerCase()) ||
-                              cId === chosen.toLowerCase()
-                            );
-                          });
+                          const foundCourse = coursesList.find((c) => (c.name || "").trim().toLowerCase() === chosen.trim().toLowerCase());
+                          const matching = getBatchesForCourse(chosen, batchesList, coursesList);
+
                           if (matching.length > 0) {
                             const firstMatchedBatch = matching[0];
                             setNewBatchName(firstMatchedBatch.name);
@@ -2348,6 +2398,7 @@ const StudentsPage = () => {
                               setNewCourseFee("0");
                             }
                           } else {
+                            // No batches available under this course - strictly clear batch selection
                             setNewBatchName("");
                             if (foundCourse && foundCourse.fee) {
                               setNewCourseFee(String(foundCourse.fee));
@@ -2363,22 +2414,64 @@ const StudentsPage = () => {
                     </div>
 
                     <div className="drawer-form-group">
-                      <label className="drawer-form-label">Batch Name</label>
+                      <label className="drawer-form-label">
+                        Batch Name
+                        {newCourseName && (
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: "normal",
+                              color: availableBatchesForCourse.length > 0 ? "#16a34a" : "#dc2626",
+                              marginLeft: "6px",
+                            }}
+                          >
+                            {availableBatchesForCourse.length > 0
+                              ? `(${availableBatchesForCourse.length} batch${availableBatchesForCourse.length > 1 ? "es" : ""} available)`
+                              : "(No batches under this course)"}
+                          </span>
+                        )}
+                      </label>
                       <Select
-                        options={[
-                          { value: "", label: "Select Batch" },
-                          ...availableBatchesForCourse.map((b) => ({ value: b.name, label: b.name })),
-                        ]}
+                        options={
+                          availableBatchesForCourse.length > 0
+                            ? [
+                                { value: "", label: "Select Batch" },
+                                ...availableBatchesForCourse.map((b) => ({ value: b.name, label: b.name })),
+                              ]
+                            : [
+                                {
+                                  value: "",
+                                  label: newCourseName
+                                    ? "No batches available for this course"
+                                    : "Select a course first",
+                                },
+                              ]
+                        }
                         value={
                           newBatchName
                             ? { value: newBatchName, label: newBatchName }
-                            : { value: "", label: "Select Batch" }
+                            : availableBatchesForCourse.length > 0
+                            ? { value: "", label: "Select Batch" }
+                            : {
+                                value: "",
+                                label: newCourseName
+                                  ? "No batches available for this course"
+                                  : "Select a course first",
+                              }
                         }
                         onChange={(opt) => {
                           const bName = opt ? opt.value : "";
                           setNewBatchName(bName);
-                          if (!bName) return;
-                          const foundBatch = batchesList.find(
+                          if (!bName) {
+                            const foundCourse = coursesList.find(
+                              (c) => (c.name || "").trim().toLowerCase() === (newCourseName || "").trim().toLowerCase()
+                            );
+                            if (foundCourse && foundCourse.fee) {
+                              setNewCourseFee(String(foundCourse.fee));
+                            }
+                            return;
+                          }
+                          const foundBatch = availableBatchesForCourse.find(
                             (b) => b.name === bName || String(b.id) === bName
                           );
                           if (foundBatch) {
@@ -2401,14 +2494,23 @@ const StudentsPage = () => {
                         styles={standard38SelectStyles}
                         menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
                       />
+                      {newCourseName && availableBatchesForCourse.length === 0 && (
+                        <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>
+                          ℹ️ No batches have been created under {newCourseName} yet. The student will be registered in this course directly.
+                        </div>
+                      )}
                     </div>
 
                     <div className="drawer-form-group">
                       <label className="drawer-form-label">
                         Course Fee (₹)
-                        {newBatchName && (
+                        {newBatchName ? (
                           <span style={{ fontSize: "11px", fontWeight: "normal", color: "#16a34a", marginLeft: "6px" }}>
                             (Dynamic Batch Fee)
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: "11px", fontWeight: "normal", color: "#64748b", marginLeft: "6px" }}>
+                            (Standard Course Fee)
                           </span>
                         )}
                       </label>
@@ -2932,6 +3034,17 @@ const StudentsPage = () => {
                         <button
                           type="button"
                           className={`batch-filter-chip ${
+                            reportAttFilter === "pending" ? "batch-filter-chip-active" : ""
+                          }`}
+                          onClick={() => setReportAttFilter("pending")}
+                        >
+                          ● Pending (
+                          {reportData?.classes?.filter((c) => c.attendanceStatus === "Pending").length ?? 0}
+                          )
+                        </button>
+                        <button
+                          type="button"
+                          className={`batch-filter-chip ${
                             reportAttFilter === "upcoming" ? "batch-filter-chip-active" : ""
                           }`}
                           onClick={() => setReportAttFilter("upcoming")}
@@ -3006,6 +3119,7 @@ const StudentsPage = () => {
                                   const isPresent = c.attendanceStatus === "Present";
                                   const isAbsent = c.attendanceStatus === "Absent";
                                   const isLate = c.attendanceStatus === "Late";
+                                  const isPending = c.attendanceStatus === "Pending";
                                   const isPreAdmission = c.attendanceStatus === "Pre-Admission";
 
                                   return (
@@ -3091,6 +3205,21 @@ const StudentsPage = () => {
                                             }}
                                           >
                                             <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#d97706", marginRight: "4px" }} /> Late
+                                          </span>
+                                        ) : isPending ? (
+                                          <span
+                                            className="cv-status-pill"
+                                            style={{
+                                              background: "#fff7ed",
+                                              color: "#c2410c",
+                                              borderColor: "#fed7aa",
+                                              padding: "4px 10px",
+                                              fontSize: "11.5px",
+                                              fontWeight: 700,
+                                            }}
+                                            title="Attendance pending verification"
+                                          >
+                                            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#ea580c", marginRight: "4px" }} /> Pending
                                           </span>
                                         ) : isPreAdmission ? (
                                           <span

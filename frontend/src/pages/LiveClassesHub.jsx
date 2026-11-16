@@ -573,7 +573,11 @@ const LiveClassesHub = () => {
     );
     if (!confirmed) return;
     try {
-      await crmAPI.deleteLiveClass(row.id || row.session_id);
+      const deleteId = row.tutorarc_class_id || row.id || row.session_id;
+      await crmAPI.deleteLiveClass(deleteId);
+      if (row.session_id && String(row.session_id) !== String(deleteId)) {
+        await crmAPI.deleteLiveClass(row.session_id).catch(() => {});
+      }
       showSuccess("Live class deleted successfully.");
       fetchLiveClasses();
     } catch (err) {
@@ -595,7 +599,8 @@ const LiveClassesHub = () => {
     if (!confirmed) return;
 
     try {
-      await crmAPI.bulkLiveClasses(selectedLiveIds, action);
+      const normAction = action === "Delete" ? "delete" : action === "ON" ? "start" : "cancel";
+      await crmAPI.bulkLiveClasses(selectedLiveIds, normAction);
       showSuccess(`Selected classes updated successfully.`);
       setSelectedLiveIds([]);
       fetchLiveClasses();
@@ -656,9 +661,9 @@ const LiveClassesHub = () => {
   // Document Attachment & Upload Handlers
   const openAttachModal = (classRow) => {
     setAttachClass(classRow);
-    const currentUrl = classRow.document_url || "";
+    const currentUrl = (classRow?.document_url || reportDetails?.classItem?.document_url || classReportModal?.classItem?.document_url || "").trim();
     setDocUrlInput(currentUrl);
-    setUploadedSuccessUrl("");
+    setUploadedSuccessUrl(currentUrl);
     setUploadProgress(0);
     setIsUploading(false);
     setAttachTab(currentUrl.startsWith("http") ? "drive" : "upload");
@@ -679,8 +684,14 @@ const LiveClassesHub = () => {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      if (attachClass?.id) {
-        formData.append("classId", attachClass.id);
+      const classIdVal = attachClass?.id || attachClass?.tutorarc_class_id || attachClass?.ID;
+      const sessionIdVal = attachClass?.session_id || attachClass?.sessionId;
+      if (classIdVal) {
+        formData.append("classId", classIdVal);
+        formData.append("class_id", classIdVal);
+      }
+      if (sessionIdVal) {
+        formData.append("session_id", sessionIdVal);
       }
 
       const res = await crmAPI.uploadClassDocument(formData, (percent) => {
@@ -689,11 +700,43 @@ const LiveClassesHub = () => {
 
       if (res.data?.success) {
         setUploadProgress(100);
-        const genUrl = res.data.url || res.data.fileUrl || res.data.document_url || res.data.file_url || "";
+        const genUrl = (res.data.url || res.data.fileUrl || res.data.document_url || res.data.file_url || "").trim();
         setUploadedSuccessUrl(genUrl);
         setDocUrlInput(genUrl);
         setIsUploading(false);
-        showSuccess("File uploaded! Document URL generated successfully.");
+        showSuccess("File uploaded! Document attached successfully.");
+
+        // Immediately auto-persist to backend if class info is available
+        const classIdToUpdate = classIdVal || sessionIdVal;
+        if (classIdToUpdate && genUrl) {
+          crmAPI.updateLiveClass(classIdToUpdate, {
+            ...attachClass,
+            session_id: sessionIdVal,
+            tutorarc_class_id: attachClass?.tutorarc_class_id || classIdVal,
+            document_url: genUrl,
+          }).catch(console.error);
+        }
+
+        // Immediately update all states in memory so report modal and table card reflect it instantly
+        setLiveClasses((prev) =>
+          prev.map((c) =>
+            String(c.id) === String(classIdVal) ||
+            String(c.session_id) === String(sessionIdVal) ||
+            (c.tutorarc_class_id && String(c.tutorarc_class_id) === String(classIdVal))
+              ? { ...c, document_url: genUrl }
+              : c
+          )
+        );
+        setClassReportModal((prev) =>
+          prev?.classItem
+            ? { ...prev, classItem: { ...prev.classItem, document_url: genUrl } }
+            : prev
+        );
+        setReportDetails((prev) =>
+          prev
+            ? { ...prev, classItem: { ...(prev.classItem || {}), document_url: genUrl } }
+            : prev
+        );
       } else {
         setIsUploading(false);
         showError(res.data?.message || "Failed to upload document");
@@ -708,18 +751,46 @@ const LiveClassesHub = () => {
     if (!attachClass) return;
 
     try {
-      const res = await crmAPI.updateLiveClass(attachClass.id, {
+      const classId = attachClass.id || attachClass.session_id || attachClass.tutorarc_class_id || attachClass.ID;
+      const cleanDocUrl = docUrlInput.trim();
+      const res = await crmAPI.updateLiveClass(classId, {
         ...attachClass,
-        document_url: docUrlInput.trim(),
+        session_id: attachClass.session_id,
+        tutorarc_class_id: attachClass.tutorarc_class_id || attachClass.id,
+        document_url: cleanDocUrl,
       });
 
       if (res.data?.success) {
         showSuccess(
-          docUrlInput.trim()
+          cleanDocUrl
             ? "Class document updated successfully!"
             : "Class document detached."
         );
         setAttachModalOpen(false);
+
+        // Immediately sync local liveClasses table state
+        setLiveClasses((prev) =>
+          prev.map((c) =>
+            String(c.id) === String(classId) ||
+            String(c.session_id) === String(attachClass.session_id) ||
+            (attachClass.tutorarc_class_id && String(c.tutorarc_class_id) === String(attachClass.tutorarc_class_id))
+              ? { ...c, document_url: cleanDocUrl }
+              : c
+          )
+        );
+
+        // Immediately sync classReportModal and reportDetails state
+        setClassReportModal((prev) =>
+          prev?.classItem
+            ? { ...prev, classItem: { ...prev.classItem, document_url: cleanDocUrl } }
+            : prev
+        );
+        setReportDetails((prev) =>
+          prev
+            ? { ...prev, classItem: { ...(prev.classItem || {}), document_url: cleanDocUrl } }
+            : prev
+        );
+
         fetchLiveClasses();
       } else {
         showError(res.data?.message || "Failed to update document");
@@ -737,12 +808,34 @@ const LiveClassesHub = () => {
     if (!confirmed) return;
 
     try {
-      const res = await crmAPI.updateLiveClass(row.id, {
+      const classId = row.id || row.session_id || row.tutorarc_class_id || row.ID;
+      const res = await crmAPI.updateLiveClass(classId, {
         ...row,
+        session_id: row.session_id,
+        tutorarc_class_id: row.tutorarc_class_id || row.id,
         document_url: "",
       });
       if (res.data?.success) {
         showSuccess("Document detached successfully.");
+        setLiveClasses((prev) =>
+          prev.map((c) =>
+            String(c.id) === String(classId) ||
+            String(c.session_id) === String(row.session_id) ||
+            (row.tutorarc_class_id && String(c.tutorarc_class_id) === String(row.tutorarc_class_id))
+              ? { ...c, document_url: "" }
+              : c
+          )
+        );
+        setClassReportModal((prev) =>
+          prev?.classItem
+            ? { ...prev, classItem: { ...prev.classItem, document_url: "" } }
+            : prev
+        );
+        setReportDetails((prev) =>
+          prev
+            ? { ...prev, classItem: { ...(prev.classItem || {}), document_url: "" } }
+            : prev
+        );
         fetchLiveClasses();
       } else {
         showError(res.data?.message || "Failed to remove document");
@@ -791,7 +884,7 @@ const LiveClassesHub = () => {
   // Helper to resolve batch name, batch list and course name for a live class row
   const getBatchAndCourse = (row) => {
     let rawBatch = row.batch_name || row.batch || "";
-    let courseName = row.crm_class_id || row.course || "";
+    let rawCourse = row.crm_class_id || row.course || "";
 
     let batchList = rawBatch
       ? (typeof rawBatch === "string"
@@ -799,8 +892,55 @@ const LiveClassesHub = () => {
           : Array.isArray(rawBatch) ? rawBatch : [String(rawBatch)])
       : [];
 
+    let courseName = "";
+
+    // 1. Check if rawCourse is an actual course in courses directory
+    const cleanRawCourse = String(rawCourse || "").trim().toLowerCase();
+    const exactCourse = (courses || []).find(
+      (c) =>
+        (c.coursename && c.coursename.trim().toLowerCase() === cleanRawCourse) ||
+        String(c.ID) === cleanRawCourse
+    );
+    if (exactCourse) {
+      courseName = exactCourse.coursename;
+    }
+
+    // 2. If not matched, derive true stream from assigned batches
+    if (!courseName && batchList.length > 0) {
+      for (const bn of batchList) {
+        const cleanBn = bn
+          .replace(/\(batch\s*id:?\s*#?\d+\)/i, "")
+          .replace(/\(copy\)/i, "")
+          .replace(/^#\d+\s*/, "")
+          .replace(/^#/, "")
+          .trim()
+          .toLowerCase();
+
+        const matchedBatch = (batches || []).find((b) => {
+          const bName = (b.batchname || "").trim().toLowerCase();
+          const bId = String(b.ID);
+          return (
+            bName === cleanBn ||
+            bId === cleanBn ||
+            (cleanBn.length > 3 && bName.includes(cleanBn)) ||
+            (cleanBn.length > 3 && cleanBn.includes(bName))
+          );
+        });
+
+        if (matchedBatch) {
+          courseName = matchedBatch.coursename || matchedBatch.package || "";
+          if (courseName) break;
+        }
+      }
+    }
+
+    // 3. Fallback: if rawCourse doesn't just duplicate the batch list, use it
+    if (!courseName && rawCourse && !batchList.some((b) => b.toLowerCase() === cleanRawCourse)) {
+      courseName = rawCourse;
+    }
+
     if (batchList.length === 0 && courseName) {
-      const matchedBatch = batches.find(
+      const matchedBatch = (batches || []).find(
         (b) =>
           b.coursename?.toLowerCase() === courseName.toLowerCase() ||
           b.package?.toLowerCase() === courseName.toLowerCase() ||
@@ -810,15 +950,6 @@ const LiveClassesHub = () => {
         batchList.push(matchedBatch.batchname);
       } else {
         batchList.push(`${courseName} Batch`);
-      }
-    }
-
-    if (!courseName && batchList.length > 0) {
-      const matchedBatch = batches.find(
-        (b) => b.batchname?.toLowerCase() === batchList[0].toLowerCase()
-      );
-      if (matchedBatch) {
-        courseName = matchedBatch.coursename || matchedBatch.package || "";
       }
     }
 
@@ -840,9 +971,20 @@ const LiveClassesHub = () => {
     setReportBatchFilter("all");
     setReportLoading(true);
     try {
-      const res = await crmAPI.getClassAttendanceReport(row.id || row.ID);
+      const classIdToFetch = row.id || row.tutorarc_class_id || row.session_id || row.ID;
+      const res = await crmAPI.getClassAttendanceReport(classIdToFetch);
       if (res.data?.success) {
         setReportDetails(res.data);
+        if (res.data.classItem) {
+          setClassReportModal((prev) => ({
+            ...prev,
+            classItem: {
+              ...(prev.classItem || {}),
+              ...res.data.classItem,
+              document_url: res.data.classItem.document_url || prev.classItem?.document_url || null,
+            },
+          }));
+        }
       }
     } catch (err) {
       console.error("Failed to load class report:", err);
@@ -860,8 +1002,12 @@ const LiveClassesHub = () => {
       if (reportFilterTab === "absent" && (st.attended || st.status !== "Absent")) return false;
 
       // Batch filter
-      if (reportBatchFilter !== "all" && st.batch_name?.toLowerCase() !== reportBatchFilter.toLowerCase()) {
-        return false;
+      if (reportBatchFilter !== "all") {
+        const sel = reportBatchFilter.trim().toLowerCase();
+        const stdB = (st.batch_name || "").trim().toLowerCase();
+        if (stdB !== sel && !stdB.includes(sel) && !sel.includes(stdB)) {
+          return false;
+        }
       }
 
       // Search query
@@ -871,8 +1017,9 @@ const LiveClassesHub = () => {
         const matchesEmail = (st.email || "").toLowerCase().includes(q);
         const matchesRoll = (st.roll_number || "").toLowerCase().includes(q);
         const matchesBatch = (st.batch_name || "").toLowerCase().includes(q);
+        const matchesCourse = (st.course || "").toLowerCase().includes(q);
         const matchesContact = String(st.contact || "").includes(q);
-        if (!matchesName && !matchesEmail && !matchesRoll && !matchesBatch && !matchesContact) {
+        if (!matchesName && !matchesEmail && !matchesRoll && !matchesBatch && !matchesCourse && !matchesContact) {
           return false;
         }
       }
@@ -962,12 +1109,14 @@ const LiveClassesHub = () => {
       });
       const attendedCount = nextRoster.filter((r) => r.attended).length;
       const absentCount = nextRoster.filter((r) => !r.attended && r.status === "Absent").length;
+      const pendingCount = nextRoster.filter((r) => !r.attended && r.status !== "Absent").length;
       return {
         ...prev,
         stats: {
           ...prev.stats,
           attended: attendedCount,
           absent: absentCount,
+          pending: pendingCount,
           attendanceRate: prev.roster.length > 0 ? Math.round((attendedCount / prev.roster.length) * 100) : 0,
         },
         roster: nextRoster,
@@ -3561,7 +3710,14 @@ const LiveClassesHub = () => {
 
         {/* Comprehensive Class Report & Attendance Roster Modal */}
         {classReportModal.isOpen && classReportModal.classItem && (() => {
-          const reportClass = classReportModal.classItem;
+          const reportClass = {
+            ...(classReportModal.classItem || {}),
+            ...(reportDetails?.classItem || {}),
+            document_url:
+              reportDetails?.classItem?.document_url !== undefined && reportDetails?.classItem?.document_url !== null
+                ? reportDetails.classItem.document_url
+                : classReportModal.classItem?.document_url,
+          };
           const { batchList, batchName, courseName } = getBatchAndCourse(reportClass);
           const assignedBatchesList = reportDetails?.assignedBatches || batchList;
           const isLive = reportClass.status === "in_progress";
@@ -3769,88 +3925,88 @@ const LiveClassesHub = () => {
                   </div>
 
                   {/* Section: Attached Document / PDF */}
-                  <div className="cv-report-section">
-                    <div className="cv-report-section-title">
-                      <FileText size={14} style={{ color: "#d97706" }} /> Class Document / Study Material
-                    </div>
-                    {reportClass.document_url ? (
-                      <div className="cv-report-link-card">
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          <div style={{ width: "32px", height: "32px", borderRadius: "6px", background: "#fef3c7", display: "flex", alignItems: "center", justifyContent: "center", color: "#d97706" }}>
-                            <FileText size={16} />
-                          </div>
-                          <div>
-                            <div style={{ fontWeight: 600, fontSize: "12.5px", color: "#1e293b" }}>Attached Document</div>
-                            <div style={{ fontSize: "11px", color: "#64748b", wordBreak: "break-all" }}>
-                              {reportClass.document_url}
+                  {(() => {
+                    const rawDoc =
+                      reportClass?.document_url ||
+                      reportDetails?.classItem?.document_url ||
+                      classReportModal?.classItem?.document_url ||
+                      "";
+                    const docUrl = typeof rawDoc === "string" ? rawDoc.trim() : String(rawDoc || "").trim();
+                    const hasDoc = Boolean(docUrl && docUrl !== "null" && docUrl !== "undefined" && docUrl !== "false");
+                    const fullDocUrl = docUrl.startsWith("http://") || docUrl.startsWith("https://")
+                      ? docUrl
+                      : `${API_BASE.replace(/\/api\/?$/, "")}${docUrl.startsWith("/") ? "" : "/"}${docUrl}`;
+
+                    return (
+                      <div className="cv-report-section">
+                        <div className="cv-report-section-title">
+                          <FileText size={14} style={{ color: "#d97706" }} /> Class Document / Study Material
+                        </div>
+                        {hasDoc ? (
+                          <div className="cv-report-link-card">
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                              <div style={{ width: "32px", height: "32px", borderRadius: "6px", background: "#fef3c7", display: "flex", alignItems: "center", justifyContent: "center", color: "#d97706" }}>
+                                <FileText size={16} />
+                              </div>
+                              <div>
+                                <div style={{ fontWeight: 600, fontSize: "12.5px", color: "#1e293b" }}>Attached Document</div>
+                                <div style={{ fontSize: "11px", color: "#64748b", wordBreak: "break-all" }}>
+                                  {docUrl}
+                                </div>
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                              <a
+                                href={fullDocUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="cv-board-btn-doc"
+                                style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                              >
+                                <FileText size={11} /> View
+                              </a>
+                              <button
+                                type="button"
+                                className="cv-btn-secondary"
+                                style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                                onClick={() => handleCopy(fullDocUrl, "Document Link")}
+                              >
+                                <Copy size={11} /> Copy
+                              </button>
+                              <button
+                                type="button"
+                                className="cv-btn-secondary"
+                                style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                                onClick={() => openAttachModal(reportClass)}
+                              >
+                                <Upload size={11} /> Change
+                              </button>
+                              <button
+                                type="button"
+                                className="cv-btn-danger"
+                                style={{ padding: "4px 9px", fontSize: "11.5px" }}
+                                onClick={() => handleRemoveDocument(reportClass)}
+                              >
+                                <X size={11} /> Remove
+                              </button>
                             </div>
                           </div>
-                        </div>
-                        <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
-                          <a
-                            href={
-                              reportClass.document_url.startsWith("http")
-                                ? reportClass.document_url
-                                : `${API_BASE.replace(/\/api\/?$/, "")}${reportClass.document_url}`
-                            }
-                            target="_blank"
-                            rel="noreferrer"
-                            className="cv-board-btn-doc"
-                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
-                          >
-                            <FileText size={11} /> View
-                          </a>
-                          <button
-                            type="button"
-                            className="cv-btn-secondary"
-                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
-                            onClick={() => {
-                              const fullUrl = reportClass.document_url.startsWith("http")
-                                ? reportClass.document_url
-                                : `${API_BASE.replace(/\/api\/?$/, "")}${reportClass.document_url}`;
-                              handleCopy(fullUrl, "Document Link");
-                            }}
-                          >
-                            <Copy size={11} /> Copy
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-btn-secondary"
-                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
-                            onClick={() => openAttachModal(reportClass)}
-                          >
-                            <Upload size={11} /> Change
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-btn-danger"
-                            style={{ padding: "4px 9px", fontSize: "11.5px" }}
-                            onClick={() => {
-                              handleRemoveDocument(reportClass);
-                              setClassReportModal((prev) => ({
-                                ...prev,
-                                classItem: { ...prev.classItem, document_url: null },
-                              }));
-                            }}
-                          >
-                            <X size={11} /> Remove
-                          </button>
-                        </div>
+                        ) : (
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: "8px", padding: "12px 16px" }}>
+                            <span style={{ fontSize: "12px", color: "#64748b" }}>No PDF or study material attached to this live class.</span>
+                            <button
+                              type="button"
+                              className="cv-btn-secondary"
+                              style={{ padding: "5px 12px", fontSize: "12px" }}
+                              onClick={() => openAttachModal(reportClass)}
+                            >
+                              <Upload size={12} /> Attach Document / PDF
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    ) : (
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: "8px", padding: "12px 16px" }}>
-                        <span style={{ fontSize: "12px", color: "#64748b" }}>No PDF or study material attached to this live class.</span>
-                        <button
-                          type="button"
-                          className="cv-btn-secondary"
-                          style={{ padding: "5px 12px", fontSize: "12px" }}
-                          onClick={() => openAttachModal(reportClass)}
-                        >
-                          <Upload size={12} /> Attach Document / PDF
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                    );
+                  })()}
 
                   {/* Section: Attending & Expected Students Roster */}
                   <div className="cv-report-section" style={{ marginBottom: 0 }}>
@@ -3976,8 +4132,13 @@ const LiveClassesHub = () => {
                               <tr key={std.id || idx}>
                                 <td>
                                   <div style={{ fontWeight: 600, color: "#0f172a" }}>{std.name}</div>
-                                  <div style={{ fontSize: "11px", color: "#64748b" }}>
-                                    Roll: <span style={{ fontFamily: "monospace", color: "#2563eb", fontWeight: 700 }}>{std.roll_number || `#ST-${std.id}`}</span>
+                                  <div style={{ fontSize: "11px", color: "#64748b", display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "2px" }}>
+                                    <span>Roll: <span style={{ fontFamily: "monospace", color: "#2563eb", fontWeight: 700 }}>{std.roll_number || `#ST-${std.id}`}</span></span>
+                                    {std.course && std.course !== "-" && (
+                                      <span style={{ color: "#475569", background: "#f1f5f9", padding: "1px 5px", borderRadius: "3px", fontSize: "10.5px" }}>
+                                        Stream: <b>{std.course}</b>
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
                                 <td>
@@ -4002,13 +4163,20 @@ const LiveClassesHub = () => {
                                   )}
                                 </td>
                                 <td style={{ textAlign: "center" }}>
-                                  {std.status === "Attended" ? (
+                                  {std.status === "Attended" || std.status === "Present" ? (
                                     <span className="cv-att-badge-attended">
                                       <CheckCircle2 size={11} /> Attended
                                     </span>
                                   ) : std.status === "Absent" ? (
                                     <span className="cv-att-badge-absent">
                                       <XCircle size={11} /> Absent (Did Not Attend)
+                                    </span>
+                                  ) : std.status === "Pending" ? (
+                                    <span
+                                      className="cv-att-badge-expected"
+                                      style={{ background: "#fff7ed", color: "#c2410c", borderColor: "#fed7aa" }}
+                                    >
+                                      <Clock size={11} /> Pending Verification
                                     </span>
                                   ) : (
                                     <span className="cv-att-badge-expected">

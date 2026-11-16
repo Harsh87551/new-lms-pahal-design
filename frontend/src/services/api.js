@@ -203,100 +203,159 @@ export const crmAPI = {
     getOnlineClasses: (params) => api.get("/classes", { params }),
     createOnlineClass: (data) => api.post("/classes", data),
     updateOnlineClass: (id, data) => api.put(`/classes/${id}`, data),
-    deleteOnlineClass: (id) => api.delete(`/classes/${id}`),
+    deleteOnlineClass: async (id) => {
+      try {
+        await wbFetchDirect(`/class/${id}`, { method: "DELETE" }).catch(() => {});
+      } catch (_) {}
+      try {
+        await api.delete(`/live-classes/${id}`).catch(() => {});
+      } catch (_) {}
+      return api.delete(`/classes/${id}`);
+    },
 
     // Live Classes (TutorArc & WhiteboardZone)
     getLiveClasses: async (params = {}) => {
+      let backendClasses = [];
       try {
         const res = await api.get("/live-classes", { params });
-        if (res.data?.success && Array.isArray(res.data.classes) && res.data.classes.length > 0) {
-          return res;
+        if (res.data?.success && Array.isArray(res.data.classes)) {
+          backendClasses = res.data.classes;
         }
       } catch (backendErr) {
-        console.warn("Backend /live-classes failed, falling back to WhiteboardZone API directly:", backendErr.message);
+        console.warn("Backend /live-classes failed:", backendErr.message);
       }
+
+      // Fetch directly from WhiteboardZone API
+      let wbMapped = [];
       try {
         const wbData = await wbFetchDirect("/class");
         const rawList = wbData.classes || wbData.data || [];
-        let mapped = rawList.map(mapWbClassToHub);
-
-        if (params.search) {
-          const q = params.search.toLowerCase();
-          mapped = mapped.filter(
-            (c) =>
-              c.title.toLowerCase().includes(q) ||
-              c.batch_name.toLowerCase().includes(q) ||
-              c.session_id.toLowerCase().includes(q)
-          );
-        }
-        if (params.status && params.status !== "all") {
-          mapped = mapped.filter((c) => c.status === params.status);
-        }
-        if (params.is_restricted !== undefined && params.is_restricted !== "" && params.is_restricted !== "all") {
-          mapped = mapped.filter((c) => String(c.is_restricted) === String(params.is_restricted));
-        }
-
-        const stats = {
-          total: mapped.length,
-          scheduled: mapped.filter((c) => c.status === "scheduled").length,
-          live_now: mapped.filter((c) => c.status === "in_progress").length,
-          completed: mapped.filter((c) => c.status === "completed").length,
-          cancelled: mapped.filter((c) => c.status === "cancelled").length,
-        };
-
-        return {
-          data: {
-            success: true,
-            stats,
-            classes: mapped,
-          },
-        };
+        wbMapped = rawList.map(mapWbClassToHub);
       } catch (wbErr) {
-        console.error("WhiteboardZone direct fetch error:", wbErr);
-        throw wbErr;
+        console.warn("WhiteboardZone direct fetch note:", wbErr.message);
       }
+
+      // Merge backend classes with WhiteboardZone classes
+      let combined = [];
+      if (backendClasses.length > 0) {
+        const existingKeys = new Set(
+          backendClasses.map((c) => String(c.session_id || c.id || c.tutorarc_class_id || "").toLowerCase()).filter(Boolean)
+        );
+        const additionalFromWb = wbMapped.filter(
+          (w) =>
+            !existingKeys.has(String(w.session_id || "").toLowerCase()) &&
+            !existingKeys.has(String(w.id || "").toLowerCase()) &&
+            !existingKeys.has(String(w.tutorarc_class_id || "").toLowerCase())
+        );
+        combined = [...backendClasses, ...additionalFromWb];
+      } else {
+        // Backend returned 0 classes, use WhiteboardZone classes directly
+        combined = wbMapped;
+      }
+
+      // Apply client-side filters if needed
+      if (params.search) {
+        const q = params.search.toLowerCase();
+        combined = combined.filter(
+          (c) =>
+            (c.title || "").toLowerCase().includes(q) ||
+            (c.batch_name || "").toLowerCase().includes(q) ||
+            (c.session_id || "").toLowerCase().includes(q)
+        );
+      }
+      if (params.status && params.status !== "all") {
+        combined = combined.filter((c) => c.status === params.status);
+      }
+      if (params.is_restricted !== undefined && params.is_restricted !== "" && params.is_restricted !== "all") {
+        combined = combined.filter((c) => String(c.is_restricted) === String(params.is_restricted));
+      }
+
+      const stats = {
+        total: combined.length,
+        scheduled: combined.filter((c) => c.status === "scheduled").length,
+        live_now: combined.filter((c) => c.status === "in_progress").length,
+        completed: combined.filter((c) => c.status === "completed").length,
+        cancelled: combined.filter((c) => c.status === "cancelled").length,
+      };
+
+      return {
+        data: {
+          success: true,
+          stats,
+          classes: combined,
+        },
+      };
     },
     getClassAttendanceReport: (id, params) => api.get(`/live-classes/${id}/attendance-report`, { params }),
     saveClassAttendance: (id, data) => api.post(`/live-classes/${id}/attendance`, data),
     createLiveClass: async (data) => {
+      let createdRes = null;
       try {
         const res = await api.post("/live-classes", data);
-        if (res.data?.success) return res;
+        if (res.data?.success) createdRes = res;
       } catch (backendErr) {
         console.warn("Backend createLiveClass failed, calling WhiteboardZone API directly:", backendErr.message);
       }
 
+      // Always initialize classroom on WhiteboardZone as well
       const rawStartTime = data.start_time || new Date().toISOString();
       const [startDate, fullTime] = rawStartTime.includes("T")
         ? rawStartTime.split("T")
         : [rawStartTime.slice(0, 10), rawStartTime.slice(11)];
       const startTime = (fullTime || "10:00").slice(0, 5);
 
-      const wbPayload = {
-        name: data.title || "Live Class",
-        description: data.batch_name || data.crm_class_id || "Live Session",
-        startDate,
-        startTime,
-        duration: Number(data.duration_minutes) || 60,
-        status: data.status || "scheduled",
-        isRestricted: Boolean(data.is_restricted),
-        allowAudio: Boolean(data.allow_audio),
-        allowVideo: Boolean(data.allow_video),
-        allowRecording: Boolean(data.allow_recording),
-        allowPolls: false,
-        allowQuiz: false,
-        allowChats: Boolean(data.allow_chats),
-        allowScreenSharing: Boolean(data.allow_screen_sharing),
-      };
+      const cleanBatchlist = Array.isArray(data.batch_name)
+        ? data.batch_name.join(", ")
+        : String(data.batch_name || "");
 
-      const wbRes = await wbFetchDirect("/class", {
-        method: "POST",
-        body: JSON.stringify(wbPayload),
-      });
+      let wbRes = null;
+      try {
+        const wbPayload = {
+          name: data.title || "Live Class",
+          description: cleanBatchlist || data.crm_class_id || "Live Session",
+          startDate,
+          startTime,
+          duration: Number(data.duration_minutes) || 60,
+          status: data.status || "scheduled",
+          isRestricted: Boolean(data.is_restricted),
+          allowAudio: Boolean(data.allow_audio),
+          allowVideo: Boolean(data.allow_video),
+          allowRecording: Boolean(data.allow_recording),
+          allowPolls: false,
+          allowQuiz: false,
+          allowChats: Boolean(data.allow_chats),
+          allowScreenSharing: Boolean(data.allow_screen_sharing),
+        };
 
-      const classData = wbRes.data || {};
+        wbRes = await wbFetchDirect("/class", {
+          method: "POST",
+          body: JSON.stringify(wbPayload),
+        });
+      } catch (wbErr) {
+        console.warn("WhiteboardZone direct class creation notice:", wbErr.message);
+      }
+
+      const classData = wbRes?.data || {};
       const tLink = (classData.teacherLink || "").replace(/^http:\/\//i, "https://");
       const sLink = (classData.studentLink || "").replace(/^http:\/\//i, "https://");
+
+      // Also ensure it is synced to /classes (online_classes table in MySQL)
+      try {
+        await api.post("/classes", {
+          classname: data.title || "Live Class",
+          batchlist: cleanBatchlist || data.crm_class_id || "General Cohort",
+          faculty: data.crm_teacher_id || "Assigned Faculty",
+          startdate: startDate,
+          starttime: startTime,
+          classstatus: data.status === "in_progress" ? "Live" : "Upcoming",
+          classlink: sLink || createdRes?.data?.student_link || "",
+          sessionid: classData.sessionId || createdRes?.data?.session_id || "",
+        });
+      } catch (cErr) {
+        console.warn("Backend /classes sync notice:", cErr.message);
+      }
+
+      if (createdRes) return createdRes;
 
       return {
         data: {
@@ -352,38 +411,41 @@ export const crmAPI = {
       return { data: { success: true, message: `Status updated to ${status}` } };
     },
     deleteLiveClass: async (id) => {
+      // 1. Always attempt deletion on WhiteboardZone directly
       try {
-        const res = await api.delete(`/live-classes/${id}`);
-        if (res.data?.success) return res;
-      } catch (backendErr) {
-        console.warn("Backend deleteLiveClass failed, calling WhiteboardZone DELETE directly:", backendErr.message);
+        await wbFetchDirect(`/class/${id}`, { method: "DELETE" });
+      } catch (wbErr) {
+        console.warn("WhiteboardZone direct DELETE note:", wbErr.message);
       }
 
-      await wbFetchDirect(`/class/${id}`, {
-        method: "DELETE",
-      });
+      // 2. Call backend /live-classes/:id
+      try {
+        await api.delete(`/live-classes/${id}`);
+      } catch (backendErr) {
+        console.warn("Backend deleteLiveClass failed:", backendErr.message);
+      }
+
+      // 3. Call backend /classes/:id (online_classes table)
+      try {
+        await api.delete(`/classes/${id}`);
+      } catch (_) {}
 
       return { data: { success: true, message: "Class deleted successfully" } };
     },
     bulkLiveClasses: async (ids, action) => {
-      try {
-        const res = await api.post("/live-classes/bulk", { ids, action });
-        if (res.data?.success) return res;
-      } catch (backendErr) {
-        console.warn("Backend bulkLiveClasses failed, executing with WhiteboardZone API:", backendErr.message);
-      }
+      const normAction = String(action || "").toLowerCase();
 
-      if (action === "Delete" || action === "delete") {
-        await Promise.all(
-          ids.map((id) =>
-            wbFetchDirect(`/class/${id}`, { method: "DELETE" }).catch((e) =>
-              console.warn(`Failed to delete class ${id}:`, e)
-            )
-          )
+      // 1. If delete, execute WhiteboardZone delete directly for all IDs
+      if (normAction === "delete") {
+        await Promise.allSettled(
+          ids.map((id) => wbFetchDirect(`/class/${id}`, { method: "DELETE" }))
+        );
+        await Promise.allSettled(
+          ids.map((id) => api.delete(`/classes/${id}`).catch(() => {}))
         );
       } else {
-        const wbStatus = action === "ON" || action === "start" ? "started" : action === "complete" ? "completed" : "cancelled";
-        await Promise.all(
+        const wbStatus = normAction === "on" || normAction === "start" ? "started" : normAction === "complete" ? "completed" : "cancelled";
+        await Promise.allSettled(
           ids.map((id) =>
             wbFetchDirect(`/class/${id}`, {
               method: "PATCH",
@@ -393,7 +455,14 @@ export const crmAPI = {
         );
       }
 
-      return { data: { success: true, message: "Bulk action completed" } };
+      // 2. Call backend with normalized action
+      try {
+        const res = await api.post("/live-classes/bulk", { ids, action: normAction });
+        return res.data;
+      } catch (backendErr) {
+        console.warn("Backend bulkLiveClasses failed, completed with WhiteboardZone API:", backendErr.message);
+        return { data: { success: true, message: `Bulk action '${action}' completed.` } };
+      }
     },
     syncLiveClasses: async () => {
       try {

@@ -24,6 +24,286 @@ const normalizeBatch = (val) => {
 };
 
 // =========================================================================
+// HELPER: Resolve batches, courses, and admitted students for a class
+// =========================================================================
+export const resolveClassBatchesAndStudents = async (rawBatch, rawCourse) => {
+  let parsedBatchTokens = [];
+  if (Array.isArray(rawBatch)) {
+    parsedBatchTokens = rawBatch;
+  } else if (typeof rawBatch === "string") {
+    const trimmed = rawBatch.trim();
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+      try {
+        parsedBatchTokens = JSON.parse(trimmed);
+      } catch (_) {
+        parsedBatchTokens = trimmed.slice(1, -1).split(",");
+      }
+    } else {
+      parsedBatchTokens = trimmed.split(",");
+    }
+  } else if (rawBatch) {
+    parsedBatchTokens = [rawBatch];
+  }
+
+  const batchTokens = parsedBatchTokens
+    .map((s) =>
+      typeof s === "object" && s !== null
+        ? s.batchname || s.name || s.value || s.label || ""
+        : String(s)
+    )
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  // Fetch all active batches and courses
+  const [allBatches] = await pool.query(
+    "SELECT ID, batchname, package, faculty, course, batch_id FROM batches WHERE (is_hidden = 0 OR is_hidden IS NULL)"
+  );
+  let allCourses = [];
+  try {
+    const [cRows] = await pool.query("SELECT ID, coursename FROM course");
+    allCourses = cRows || [];
+  } catch (_) { }
+
+  const matchedBatches = [];
+  const matchedBatchIds = new Set();
+  const matchedBatchNames = new Set();
+  const matchedCourses = new Set();
+  const matchedCourseIds = new Set();
+
+  if (rawCourse && String(rawCourse).trim()) {
+    const cleanRawCourse = String(rawCourse).trim().toLowerCase();
+    matchedCourses.add(cleanRawCourse);
+    allCourses.forEach((c) => {
+      const cName = (c.coursename || "").trim().toLowerCase();
+      if (cName === cleanRawCourse || String(c.ID) === cleanRawCourse || cleanRawCourse.includes(cName)) {
+        matchedCourses.add(cName);
+        matchedCourseIds.add(c.ID);
+      }
+    });
+  }
+
+  batchTokens.forEach((token) => {
+    // Strip (Batch ID: #...), (Copy), or leading #id for clean matching
+    const cleanToken = token
+      .replace(/\(batch\s*id:?\s*#?\d+\)/i, "")
+      .replace(/\(copy\)/i, "")
+      .replace(/^#\d+\s*/, "")
+      .replace(/^#/, "")
+      .trim()
+      .toLowerCase();
+    const idMatch = token.match(/^#(\d+)\b/) || token.match(/\(batch\s*id:?\s*#?(\d+)\)/i);
+    const tokenId = idMatch ? Number(idMatch[1]) : (!isNaN(Number(cleanToken)) ? Number(cleanToken) : null);
+
+    let found = false;
+    (allBatches || []).forEach((b) => {
+      const bIdStr = String(b.ID).toLowerCase();
+      const bNameStr = (b.batchname || "").trim().toLowerCase();
+      const bCustomId = (b.batch_id || "").trim().toLowerCase();
+
+      if (
+        (tokenId && b.ID === tokenId) ||
+        bIdStr === cleanToken ||
+        bNameStr === cleanToken ||
+        (bCustomId && bCustomId === cleanToken) ||
+        (cleanToken.length > 3 && bNameStr.includes(cleanToken)) ||
+        (cleanToken.length > 3 && cleanToken.includes(bNameStr))
+      ) {
+        found = true;
+        if (!matchedBatchIds.has(b.ID)) {
+          matchedBatches.push(b);
+          matchedBatchIds.add(b.ID);
+          matchedBatchNames.add(b.batchname.trim().toLowerCase());
+          if (b.package) matchedCourses.add(b.package.trim().toLowerCase());
+          if (b.course) {
+            matchedCourseIds.add(Number(b.course));
+            const foundC = allCourses.find((c) => c.ID === Number(b.course));
+            if (foundC?.coursename) matchedCourses.add(foundC.coursename.trim().toLowerCase());
+          }
+        }
+      }
+    });
+
+    // Check if token matches a course directly
+    allCourses.forEach((c) => {
+      const cName = (c.coursename || "").trim().toLowerCase();
+      if (
+        (tokenId && c.ID === tokenId) ||
+        cName === cleanToken ||
+        (cleanToken.length > 3 && cleanToken.includes(cName))
+      ) {
+        found = true;
+        matchedCourses.add(cName);
+        matchedCourseIds.add(c.ID);
+        // Also add any batches belonging to this course
+        (allBatches || []).forEach((b) => {
+          if (
+            b.course === c.ID ||
+            (b.package && b.package.trim().toLowerCase() === cName)
+          ) {
+            if (!matchedBatchIds.has(b.ID)) {
+              matchedBatches.push(b);
+              matchedBatchIds.add(b.ID);
+              matchedBatchNames.add(b.batchname.trim().toLowerCase());
+            }
+          }
+        });
+      }
+    });
+
+    if (!found && cleanToken) {
+      if (tokenId) matchedBatchIds.add(tokenId);
+      matchedBatchNames.add(cleanToken);
+      matchedBatches.push({ ID: tokenId, batchname: token });
+    }
+  });
+
+  const batchIdList = [...matchedBatchIds];
+  const batchNameList = [...matchedBatchNames];
+  const courseList = [...matchedCourses];
+  const courseIdList = [...matchedCourseIds];
+
+  const whereClauses = [];
+  const queryParams = [];
+
+  // 1. Batch enrollment conditions
+  if (batchIdList.length > 0) {
+    whereClauses.push("s.batchid IN (?)");
+    queryParams.push(batchIdList.map(String));
+    whereClauses.push("ce.batch_id IN (?)");
+    queryParams.push(batchIdList);
+  }
+  if (batchNameList.length > 0) {
+    whereClauses.push("LOWER(TRIM(s.batchname)) IN (?)");
+    queryParams.push(batchNameList);
+  }
+
+  // 2. Course / Stream enrollment conditions (both directly in students.course and course_enrollments)
+  if (courseList.length > 0) {
+    whereClauses.push("LOWER(TRIM(s.course)) IN (?)");
+    queryParams.push(courseList);
+    // Multi-course substring support
+    courseList.forEach((c) => {
+      whereClauses.push("LOWER(s.course) LIKE ?");
+      queryParams.push(`%${c}%`);
+    });
+    whereClauses.push("ce.course_id IN (SELECT ID FROM course WHERE LOWER(TRIM(coursename)) IN (?))");
+    queryParams.push(courseList);
+    whereClauses.push("LOWER(TRIM(b.package)) IN (?)");
+    queryParams.push(courseList);
+    whereClauses.push("s.student_id IN (SELECT student_id FROM students WHERE LOWER(TRIM(course)) IN (?))");
+    queryParams.push(courseList);
+  }
+  if (courseIdList.length > 0) {
+    whereClauses.push("ce.course_id IN (?)");
+    queryParams.push(courseIdList);
+    whereClauses.push("s.course IN (SELECT coursename FROM course WHERE ID IN (?))");
+    queryParams.push(courseIdList);
+    whereClauses.push("b.course IN (?)");
+    queryParams.push(courseIdList);
+  }
+
+  let expectedStudents = [];
+  if (whereClauses.length > 0) {
+    try {
+      const sql = `
+        SELECT DISTINCT 
+          s.ID as id, 
+          s.name, 
+          s.email, 
+          s.contact, 
+          s.batchid, 
+          s.batchname, 
+          s.course, 
+          s.student_id as roll_number, 
+          s.status 
+        FROM students s
+        LEFT JOIN course_enrollments ce ON (s.ID = ce.student_id OR s.student_id = ce.student_id)
+        LEFT JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname OR ce.batch_id = b.ID)
+        WHERE (s.is_hidden = 0 OR s.is_hidden IS NULL)
+          AND (s.status = 1 OR s.status IS NULL)
+          AND (${whereClauses.join(" OR ")})
+        ORDER BY s.name ASC
+      `;
+      const [students] = await pool.query(sql, queryParams);
+      expectedStudents = students || [];
+    } catch (sqlErr) {
+      console.warn("Primary student query failed, attempting resilient fallback:", sqlErr.message);
+      try {
+        const fallbackWhere = [];
+        const fallbackParams = [];
+        if (batchIdList.length > 0) {
+          fallbackWhere.push("s.batchid IN (?)");
+          fallbackParams.push(batchIdList.map(String));
+        }
+        if (batchNameList.length > 0) {
+          fallbackWhere.push("LOWER(TRIM(s.batchname)) IN (?)");
+          fallbackParams.push(batchNameList);
+        }
+        if (courseList.length > 0) {
+          fallbackWhere.push("LOWER(TRIM(s.course)) IN (?)");
+          fallbackParams.push(courseList);
+          courseList.forEach((c) => {
+            fallbackWhere.push("LOWER(s.course) LIKE ?");
+            fallbackParams.push(`%${c}%`);
+          });
+        }
+        if (fallbackWhere.length > 0) {
+          const fallbackSql = `
+            SELECT DISTINCT 
+              s.ID as id, 
+              s.name, 
+              s.email, 
+              s.contact, 
+              s.batchid, 
+              s.batchname, 
+              s.course, 
+              s.student_id as roll_number, 
+              s.status 
+            FROM students s
+            WHERE (s.status = 1 OR s.status IS NULL)
+              AND (${fallbackWhere.join(" OR ")})
+            ORDER BY s.name ASC
+          `;
+          const [fbStudents] = await pool.query(fallbackSql, fallbackParams);
+          expectedStudents = fbStudents || [];
+        }
+      } catch (fbErr) {
+        console.error("Resilient student query fallback failed:", fbErr.message);
+      }
+    }
+  }
+
+  // Deduplicate students without duplicates
+  const uniqueStudentsMap = new Map();
+  expectedStudents.forEach((st) => {
+    if (!st || !st.id) return;
+    const rollKey = st.roll_number && String(st.roll_number).trim() ? `roll_${String(st.roll_number).trim().toLowerCase()}` : null;
+    const contactKey = st.contact && String(st.contact).trim() ? `contact_${String(st.contact).trim()}` : null;
+    const emailKey = st.email && String(st.email).trim() ? `email_${String(st.email).trim().toLowerCase()}` : null;
+    const key = rollKey || contactKey || emailKey || `id_${st.id}`;
+
+    if (!uniqueStudentsMap.has(key)) {
+      uniqueStudentsMap.set(key, { ...st });
+    } else {
+      const existing = uniqueStudentsMap.get(key);
+      if (!existing.email && st.email) existing.email = st.email;
+      if (!existing.contact && st.contact) existing.contact = st.contact;
+      if (!existing.roll_number && st.roll_number) existing.roll_number = st.roll_number;
+      if (!existing.batchname && st.batchname) existing.batchname = st.batchname;
+      if (!existing.batchid && st.batchid) existing.batchid = st.batchid;
+    }
+  });
+
+  return {
+    matchedBatches,
+    batchTokens,
+    batchIdList,
+    batchNameList,
+    uniqueStudents: Array.from(uniqueStudentsMap.values()),
+  };
+};
+
+// =========================================================================
 // WHITEBOARDZONE API CONFIGURATION & AUTO-MIGRATIONS
 // =========================================================================
 const WB_API_KEY = process.env.WHITEBOARDZONE_API_KEY || "036cfdf0da2d83f117b61ff0de255b5e085c499ae71f51ef";
@@ -53,6 +333,26 @@ const whiteboardzoneFetch = async (endpoint, options = {}) => {
 let tablesEnsured = false;
 const ensureAllLiveTables = async () => {
   if (tablesEnsured) return;
+  tablesEnsured = true;
+
+  // 1. Ensure columns on tutorarc_live_class and online_classes first
+  try {
+    await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `document_url` TEXT NULL");
+  } catch (_) { }
+  try {
+    await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `recording_url` TEXT NULL");
+  } catch (_) { }
+  try {
+    await pool.query("ALTER TABLE `online_classes` ADD COLUMN `document_url` TEXT NULL");
+  } catch (_) { }
+  try {
+    await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `batch_name` VARCHAR(255) NULL");
+  } catch (_) { }
+  try {
+    await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `tutorarc_class_id` INT NOT NULL DEFAULT 0");
+  } catch (_) { }
+
+  // 2. Ensure tutorarc_live_class table exists
   try {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS \`tutorarc_live_class\` (
@@ -86,14 +386,12 @@ const ensureAllLiveTables = async () => {
         INDEX idx_crm_teacher (crm_teacher_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+  } catch (_tlcErr) {
+    console.warn("tutorarc_live_class creation warning:", _tlcErr.message);
+  }
 
-    try {
-      await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `document_url` TEXT NULL AFTER `recording_url`");
-    } catch (_) {}
-    try {
-      await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `batch_name` VARCHAR(255) NULL AFTER `crm_class_id`");
-    } catch (_) {}
-
+  // 3. Ensure tutorarc_students table exists
+  try {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS \`tutorarc_students\` (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -110,7 +408,10 @@ const ensureAllLiveTables = async () => {
         INDEX idx_crm_student (crm_student_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+  } catch (_) { }
 
+  // 4. Ensure classesschedule table exists
+  try {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS \`classesschedule\` (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -131,10 +432,10 @@ const ensureAllLiveTables = async () => {
         updatedon TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+  } catch (_) { }
 
-    tablesEnsured = true;
-
-    // Ensure course_enrollments table exists
+  // 5. Ensure course_enrollments table exists
+  try {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS \`course_enrollments\` (
         \`id\` INT AUTO_INCREMENT PRIMARY KEY,
@@ -148,38 +449,41 @@ const ensureAllLiveTables = async () => {
         INDEX idx_ce_course (\`course_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+  } catch (_) { }
 
-    // Self-healing: auto-populate course_enrollments for students without an enrollment record
-    try {
-      await pool.query(`
-        INSERT IGNORE INTO course_enrollments (student_id, course_id, batch_id, enrollment_date, status)
-        SELECT 
-          s.ID as student_id,
-          COALESCE(b.course, c.ID, 0) as course_id,
-          COALESCE(b.ID, NULL) as batch_id,
-          CURDATE() as enrollment_date,
-          1 as status
-        FROM students s
-        LEFT JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname)
-        LEFT JOIN course c ON (s.course = c.coursename)
-        WHERE (s.batchid IS NOT NULL OR s.batchname IS NOT NULL OR s.course IS NOT NULL)
-          AND s.ID NOT IN (SELECT student_id FROM course_enrollments)
-      `);
-    } catch (_syncCe) {}
+  // 6. Ensure is_hidden column on students
+  try {
+    await pool.query("ALTER TABLE `students` ADD COLUMN `is_hidden` TINYINT(1) DEFAULT 0");
+  } catch (_) { }
 
-    // Self-healing: auto-sync missing student course names from batches.package
-    try {
-      await pool.query(`
-        UPDATE students s
-        JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname)
-        SET s.course = b.package
-        WHERE (s.course IS NULL OR TRIM(s.course) = '')
-          AND b.package IS NOT NULL AND TRIM(b.package) != ''
-      `);
-    } catch (_syncCourse) {}
-  } catch (err) {
-    console.warn("ensureAllLiveTables warning:", err.message);
-  }
+  // 7. Auto-populate course_enrollments for students without an enrollment record
+  try {
+    await pool.query(`
+      INSERT IGNORE INTO course_enrollments (student_id, course_id, batch_id, enrollment_date, status)
+      SELECT 
+        s.ID as student_id,
+        COALESCE(b.course, c.ID, 0) as course_id,
+        COALESCE(b.ID, NULL) as batch_id,
+        CURDATE() as enrollment_date,
+        1 as status
+      FROM students s
+      LEFT JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname)
+      LEFT JOIN course c ON (s.course = c.coursename)
+      WHERE (s.batchid IS NOT NULL OR s.batchname IS NOT NULL OR s.course IS NOT NULL)
+        AND s.ID NOT IN (SELECT student_id FROM course_enrollments)
+    `);
+  } catch (_syncCe) { }
+
+  // 8. Auto-sync missing student course names from batches.package
+  try {
+    await pool.query(`
+      UPDATE students s
+      JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname)
+      SET s.course = b.package
+      WHERE (s.course IS NULL OR TRIM(s.course) = '')
+        AND b.package IS NOT NULL AND TRIM(b.package) != ''
+    `);
+  } catch (_syncCourse) { }
 };
 
 // =========================================================================
@@ -400,35 +704,86 @@ export const createLiveClass = async (req, res) => {
       console.warn("WhiteboardZone API creation failed, using fallback room links:", apiErr.message);
     }
 
-    const [result] = await pool.query(
-      `INSERT INTO tutorarc_live_class 
-       (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, max_students, allow_audio, allow_video, allow_recording, allow_polls, allow_quiz, allow_chats, allow_screen_sharing, recording_url, document_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        crm_class_id || "",
-        cleanBatch,
-        crm_teacher_id || "Unassigned Faculty",
-        tutorarcClassId,
-        sessionId,
-        teacherLink,
-        studentLink,
-        title.trim(),
-        formattedStartTime,
-        Number(duration_minutes) || 60,
-        is_restricted ? 1 : 0,
-        status,
-        Number(max_students) || 30,
-        allow_audio ? 1 : 0,
-        allow_video ? 1 : 0,
-        allow_recording ? 1 : 0,
-        allow_polls ? 1 : 0,
-        allow_quiz ? 1 : 0,
-        allow_chats ? 1 : 0,
-        allow_screen_sharing ? 1 : 0,
-        recording_url || null,
-        document_url || null,
-      ]
-    );
+    let result;
+    const insertParams = [
+      crm_class_id || "",
+      cleanBatch,
+      crm_teacher_id || "Unassigned Faculty",
+      tutorarcClassId,
+      sessionId,
+      teacherLink,
+      studentLink,
+      title.trim(),
+      formattedStartTime,
+      Number(duration_minutes) || 60,
+      is_restricted ? 1 : 0,
+      status,
+      Number(max_students) || 30,
+      allow_audio ? 1 : 0,
+      allow_video ? 1 : 0,
+      allow_recording ? 1 : 0,
+      allow_polls ? 1 : 0,
+      allow_quiz ? 1 : 0,
+      allow_chats ? 1 : 0,
+      allow_screen_sharing ? 1 : 0,
+      recording_url || null,
+      document_url || null,
+    ];
+
+    try {
+      const [res] = await pool.query(
+        `INSERT INTO tutorarc_live_class 
+         (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, max_students, allow_audio, allow_video, allow_recording, allow_polls, allow_quiz, allow_chats, allow_screen_sharing, recording_url, document_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        insertParams
+      );
+      result = res;
+    } catch (insertErr) {
+      if (insertErr.message && insertErr.message.includes("tutorarc_class_id")) {
+        try {
+          await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `tutorarc_class_id` INT NOT NULL DEFAULT 0 AFTER `crm_teacher_id`");
+          const [res] = await pool.query(
+            `INSERT INTO tutorarc_live_class 
+             (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, max_students, allow_audio, allow_video, allow_recording, allow_polls, allow_quiz, allow_chats, allow_screen_sharing, recording_url, document_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            insertParams
+          );
+          result = res;
+        } catch (_) {
+          const [res] = await pool.query(
+            `INSERT INTO tutorarc_live_class 
+             (crm_class_id, batch_name, crm_teacher_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, max_students, allow_audio, allow_video, allow_recording, allow_polls, allow_quiz, allow_chats, allow_screen_sharing, recording_url, document_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              crm_class_id || "",
+              cleanBatch,
+              crm_teacher_id || "Unassigned Faculty",
+              sessionId,
+              teacherLink,
+              studentLink,
+              title.trim(),
+              formattedStartTime,
+              Number(duration_minutes) || 60,
+              is_restricted ? 1 : 0,
+              status,
+              Number(max_students) || 30,
+              allow_audio ? 1 : 0,
+              allow_video ? 1 : 0,
+              allow_recording ? 1 : 0,
+              allow_polls ? 1 : 0,
+              allow_quiz ? 1 : 0,
+              allow_chats ? 1 : 0,
+              allow_screen_sharing ? 1 : 0,
+              recording_url || null,
+              document_url || null,
+            ]
+          );
+          result = res;
+        }
+      } else {
+        throw insertErr;
+      }
+    }
 
     // Sync into online_classes table as well
     try {
@@ -453,6 +808,34 @@ export const createLiveClass = async (req, res) => {
       );
     } catch (_ocErr) {
       console.warn("online_classes sync warning:", _ocErr.message);
+    }
+
+    // Automatically fetch students based on their actual batch/course admission and link them to this class
+    try {
+      const { uniqueStudents, matchedBatches } = await resolveClassBatchesAndStudents(cleanBatch, crm_class_id);
+      const cDate = formattedStartTime.split(" ")[0];
+      const defaultBatchId = matchedBatches[0]?.ID || null;
+      const initialStatus = status === "completed" ? "Present" : "Pending";
+
+      for (const st of uniqueStudents) {
+        const studentBatchId = st.batchid || defaultBatchId;
+        await pool.query(
+          `INSERT INTO lms_attendance (batch_id, class_id, class_date, student_id, student_name, status, remarks, marked_by)
+           VALUES (?, ?, ?, ?, ?, ?, 'Enrolled in class batch', 'System')
+           ON DUPLICATE KEY UPDATE updated_at = NOW()`,
+          [studentBatchId, result.insertId, cDate, st.id, st.name, initialStatus]
+        );
+        if (sessionId) {
+          await pool.query(
+            `INSERT INTO lms_attendance (batch_id, class_id, class_date, student_id, student_name, status, remarks, marked_by)
+             VALUES (?, ?, ?, ?, ?, ?, 'Enrolled in class batch', 'System')
+             ON DUPLICATE KEY UPDATE updated_at = NOW()`,
+            [studentBatchId, sessionId, cDate, st.id, st.name, initialStatus]
+          ).catch(() => { });
+        }
+      }
+    } catch (_autoAttErr) {
+      console.warn("Auto attendance seeding on createLiveClass warning:", _autoAttErr.message);
     }
 
     return res.json({
@@ -574,16 +957,21 @@ export const updateLiveClass = async (req, res) => {
       return res.status(400).json({ success: false, message: "No fields provided to update" });
     }
 
-    // Support both numeric id and session_id string
-    const isNum = !isNaN(Number(id));
-    const whereCol = isNum ? "id" : "session_id";
+    // Support numeric id, tutorarc_class_id, or session_id string
+    const targetIdStr = String(id).trim();
+    const isNum = !isNaN(Number(targetIdStr));
+    const numId = isNum ? Number(targetIdStr) : 0;
 
-    // Query existing class to get tutorarc_class_id for WhiteboardZone PATCH
+    // Query existing class to get tutorarc_class_id, id, session_id
     const [existingRows] = await pool.query(
-      `SELECT tutorarc_class_id, session_id FROM tutorarc_live_class WHERE ${whereCol} = ?`,
-      [id]
+      `SELECT id, tutorarc_class_id, session_id FROM tutorarc_live_class 
+       WHERE id = ? OR tutorarc_class_id = ? OR session_id = ? LIMIT 1`,
+      [numId, numId, targetIdStr]
     );
-    const wbId = existingRows[0]?.tutorarc_class_id;
+    const existingClass = existingRows[0];
+    const wbId = existingClass?.tutorarc_class_id || (isNum ? numId : null);
+    const realDbId = existingClass?.id;
+    const realSessionId = existingClass?.session_id || targetIdStr;
 
     if (wbId) {
       try {
@@ -615,8 +1003,115 @@ export const updateLiveClass = async (req, res) => {
       }
     }
 
-    params.push(id);
-    await pool.query(`UPDATE tutorarc_live_class SET ${updates.join(", ")} WHERE ${whereCol} = ?`, params);
+    const executeLiveUpdate = async () => {
+      if (realDbId) {
+        return await pool.query(`UPDATE tutorarc_live_class SET ${updates.join(", ")} WHERE id = ?`, params);
+      } else {
+        return await pool.query(
+          `UPDATE tutorarc_live_class SET ${updates.join(", ")} WHERE id = ? OR tutorarc_class_id = ? OR session_id = ?`,
+          params
+        );
+      }
+    };
+
+    let uRes = { affectedRows: 0 };
+    try {
+      if (realDbId) {
+        params.push(realDbId);
+      } else {
+        params.push(numId, numId, targetIdStr);
+      }
+      const [r] = await executeLiveUpdate();
+      uRes = r;
+    } catch (sqlErr) {
+      if (sqlErr.message && (sqlErr.message.includes("document_url") || sqlErr.message.includes("recording_url") || sqlErr.message.includes("Unknown column"))) {
+        try {
+          await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `document_url` TEXT NULL");
+        } catch (_) { }
+        try {
+          await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `recording_url` TEXT NULL");
+        } catch (_) { }
+        try {
+          const [r] = await executeLiveUpdate();
+          uRes = r;
+        } catch (_retryErr) {
+          // If the DB user has no ALTER privilege on live server, omit document_url from this update so it never crashes
+          const dIdx = updates.findIndex((u) => u.startsWith("document_url"));
+          if (dIdx !== -1) {
+            updates.splice(dIdx, 1);
+            params.splice(dIdx, 1);
+            try {
+              const [r] = await executeLiveUpdate();
+              uRes = r;
+            } catch (_) { }
+          }
+        }
+      } else {
+        throw sqlErr;
+      }
+    }
+
+    if (!realDbId && uRes.affectedRows === 0 && (numId || targetIdStr)) {
+      // If row doesn't exist yet in tutorarc_live_class, fetch from WhiteboardZone and upsert!
+      try {
+        const wbRes = await whiteboardzoneFetch(`/class/${wbId || numId || targetIdStr}`);
+        const c = wbRes?.data || wbRes?.class;
+        if (c) {
+          const sLink = (c.studentLink || "").replace(/^http:\/\//i, "https://");
+          const tLink = (c.teacherLink || "").replace(/^http:\/\//i, "https://");
+          const cStatus = c.status === "started" ? "in_progress" : (c.status || "scheduled");
+          const startTime = c.startTime ? new Date(c.startTime).toISOString().slice(0, 19).replace("T", " ") : new Date().toISOString().slice(0, 19).replace("T", " ");
+          try {
+            await pool.query(
+              `INSERT INTO tutorarc_live_class 
+               (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, document_url)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+               ON DUPLICATE KEY UPDATE document_url = VALUES(document_url), title = VALUES(title)`,
+              [c.description || "", c.description || "", "Assigned Faculty", c.id, c.sessionId || String(c.id), tLink, sLink, c.name || "Live Class", startTime, Number(c.duration) || 60, cStatus, document_url || null]
+            );
+          } catch (_) {
+            await pool.query(
+              `INSERT INTO tutorarc_live_class 
+               (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+               ON DUPLICATE KEY UPDATE title = VALUES(title)`,
+              [c.description || "", c.description || "", "Assigned Faculty", c.id, c.sessionId || String(c.id), tLink, sLink, c.name || "Live Class", startTime, Number(c.duration) || 60, cStatus]
+            ).catch(() => { });
+          }
+        } else {
+          try {
+            await pool.query(
+              `INSERT INTO tutorarc_live_class 
+               (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, document_url)
+               VALUES ('', '', 'Assigned Faculty', ?, ?, '', '', ?, NOW(), 60, 0, 'scheduled', ?)
+               ON DUPLICATE KEY UPDATE document_url = VALUES(document_url)`,
+              [numId, targetIdStr, title || "Live Class", document_url || null]
+            );
+          } catch (_) {
+            await pool.query(
+              `INSERT INTO tutorarc_live_class 
+               (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status)
+               VALUES ('', '', 'Assigned Faculty', ?, ?, '', '', ?, NOW(), 60, 0, 'scheduled')
+               ON DUPLICATE KEY UPDATE title = VALUES(title)`,
+              [numId, targetIdStr, title || "Live Class"]
+            ).catch(() => { });
+          }
+        }
+      } catch (_upsertErr) { }
+    }
+
+    // Also sync document_url to online_classes if updated
+    if (document_url !== undefined) {
+      try {
+        await pool.query("ALTER TABLE `online_classes` ADD COLUMN `document_url` TEXT NULL");
+      } catch (_) { }
+      try {
+        await pool.query(
+          "UPDATE online_classes SET document_url = ? WHERE ID = ? OR sessionid = ?",
+          [document_url, numId, realSessionId]
+        );
+      } catch (_) { }
+    }
 
     return res.json({ success: true, message: "Live class updated successfully" });
   } catch (err) {
@@ -674,27 +1169,71 @@ export const deleteLiveClass = async (req, res) => {
   try {
     await ensureAllLiveTables();
     const { id } = req.params;
-    const isNum = !isNaN(Number(id));
-    const whereCol = isNum ? "id" : "session_id";
+    const cleanId = String(id || "").trim();
+    const isNum = !isNaN(Number(cleanId));
 
-    try {
-      const [existingRows] = await pool.query(
-        `SELECT tutorarc_class_id FROM tutorarc_live_class WHERE ${whereCol} = ?`,
-        [id]
-      );
-      const wbId = existingRows[0]?.tutorarc_class_id;
-      if (wbId) {
-        await whiteboardzoneFetch(`/class/${wbId}`, {
-          method: "DELETE",
-        });
-      }
-    } catch (wbErr) {
-      console.warn("WhiteboardZone DELETE warning:", wbErr.message);
+    // 1. Discover all associated WhiteboardZone class IDs and session IDs
+    const wbIdsToDelete = new Set();
+    const sessionIdsToDelete = new Set();
+    if (isNum) {
+      wbIdsToDelete.add(Number(cleanId));
     }
 
-    await pool.query(`DELETE FROM tutorarc_live_class WHERE ${whereCol} = ?`, [id]);
-    return res.json({ success: true, message: "Live class deleted" });
+    try {
+      const [tlcRows] = await pool.query(
+        "SELECT id, tutorarc_class_id, session_id FROM tutorarc_live_class WHERE id = ? OR tutorarc_class_id = ? OR session_id = ?",
+        [cleanId, cleanId, cleanId]
+      );
+      (tlcRows || []).forEach((r) => {
+        if (r.tutorarc_class_id) wbIdsToDelete.add(r.tutorarc_class_id);
+        if (r.session_id) sessionIdsToDelete.add(r.session_id);
+      });
+    } catch (_e) { }
+
+    try {
+      const [ocRows] = await pool.query(
+        "SELECT ID, sessionid FROM online_classes WHERE ID = ? OR sessionid = ?",
+        [cleanId, cleanId]
+      );
+      (ocRows || []).forEach((r) => {
+        if (r.sessionid) sessionIdsToDelete.add(r.sessionid);
+      });
+    } catch (_e) { }
+
+    // 2. Call WhiteboardZone DELETE for each discovered ID
+    for (const wbId of wbIdsToDelete) {
+      try {
+        await whiteboardzoneFetch(`/class/${wbId}`, { method: "DELETE" });
+      } catch (wbErr) {
+        console.warn(`WhiteboardZone DELETE /class/${wbId} warning:`, wbErr.message);
+      }
+    }
+
+    // 3. Delete from tutorarc_live_class
+    await pool.query(
+      "DELETE FROM tutorarc_live_class WHERE id = ? OR tutorarc_class_id = ? OR session_id = ?",
+      [cleanId, cleanId, cleanId]
+    );
+    for (const sid of sessionIdsToDelete) {
+      await pool.query("DELETE FROM tutorarc_live_class WHERE session_id = ?", [sid]).catch(() => { });
+    }
+
+    // 4. Delete from online_classes
+    await pool.query(
+      "DELETE FROM online_classes WHERE ID = ? OR sessionid = ?",
+      [cleanId, cleanId]
+    );
+    for (const sid of sessionIdsToDelete) {
+      await pool.query("DELETE FROM online_classes WHERE sessionid = ?", [sid]).catch(() => { });
+    }
+
+    // 5. Clean up associated lms_attendance records
+    const allAttIds = [cleanId, ...Array.from(wbIdsToDelete).map(String), ...Array.from(sessionIdsToDelete)];
+    await pool.query("DELETE FROM lms_attendance WHERE class_id IN (?)", [allAttIds]).catch(() => { });
+
+    return res.json({ success: true, message: "Live class deleted successfully" });
   } catch (err) {
+    console.error("deleteLiveClass error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };
@@ -707,36 +1246,64 @@ export const bulkLiveClasses = async (req, res) => {
       return res.status(400).json({ success: false, message: "Class IDs array required" });
     }
 
-    // Call WhiteboardZone for each ID
+    const normAction = String(action || "").toLowerCase();
+
+    // Collect all WhiteboardZone IDs and session IDs
+    const wbIds = new Set();
+    const sessionIds = new Set();
+    ids.forEach((id) => {
+      if (!isNaN(Number(id))) wbIds.add(Number(id));
+    });
+
     try {
       const [existingRows] = await pool.query(
-        `SELECT tutorarc_class_id FROM tutorarc_live_class WHERE id IN (?)`,
-        [ids]
+        "SELECT id, tutorarc_class_id, session_id FROM tutorarc_live_class WHERE id IN (?) OR session_id IN (?) OR tutorarc_class_id IN (?)",
+        [ids, ids, ids]
       );
-      for (const row of existingRows) {
-        if (!row.tutorarc_class_id) continue;
-        if (action === "delete") {
-          await whiteboardzoneFetch(`/class/${row.tutorarc_class_id}`, { method: "DELETE" }).catch(() => {});
-        } else if (action === "start") {
-          await whiteboardzoneFetch(`/class/${row.tutorarc_class_id}`, { method: "PATCH", body: JSON.stringify({ status: "started" }) }).catch(() => {});
-        } else if (action === "complete") {
-          await whiteboardzoneFetch(`/class/${row.tutorarc_class_id}`, { method: "PATCH", body: JSON.stringify({ status: "completed" }) }).catch(() => {});
-        } else if (action === "cancel") {
-          await whiteboardzoneFetch(`/class/${row.tutorarc_class_id}`, { method: "PATCH", body: JSON.stringify({ status: "cancelled" }) }).catch(() => {});
-        }
+      (existingRows || []).forEach((row) => {
+        if (row.tutorarc_class_id) wbIds.add(row.tutorarc_class_id);
+        if (row.session_id) sessionIds.add(row.session_id);
+      });
+    } catch (_e) { }
+
+    try {
+      const [ocRows] = await pool.query(
+        "SELECT ID, sessionid FROM online_classes WHERE ID IN (?) OR sessionid IN (?)",
+        [ids, ids]
+      );
+      (ocRows || []).forEach((row) => {
+        if (row.sessionid) sessionIds.add(row.sessionid);
+      });
+    } catch (_e) { }
+
+    // Call WhiteboardZone for each ID
+    for (const wbId of wbIds) {
+      if (normAction === "delete") {
+        await whiteboardzoneFetch(`/class/${wbId}`, { method: "DELETE" }).catch(() => { });
+      } else if (normAction === "start" || normAction === "on" || normAction === "in_progress") {
+        await whiteboardzoneFetch(`/class/${wbId}`, { method: "PATCH", body: JSON.stringify({ status: "started" }) }).catch(() => { });
+      } else if (normAction === "complete" || normAction === "completed") {
+        await whiteboardzoneFetch(`/class/${wbId}`, { method: "PATCH", body: JSON.stringify({ status: "completed" }) }).catch(() => { });
+      } else if (normAction === "cancel" || normAction === "off" || normAction === "cancelled") {
+        await whiteboardzoneFetch(`/class/${wbId}`, { method: "PATCH", body: JSON.stringify({ status: "cancelled" }) }).catch(() => { });
       }
-    } catch (wbErr) {
-      console.warn("WhiteboardZone bulk action warning:", wbErr.message);
     }
 
-    if (action === "delete") {
-      await pool.query(`DELETE FROM tutorarc_live_class WHERE id IN (?)`, [ids]);
-    } else if (action === "start") {
-      await pool.query(`UPDATE tutorarc_live_class SET status = 'in_progress' WHERE id IN (?)`, [ids]);
-    } else if (action === "complete") {
-      await pool.query(`UPDATE tutorarc_live_class SET status = 'completed', ended_at = NOW() WHERE id IN (?)`, [ids]);
-    } else if (action === "cancel") {
-      await pool.query(`UPDATE tutorarc_live_class SET status = 'cancelled' WHERE id IN (?)`, [ids]);
+    const allKeys = [...ids, ...Array.from(wbIds), ...Array.from(sessionIds)];
+
+    if (normAction === "delete") {
+      await pool.query("DELETE FROM tutorarc_live_class WHERE id IN (?) OR tutorarc_class_id IN (?) OR session_id IN (?)", [allKeys, allKeys, allKeys]);
+      await pool.query("DELETE FROM online_classes WHERE ID IN (?) OR sessionid IN (?)", [allKeys, allKeys]).catch(() => { });
+      await pool.query("DELETE FROM lms_attendance WHERE class_id IN (?)", [allKeys]).catch(() => { });
+    } else if (normAction === "start" || normAction === "on" || normAction === "in_progress") {
+      await pool.query("UPDATE tutorarc_live_class SET status = 'in_progress' WHERE id IN (?) OR session_id IN (?)", [allKeys, allKeys]);
+      await pool.query("UPDATE online_classes SET classstatus = 'Live' WHERE ID IN (?) OR sessionid IN (?)", [allKeys, allKeys]).catch(() => { });
+    } else if (normAction === "complete" || normAction === "completed") {
+      await pool.query("UPDATE tutorarc_live_class SET status = 'completed', ended_at = NOW() WHERE id IN (?) OR session_id IN (?)", [allKeys, allKeys]);
+      await pool.query("UPDATE online_classes SET classstatus = 'Completed' WHERE ID IN (?) OR sessionid IN (?)", [allKeys, allKeys]).catch(() => { });
+    } else if (normAction === "cancel" || normAction === "off" || normAction === "cancelled") {
+      await pool.query("UPDATE tutorarc_live_class SET status = 'cancelled' WHERE id IN (?) OR session_id IN (?)", [allKeys, allKeys]);
+      await pool.query("UPDATE online_classes SET classstatus = 'Cancelled' WHERE ID IN (?) OR sessionid IN (?)", [allKeys, allKeys]).catch(() => { });
     }
 
     return res.json({ success: true, message: `Bulk action '${action}' applied successfully` });
@@ -826,7 +1393,8 @@ export const uploadClassDocument = async (req, res) => {
       });
       const formData = await webReq.formData();
       const file = formData.get("file") || formData.get("document");
-      const classId = formData.get("class_id");
+      const classId = formData.get("class_id") || formData.get("classId") || formData.get("id");
+      const sessionId = formData.get("session_id") || formData.get("sessionId");
 
       if (file && typeof file === "object" && typeof file.arrayBuffer === "function") {
         const buffer = Buffer.from(await file.arrayBuffer());
@@ -836,11 +1404,97 @@ export const uploadClassDocument = async (req, res) => {
         fs.writeFileSync(filePath, buffer);
 
         const fileUrl = `/uploads/class_documents/${cleanName}`;
+        const targetClassId = classId || sessionId;
 
-        if (classId) {
-          const isNum = !isNaN(Number(classId));
-          const col = isNum ? "id" : "session_id";
-          await pool.query(`UPDATE tutorarc_live_class SET document_url = ? WHERE ${col} = ?`, [fileUrl, classId]);
+        if (targetClassId || sessionId) {
+          const targetStr = String(targetClassId || "").trim();
+          const isNum = !isNaN(Number(targetStr));
+          const numCId = isNum ? Number(targetStr) : 0;
+          const targetSession = String(sessionId || "").trim();
+
+          const runDocUpdate = async () => {
+            return await pool.query(
+              `UPDATE tutorarc_live_class 
+               SET document_url = ? 
+               WHERE id = ? OR tutorarc_class_id = ? OR session_id = ? OR (session_id = ? AND ? != '')`,
+              [fileUrl, numCId, numCId, targetStr, targetSession, targetSession]
+            );
+          };
+
+          let updateRes = { affectedRows: 0 };
+          try {
+            const [r] = await runDocUpdate();
+            updateRes = r;
+          } catch (sqlErr) {
+            if (sqlErr.message && (sqlErr.message.includes("document_url") || sqlErr.message.includes("Unknown column"))) {
+              try {
+                await pool.query("ALTER TABLE `tutorarc_live_class` ADD COLUMN `document_url` TEXT NULL");
+              } catch (_) { }
+              try {
+                const [r] = await runDocUpdate();
+                updateRes = r;
+              } catch (_) { }
+            }
+          }
+
+          if (updateRes.affectedRows === 0 && (numCId || targetStr || targetSession)) {
+            try {
+              const wbId = numCId || targetStr || targetSession;
+              const wbRes = await whiteboardzoneFetch(`/class/${wbId}`);
+              const c = wbRes?.data || wbRes?.class;
+              if (c) {
+                const sLink = (c.studentLink || "").replace(/^http:\/\//i, "https://");
+                const tLink = (c.teacherLink || "").replace(/^http:\/\//i, "https://");
+                const cStatus = c.status === "started" ? "in_progress" : (c.status || "scheduled");
+                const startTime = c.startTime ? new Date(c.startTime).toISOString().slice(0, 19).replace("T", " ") : new Date().toISOString().slice(0, 19).replace("T", " ");
+                try {
+                  await pool.query(
+                    `INSERT INTO tutorarc_live_class 
+                     (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, document_url)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                     ON DUPLICATE KEY UPDATE document_url = VALUES(document_url)`,
+                    [c.description || "", c.description || "", "Assigned Faculty", c.id, c.sessionId || String(c.id), tLink, sLink, c.name || "Live Class", startTime, Number(c.duration) || 60, cStatus, fileUrl]
+                  );
+                } catch (_) {
+                  await pool.query(
+                    `INSERT INTO tutorarc_live_class 
+                     (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                     ON DUPLICATE KEY UPDATE title = VALUES(title)`,
+                    [c.description || "", c.description || "", "Assigned Faculty", c.id, c.sessionId || String(c.id), tLink, sLink, c.name || "Live Class", startTime, Number(c.duration) || 60, cStatus]
+                  ).catch(() => { });
+                }
+              } else {
+                try {
+                  await pool.query(
+                    `INSERT INTO tutorarc_live_class 
+                     (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, document_url)
+                     VALUES ('', '', 'Assigned Faculty', ?, ?, '', '', 'Live Class', NOW(), 60, 0, 'scheduled', ?)
+                     ON DUPLICATE KEY UPDATE document_url = VALUES(document_url)`,
+                    [numCId, targetSession || targetStr, fileUrl]
+                  );
+                } catch (_) {
+                  await pool.query(
+                    `INSERT INTO tutorarc_live_class 
+                     (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status)
+                     VALUES ('', '', 'Assigned Faculty', ?, ?, '', '', 'Live Class', NOW(), 60, 0, 'scheduled')
+                     ON DUPLICATE KEY UPDATE title = VALUES(title)`,
+                    [numCId, targetSession || targetStr]
+                  ).catch(() => { });
+                }
+              }
+            } catch (_) { }
+          }
+
+          try {
+            await pool.query("ALTER TABLE `online_classes` ADD COLUMN `document_url` TEXT NULL");
+          } catch (_) { }
+          try {
+            await pool.query(
+              `UPDATE online_classes SET document_url = ? WHERE ID = ? OR sessionid = ? OR sessionid = ?`,
+              [fileUrl, numCId, targetStr, targetSession]
+            );
+          } catch (_) { }
         }
 
         const sizeInMb = (buffer.length / (1024 * 1024)).toFixed(1);
@@ -1294,8 +1948,19 @@ export const getClassAttendanceReport = async (req, res) => {
       );
       if (tlcRows.length > 0) {
         classItem = tlcRows[0];
+        if (!classItem.document_url) {
+          try {
+            const [ocDoc] = await pool.query(
+              "SELECT document_url FROM online_classes WHERE (ID = ? OR sessionid = ?) AND document_url IS NOT NULL AND document_url != '' LIMIT 1",
+              [cleanId, cleanId]
+            );
+            if (ocDoc.length > 0 && ocDoc[0].document_url) {
+              classItem.document_url = ocDoc[0].document_url;
+            }
+          } catch (_) { }
+        }
       }
-    } catch (_e) {}
+    } catch (_e) { }
 
     if (!classItem) {
       try {
@@ -1315,9 +1980,10 @@ export const getClassAttendanceReport = async (req, res) => {
             start_time: oc.startdate ? `${oc.startdate} ${oc.starttime || "10:00:00"}` : new Date().toISOString(),
             duration_minutes: 60,
             status: oc.classstatus === "Live" ? "in_progress" : oc.classstatus === "Completed" ? "completed" : "scheduled",
+            document_url: oc.document_url || null,
           };
         }
-      } catch (_e) {}
+      } catch (_e) { }
     }
 
     if (!classItem) {
@@ -1329,6 +1995,15 @@ export const getClassAttendanceReport = async (req, res) => {
           const tLink = (c.teacherLink || "").replace(/^http:\/\//i, "https://");
           const cStatus = c.status === "started" ? "in_progress" : (c.status || "scheduled");
           const startTime = c.startTime ? new Date(c.startTime).toISOString().slice(0, 19).replace("T", " ") : new Date().toISOString().slice(0, 19).replace("T", " ");
+
+          let existingDocUrl = null;
+          try {
+            const [dRows] = await pool.query(
+              "SELECT document_url FROM tutorarc_live_class WHERE tutorarc_class_id = ? OR session_id = ? LIMIT 1",
+              [c.id, c.sessionId || String(c.id)]
+            );
+            existingDocUrl = dRows[0]?.document_url || null;
+          } catch (_) { }
 
           classItem = {
             id: c.id,
@@ -1343,162 +2018,42 @@ export const getClassAttendanceReport = async (req, res) => {
             start_time: startTime,
             duration_minutes: Number(c.duration) || 60,
             status: cStatus,
+            document_url: existingDocUrl,
           };
 
           await pool.query(
             `INSERT INTO tutorarc_live_class 
-             (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-             ON DUPLICATE KEY UPDATE title = VALUES(title), status = VALUES(status)`,
-            [c.description || "", c.description || "", "Assigned Faculty", c.id, c.sessionId || String(c.id), tLink, sLink, c.name, startTime, Number(c.duration) || 60, cStatus]
-          ).catch(() => {});
+             (crm_class_id, batch_name, crm_teacher_id, tutorarc_class_id, session_id, teacher_link, student_link, title, start_time, duration_minutes, is_restricted, status, document_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+             ON DUPLICATE KEY UPDATE title = VALUES(title), status = VALUES(status), document_url = COALESCE(VALUES(document_url), tutorarc_live_class.document_url)`,
+            [c.description || "", c.description || "", "Assigned Faculty", c.id, c.sessionId || String(c.id), tLink, sLink, c.name, startTime, Number(c.duration) || 60, cStatus, existingDocUrl]
+          ).catch(() => { });
         }
-      } catch (_wbErr) {}
+      } catch (_wbErr) { }
     }
 
     if (!classItem) {
       return res.status(404).json({ success: false, message: "Class not found" });
     }
 
-    // 2. Identify all assigned batches and course streams
+    // 2. Identify all assigned batches and admitted students
     const rawBatch = classItem.batch_name || classItem.batchlist || "";
     const rawCourse = classItem.crm_class_id || classItem.course || "";
 
-    let parsedBatchTokens = [];
-    if (Array.isArray(rawBatch)) {
-      parsedBatchTokens = rawBatch;
-    } else if (typeof rawBatch === "string") {
-      const trimmed = rawBatch.trim();
-      if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-        try {
-          parsedBatchTokens = JSON.parse(trimmed);
-        } catch (_) {
-          parsedBatchTokens = trimmed.slice(1, -1).split(",");
-        }
-      } else {
-        parsedBatchTokens = trimmed.split(",");
-      }
-    } else if (rawBatch) {
-      parsedBatchTokens = [rawBatch];
-    }
+    const {
+      matchedBatches,
+      batchTokens,
+      batchIdList,
+      batchNameList,
+      uniqueStudents: baseStudents,
+    } = await resolveClassBatchesAndStudents(rawBatch, rawCourse);
 
-    const batchTokens = parsedBatchTokens
-      .map((s) => (typeof s === "object" && s !== null ? s.batchname || s.name || s.value || s.label || "" : String(s)).trim())
-      .filter(Boolean);
+    const classIdsForAtt = [classItem.id, classItem.ID, classItem.session_id, classItem.tutorarc_class_id, cleanId].filter(Boolean);
+    const classDateStr = classItem.start_time
+      ? new Date(classItem.start_time).toISOString().slice(0, 10)
+      : (classItem.startdate ? String(classItem.startdate).slice(0, 10) : "");
 
-    // Fetch all active batches
-    const [allBatches] = await pool.query(
-      "SELECT ID, batchname, package, faculty, course, batch_id FROM batches WHERE (is_hidden = 0 OR is_hidden IS NULL)"
-    );
-
-    const matchedBatches = [];
-    const matchedBatchIds = new Set();
-    const matchedBatchNames = new Set();
-    const matchedCourses = new Set();
-    const matchedCourseIds = new Set();
-
-    if (rawCourse) {
-      matchedCourses.add(rawCourse.trim().toLowerCase());
-    }
-
-    batchTokens.forEach((token) => {
-      const cleanToken = token.replace(/^#/, "").trim().toLowerCase();
-      let found = false;
-      allBatches.forEach((b) => {
-        const bIdStr = String(b.ID).toLowerCase();
-        const bNameStr = (b.batchname || "").trim().toLowerCase();
-        const bCustomId = (b.batch_id || "").trim().toLowerCase();
-
-        // STRICT EXACT MATCHING (avoids false positives like 'demo' matching 'History Demo BATCH-104')
-        if (bIdStr === cleanToken || bNameStr === cleanToken || bCustomId === cleanToken) {
-          found = true;
-          if (!matchedBatchIds.has(b.ID)) {
-            matchedBatches.push(b);
-            matchedBatchIds.add(b.ID);
-            matchedBatchNames.add(b.batchname.trim().toLowerCase());
-          }
-        }
-      });
-
-      if (!found) {
-        const numToken = !isNaN(Number(token)) ? Number(token) : null;
-        matchedBatches.push({ ID: numToken, batchname: token });
-        if (numToken) matchedBatchIds.add(numToken);
-        matchedBatchNames.add(cleanToken);
-      }
-    });
-
-    const batchIdList = [...matchedBatchIds];
-    const batchNameList = [...matchedBatchNames];
-
-    let expectedStudents = [];
-    const whereClauses = [];
-    const queryParams = [];
-
-    // If specific batches were assigned to the class, ONLY students in those batches are expected
-    if (batchIdList.length > 0 || batchNameList.length > 0) {
-      if (batchIdList.length > 0) {
-        whereClauses.push(`s.batchid IN (?)`);
-        queryParams.push(batchIdList.map(String));
-        whereClauses.push(`ce.batch_id IN (?)`);
-        queryParams.push(batchIdList);
-      }
-      if (batchNameList.length > 0) {
-        whereClauses.push(`LOWER(TRIM(s.batchname)) IN (?)`);
-        queryParams.push(batchNameList);
-      }
-    } else if (rawCourse && rawCourse.trim()) {
-      // ONLY when NO batch was specified (a class open to an entire course), query by course
-      const cleanCourse = rawCourse.trim().toLowerCase();
-      whereClauses.push(`LOWER(TRIM(s.course)) = ?`);
-      queryParams.push(cleanCourse);
-      whereClauses.push(`ce.course_id IN (SELECT ID FROM course WHERE LOWER(TRIM(coursename)) = ?)`);
-      queryParams.push(cleanCourse);
-    }
-
-    const classIdsForAtt = [classItem.id, classItem.ID, classItem.session_id, classItem.tutorarc_class_id].filter(Boolean);
-
-    let attCondition = "";
-    if (classIdsForAtt.length > 0) {
-      attCondition = ` OR s.ID IN (SELECT student_id FROM lms_attendance WHERE class_id IN (?))`;
-      queryParams.push(classIdsForAtt);
-    }
-
-    if (whereClauses.length > 0 || attCondition) {
-      const sql = `
-        SELECT DISTINCT 
-          s.ID as id, 
-          s.name, 
-          s.email, 
-          s.contact, 
-          s.batchid, 
-          s.batchname, 
-          s.course, 
-          s.student_id as roll_number, 
-          s.status 
-        FROM students s
-        LEFT JOIN course_enrollments ce ON s.ID = ce.student_id
-        WHERE (s.is_hidden = 0 OR s.is_hidden IS NULL)
-          AND (s.status = 1 OR s.status IS NULL)
-          AND (${whereClauses.length > 0 ? whereClauses.join(" OR ") : "1=0"}${attCondition})
-        ORDER BY s.name ASC
-      `;
-      const [students] = await pool.query(sql, queryParams);
-      expectedStudents = students || [];
-    }
-
-    // Deduplicate students strictly by unique student ID or canonical roll number
-    const uniqueStudentsMap = new Map();
-    expectedStudents.forEach((st) => {
-      if (!st || !st.id) return;
-      const key = st.roll_number ? `roll_${st.roll_number.trim().toLowerCase()}` : `id_${st.id}`;
-      if (!uniqueStudentsMap.has(key)) {
-        uniqueStudentsMap.set(key, st);
-      }
-    });
-    const uniqueStudents = Array.from(uniqueStudentsMap.values());
-
-    // 4. Check existing records in lms_attendance
+    // 3. Query records from lms_attendance for this class
     let attendanceRows = [];
     try {
       const attParams = [classIdsForAtt.length > 0 ? classIdsForAtt : [0]];
@@ -1509,13 +2064,57 @@ export const getClassAttendanceReport = async (req, res) => {
       }
       const [att] = await pool.query(attSql, attParams);
       attendanceRows = att || [];
-    } catch (_attErr) {}
+    } catch (_attErr) { }
 
     const attendanceMap = new Map();
+    const studentIdsInAtt = new Set();
     attendanceRows.forEach((r) => {
-      if (r.student_id) attendanceMap.set(String(r.student_id), r);
+      if (r.student_id) {
+        attendanceMap.set(String(r.student_id), r);
+        studentIdsInAtt.add(Number(r.student_id));
+      }
       if (r.student_name) attendanceMap.set(r.student_name.trim().toLowerCase(), r);
     });
+
+    // Check if any students in attendanceRows need to be added to the student roster
+    const allStudentsMap = new Map();
+    baseStudents.forEach((st) => {
+      const rollKey = st.roll_number && String(st.roll_number).trim() ? `roll_${String(st.roll_number).trim().toLowerCase()}` : null;
+      const contactKey = st.contact && String(st.contact).trim() ? `contact_${String(st.contact).trim()}` : null;
+      const emailKey = st.email && String(st.email).trim() ? `email_${String(st.email).trim().toLowerCase()}` : null;
+      const key = rollKey || contactKey || emailKey || `id_${st.id}`;
+      if (!allStudentsMap.has(key)) {
+        allStudentsMap.set(key, st);
+      }
+    });
+
+    const missingStudentIds = [...studentIdsInAtt].filter((sid) => {
+      for (const st of allStudentsMap.values()) {
+        if (Number(st.id) === sid) return false;
+      }
+      return true;
+    });
+
+    if (missingStudentIds.length > 0) {
+      try {
+        const [extraStudents] = await pool.query(
+          `SELECT ID as id, name, email, contact, batchid, batchname, course, student_id as roll_number, status
+           FROM students WHERE ID IN (?) AND (is_hidden = 0 OR is_hidden IS NULL)`,
+          [missingStudentIds]
+        );
+        (extraStudents || []).forEach((st) => {
+          const rollKey = st.roll_number && String(st.roll_number).trim() ? `roll_${String(st.roll_number).trim().toLowerCase()}` : null;
+          const contactKey = st.contact && String(st.contact).trim() ? `contact_${String(st.contact).trim()}` : null;
+          const emailKey = st.email && String(st.email).trim() ? `email_${String(st.email).trim().toLowerCase()}` : null;
+          const key = rollKey || contactKey || emailKey || `id_${st.id}`;
+          if (!allStudentsMap.has(key)) {
+            allStudentsMap.set(key, st);
+          }
+        });
+      } catch (_e) { }
+    }
+
+    const uniqueStudents = Array.from(allStudentsMap.values());
 
     const isCompleted =
       classItem.status === "completed" ||
@@ -1562,10 +2161,16 @@ export const getClassAttendanceReport = async (req, res) => {
       // Determine batch info for display
       let studentBatchName = st.batchname;
       let studentBatchId = st.batchid;
-      if (!studentBatchName && matchedBatches.length > 0) {
-        const mb = matchedBatches.find((b) => String(b.ID) === String(st.batchid)) || matchedBatches[0];
-        studentBatchName = mb.batchname || mb.name;
-        if (!studentBatchId) studentBatchId = mb.ID;
+      if (!studentBatchName && matchedBatches && matchedBatches.length > 0) {
+        const foundB = matchedBatches.find((b) => String(b.ID) === String(st.batchid) || String(b.batch_id) === String(st.batchid));
+        if (foundB) {
+          studentBatchName = foundB.batchname;
+          if (!studentBatchId) studentBatchId = foundB.ID;
+        } else {
+          const mb = matchedBatches[0];
+          studentBatchName = mb.batchname || mb.name;
+          if (!studentBatchId) studentBatchId = mb.ID;
+        }
       }
 
       return {
@@ -1641,7 +2246,7 @@ export const saveClassAttendance = async (req, res) => {
 
     try {
       await pool.query("ALTER TABLE `lms_attendance` MODIFY COLUMN `status` ENUM('Present','Absent','Late','Excused','Pending') DEFAULT 'Present'");
-    } catch (_) {}
+    } catch (_) { }
 
     // Find class date and class id
     let classDate = new Date().toISOString().split("T")[0];
@@ -1687,9 +2292,10 @@ export const saveClassAttendance = async (req, res) => {
     }
 
     const targetClassId = numClassId || id;
+    const allClassIds = [targetClassId, id, tlc[0]?.session_id, oc[0]?.sessionid].filter(Boolean);
     const [existing] = await pool.query(
-      "SELECT id FROM lms_attendance WHERE (class_id = ? OR class_id = ?) AND student_id = ? LIMIT 1",
-      [targetClassId, id, student_id]
+      "SELECT id FROM lms_attendance WHERE class_id IN (?) AND student_id = ? LIMIT 1",
+      [allClassIds, student_id]
     );
 
     if (existing.length > 0) {

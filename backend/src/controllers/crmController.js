@@ -7,6 +7,7 @@ import {
   getStudentUserScope,
   getPerformanceUserScope,
 } from "../utils/userContext.js";
+import { resolveClassBatchesAndStudents } from "./liveClassesController.js";
 
 // GET /api/students
 export const getStudents = async (req, res) => {
@@ -279,7 +280,7 @@ export const createStudent = async (req, res) => {
            ON DUPLICATE KEY UPDATE batch_id = VALUES(batch_id), course_id = VALUES(course_id), status = 1`,
           [insertResult.insertId, courseNumId, resolvedBatchId || null, admission_date || new Date().toISOString().slice(0, 10)]
         );
-      } catch (_e) {}
+      } catch (_e) { }
     }
 
     return res.json({
@@ -477,6 +478,18 @@ export const getStudentReport = async (req, res) => {
         .filter(Boolean);
     };
 
+    // Fetch all courses to map IDs and course names accurately
+    const [allCourses] = await pool.query("SELECT ID, coursename FROM course");
+    const courseIdToName = new Map();
+    const courseNameToId = new Map();
+    (allCourses || []).forEach((c) => {
+      if (c.ID && c.coursename) {
+        const cNameLower = c.coursename.trim().toLowerCase();
+        courseIdToName.set(String(c.ID), cNameLower);
+        courseNameToId.set(cNameLower, String(c.ID));
+      }
+    });
+
     const studentBatchIds = new Set(
       [
         ...activeEnrollments.map((e) => String(e.batchid || "").trim()).filter(Boolean),
@@ -492,26 +505,108 @@ export const getStudentReport = async (req, res) => {
       ].map((s) => s.toLowerCase())
     );
 
-    const studentCourses = new Set(
-      [
-        ...activeEnrollments.map((e) => (e.course || "").trim()).filter(Boolean),
-        ...batchDetails.map((b) => (b.package || "").trim()).filter(Boolean),
-      ].map((s) => s.toLowerCase())
-    );
+    const studentCourses = new Set();
+    activeEnrollments.forEach((e) => {
+      if (e.course) {
+        const cLower = e.course.trim().toLowerCase();
+        studentCourses.add(cLower);
+        if (courseIdToName.has(cLower)) studentCourses.add(courseIdToName.get(cLower));
+        if (courseNameToId.has(cLower)) studentCourses.add(courseNameToId.get(cLower));
+      }
+    });
+
+    batchDetails.forEach((b) => {
+      if (b.package) {
+        const pkgLower = b.package.trim().toLowerCase();
+        studentCourses.add(pkgLower);
+        if (courseIdToName.has(pkgLower)) studentCourses.add(courseIdToName.get(pkgLower));
+        if (courseNameToId.has(pkgLower)) studentCourses.add(courseNameToId.get(pkgLower));
+      }
+      if (b.course) {
+        const bCourseStr = String(b.course).trim().toLowerCase();
+        studentCourses.add(bCourseStr);
+        if (courseIdToName.has(bCourseStr)) studentCourses.add(courseIdToName.get(bCourseStr));
+      }
+    });
+
+    // Also check course_enrollments table
+    try {
+      const [ceRows] = await pool.query(
+        "SELECT ce.*, c.coursename, b.batchname FROM course_enrollments ce LEFT JOIN course c ON ce.course_id = c.ID LEFT JOIN batches b ON ce.batch_id = b.ID WHERE ce.student_id IN (?)",
+        [studentDbIds.length > 0 ? studentDbIds : [0]]
+      );
+      (ceRows || []).forEach((ce) => {
+        if (ce.batch_id) studentBatchIds.add(String(ce.batch_id).toLowerCase());
+        if (ce.batchname) studentBatchNames.add(ce.batchname.trim().toLowerCase());
+        if (ce.course_id) {
+          studentCourses.add(String(ce.course_id).toLowerCase());
+          if (courseIdToName.has(String(ce.course_id))) studentCourses.add(courseIdToName.get(String(ce.course_id)));
+        }
+        if (ce.coursename) {
+          studentCourses.add(ce.coursename.trim().toLowerCase());
+        }
+      });
+    } catch (_) { }
+
+    // Batch course lookup helper for matching classes
+    const [allBatchesForClasses] = await pool.query("SELECT ID, batchname, course, package, batch_id FROM batches");
+    const batchCourseMap = new Map();
+    (allBatchesForClasses || []).forEach((b) => {
+      const bCourseNames = [];
+      if (b.package) bCourseNames.push(b.package.trim().toLowerCase());
+      if (b.course && courseIdToName.has(String(b.course))) {
+        bCourseNames.push(courseIdToName.get(String(b.course)));
+      }
+      if (b.ID) batchCourseMap.set(String(b.ID).toLowerCase(), bCourseNames);
+      if (b.batchname) batchCourseMap.set(b.batchname.trim().toLowerCase(), bCourseNames);
+      if (b.batch_id) batchCourseMap.set(b.batch_id.trim().toLowerCase(), bCourseNames);
+    });
 
     const doesClassBelongToStudent = (classBatchRaw, classCourseRaw, classId, classSessionId) => {
-      // If student was explicitly marked in attendance for this class, always include
+      // 1. If student was explicitly recorded in attendance for this class, always include
       if (attClassIds.some((id) => String(id) === String(classId) || (classSessionId && String(id) === String(classSessionId)))) {
         return true;
       }
+
       const classTokens = parseBatchTokens(classBatchRaw);
+
+      // 2. Batch check FIRST: If class has assigned batches, verify student belongs to any of those batches
       if (classTokens.length > 0) {
-        return classTokens.some((token) => studentBatchIds.has(token) || studentBatchNames.has(token));
+        const batchMatches = classTokens.some((token) => {
+          if (studentBatchIds.has(token) || studentBatchNames.has(token)) return true;
+          for (const sName of studentBatchNames) {
+            if (token.includes(sName) || sName.includes(token)) return true;
+          }
+          return false;
+        });
+        if (batchMatches) return true;
       }
-      if (classCourseRaw) {
-        const cleanCourse = classCourseRaw.trim().toLowerCase();
-        if (studentCourses.has(cleanCourse)) return true;
+
+      // 3. Determine candidate course(s) for the class
+      const classCourseCandidates = new Set();
+      if (classCourseRaw && classCourseRaw.trim()) {
+        const rawC = classCourseRaw.trim().toLowerCase();
+        classCourseCandidates.add(rawC);
+        if (courseIdToName.has(rawC)) classCourseCandidates.add(courseIdToName.get(rawC));
+        if (courseNameToId.has(rawC)) classCourseCandidates.add(courseNameToId.get(rawC));
       }
+      classTokens.forEach((token) => {
+        const mappedCourses = batchCourseMap.get(token);
+        if (mappedCourses && mappedCourses.length > 0) {
+          mappedCourses.forEach((c) => classCourseCandidates.add(c));
+        }
+      });
+
+      // 4. Course match check: when class is for a course or student's enrolled course matches
+      if (classCourseCandidates.size > 0 && studentCourses.size > 0) {
+        for (const cc of classCourseCandidates) {
+          if (studentCourses.has(cc)) return true;
+          for (const sc of studentCourses) {
+            if (cc.includes(sc) || sc.includes(cc)) return true;
+          }
+        }
+      }
+
       return false;
     };
 
@@ -610,12 +705,14 @@ export const getStudentReport = async (req, res) => {
     const mappedClasses = consolidatedClasses.map((c) => {
       // Find matching record in lms_attendance
       const matchAtt = attRows.find((a) => {
-        if (a.class_id && (String(a.class_id) === String(c.ID) || (c.session_id && String(a.class_id) === String(c.session_id)))) {
+        if (
+          a.class_id &&
+          (String(a.class_id) === String(c.ID) ||
+            (c.session_id && String(a.class_id) === String(c.session_id)) ||
+            (c.id && String(a.class_id) === String(c.id)) ||
+            (c.tutorarc_class_id && String(a.class_id) === String(c.tutorarc_class_id)))
+        ) {
           return true;
-        }
-        if (a.class_date && c.class_date) {
-          const aDate = new Date(a.class_date).toISOString().slice(0, 10);
-          return aDate === c.class_date;
         }
         return false;
       });
@@ -667,12 +764,12 @@ export const getStudentReport = async (req, res) => {
           (attStatus === "Present"
             ? "Attended live session"
             : attStatus === "Absent"
-            ? "Marked absent"
-            : attStatus === "Pending"
-            ? "Attendance pending verification"
-            : attStatus === "Pre-Admission"
-            ? "Session held prior to student admission"
-            : "Scheduled slot"),
+              ? "Marked absent"
+              : attStatus === "Pending"
+                ? "Attendance pending verification"
+                : attStatus === "Pre-Admission"
+                  ? "Session held prior to student admission"
+                  : "Scheduled slot"),
       };
     });
 
@@ -719,7 +816,7 @@ export const getStudentReport = async (req, res) => {
         [studentDbIds.length > 0 ? studentDbIds : [0]]
       );
       payments = payRows || [];
-    } catch (_pErr) {}
+    } catch (_pErr) { }
 
     // If no explicit payment receipts logged yet but student has paid fees, synthesize the admission payment entry
     if (payments.length === 0 && totalPaid > 0) {
@@ -764,6 +861,7 @@ export const getStudentReport = async (req, res) => {
         classesAttended,
         classesAbsent,
         classesLate,
+        classesPending,
         attendanceRate,
         totalFee,
         discount: totalDiscount,
@@ -930,7 +1028,7 @@ export const updateStudent = async (req, res) => {
           );
         }
       }
-    } catch (_syncErr) {}
+    } catch (_syncErr) { }
 
     return res.json({ success: true, message: "Student updated successfully" });
   } catch (err) {
@@ -1541,6 +1639,34 @@ export const createOnlineClass = async (req, res) => {
       ]
     );
 
+    // Automatically fetch students based on their actual batch/course admission and link them to this class
+    try {
+      const { uniqueStudents, matchedBatches } = await resolveClassBatchesAndStudents(cleanBatchlist, classname);
+      const defaultBatchId = matchedBatches[0]?.ID || null;
+      const cDate = startdate || new Date().toISOString().slice(0, 10);
+      const initialStatus = classstatus === "Completed" ? "Present" : "Pending";
+
+      for (const st of uniqueStudents) {
+        const studentBatchId = st.batchid || defaultBatchId;
+        await pool.query(
+          `INSERT INTO lms_attendance (batch_id, class_id, class_date, student_id, student_name, status, remarks, marked_by)
+           VALUES (?, ?, ?, ?, ?, ?, 'Enrolled in class batch', 'System')
+           ON DUPLICATE KEY UPDATE updated_at = NOW()`,
+          [studentBatchId, result.insertId, cDate, st.id, st.name, initialStatus]
+        );
+        if (sessionid) {
+          await pool.query(
+            `INSERT INTO lms_attendance (batch_id, class_id, class_date, student_id, student_name, status, remarks, marked_by)
+             VALUES (?, ?, ?, ?, ?, ?, 'Enrolled in class batch', 'System')
+             ON DUPLICATE KEY UPDATE updated_at = NOW()`,
+            [studentBatchId, sessionid, cDate, st.id, st.name, initialStatus]
+          ).catch(() => { });
+        }
+      }
+    } catch (_autoAttErr) {
+      console.warn("Auto attendance seeding on createOnlineClass warning:", _autoAttErr.message);
+    }
+
     return res.json({ success: true, message: "Online class created successfully", id: result.insertId });
   } catch (err) {
     console.error("createOnlineClass error:", err);
@@ -1648,7 +1774,29 @@ export const updateOnlineClass = async (req, res) => {
 export const deleteOnlineClass = async (req, res) => {
   try {
     const { id } = req.params;
-    await pool.query("DELETE FROM online_classes WHERE ID = ?", [id]);
+    const cleanId = String(id || "").trim();
+
+    // Check if there is a sessionid or tutorarc class id linked
+    let sessionIds = [];
+    try {
+      const [rows] = await pool.query(
+        "SELECT sessionid FROM online_classes WHERE ID = ? OR sessionid = ?",
+        [cleanId, cleanId]
+      );
+      sessionIds = rows.map((r) => r.sessionid).filter(Boolean);
+    } catch (_) { }
+
+    await pool.query("DELETE FROM online_classes WHERE ID = ? OR sessionid = ?", [cleanId, cleanId]);
+
+    // Also remove from tutorarc_live_class and lms_attendance if linked
+    if (sessionIds.length > 0) {
+      for (const sid of sessionIds) {
+        await pool.query("DELETE FROM tutorarc_live_class WHERE session_id = ? OR id = ?", [sid, sid]).catch(() => { });
+        await pool.query("DELETE FROM lms_attendance WHERE class_id = ? OR class_id = ?", [sid, sid]).catch(() => { });
+      }
+    }
+    await pool.query("DELETE FROM lms_attendance WHERE class_id = ?", [cleanId]).catch(() => { });
+
     return res.json({ success: true, message: "Class deleted successfully" });
   } catch (err) {
     console.error("deleteOnlineClass error:", err);
@@ -2062,8 +2210,8 @@ export const bulkAssignColleges = async (req, res) => {
       return res.status(400).json({ success: false, message: "Please select at least one lead." });
     }
 
-    const collegesStr = collegelist !== undefined 
-      ? String(collegelist).trim() 
+    const collegesStr = collegelist !== undefined
+      ? String(collegelist).trim()
       : (Array.isArray(colleges) ? colleges.join(",").trim() : String(colleges || "").trim());
 
     await pool.query(
@@ -4414,7 +4562,7 @@ export const getBatchReport = async (req, res) => {
           is_taken: c.status === "completed" || c.status === "in_progress",
         });
       });
-    } catch (_) {}
+    } catch (_) { }
 
     try {
       const [ocRows] = await pool.query(
@@ -4439,7 +4587,7 @@ export const getBatchReport = async (req, res) => {
           });
         }
       });
-    } catch (_) {}
+    } catch (_) { }
 
     // 4. Query attendance for this batch from lms_attendance
     let attRows = [];
@@ -4450,7 +4598,7 @@ export const getBatchReport = async (req, res) => {
         [batch.ID, classIdList.length > 0 ? classIdList : [0]]
       );
       attRows = att || [];
-    } catch (_) {}
+    } catch (_) { }
 
     // 5. Build classes list with per-class roster and stats
     const batchClasses = Array.from(classMap.values()).map((c) => {
@@ -5491,7 +5639,7 @@ export const getLogFiles = async (req, res) => {
     const [totalCntRows] = await pool.query(totalCntSql, (!userCtx.isAdmin && userCtx.id) ? [userCtx.id] : []);
     const [todayCntRows] = await pool.query(todayCntSql, statParams);
     const [activeStaffRows] = await pool.query("SELECT COUNT(DISTINCT userid) as activeUsers FROM `logfiles`");
-    
+
     // Fetch staff list for filter dropdown
     let staffList = [];
     if (userCtx.isAdmin) {

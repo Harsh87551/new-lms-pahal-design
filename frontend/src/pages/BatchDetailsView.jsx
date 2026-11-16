@@ -1236,7 +1236,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         title="Bulk add multiple batches at once"
       >
         <Layers size={15} style={{ color: "#16a34a" }} />
-        <span>Bulk Upload</span>
+        <span>Create Bulk Batches</span>
       </button>
       <button
         type="button"
@@ -1364,9 +1364,9 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           title="Total active students enrolled across all batches"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">ENROLLED STUDENTS</span>
+            <span className="cv-kpi-label">INACTIVE BATCHES</span>
             <span className="cv-kpi-chip cv-chip-purple">
-              <Users size={11} /> Active Roster
+              <Users size={11} /> InActive Batches
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
@@ -1385,9 +1385,9 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           title="Total fee collections recorded across batches"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">BATCH COLLECTIONS</span>
+            <span className="cv-kpi-label">DELETED BATCHES</span>
             <span className="cv-kpi-chip cv-chip-teal">
-              <Banknote size={11} /> Realized
+              <Banknote size={11} /> Deleted Batches
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
@@ -3656,7 +3656,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 className={`cv-modal-tab ${createMode === "bulk" ? "active" : ""}`}
                 onClick={() => setCreateMode("bulk")}
               >
-                <Layers size={14} className="cv-btn-icon-green" /> Bulk Upload
+                <Layers size={14} className="cv-btn-icon-green" /> Create Bulk Batches
               </button>
               <button
                 type="button"

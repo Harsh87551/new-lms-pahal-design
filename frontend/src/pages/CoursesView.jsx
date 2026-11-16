@@ -1167,26 +1167,17 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         title="Bulk add multiple courses at once"
       >
         <Layers size={15} style={{ color: "#16a34a" }} />
-        <span>Bulk Upload</span>
+        <span>Create Bulk Courses</span>
       </button>
-      <button
-        type="button"
-        className="btn-dash-refresh"
-        onClick={() => openCreateModal("copy")}
-        title="Clone existing course configurations"
-        style={{ color: "#2563eb", borderColor: "#bfdbfe" }}
-      >
-        <Copy size={15} style={{ color: "#2563eb" }} />
-        <span>Copy Course</span>
-      </button>
+    
       <Link
         to="/hidden-items"
         className="btn-dash-refresh"
         title="View and restore hidden courses, batches, and students"
         style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
       >
-        <EyeOff size={15} style={{ color: "#64748b" }} />
-        <span>Hidden Items</span>
+        <Trash2 size={15} style={{ color: "#dc2626" }} />
+        <span>Deleted Courses</span>
       </Link>
       <button
         type="button"
@@ -1298,9 +1289,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           title="Total academic batches created across all courses"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">TOTAL BATCHES</span>
+            <span className="cv-kpi-label" style={{color:"#b91c1c"}}>INACTIVE COURSES</span>
             <span className="cv-kpi-chip cv-chip-purple">
-              <Layers size={11} /> Running Cohorts
+              <Layers size={11} /> Inactive Courses
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
@@ -1319,9 +1310,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           title="Total active students enrolled across all courses"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">ENROLLED STUDENTS</span>
+            <span className="cv-kpi-label">DELETED COURSES</span>
             <span className="cv-kpi-chip cv-chip-teal">
-              <Users size={11} /> Active Roster
+              <Users size={11} /> Deleted Courses
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
@@ -2036,7 +2027,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   className={`cv-modal-tab ${createMode === "bulk" ? "active" : ""}`}
                   onClick={() => setCreateMode("bulk")}
                 >
-                  <Layers size={14} className="cv-btn-icon-green" /> Bulk Upload
+                  <Layers size={14} className="cv-btn-icon-green" /> Create Bulk Courses
                 </button>
                 <button
                   type="button"
@@ -2045,18 +2036,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 >
                   <BookOpen size={14} /> Single Course
                 </button>
-                <button
-                  type="button"
-                  className={`cv-modal-tab ${createMode === "copy" ? "active" : ""}`}
-                  onClick={() => {
-                    setCreateMode("copy");
-                    if (courses.length > 0 && !selectedCopyCourseId) {
-                      handleCopyCourseSelect(courses[0].ID);
-                    }
-                  }}
-                >
-                  <Copy size={14} className="cv-btn-icon-blue" /> Copy Course
-                </button>
+              
               </div>
             )}
 
