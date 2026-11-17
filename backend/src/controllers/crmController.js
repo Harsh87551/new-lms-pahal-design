@@ -2423,6 +2423,26 @@ export const getOperationalSettings = async (req, res) => {
        ORDER BY b.ID DESC`
     );
 
+    let hiddenStats = { hiddenCourses: 0, hiddenBatches: 0, hiddenStudents: 0, deletedCourses: 0, deletedBatches: 0, deletedStudents: 0 };
+    try {
+      const [[counts]] = await pool.query(`
+        SELECT 
+          (SELECT COUNT(*) FROM course WHERE is_hidden = 1) as hiddenCourses,
+          (SELECT COUNT(*) FROM batches WHERE is_hidden = 1) as hiddenBatches,
+          (SELECT COUNT(*) FROM students WHERE is_hidden = 1) as hiddenStudents
+      `);
+      if (counts) {
+        hiddenStats = {
+          hiddenCourses: Number(counts.hiddenCourses || 0),
+          hiddenBatches: Number(counts.hiddenBatches || 0),
+          hiddenStudents: Number(counts.hiddenStudents || 0),
+          deletedCourses: Number(counts.hiddenCourses || 0),
+          deletedBatches: Number(counts.hiddenBatches || 0),
+          deletedStudents: Number(counts.hiddenStudents || 0),
+        };
+      }
+    } catch (_hErr) {}
+
     return res.json({
       success: true,
       branches,
@@ -2431,6 +2451,7 @@ export const getOperationalSettings = async (req, res) => {
       statuses,
       batches,
       staffList,
+      hiddenStats,
     });
   } catch (err) {
     console.error("getOperationalSettings error:", err);

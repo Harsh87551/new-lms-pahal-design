@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
-  EyeOff,
   Eye,
   BookOpen,
   Layers,
@@ -76,7 +75,18 @@ const PERMANENT_DELETE_CONFIG = {
 };
 
 const HiddenItemsPage = () => {
-  const [activeTab, setActiveTab] = useState("courses"); // "courses" | "batches" | "students"
+  const [searchParams] = useSearchParams();
+  const queryTab = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState(
+    queryTab && ["courses", "batches", "students"].includes(queryTab) ? queryTab : "courses"
+  );
+
+  useEffect(() => {
+    const currentTab = searchParams.get("tab");
+    if (currentTab && ["courses", "batches", "students"].includes(currentTab)) {
+      setActiveTab(currentTab);
+    }
+  }, [searchParams]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
@@ -402,7 +412,7 @@ const HiddenItemsPage = () => {
         <div className="hic-header-card">
           <div className="hic-header-left">
             <div className="hic-header-icon-box">
-              <EyeOff size={24} />
+              <Trash2 size={24} />
             </div>
             <div>
               <h1 className="hic-title">Hidden Items Console</h1>

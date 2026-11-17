@@ -22,7 +22,6 @@ import {
   Sparkles,
   Key,
   Trash2,
-  EyeOff,
   RotateCw,
   ChevronLeft,
   ChevronRight,
@@ -1471,7 +1470,7 @@ const StudentsPage = () => {
         title="View and restore hidden courses, batches, and students"
         style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
       >
-        <EyeOff size={14} style={{ color: "#64748b" }} />
+        <Trash2 size={14} style={{ color: "#dc2626" }} />
         <span>Hidden Items</span>
       </Link>
       <button style={{ display: "none" }}>
@@ -1747,9 +1746,9 @@ const StudentsPage = () => {
                 className="cv-btn-bulk"
                 onClick={() => handleBulkAction("Hide")}
                 style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
-                title="Hide selected student(s)"
+                title="Delete selected student(s)"
               >
-                <EyeOff size={14} /> Hide Selected
+                <Trash2 size={14} /> Delete Selected
               </button>
               <button
                 type="button"
@@ -2051,10 +2050,10 @@ const StudentsPage = () => {
                               type="button"
                               className="cv-action-btn cv-action-hide"
                               onClick={() => handleDeleteSingleStudent(row)}
-                              title="Hide Student Record (safely preserved in database)"
-                              style={{ color: "#64748b" }}
+                              title="Delete Student Record (safely preserved in database)"
+                              style={{ color: "#dc2626" }}
                             >
-                              <EyeOff size={13} />
+                              <Trash2 size={13} />
                             </button>
                           </div>
                         </td>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Search,
   Plus,
@@ -15,7 +15,6 @@ import {
   XCircle,
   Banknote,
   Trash2,
-  EyeOff,
   Power,
   Layers,
   ChevronLeft,
@@ -95,6 +94,8 @@ const getAvatarStyle = (name, id) => {
 };
 
 export const CoursesView = ({ onRefresh, embedded = false }) => {
+  const navigate = useNavigate();
+  const [deletedCoursesCount, setDeletedCoursesCount] = useState(0);
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -349,6 +350,15 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         setCourses(courseList);
         if (res.data?.staffList) {
           setStaffList(res.data.staffList);
+        }
+        if (res.data?.hiddenStats?.deletedCourses !== undefined) {
+          setDeletedCoursesCount(Number(res.data.hiddenStats.deletedCourses || 0));
+        } else {
+          crmAPI.getHiddenItems().then((hRes) => {
+            if (hRes.data?.stats?.hiddenCourses !== undefined) {
+              setDeletedCoursesCount(Number(hRes.data.stats.hiddenCourses || 0));
+            }
+          }).catch(() => {});
         }
         if (isManualRefresh) {
           showToast("success", "Course list refreshed successfully");
@@ -1170,15 +1180,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         <span>Create Bulk Courses</span>
       </button>
     
-      <Link
-        to="/hidden-items"
-        className="btn-dash-refresh"
-        title="View and restore hidden courses, batches, and students"
-        style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
-      >
-        <Trash2 size={15} style={{ color: "#dc2626" }} />
-        <span>Deleted Courses</span>
-      </Link>
+     
       <button
         type="button"
         className="btn-dash-create"
@@ -1281,44 +1283,49 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           </div>
         </div>
 
-        {/* Card 3: TOTAL BATCHES */}
+        {/* Card 3: INACTIVE COURSES */}
         <div
-          className="cv-kpi-card cv-card-purple"
+          className={`cv-kpi-card cv-card-purple ${
+            statusFilter === "inactive" ? "cv-card-selected-purple" : ""
+          }`}
+          onClick={() => handleCardFilterClick("inactive")}
           role="button"
           tabIndex={0}
-          title="Total academic batches created across all courses"
+          title="Click to filter inactive courses"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label" style={{color:"#b91c1c"}}>INACTIVE COURSES</span>
+            <span className="cv-kpi-label">INACTIVE COURSES</span>
             <span className="cv-kpi-chip cv-chip-purple">
-              <Layers size={11} /> Inactive Courses
+              <XCircle size={11} /> Inactive
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{totalBatches}</div>
+            <div className="cv-kpi-value cv-val-purple">{inactiveCount}</div>
             <div className="cv-kpi-icon-box cv-box-purple">
-              <Layers size={20} />
+              <XCircle size={20} />
             </div>
           </div>
         </div>
 
-        {/* Card 4: ENROLLED STUDENTS */}
+        {/* Card 4: DELETED COURSES */}
         <div
           className="cv-kpi-card cv-card-teal"
+          onClick={() => navigate("/hidden-items?tab=courses")}
           role="button"
           tabIndex={0}
-          title="Total active students enrolled across all courses"
+          title="Click to view and restore temporarily deleted courses in Hidden Items"
+          style={{ cursor: "pointer" }}
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">DELETED COURSES</span>
             <span className="cv-kpi-chip cv-chip-teal">
-              <Users size={11} /> Deleted Courses
+              <Trash2 size={11} /> Temporarily Deleted
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-teal">{totalStudents}</div>
+            <div className="cv-kpi-value cv-val-teal">{deletedCoursesCount}</div>
             <div className="cv-kpi-icon-box cv-box-teal">
-              <Users size={20} />
+              <Trash2 size={20} />
             </div>
           </div>
         </div>
@@ -1472,9 +1479,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               className="cv-btn-bulk"
               onClick={handleBulkHide}
               style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
-              title="Hide selected courses and their batches/students"
+              title="Delete selected courses (safely hides associated batches & students)"
             >
-              <EyeOff size={14} /> Hide Selected
+              <Trash2 size={14} /> Delete Selected
             </button>
             <button
               type="button"
@@ -1842,10 +1849,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                             type="button"
                             className="cv-action-btn cv-action-hide"
                             onClick={() => handleHideSingle(item)}
-                            title="Hide course (safely hides associated batches & students)"
-                            style={{ color: "#64748b" }}
+                            title="Delete course (safely hides associated batches & students)"
+                            style={{ color: "#dc2626" }}
                           >
-                            <EyeOff size={15} />
+                            <Trash2 size={15} />
                           </button>
                         </div>
                       </td>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Layers,
   Copy,
@@ -16,7 +16,6 @@ import {
   XCircle,
   Banknote,
   Trash2,
-  EyeOff,
   Power,
   ChevronLeft,
   ChevronRight,
@@ -140,6 +139,8 @@ const getAvatarStyle = (name, id) => {
 };
 
 export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
+  const navigate = useNavigate();
+  const [deletedBatchesCount, setDeletedBatchesCount] = useState(0);
   const [batches, setBatches] = useState([]);
   const [coursesRawList, setCoursesRawList] = useState([]);
   const [courseOptions, setCourseOptions] = useState([]);
@@ -262,6 +263,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           if (isManualRefresh) {
             showToast("success", "Batches list refreshed successfully");
           }
+        }
+        if (res.data?.hiddenStats?.deletedBatches !== undefined) {
+          setDeletedBatchesCount(Number(res.data.hiddenStats.deletedBatches || 0));
+        } else {
+          crmAPI.getHiddenItems().then((hRes) => {
+            if (hRes.data?.stats?.hiddenBatches !== undefined) {
+              setDeletedBatchesCount(Number(hRes.data.stats.hiddenBatches || 0));
+            }
+          }).catch(() => {});
         }
       }
     } catch (err) {
@@ -1247,25 +1257,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         <Plus size={16} strokeWidth={2.5} />
         <span>Create Batch</span>
       </button>
-      <button
-        type="button"
-        className="btn-dash-refresh"
-        onClick={() => openCreateModal("copy")}
-        title="Clone existing batch configurations"
-        style={{ color: "#2563eb", borderColor: "#bfdbfe" }}
-      >
-        <Copy size={15} style={{ color: "#2563eb" }} />
-        <span>Copy Batch</span>
-      </button>
-      <Link
-        to="/hidden-items"
-        className="btn-dash-refresh"
-        title="View and restore hidden courses, batches, and students"
-        style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
-      >
-        <EyeOff size={15} style={{ color: "#64748b" }} />
-        <span>Hidden Items</span>
-      </Link>
+    
+   
     </div>
   );
 
@@ -1356,46 +1349,49 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           </div>
         </div>
 
-        {/* Card 3: ENROLLED STUDENTS */}
+        {/* Card 3: INACTIVE BATCHES */}
         <div
-          className="cv-kpi-card cv-card-purple"
+          className={`cv-kpi-card cv-card-purple ${
+            statusFilter === "inactive" ? "cv-card-selected-purple" : ""
+          }`}
+          onClick={() => handleCardFilterClick("inactive")}
           role="button"
           tabIndex={0}
-          title="Total active students enrolled across all batches"
+          title="Click to filter inactive batches"
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">INACTIVE BATCHES</span>
             <span className="cv-kpi-chip cv-chip-purple">
-              <Users size={11} /> InActive Batches
+              <XCircle size={11} /> Inactive
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{totalStudents}</div>
+            <div className="cv-kpi-value cv-val-purple">{inactiveCount}</div>
             <div className="cv-kpi-icon-box cv-box-purple">
-              <Users size={20} />
+              <XCircle size={20} />
             </div>
           </div>
         </div>
 
-        {/* Card 4: BATCH COLLECTIONS */}
+        {/* Card 4: DELETED BATCHES */}
         <div
           className="cv-kpi-card cv-card-teal"
+          onClick={() => navigate("/hidden-items?tab=batches")}
           role="button"
           tabIndex={0}
-          title="Total fee collections recorded across batches"
+          title="Click to view and restore temporarily deleted batches in Hidden Items"
+          style={{ cursor: "pointer" }}
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">DELETED BATCHES</span>
             <span className="cv-kpi-chip cv-chip-teal">
-              <Banknote size={11} /> Deleted Batches
+              <Trash2 size={11} /> Temporarily Deleted
             </span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-teal">
-              ₹{formatCurrency(totalRevenue)}
-            </div>
+            <div className="cv-kpi-value cv-val-teal">{deletedBatchesCount}</div>
             <div className="cv-kpi-icon-box cv-box-teal">
-              <Wallet size={20} />
+              <Trash2 size={20} />
             </div>
           </div>
         </div>
@@ -1590,9 +1586,9 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               className="cv-btn-bulk"
               onClick={handleBulkHide}
               style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
-              title="Hide selected batches and their enrolled students"
+              title="Delete selected batches (safely hides associated students)"
             >
-              <EyeOff size={14} /> Hide Selected
+              <Trash2 size={14} /> Delete Selected
             </button>
             <button
               type="button"
@@ -1995,10 +1991,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                             type="button"
                             className="cv-action-btn cv-action-hide"
                             onClick={() => handleHideSingleBatch(item)}
-                            title="Hide batch (safely hides enrolled students)"
-                            style={{ color: "#64748b" }}
+                            title="Delete batch (safely hides enrolled students)"
+                            style={{ color: "#dc2626" }}
                           >
-                            <EyeOff size={14} />
+                            <Trash2 size={14} />
                           </button>
                         </div>
                       </td>
@@ -3665,18 +3661,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               >
                 <BookOpen size={14} /> Single Batch
               </button>
-              <button
-                type="button"
-                className={`cv-modal-tab ${createMode === "copy" ? "active" : ""}`}
-                onClick={() => {
-                  setCreateMode("copy");
-                  if (batches.length > 0 && !selectedCopyBatchId) {
-                    handleCopyBatchSelect(batches[0].ID);
-                  }
-                }}
-              >
-                <Copy size={14} className="cv-btn-icon-blue" /> Copy Batch
-              </button>
+            
             </div>
 
             {createMode === "single" || createMode === "copy" ? (
