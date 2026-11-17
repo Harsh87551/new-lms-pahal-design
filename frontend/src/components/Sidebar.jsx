@@ -212,7 +212,8 @@ export const resolveRoute = (url, name) => {
   if (clean === "hidden-items" || clean === "hidden_items" || clean === "hiddenitems") return "/hidden-items";
   if (clean === "settings") return "/settings";
   if (clean === "user-log-file" || clean === "logfiles") return "/user-log-file";
-  if (clean === "profile" || clean === "institute") return "/profile";
+  if (clean === "profile") return "/profile";
+  if (clean === "institute") return "/institute";
   if (clean === "change-password") return "/change-password";
 
   // CRM & Leads direct routes
@@ -377,8 +378,21 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
       { id: 193, name: "Lead Sub Stage", url: "/settings?tab=lead-sub-stage", icon: "fa fa-circle-o", sort: "1.93" },
       { id: 194, name: "Centre Details", url: "/settings?tab=branches", icon: "fa fa-circle-o", sort: "1.94" },
       { id: 195, name: "Course Details", url: "/settings?tab=courses", icon: "fa fa-circle-o", sort: "1.95" },
-      { id: 196, name: "Batch Details", url: "/settings?tab=batches", icon: "fa fa-circle-o", sort: "1.96" },
       { id: 197, name: "Website Settings", url: "/settings?tab=website-settings", icon: "fa fa-circle-o", sort: "1.97" },
+    ],
+  },
+  {
+    id: 410,
+    name: "Student Administration",
+    url: "#",
+    icon: "fa fa-user-plus",
+    sort: "1.98",
+    category: 1,
+    isSection: false,
+    submenus: [
+      { id: 411, name: "Student Directory", url: "/students", icon: "fa fa-circle-o", sort: "1.981" },
+      { id: 412, name: "New Student Enrolment", url: "/add-student", icon: "fa fa-circle-o", sort: "1.982" },
+      { id: 414, name: "Daily Attendance", url: "/attendance", icon: "fa fa-circle-o", sort: "1.983" },
     ],
   },
   {
@@ -400,9 +414,8 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
     category: 1,
     isSection: false,
     submenus: [
-      { id: 211, name: "Course Directory", url: "/courses", icon: "fa fa-book", sort: "2.11" },
-      { id: 212, name: "Subjects & Modules", url: "/subjects", icon: "fa fa-cubes", sort: "2.12" },
-      { id: 213, name: "Batches & Cohorts", url: "/batches", icon: "fa fa-users", sort: "2.13" },
+      { id: 211, name: "Courses", url: "/courses", icon: "fa fa-circle-o", sort: "2.11" },
+      { id: 213, name: "Batches", url: "/batches", icon: "fa fa-circle-o", sort: "2.13" },
     ],
   },
   {
@@ -458,30 +471,6 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
       { id: 323, name: "Quizzes & Mock Tests", url: "/quizzes", icon: "fa fa-clock-o", sort: "3.23" },
       { id: 324, name: "Test Results & Reports", url: "/test-reports", icon: "fa fa-bar-chart", sort: "3.24" },
       { id: 325, name: "Scholarship Entrance Exam", url: "/scholarship-test", icon: "fa fa-star", sort: "3.25" },
-    ],
-  },
-  {
-    id: 400,
-    name: "STUDENTS & ADMISSIONS",
-    url: "#",
-    icon: "fa fa-users",
-    sort: "4.00",
-    category: 2,
-    isSection: true,
-    submenus: [],
-  },
-  {
-    id: 410,
-    name: "Student Administration",
-    url: "#",
-    icon: "fa fa-user-plus",
-    sort: "4.10",
-    category: 1,
-    isSection: false,
-    submenus: [
-      { id: 411, name: "Student Directory", url: "/students", icon: "fa fa-address-book-o", sort: "4.11" },
-      { id: 412, name: "New Student Enrolment", url: "/add-student", icon: "fa fa-plus-circle", sort: "4.12" },
-      { id: 414, name: "Daily Attendance", url: "/attendance", icon: "fa fa-calendar-check-o", sort: "4.14" },
     ],
   },
   {
@@ -573,7 +562,38 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
       { id: 715, name: "User Activity Logs", url: "/user-log-file", icon: "fa fa-file-code-o", sort: "7.15" },
       { id: 716, name: "Super Admin Institute Profile", url: "/institute", icon: "fa fa-institution", sort: "7.16" },
       { id: 717, name: "Hidden Items Console", url: "/hidden-items", icon: "fa fa-eye-slash", sort: "7.17" },
+      { id: 718, name: "Logout", url: "logout", icon: "fa fa-sign-out", sort: "7.18" },
     ],
+  },
+  {
+    id: 800,
+    name: "My Profile",
+    url: "/profile",
+    icon: "fa fa-user",
+    sort: "8.00",
+    category: 1,
+    isSection: false,
+    submenus: [],
+  },
+  {
+    id: 810,
+    name: "Change Password",
+    url: "/change-password",
+    icon: "fa fa-key",
+    sort: "8.10",
+    category: 1,
+    isSection: false,
+    submenus: [],
+  },
+  {
+    id: 820,
+    name: "Logout",
+    url: "logout",
+    icon: "fa fa-sign-out",
+    sort: "8.20",
+    category: 1,
+    isSection: false,
+    submenus: [],
   },
 ];
 
@@ -754,15 +774,15 @@ const Sidebar = ({
                   remoteOrder.hierarchy = parsed;
                 }
               }
-            } catch {}
+            } catch { }
           }
           setConsoleOrder(remoteOrder);
           try {
             localStorage.setItem("console_nav_order", JSON.stringify(remoteOrder));
-          } catch {}
+          } catch { }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // 2. Listen to custom event and storage updates from Page Structure page
     const handleOrderUpdate = (e) => {
@@ -772,7 +792,7 @@ const Sidebar = ({
         try {
           const saved = localStorage.getItem("console_nav_order");
           if (saved) setConsoleOrder(JSON.parse(saved));
-        } catch {}
+        } catch { }
       }
     };
 
@@ -863,7 +883,7 @@ const Sidebar = ({
           return hydrateHierarchy(parsedO.hierarchy);
         }
       }
-    } catch {}
+    } catch { }
     return DEFAULT_LMS_HIERARCHY;
   }, [consoleOrder]);
 
@@ -875,8 +895,8 @@ const Sidebar = ({
     const inactiveSidebarList = Array.isArray(consoleOrder?.inactiveSidebarItems)
       ? consoleOrder.inactiveSidebarItems
       : (consoleOrder?.inactiveItems || []).filter(
-          (item) => typeof item === "string" && !item.startsWith("settings:")
-        );
+        (item) => typeof item === "string" && !item.startsWith("settings:")
+      );
     const inactiveSet = new Set(inactiveSidebarList);
 
     // Admin permission check
@@ -1004,6 +1024,51 @@ const Sidebar = ({
     return { topStandaloneItems: topItems, groupedSections: sections };
   }, [activeHierarchy, consoleOrder, user, isImpersonating]);
 
+  // Flat list of all active menu tabs across standalone items and sections, omitting section headers
+  const allActiveTabs = useMemo(() => {
+    const tabs = [];
+    const seen = new Set();
+    const addTab = (m) => {
+      const key = m.id || m.url || m.name;
+      if (!seen.has(key)) {
+        seen.add(key);
+        tabs.push(m);
+      }
+    };
+    topStandaloneItems.forEach(addTab);
+    groupedSections.forEach((sec) => {
+      (sec.items || []).forEach(addTab);
+    });
+
+    // Ensure bottom account tabs (My Profile, Change Password, Logout) are always pinned at bottom
+    const bottomAccountTabs = [
+      {
+        id: "/profile",
+        name: "My Profile",
+        url: "/profile",
+        icon: "fa fa-user",
+        submenus: [],
+      },
+      {
+        id: "/change-password",
+        name: "Change Password",
+        url: "/change-password",
+        icon: "fa fa-key",
+        submenus: [],
+      },
+      {
+        id: "logout",
+        name: "Logout",
+        url: "logout",
+        icon: "fa fa-sign-out",
+        submenus: [],
+      },
+    ];
+    bottomAccountTabs.forEach(addTab);
+
+    return tabs;
+  }, [topStandaloneItems, groupedSections]);
+
   // Automatically expand parent menu if current location matches any submenu
   useEffect(() => {
     const currentPath = location.pathname;
@@ -1057,7 +1122,7 @@ const Sidebar = ({
       return (
         <div className="menu-group" key={menu.id}>
           <div
-            className={`menu-item has-submenu ${isActive ? "active" : ""}`}
+            className={`menu-item has-submenu ${isActive ? "active" : ""} ${isSubOpen ? "open" : ""}`}
             onClick={() => toggleSubmenu(menu.id)}
             title={menu.name}
             role="button"
@@ -1225,36 +1290,9 @@ const Sidebar = ({
         )}
       </div>
 
-      {/* Navigation Menu with Top Items & Shrinkable Sections */}
+      {/* Navigation Menu - Flat list of all active tabs (Section headers hidden) */}
       <nav className="sidebar-menu">
-        {/* 1. Standalone Top Items (Dashboard) */}
-        {topStandaloneItems.map((menu) => renderMenuItem(menu))}
-
-        {/* 2. Grouped Sections */}
-        {groupedSections.map((section) => (
-          <div key={`section-group-${section.id}`} className="sidebar-section-group">
-            {section.isSection &&
-              (open ? (
-                <div
-                  className="sidebar-section-header"
-                  title={section.name}
-                >
-                  <div className="sidebar-section-left">
-                    <span className="sidebar-section-title">{section.name}</span>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  className="sidebar-section-divider"
-                  title={section.name}
-                />
-              ))}
-
-            <div className="sidebar-section-items">
-              {section.items.map((menu) => renderMenuItem(menu))}
-            </div>
-          </div>
-        ))}
+        {allActiveTabs.map((menu) => renderMenuItem(menu))}
       </nav>
     </aside>
   );

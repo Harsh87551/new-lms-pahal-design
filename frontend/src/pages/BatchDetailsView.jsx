@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Layers,
   Copy,
@@ -15,6 +15,7 @@ import {
   BookOpen,
   XCircle,
   Banknote,
+  Trash,
   Trash2,
   EyeOff,
   Power,
@@ -48,6 +49,7 @@ import {
   ExternalLink,
   FileBarChart2,
   Globe,
+  Trash2Icon,
 } from "lucide-react";
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
@@ -140,7 +142,9 @@ const getAvatarStyle = (name, id) => {
 };
 
 export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
+  const navigate = useNavigate();
   const [batches, setBatches] = useState([]);
+  const [deletedCount, setDeletedCount] = useState(0);
   const [coursesRawList, setCoursesRawList] = useState([]);
   const [courseOptions, setCourseOptions] = useState([]);
   const [branchOptions, setBranchOptions] = useState([]);
@@ -259,6 +263,16 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           // Sort descending by ID initially
           list.sort((a, b) => b.ID - a.ID);
           setBatches(list);
+          if (res.data?.hiddenBatchesCount !== undefined) {
+            setDeletedCount(Number(res.data.hiddenBatchesCount) || 0);
+          }
+          // Ensure accurate real-time count of hidden batches only
+          crmAPI.getHiddenItems().then((hRes) => {
+            const count = hRes.data?.stats?.hiddenBatches ?? hRes.data?.hiddenBatches?.length;
+            if (count !== undefined) {
+              setDeletedCount(Number(count) || 0);
+            }
+          }).catch(() => { });
           if (isManualRefresh) {
             showToast("success", "Batches list refreshed successfully");
           }
@@ -271,6 +285,19 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       setLoading(false);
       setRefreshing(false);
     }
+  };
+
+  // Full refresh: resets search, status, filters, sort, selection & fetches latest data
+  const handleRefreshBatches = async () => {
+    setSearch("");
+    setStatusFilter("all");
+    setWebFilter("all");
+    setTypeFilter("all");
+    setCourseFilter("all");
+    setSortBy("id-desc");
+    setSelectedIds([]);
+    setCurrentPage(1);
+    await fetchBatches(true);
   };
 
   useEffect(() => {
@@ -523,6 +550,22 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     return num.toLocaleString("en-IN");
   };
 
+  // Format real timestamp or date
+  const formatDateTime = (val) => {
+    if (!val) return "—";
+    try {
+      const d = new Date(val);
+      if (isNaN(d.getTime())) return String(val);
+      return d.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    } catch (e) {
+      return String(val);
+    }
+  };
+
   // Open Batch Report & Students Modal
   const handleOpenBatchReport = async (batchItem, initialTab = "students") => {
     setReportBatch(batchItem);
@@ -707,15 +750,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       classItem.roster && classItem.roster.length > 0
         ? classItem.roster.map((r) => ({ ...r }))
         : (reportData?.students || []).map((st) => ({
-            student_id: st.ID,
-            student_code: st.student_id || `#${st.ID}`,
-            name: st.name,
-            email: st.email,
-            contact: st.contact,
-            status: classItem.is_taken ? "Present" : "Unmarked",
-            remarks: "",
-            marked_by: classItem.faculty || reportBatch?.faculty || "Faculty Lead",
-          }));
+          student_id: st.ID,
+          student_code: st.student_id || `#${st.ID}`,
+          name: st.name,
+          email: st.email,
+          contact: st.contact,
+          status: classItem.is_taken ? "Present" : "Unmarked",
+          remarks: "",
+          marked_by: classItem.faculty || reportBatch?.faculty || "Faculty Lead",
+        }));
     setClassAttendanceRoster(initialRoster);
     setIsEditingClassAttendance(false);
     setRosterSearch("");
@@ -938,10 +981,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
   // Save single batch creation
   const handleCreateBatch = async (e) => {
     e.preventDefault();
-    if (!formName.trim()) {
+    const trimmedName = formName.trim();
+    if (!trimmedName) {
       showToast("error", "Batch name is required");
       return;
     }
+    const capitalizedName = trimmedName.charAt(0).toUpperCase() + trimmedName.slice(1);
 
     setSubmitting(true);
     try {
@@ -951,7 +996,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       const courseId = matchedCourse ? matchedCourse.ID : 0;
 
       const res = await crmAPI.createBatch({
-        batchname: formName.trim(),
+        batchname: capitalizedName,
         package: formPackage.trim(),
         course: courseId,
         fees: formFees.trim() || "0",
@@ -989,7 +1034,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     const rawLines = bulkBatchesText
       .split("\n")
       .map((l) => l.trim())
-      .filter((l) => l.length > 0);
+      .filter((l) => l.length > 0)
+      .map((l) => l.charAt(0).toUpperCase() + l.slice(1));
 
     if (rawLines.length === 0) {
       showToast("error", "Please write at least one batch name");
@@ -1023,10 +1069,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
   const handleEditSave = async (e) => {
     e.preventDefault();
     if (!editingItem) return;
-    if (!formName.trim()) {
+    const trimmedName = formName.trim();
+    if (!trimmedName) {
       showToast("error", "Batch Name is required");
       return;
     }
+    const capitalizedName = trimmedName.charAt(0).toUpperCase() + trimmedName.slice(1);
 
     setSubmitting(true);
     try {
@@ -1036,7 +1084,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       const courseId = matchedCourse ? matchedCourse.ID : (editingItem.course || 0);
 
       const res = await crmAPI.updateBatch(editingItem.ID, {
-        batchname: formName.trim(),
+        batchname: capitalizedName,
         package: formPackage.trim(),
         course: courseId,
         fees: formFees.trim() || "0",
@@ -1131,6 +1179,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       await crmAPI.hideBatch(item.ID);
       showSuccess("Batch hidden successfully.");
       setSelectedIds((prev) => prev.filter((id) => id !== item.ID));
+      setDeletedCount((prev) => prev + 1);
       await fetchBatches();
       if (onRefresh) onRefresh();
     } catch (err) {
@@ -1201,6 +1250,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     try {
       await crmAPI.bulkHideBatches(selectedIds);
       showSuccess("Batch hidden successfully.");
+      setDeletedCount((prev) => prev + selectedIds.length);
       setSelectedIds([]);
       await fetchBatches();
       if (onRefresh) onRefresh();
@@ -1247,25 +1297,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         <Plus size={16} strokeWidth={2.5} />
         <span>Create Batch</span>
       </button>
-      <button
-        type="button"
-        className="btn-dash-refresh"
-        onClick={() => openCreateModal("copy")}
-        title="Clone existing batch configurations"
-        style={{ color: "#2563eb", borderColor: "#bfdbfe" }}
-      >
-        <Copy size={15} style={{ color: "#2563eb" }} />
-        <span>Copy Batch</span>
-      </button>
-      <Link
-        to="/hidden-items"
-        className="btn-dash-refresh"
-        title="View and restore hidden courses, batches, and students"
-        style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
-      >
-        <EyeOff size={15} style={{ color: "#64748b" }} />
-        <span>Hidden Items</span>
-      </Link>
+
+
     </div>
   );
 
@@ -1307,11 +1340,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       <div className="cv-kpi-grid">
         {/* Card 1: TOTAL BATCHES */}
         <div
-          className={`cv-kpi-card cv-card-blue ${
-            statusFilter === "all" && typeFilter === "all" && courseFilter === "all" && webFilter === "all"
-              ? "cv-card-selected"
-              : ""
-          }`}
+          className={`cv-kpi-card cv-card-blue ${statusFilter === "all" && typeFilter === "all" && courseFilter === "all" && webFilter === "all"
+            ? "cv-card-selected"
+            : ""
+            }`}
           onClick={() => handleCardFilterClick("all")}
           role="button"
           tabIndex={0}
@@ -1319,9 +1351,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">TOTAL BATCHES</span>
-            <span className="cv-kpi-chip cv-chip-blue" title={`${publishedWebCount} Published on Website, ${unpublishedWebCount} Unpublished`}>
-              <Globe size={11} /> {publishedWebCount} On Web
-            </span>
+
           </div>
           <div className="cv-kpi-bottom-row">
             <div className="cv-kpi-value">{totalCount}</div>
@@ -1333,9 +1363,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
         {/* Card 2: ACTIVE BATCHES */}
         <div
-          className={`cv-kpi-card cv-card-green ${
-            statusFilter === "active" ? "cv-card-selected-green" : ""
-          }`}
+          className={`cv-kpi-card cv-card-green ${statusFilter === "active" ? "cv-card-selected-green" : ""
+            }`}
           onClick={() => handleCardFilterClick("active")}
           role="button"
           tabIndex={0}
@@ -1343,10 +1372,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">ACTIVE BATCHES</span>
-            <span className="cv-kpi-chip cv-chip-green">
-              <TrendingUp size={11} />{" "}
-              {totalCount > 0 ? Math.round((activeCount / totalCount) * 100) : 100}% Active
-            </span>
+
           </div>
           <div className="cv-kpi-bottom-row">
             <div className="cv-kpi-value cv-val-green">{activeCount}</div>
@@ -1356,46 +1382,42 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           </div>
         </div>
 
-        {/* Card 3: ENROLLED STUDENTS */}
+        {/* Card 3: INACTIVE BATCHES */}
         <div
-          className="cv-kpi-card cv-card-purple"
+          className={`cv-kpi-card cv-card-purple ${statusFilter === "inactive" ? "cv-card-selected-purple" : ""
+            }`}
+          onClick={() => handleCardFilterClick("inactive")}
           role="button"
           tabIndex={0}
-          title="Total active students enrolled across all batches"
+          title="Click to filter inactive batches"
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">INACTIVE BATCHES</span>
-            <span className="cv-kpi-chip cv-chip-purple">
-              <Users size={11} /> InActive Batches
-            </span>
+
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{totalStudents}</div>
+            <div className="cv-kpi-value cv-val-purple">{inactiveCount}</div>
             <div className="cv-kpi-icon-box cv-box-purple">
-              <Users size={20} />
+              <XCircle size={20} />
             </div>
           </div>
         </div>
 
-        {/* Card 4: BATCH COLLECTIONS */}
+        {/* Card 4: DELETED BATCHES */}
         <div
-          className="cv-kpi-card cv-card-teal"
+          className="cv-kpi-card cv-card-red"
+          onClick={() => navigate("/hidden-items")}
           role="button"
           tabIndex={0}
-          title="Total fee collections recorded across batches"
+          title="Click to view and restore deleted batches in Trash Console"
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">DELETED BATCHES</span>
-            <span className="cv-kpi-chip cv-chip-teal">
-              <Banknote size={11} /> Deleted Batches
-            </span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-teal">
-              ₹{formatCurrency(totalRevenue)}
-            </div>
-            <div className="cv-kpi-icon-box cv-box-teal">
-              <Wallet size={20} />
+            <div className="cv-kpi-value cv-val-red">{deletedCount}</div>
+            <div className="cv-kpi-icon-box cv-box-red">
+              <Trash2 size={20} />
             </div>
           </div>
         </div>
@@ -1447,8 +1469,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   statusFilter === "active"
                     ? "Active Only"
                     : statusFilter === "inactive"
-                    ? "Inactive Only"
-                    : "All Statuses",
+                      ? "Inactive Only"
+                      : "All Statuses",
               }}
               onChange={(opt) => setStatusFilter(opt ? opt.value : "all")}
             />
@@ -1472,8 +1494,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   typeFilter === "online"
                     ? "Online Batches"
                     : typeFilter === "offline"
-                    ? "Classroom Regular"
-                    : "All Delivery Modes",
+                      ? "Classroom Regular"
+                      : "All Delivery Modes",
               }}
               onChange={(opt) => setTypeFilter(opt ? opt.value : "all")}
             />
@@ -1516,8 +1538,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   webFilter === "published"
                     ? "Published on Web"
                     : webFilter === "unpublished"
-                    ? "Unpublished Only"
-                    : "All Web Status",
+                      ? "Unpublished Only"
+                      : "All Web Status",
               }}
               onChange={(opt) => setWebFilter(opt ? opt.value : "all")}
             />
@@ -1542,10 +1564,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   sortBy === "order-asc"
                     ? "Order (Low to High)"
                     : sortBy === "name-asc"
-                    ? "Name (A-Z)"
-                    : sortBy === "fee-desc"
-                    ? "Fee (High to Low)"
-                    : "Latest First (ID)",
+                      ? "Name (A-Z)"
+                      : sortBy === "fee-desc"
+                        ? "Fee (High to Low)"
+                        : "Latest First (ID)",
               }}
               onChange={(opt) => setSortBy(opt ? opt.value : "id-desc")}
             />
@@ -1555,8 +1577,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           <button
             type="button"
             className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
-            onClick={() => fetchBatches(true)}
-            title="Refresh batches"
+            onClick={handleRefreshBatches}
+            title="Refresh batches & clear all searches and filters"
           >
             <RotateCw size={16} />
           </button>
@@ -1592,7 +1614,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
               title="Hide selected batches and their enrolled students"
             >
-              <EyeOff size={14} /> Hide Selected
+              <Trash2Icon size={14} /> Delete
             </button>
             <button
               type="button"
@@ -1615,7 +1637,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               <span className="cv-legend-dot cv-legend-dot-active" /> Active
             </span>
             <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-disabled" /> Disabled
+              <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
             </span>
           </div>
           <div className="cv-table-total-count">
@@ -1639,15 +1661,35 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     aria-label="Select all batches"
                   />
                 </th>
-                <th className="cv-th-batch-info">
+                <th className="cv-th-sn">
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                    SN
+                  </span>
+                </th>
+                <th className="cv-th-course-info">
                   <span className="cv-th-content">
-                    <BookOpen size={13} className="cv-th-icon cv-icon-blue" />
+                    <Layers size={13} className="cv-th-icon cv-icon-blue" />
                     BATCH INFO
+                  </span>
+                </th>
+                <th className="cv-th-actions">
+                  <span
+                    className="cv-th-content"
+                    style={{ justifyContent: "center" }}
+                  >
+                    <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
+                    ACTIONS
+                  </span>
+                </th>
+                <th className="cv-th-fees">
+                  <span className="cv-th-content">
+                    <Banknote size={13} className="cv-th-icon cv-icon-indigo" />
+                    BATCH FEE
                   </span>
                 </th>
                 <th className="cv-th-package">
                   <span className="cv-th-content">
-                    <Layers size={13} className="cv-th-icon cv-icon-green" />
+                    <BookOpen size={13} className="cv-th-icon cv-icon-green" />
                     COURSE / PACKAGE
                   </span>
                 </th>
@@ -1657,22 +1699,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     FACULTY &amp; CAMPUS
                   </span>
                 </th>
-                <th className="cv-th-students">
+                <th className="cv-th-created">
                   <span className="cv-th-content">
-                    <Users size={13} className="cv-th-icon cv-icon-blue" />
-                    ENROLLED
-                  </span>
-                </th>
-                <th className="cv-th-fees">
-                  <span className="cv-th-content">
-                    <Banknote size={13} className="cv-th-icon cv-icon-teal" />
-                    BATCH FEE
-                  </span>
-                </th>
-                <th className="cv-th-actions">
-                  <span className="cv-th-content" style={{ justifyContent: "flex-end" }}>
-                    <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
-                    ACTIONS
+                    <Clock size={13} className="cv-th-icon cv-icon-indigo" />
+                    DATE &amp; TIME
                   </span>
                 </th>
               </tr>
@@ -1680,7 +1710,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="cv-loading-cell">
+                  <td colSpan={8} className="cv-loading-cell">
                     <div className="cv-skeleton-loader">
                       <div className="cv-skeleton-row" />
                       <div className="cv-skeleton-row" />
@@ -1692,7 +1722,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 </tr>
               ) : filteredBatches.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="cv-empty-cell">
+                  <td colSpan={8} className="cv-empty-cell">
                     <div className="cv-empty-state">
                       <div className="cv-empty-icon-wrapper">
                         <Layers size={36} className="cv-empty-icon" />
@@ -1704,21 +1734,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         webFilter !== "all" ||
                         typeFilter !== "all" ||
                         courseFilter !== "all") && (
-                        <button
-                          type="button"
-                          className="cv-btn-reset-filters"
-                          onClick={() => {
-                            setSearch("");
-                            setStatusFilter("all");
-                            setWebFilter("all");
-                            setTypeFilter("all");
-                            setCourseFilter("all");
-                          }}
-                        >
-                          <RotateCw size={13} />
-                          <span>Reset All Filters</span>
-                        </button>
-                      )}
+                          <button
+                            type="button"
+                            className="cv-btn-reset-filters"
+                            onClick={handleRefreshBatches}
+                          >
+                            <RotateCw size={13} />
+                            <span>Reset All Filters</span>
+                          </button>
+                        )}
                     </div>
                   </td>
                 </tr>
@@ -1726,16 +1750,9 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 paginatedBatches.map((item, idx) => {
                   const isSelected = selectedIds.includes(item.ID);
                   const isActive = Number(item.status) === 1;
-                  const initials = getInitials(item.batchname);
                   const formattedFee = formatFee(item.fees);
-                  const snNumber = (currentPage - 1) * pageSize + idx + 1;
-                  const avatarStyle = getAvatarStyle(item.batchname, item.ID);
-                  const isOnline = (item.batch_type || "")
-                    .toLowerCase()
-                    .includes("online");
-                  const isHybrid = (item.batch_type || "")
-                    .toLowerCase()
-                    .includes("hybrid");
+                  const snNumber =
+                    filteredBatches.length - ((currentPage - 1) * pageSize + idx);
 
                   return (
                     <tr
@@ -1749,7 +1766,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                           style={{
                             backgroundColor: isActive ? "#10b981" : "#ef4444",
                           }}
-                          title={isActive ? "Status: Active" : "Status: Disabled"}
+                          title={isActive ? "Status: Active" : "Status: Inactive"}
                         />
                         <input
                           type="checkbox"
@@ -1760,70 +1777,37 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         />
                       </td>
 
-                      {/* Batch Info with Avatar Badge & Inline Edit Icon */}
-                      <td className="cv-td-batch-info">
+                      {/* SN Column */}
+                      <td className="cv-td-sn">
+                        <span className="cv-serial-no">{snNumber}</span>
+                      </td>
+
+                      {/* Batch Info */}
+                      <td className="cv-td-course-info">
                         <div className="cv-course-info-wrap">
-                          <div
-                            className="cv-avatar-badge"
-                            style={{
-                              backgroundColor: avatarStyle.bg,
-                              color: avatarStyle.color,
-                              borderColor: avatarStyle.border,
-                            }}
-                            title={item.batchname}
-                          >
-                            {initials}
-                          </div>
                           <div className="cv-course-details">
                             <span className="cv-course-name" title={item.batchname}>
                               {item.batchname}
+                              <sup
+                                className={`cv-status-sup ${isActive ? "cv-sup-active" : "cv-sup-inactive"}`}
+                              >
+                                {isActive ? "Active" : "Inactive"}
+                              </sup>
                             </span>
-                            {item.description && (
-                              <p
-                                style={{
-                                  fontSize: "11.5px",
-                                  color: "#64748b",
-                                  margin: "2px 0 3px 0",
-                                  lineHeight: 1.35,
-                                  display: "-webkit-box",
-                                  WebkitLineClamp: 2,
-                                  WebkitBoxOrient: "vertical",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  maxWidth: "340px",
-                                }}
-                                title={item.description}
-                              >
-                                {item.description}
-                              </p>
-                            )}
                             <div className="cv-course-meta" style={{ whiteSpace: "nowrap", flexWrap: "nowrap" }}>
-                              <span
-                                className="cv-meta-pill"
-                                style={{
-                                  backgroundColor: avatarStyle.bg,
-                                  color: avatarStyle.color,
-                                  borderColor: avatarStyle.border,
-                                  whiteSpace: "nowrap",
-                                  flexShrink: 0,
-                                }}
-                              >
-                                <Hash size={10} /> ID {item.ID}
-                              </span>
-                              <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
                               <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
-                                SN: #{snNumber}
+                                Total Students : {item.student_count || 0}
                               </span>
-                              {item.year && (
-                                <>
-                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
-                                  <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{item.year}</span>
-                                </>
-                              )}
                               {item.batch_type && (
                                 <>
                                   <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
                                   <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{item.batch_type}</span>
+                                </>
+                              )}
+                              {item.year && (
+                                <>
+                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
+                                  <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{item.year}</span>
                                 </>
                               )}
                               {item.classes_taken !== undefined && (
@@ -1843,29 +1827,82 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                                   </span>
                                 </>
                               )}
-                              {(item.start_date || item.end_date) && (
-                                <>
-                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
-                                  <span
-                                    className={
-                                      item.end_date && item.end_date < new Date().toISOString().slice(0, 10)
-                                        ? "cv-meta-date-ended"
-                                        : "cv-meta-date-active"
-                                    }
-                                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
-                                    title={`Batch Schedule: ${item.start_date || "Start"} ${item.end_date ? `to ${item.end_date}` : "(Ongoing)"}`}
-                                  >
-                                    <Calendar size={10} style={{ display: "inline", marginRight: 3 }} />
-                                    {item.start_date || "—"}
-                                    {item.end_date ? ` → ${item.end_date}` : " (Ongoing)"}
-                                    {item.end_date && item.end_date < new Date().toISOString().slice(0, 10) && (
-                                      <span style={{ marginLeft: 4, fontWeight: 700, color: "#dc2626" }}>[Ended]</span>
-                                    )}
-                                  </span>
-                                </>
-                              )}
                             </div>
                           </div>
+                        </div>
+                      </td>
+
+                      {/* Actions Buttons - All 5 actions preserved */}
+                      <td className="cv-td-actions">
+                        <div className="cv-actions-row">
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-edit"
+                            onClick={() => openEditModal(item)}
+                            title="Edit batch"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-copy"
+                            onClick={() => handleQuickCopyBatch(item)}
+                            title="Copy / Clone this batch immediately"
+                          >
+                            <Copy size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-report"
+                            onClick={() => handleOpenBatchReport(item, "students")}
+                            title="Batch Report"
+                          >
+                            <FileBarChart2 size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`cv-action-btn ${(item.published_web || "Published").toLowerCase() === "published" ? "cv-action-web-pub" : "cv-action-web-unpub"}`}
+                            onClick={() => handleToggleWebPublish(item)}
+                            title={(item.published_web || "Published").toLowerCase() === "published" ? "Published on Web (Click to Unpublish)" : "Unpublished (Click to Publish on Web)"}
+                          >
+                            <Globe size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-hide"
+                            onClick={() => handleHideSingleBatch(item)}
+                            title="Hide batch (safely hides enrolled students)"
+                          >
+                            <Trash2Icon size={14} />
+                          </button>
+                        </div>
+                      </td>
+
+                      {/* Fees & Collections */}
+                      <td className="cv-td-fees">
+                        <div className="cv-fee-badge">
+                          {formattedFee ? (
+                            <div className="cv-fee-badge-paid" style={{ whiteSpace: "nowrap" }}>
+                              <Tag size={12} className="cv-fee-icon-paid" />
+                              <span>{formattedFee}</span>
+                            </div>
+                          ) : (
+                            <div className="cv-fee-badge-free" style={{ whiteSpace: "nowrap" }}>
+                              <Tag size={12} className="cv-fee-icon-free" />
+                              <span>Free / Not Set</span>
+                            </div>
+                          )}
+                          {Number(item.total_received) > 0 && (
+                            <div className="cv-batch-finance-stack">
+                              <span
+                                className="cv-batch-tag-received"
+                                onClick={() => handleOpenBatchReport(item, "fees")}
+                                title="Click to view batch fee breakdown"
+                              >
+                                Recv: ₹{formatCurrency(item.total_received)}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </td>
 
@@ -1915,91 +1952,11 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         </div>
                       </td>
 
-                      {/* Enrolled Students */}
-                      <td className="cv-td-students">
-                        <button
-                          type="button"
-                          className="cv-batch-students-pill"
-                          onClick={() => handleOpenBatchReport(item, "students")}
-                          title={`View ${item.student_count || 0} enrolled students for this batch`}
-                        >
-                          <Users size={12} className="cv-batch-pill-icon" />
-                          <span>{item.student_count || 0} Students</span>
-                        </button>
-                      </td>
-
-                      {/* Fees & Collections */}
-                      <td className="cv-td-fees">
-                        <div className="cv-fee-block" style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                          {formattedFee ? (
-                            <div className="cv-fee-badge-paid">
-                              <Banknote size={13} className="cv-fee-icon-paid" />
-                              <span>{formattedFee}</span>
-                            </div>
-                          ) : (
-                            <div className="cv-fee-badge-free">
-                              <Tag size={12} className="cv-fee-icon-free" />
-                              <span>Included / Free</span>
-                            </div>
-                          )}
-                          {Number(item.total_received) > 0 && (
-                            <div className="cv-batch-finance-stack">
-                              <span
-                                className="cv-batch-tag-received"
-                                onClick={() => handleOpenBatchReport(item, "fees")}
-                                title="Click to view fee breakdown"
-                              >
-                                Recv: ₹{formatCurrency(item.total_received)}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Actions Buttons */}
-                      <td className="cv-td-actions">
-                        <div className="cv-actions-row">
-                          <button
-                            type="button"
-                            className={`cv-action-btn ${(item.published_web || "Published").toLowerCase() === "published" ? "cv-action-web-pub" : "cv-action-web-unpub"}`}
-                            onClick={() => handleToggleWebPublish(item)}
-                            title={(item.published_web || "Published").toLowerCase() === "published" ? "Published on Web (Click to Unpublish)" : "Unpublished (Click to Publish on Web)"}
-                          >
-                            <Globe size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-copy"
-                            onClick={() => handleQuickCopyBatch(item)}
-                            title="Copy / Clone this batch immediately"
-                          >
-                            <Copy size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-report"
-                            onClick={() => handleOpenBatchReport(item, "students")}
-                            title="Batch Report"
-                          >
-                            <FileBarChart2 size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-edit"
-                            onClick={() => openEditModal(item)}
-                            title="Edit batch"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-hide"
-                            onClick={() => handleHideSingleBatch(item)}
-                            title="Hide batch (safely hides enrolled students)"
-                            style={{ color: "#64748b" }}
-                          >
-                            <EyeOff size={14} />
-                          </button>
+                      {/* Date & Time */}
+                      <td className="cv-td-created">
+                        <div className="cv-date-badge" style={{ whiteSpace: "nowrap" }}>
+                          <Clock size={13} className="cv-date-icon cv-date-icon-colored" />
+                          <span>{formatDateTime(item.createdon || item.created_at || item.start_date)}</span>
                         </div>
                       </td>
                     </tr>
@@ -2069,9 +2026,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       )}
                       <button
                         type="button"
-                        className={`cv-page-btn ${
-                          currentPage === p ? "cv-page-btn-active" : ""
-                        }`}
+                        className={`cv-page-btn ${currentPage === p ? "cv-page-btn-active" : ""
+                          }`}
                         onClick={() => setCurrentPage(p)}
                       >
                         {p}
@@ -2157,9 +2113,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               <div className="batch-report-kpi-grid">
                 {/* 1. Enrolled Students */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "students" ? "batch-report-kpi-card-active" : ""
-                  }`}
+                  className={`batch-report-kpi-card ${reportTab === "students" ? "batch-report-kpi-card-active" : ""
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("students");
@@ -2179,7 +2134,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     {reportLoading
                       ? "..."
                       : reportData?.stats?.totalStudents ??
-                        (reportBatch?.student_count || 0)}
+                      (reportBatch?.student_count || 0)}
                   </div>
                   <div className="batch-kpi-sub">
                     {reportData?.stats ? (
@@ -2196,9 +2151,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                 {/* 2. Classes Conducted & Student Attendance */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "classes" ? "batch-report-kpi-card-active" : ""
-                  }`}
+                  className={`batch-report-kpi-card ${reportTab === "classes" ? "batch-report-kpi-card-active" : ""
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("classes");
@@ -2243,9 +2197,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                 {/* 3. Total Expected Fees */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "fees" ? "batch-report-kpi-card-active" : ""
-                  }`}
+                  className={`batch-report-kpi-card ${reportTab === "fees" ? "batch-report-kpi-card-active" : ""
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("fees");
@@ -2266,19 +2219,18 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     {reportLoading
                       ? "..."
                       : formatCurrency(
-                          reportData?.stats?.totalExpected ??
-                            reportBatch?.total_expected ??
-                            0
-                        )}
+                        reportData?.stats?.totalExpected ??
+                        reportBatch?.total_expected ??
+                        0
+                      )}
                   </div>
                   <div className="batch-kpi-sub">Cumulative fees billed</div>
                 </div>
 
                 {/* 4. Total Fees Received */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "payments" ? "batch-report-kpi-card-active" : ""
-                  }`}
+                  className={`batch-report-kpi-card ${reportTab === "payments" ? "batch-report-kpi-card-active" : ""
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("payments");
@@ -2298,10 +2250,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     {reportLoading
                       ? "..."
                       : formatCurrency(
-                          reportData?.stats?.totalReceived ??
-                            reportBatch?.total_received ??
-                            0
-                        )}
+                        reportData?.stats?.totalReceived ??
+                        reportBatch?.total_received ??
+                        0
+                      )}
                   </div>
                   <div className="batch-kpi-sub">
                     {reportData?.stats?.collectionRate ?? 0}% collection rate
@@ -2310,11 +2262,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                 {/* 5. Total Outstanding Balance */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "fees" && reportFeeFilter !== "all"
-                      ? "batch-report-kpi-card-active"
-                      : ""
-                  }`}
+                  className={`batch-report-kpi-card ${reportTab === "fees" && reportFeeFilter !== "all"
+                    ? "batch-report-kpi-card-active"
+                    : ""
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("fees");
@@ -2349,15 +2300,14 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     {reportLoading
                       ? "..."
                       : formatCurrency(
-                          reportData?.stats?.totalOutstanding ?? 0
-                        )}
+                        reportData?.stats?.totalOutstanding ?? 0
+                      )}
                   </div>
                   <div className="batch-kpi-sub">
                     {(reportData?.stats?.totalOutstanding ?? 0) > 0
-                      ? `Pending from ${
-                          (reportData?.stats?.partialCount || 0) +
-                          (reportData?.stats?.unpaidCount || 0)
-                        } student(s)`
+                      ? `Pending from ${(reportData?.stats?.partialCount || 0) +
+                      (reportData?.stats?.unpaidCount || 0)
+                      } student(s)`
                       : "All dues fully cleared ✓"}
                   </div>
                 </div>
@@ -2390,8 +2340,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                           reportData.stats.collectionRate >= 75
                             ? "linear-gradient(90deg, #10b981 0%, #059669 100%)"
                             : reportData.stats.collectionRate >= 40
-                            ? "linear-gradient(90deg, #f59e0b 0%, #d97706 100%)"
-                            : "linear-gradient(90deg, #ef4444 0%, #dc2626 100%)",
+                              ? "linear-gradient(90deg, #f59e0b 0%, #d97706 100%)"
+                              : "linear-gradient(90deg, #ef4444 0%, #dc2626 100%)",
                       }}
                     />
                   </div>
@@ -2403,9 +2353,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 <div className="batch-report-tabs">
                   <button
                     type="button"
-                    className={`batch-tab-btn ${
-                      reportTab === "students" ? "batch-tab-btn-active" : ""
-                    }`}
+                    className={`batch-tab-btn ${reportTab === "students" ? "batch-tab-btn-active" : ""
+                      }`}
                     onClick={() => setReportTab("students")}
                   >
                     <Users size={14} />
@@ -2416,9 +2365,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   </button>
                   <button
                     type="button"
-                    className={`batch-tab-btn ${
-                      reportTab === "classes" ? "batch-tab-btn-active" : ""
-                    }`}
+                    className={`batch-tab-btn ${reportTab === "classes" ? "batch-tab-btn-active" : ""
+                      }`}
                     onClick={() => setReportTab("classes")}
                   >
                     <Video size={14} />
@@ -2434,9 +2382,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   </button>
                   <button
                     type="button"
-                    className={`batch-tab-btn ${
-                      reportTab === "fees" ? "batch-tab-btn-active" : ""
-                    }`}
+                    className={`batch-tab-btn ${reportTab === "fees" ? "batch-tab-btn-active" : ""
+                      }`}
                     onClick={() => setReportTab("fees")}
                   >
                     <Receipt size={14} />
@@ -2454,9 +2401,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   </button>
                   <button
                     type="button"
-                    className={`batch-tab-btn ${
-                      reportTab === "payments" ? "batch-tab-btn-active" : ""
-                    }`}
+                    className={`batch-tab-btn ${reportTab === "payments" ? "batch-tab-btn-active" : ""
+                      }`}
                     onClick={() => setReportTab("payments")}
                   >
                     <Wallet size={14} />
@@ -2521,18 +2467,16 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   </span>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      classFilter === "all" ? "batch-filter-chip-active" : ""
-                    }`}
+                    className={`batch-filter-chip ${classFilter === "all" ? "batch-filter-chip-active" : ""
+                      }`}
                     onClick={() => setClassFilter("all")}
                   >
                     All Classes ({reportData?.classes?.length || 0})
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      classFilter === "taken" ? "batch-filter-chip-active" : ""
-                    }`}
+                    className={`batch-filter-chip ${classFilter === "taken" ? "batch-filter-chip-active" : ""
+                      }`}
                     onClick={() => setClassFilter("taken")}
                   >
                     Classes Taken / Conducted (
@@ -2542,9 +2486,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      classFilter === "upcoming" ? "batch-filter-chip-active" : ""
-                    }`}
+                    className={`batch-filter-chip ${classFilter === "upcoming" ? "batch-filter-chip-active" : ""
+                      }`}
                     onClick={() => setClassFilter("upcoming")}
                   >
                     Upcoming Scheduled (
@@ -2565,40 +2508,36 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   </span>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      reportFeeFilter === "all" ? "batch-filter-chip-active" : ""
-                    }`}
+                    className={`batch-filter-chip ${reportFeeFilter === "all" ? "batch-filter-chip-active" : ""
+                      }`}
                     onClick={() => setReportFeeFilter("all")}
                   >
                     All Students ({reportData?.students?.length || 0})
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      reportFeeFilter === "paid" ? "batch-filter-chip-active" : ""
-                    }`}
+                    className={`batch-filter-chip ${reportFeeFilter === "paid" ? "batch-filter-chip-active" : ""
+                      }`}
                     onClick={() => setReportFeeFilter("paid")}
                   >
                     Fully Paid ({reportData?.stats?.paidCount || 0})
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      reportFeeFilter === "partial"
-                        ? "batch-filter-chip-active"
-                        : ""
-                    }`}
+                    className={`batch-filter-chip ${reportFeeFilter === "partial"
+                      ? "batch-filter-chip-active"
+                      : ""
+                      }`}
                     onClick={() => setReportFeeFilter("partial")}
                   >
                     Partial Dues ({reportData?.stats?.partialCount || 0})
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      reportFeeFilter === "unpaid"
-                        ? "batch-filter-chip-active"
-                        : ""
-                    }`}
+                    className={`batch-filter-chip ${reportFeeFilter === "unpaid"
+                      ? "batch-filter-chip-active"
+                      : ""
+                      }`}
                     onClick={() => setReportFeeFilter("unpaid")}
                   >
                     Pending / Unpaid ({reportData?.stats?.unpaidCount || 0})
@@ -2758,10 +2697,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                               rate >= 75
                                 ? "batch-present-high"
                                 : rate >= 50
-                                ? "batch-present-mid"
-                                : rate > 0
-                                ? "batch-present-low"
-                                : "batch-present-zero";
+                                  ? "batch-present-mid"
+                                  : rate > 0
+                                    ? "batch-present-low"
+                                    : "batch-present-zero";
 
                             return (
                               <tr key={c.ID}>
@@ -2867,8 +2806,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                                               rate >= 75
                                                 ? "#10b981"
                                                 : rate >= 50
-                                                ? "#f59e0b"
-                                                : "#ef4444",
+                                                  ? "#f59e0b"
+                                                  : "#ef4444",
                                           }}
                                         />
                                       </div>
@@ -2887,7 +2826,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                                     onClick={() => handleOpenClassAttendance(c)}
                                     title="View student attendance list for this class"
                                   >
-                                    <Eye size={12} />
+                                    <Trash2Icon size={12} />
                                     <span>
                                       Attendance Roster ({presentCount})
                                     </span>
@@ -2918,7 +2857,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       </thead>
                       <tbody>
                         {!reportData?.recentPayments ||
-                        reportData.recentPayments.length === 0 ? (
+                          reportData.recentPayments.length === 0 ? (
                           <tr>
                             <td
                               colSpan={6}
@@ -3205,13 +3144,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                                           (reportData?.classesStats?.classesTaken || 0)}
                                       </span>
                                       <span
-                                        className={`batch-att-rate-badge ${
-                                          (st.attendance_rate ?? 0) >= 75
-                                            ? "batch-att-green"
-                                            : (st.attendance_rate ?? 0) >= 50
+                                        className={`batch-att-rate-badge ${(st.attendance_rate ?? 0) >= 75
+                                          ? "batch-att-green"
+                                          : (st.attendance_rate ?? 0) >= 50
                                             ? "batch-att-amber"
                                             : "batch-att-red"
-                                        }`}
+                                          }`}
                                       >
                                         {st.attendance_rate ?? 0}%
                                       </span>
@@ -3225,8 +3163,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                                             (st.attendance_rate ?? 0) >= 75
                                               ? "#10b981"
                                               : (st.attendance_rate ?? 0) >= 50
-                                              ? "#f59e0b"
-                                              : "#ef4444",
+                                                ? "#f59e0b"
+                                                : "#ef4444",
                                         }}
                                       />
                                     </div>
@@ -3518,27 +3456,24 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                                 <div className="batch-roster-status-selector">
                                   <button
                                     type="button"
-                                    className={`batch-roster-choice-btn batch-roster-choice-present ${
-                                      isPresent ? "active" : ""
-                                    }`}
+                                    className={`batch-roster-choice-btn batch-roster-choice-present ${isPresent ? "active" : ""
+                                      }`}
                                     onClick={() => handleUpdateStudentStatus(r.student_id, "Present")}
                                   >
                                     Present
                                   </button>
                                   <button
                                     type="button"
-                                    className={`batch-roster-choice-btn batch-roster-choice-late ${
-                                      isLate ? "active" : ""
-                                    }`}
+                                    className={`batch-roster-choice-btn batch-roster-choice-late ${isLate ? "active" : ""
+                                      }`}
                                     onClick={() => handleUpdateStudentStatus(r.student_id, "Late")}
                                   >
                                     Late
                                   </button>
                                   <button
                                     type="button"
-                                    className={`batch-roster-choice-btn batch-roster-choice-absent ${
-                                      isAbsent ? "active" : ""
-                                    }`}
+                                    className={`batch-roster-choice-btn batch-roster-choice-absent ${isAbsent ? "active" : ""
+                                      }`}
                                     onClick={() => handleUpdateStudentStatus(r.student_id, "Absent")}
                                   >
                                     Absent
@@ -3606,13 +3541,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             <div className="cv-modal-header">
               <div className="cv-modal-title-group">
                 <div
-                  className={`cv-modal-icon-badge ${
-                    createMode === "copy"
-                      ? "cv-icon-badge-blue"
-                      : createMode === "bulk"
+                  className={`cv-modal-icon-badge ${createMode === "copy"
+                    ? "cv-icon-badge-blue"
+                    : createMode === "bulk"
                       ? "cv-icon-badge-green"
                       : "cv-icon-badge-blue"
-                  }`}
+                    }`}
                 >
                   {createMode === "copy" ? (
                     <Copy size={16} />
@@ -3627,15 +3561,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     {createMode === "single"
                       ? "Create New Academic Batch"
                       : createMode === "copy"
-                      ? "Copy & Create Academic Batch"
-                      : "Bulk Upload Batches"}
+                        ? "Copy & Create Academic Batch"
+                        : "Bulk Upload Batches"}
                   </h3>
                   <p className="cv-modal-subtitle">
                     {createMode === "single"
                       ? "Configure batch details, mentor, campus, and schedule."
                       : createMode === "copy"
-                      ? "Select an existing batch to duplicate its parameters."
-                      : "Add multiple batches quickly by writing one per line."}
+                        ? "Select an existing batch to duplicate its parameters."
+                        : "Add multiple batches quickly by writing one per line."}
                   </p>
                 </div>
               </div>
@@ -3665,18 +3599,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               >
                 <BookOpen size={14} /> Single Batch
               </button>
-              <button
-                type="button"
-                className={`cv-modal-tab ${createMode === "copy" ? "active" : ""}`}
-                onClick={() => {
-                  setCreateMode("copy");
-                  if (batches.length > 0 && !selectedCopyBatchId) {
-                    handleCopyBatchSelect(batches[0].ID);
-                  }
-                }}
-              >
-                <Copy size={14} className="cv-btn-icon-blue" /> Copy Batch
-              </button>
+
             </div>
 
             {createMode === "single" || createMode === "copy" ? (
@@ -3702,14 +3625,14 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         value={
                           selectedCopyBatchId
                             ? batches
-                                .filter((b) => String(b.ID) === String(selectedCopyBatchId))
-                                .map((b) => {
-                                  const cName = resolveBatchCourseName(b);
-                                  return {
-                                    value: b.ID,
-                                    label: `${b.batchname} (${cName || "General"} • ${b.center_name || "Campus"} • ₹${b.fees || 0})`,
-                                  };
-                                })[0] || null
+                              .filter((b) => String(b.ID) === String(selectedCopyBatchId))
+                              .map((b) => {
+                                const cName = resolveBatchCourseName(b);
+                                return {
+                                  value: b.ID,
+                                  label: `${b.batchname} (${cName || "General"} • ${b.center_name || "Campus"} • ₹${b.fees || 0})`,
+                                };
+                              })[0] || null
                             : null
                         }
                         onChange={(opt) => handleCopyBatchSelect(opt ? opt.value : "")}
@@ -3730,7 +3653,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       className="cv-form-input"
                       placeholder="e.g. NID DAT Weekend Masterclass 2026"
                       value={formName}
-                      onChange={(e) => setFormName(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormName(val ? val.charAt(0).toUpperCase() + val.slice(1) : "");
+                      }}
                       autoFocus
                     />
                   </div>
@@ -3925,12 +3851,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                             formBatchType === "Online Batch"
                               ? "Online Batch (Live Video)"
                               : formBatchType === "Classroom Regular"
-                              ? "Classroom Regular (Offline)"
-                              : formBatchType === "Weekend Masterclass"
-                              ? "Weekend Masterclass"
-                              : formBatchType === "Hybrid (Online + Studio)"
-                              ? "Hybrid (Online + Studio)"
-                              : formBatchType || "Online Batch (Live Video)",
+                                ? "Classroom Regular (Offline)"
+                                : formBatchType === "Weekend Masterclass"
+                                  ? "Weekend Masterclass"
+                                  : formBatchType === "Hybrid (Online + Studio)"
+                                    ? "Hybrid (Online + Studio)"
+                                    : formBatchType || "Online Batch (Live Video)",
                         }}
                         onChange={(opt) => setFormBatchType(opt ? opt.value : "Online Batch")}
                       />
@@ -4124,7 +4050,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     required
                     className="cv-form-input"
                     value={formName}
-                    onChange={(e) => setFormName(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormName(val ? val.charAt(0).toUpperCase() + val.slice(1) : "");
+                    }}
                     autoFocus
                   />
                 </div>
@@ -4319,12 +4248,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                           formBatchType === "Online Batch"
                             ? "Online Batch (Live Video)"
                             : formBatchType === "Classroom Regular"
-                            ? "Classroom Regular (Offline)"
-                            : formBatchType === "Weekend Masterclass"
-                            ? "Weekend Masterclass"
-                            : formBatchType === "Hybrid (Online + Studio)"
-                            ? "Hybrid (Online + Studio)"
-                            : formBatchType || "Online Batch (Live Video)",
+                              ? "Classroom Regular (Offline)"
+                              : formBatchType === "Weekend Masterclass"
+                                ? "Weekend Masterclass"
+                                : formBatchType === "Hybrid (Online + Studio)"
+                                  ? "Hybrid (Online + Studio)"
+                                  : formBatchType || "Online Batch (Live Video)",
                       }}
                       onChange={(opt) => setFormBatchType(opt ? opt.value : "Online Batch")}
                     />
@@ -4441,6 +4370,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       icon={<Layers size={24} className="lead-page-title-icon" />}
       subtitle="Organize academic batches, assign faculty mentors, and configure classroom schedules."
       actions={batchActions}
+      hideBreadcrumbTrail={true}
     >
       {content}
     </AdminLayout>

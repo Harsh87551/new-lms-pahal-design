@@ -2423,14 +2423,74 @@ export const getOperationalSettings = async (req, res) => {
        ORDER BY b.ID DESC`
     );
 
+    let hiddenCoursesCount = 0;
+    try {
+      const [[hCourseRow]] = await pool.query("SELECT COUNT(*) as cnt FROM course WHERE is_hidden = 1");
+      hiddenCoursesCount = Number(hCourseRow?.cnt || 0);
+    } catch (_) { }
+
+    let hiddenBatchesCount = 0;
+    try {
+      const [[hBatchRow]] = await pool.query("SELECT COUNT(*) as cnt FROM batches WHERE is_hidden = 1");
+      hiddenBatchesCount = Number(hBatchRow?.cnt || 0);
+    } catch (_) { }
+
+    // Aggregate batch_count and student_count per course
+    const batchCountMap = new Map();
+    (batches || []).forEach((b) => {
+      const cId = String(b.course || "");
+      const cPkg = String(b.package || b.coursename || "").trim().toLowerCase();
+      if (cId) batchCountMap.set(`id_${cId}`, (batchCountMap.get(`id_${cId}`) || 0) + 1);
+      if (cPkg) batchCountMap.set(`pkg_${cPkg}`, (batchCountMap.get(`pkg_${cPkg}`) || 0) + 1);
+    });
+
+    const studentEnrollMap = new Map();
+    try {
+      const [stuRows] = await pool.query(
+        `SELECT DISTINCT s.ID, s.course, ce.course_id
+         FROM students s
+         LEFT JOIN course_enrollments ce ON s.ID = ce.student_id
+         WHERE (s.is_hidden = 0 OR s.is_hidden IS NULL) AND (s.status = 1 OR s.status IS NULL)`
+      );
+      (stuRows || []).forEach((st) => {
+        const cId = st.course_id ? String(st.course_id) : "";
+        const cName = st.course ? String(st.course).trim().toLowerCase() : "";
+        if (cId) {
+          if (!studentEnrollMap.has(`id_${cId}`)) studentEnrollMap.set(`id_${cId}`, new Set());
+          studentEnrollMap.get(`id_${cId}`).add(st.ID);
+        }
+        if (cName) {
+          if (!studentEnrollMap.has(`name_${cName}`)) studentEnrollMap.set(`name_${cName}`, new Set());
+          studentEnrollMap.get(`name_${cName}`).add(st.ID);
+        }
+      });
+    } catch (_) { }
+
+    const enrichedCourses = (courses || []).map((c) => {
+      const cIdStr = String(c.ID);
+      const cNameStr = String(c.coursename || "").trim().toLowerCase();
+      const bCnt = batchCountMap.get(`id_${cIdStr}`) || batchCountMap.get(`pkg_${cNameStr}`) || 0;
+      const stuSet = new Set([
+        ...(studentEnrollMap.get(`id_${cIdStr}`) || []),
+        ...(studentEnrollMap.get(`name_${cNameStr}`) || []),
+      ]);
+      return {
+        ...c,
+        batch_count: bCnt,
+        student_count: stuSet.size,
+      };
+    });
+
     return res.json({
       success: true,
       branches,
-      courses,
+      courses: enrichedCourses,
       sources,
       statuses,
       batches,
       staffList,
+      hiddenCoursesCount,
+      hiddenBatchesCount,
     });
   } catch (err) {
     console.error("getOperationalSettings error:", err);
@@ -3834,11 +3894,19 @@ export const createCourse = async (req, res) => {
     // Extract names to insert (supporting array `courses`, newline-separated `coursename`, or single `coursename`)
     let namesToInsert = [];
     if (Array.isArray(courses) && courses.length > 0) {
-      namesToInsert = courses.map((c) => (typeof c === "string" ? c.trim() : c?.coursename?.trim())).filter(Boolean);
+      namesToInsert = courses
+        .map((c) => (typeof c === "string" ? c.trim() : c?.coursename?.trim()))
+        .filter(Boolean)
+        .map((n) => n.charAt(0).toUpperCase() + n.slice(1));
     } else if (typeof coursename === "string" && coursename.includes("\n")) {
-      namesToInsert = coursename.split("\n").map((s) => s.trim()).filter(Boolean);
+      namesToInsert = coursename
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((n) => n.charAt(0).toUpperCase() + n.slice(1));
     } else if (coursename && String(coursename).trim()) {
-      namesToInsert = [String(coursename).trim()];
+      const trimmed = String(coursename).trim();
+      namesToInsert = [trimmed.charAt(0).toUpperCase() + trimmed.slice(1)];
     }
 
     if (namesToInsert.length === 0) {
@@ -3894,6 +3962,10 @@ export const updateCourse = async (req, res) => {
     } = req.body;
     const resolvedTagline = tagline !== undefined ? tagline : (subtitle !== undefined ? subtitle : (sub_title !== undefined ? sub_title : null));
     const resolvedDescription = description !== undefined ? description : (discription !== undefined ? discription : (course_description !== undefined ? course_description : null));
+    const formattedCourseName =
+      coursename !== undefined && coursename !== null && String(coursename).trim()
+        ? String(coursename).trim().charAt(0).toUpperCase() + String(coursename).trim().slice(1)
+        : (coursename !== undefined ? coursename : null);
 
     await pool.query(
       `UPDATE course SET
@@ -3907,7 +3979,7 @@ export const updateCourse = async (req, res) => {
         description = COALESCE(?, description)
       WHERE ID = ?`,
       [
-        coursename !== undefined ? coursename : null,
+        formattedCourseName,
         resolvedTagline !== null ? resolvedTagline : null,
         assigned_staff !== undefined ? assigned_staff : null,
         adminid !== undefined ? Number(adminid) : null,

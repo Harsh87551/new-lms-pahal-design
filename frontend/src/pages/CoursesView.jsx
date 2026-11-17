@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Search,
   Plus,
@@ -49,6 +49,7 @@ import {
   Table as TableIcon,
   ChevronUp,
   ChevronDown,
+  Trash,
 } from "lucide-react";
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
@@ -95,7 +96,9 @@ const getAvatarStyle = (name, id) => {
 };
 
 export const CoursesView = ({ onRefresh, embedded = false }) => {
+  const navigate = useNavigate();
   const [courses, setCourses] = useState([]);
+  const [deletedCount, setDeletedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -260,10 +263,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
             const calloutClass = isTakeaway
               ? "cv-callout-takeaway"
               : isProTip
-              ? "cv-callout-protip"
-              : isQuote
-              ? "cv-callout-quote"
-              : "cv-callout-general";
+                ? "cv-callout-protip"
+                : isQuote
+                  ? "cv-callout-quote"
+                  : "cv-callout-general";
             return (
               <div key={idx} className={`cv-preview-callout ${calloutClass}`}>
                 <div className="cv-callout-body">{quoteText}</div>
@@ -350,6 +353,16 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         if (res.data?.staffList) {
           setStaffList(res.data.staffList);
         }
+        if (res.data?.hiddenCoursesCount !== undefined) {
+          setDeletedCount(Number(res.data.hiddenCoursesCount) || 0);
+        }
+        // Ensure accurate real-time count of hidden courses only
+        crmAPI.getHiddenItems().then((hRes) => {
+          const count = hRes.data?.stats?.hiddenCourses ?? hRes.data?.hiddenCourses?.length;
+          if (count !== undefined) {
+            setDeletedCount(Number(count) || 0);
+          }
+        }).catch(() => { });
         if (isManualRefresh) {
           showToast("success", "Course list refreshed successfully");
         }
@@ -361,6 +374,17 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       setLoading(false);
       setRefreshing(false);
     }
+  };
+
+  // Full refresh: resets search, status, pricing, sort, selection & fetches latest data
+  const handleRefreshCourses = async () => {
+    setSearch("");
+    setStatusFilter("all");
+    setPricingFilter("all");
+    setSortBy("id-desc");
+    setSelectedIds([]);
+    setCurrentPage(1);
+    await fetchCourses(true);
   };
 
   useEffect(() => {
@@ -687,7 +711,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         `"${b.year || ""}"`,
         `"${b.batch_type || ""}"`,
         b.student_count || b.enrolled_count || 0,
-        Number(b.status) === 1 ? "Active" : "Disabled",
+        Number(b.status) === 1 ? "Active" : "Inactive",
       ]);
       const csvContent =
         "data:text/csv;charset=utf-8," +
@@ -843,8 +867,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       setFormIsFree(rawFee === "0" || rawFee === "");
       setFormAssignedStaff(
         found.assigned_staff ||
-          found.staff_name ||
-          "Self / Current Administrator",
+        found.staff_name ||
+        "Self / Current Administrator",
       );
       setFormAdminId(found.adminid || 2);
       setFormSortOrder(Number(found.sortorder ?? 50));
@@ -872,8 +896,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setFormIsFree(rawFee === "0" || rawFee === "");
     setFormAssignedStaff(
       courseItem.assigned_staff ||
-        courseItem.staff_name ||
-        "Self / Current Administrator",
+      courseItem.staff_name ||
+      "Self / Current Administrator",
     );
     setFormAdminId(courseItem.adminid || 2);
     setFormSortOrder(Number(courseItem.sortorder ?? 50));
@@ -930,7 +954,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   // Save single course creation
   const handleCreateCourse = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    if (!formName.trim()) {
+    const trimmedName = formName.trim();
+    if (!trimmedName) {
       showToast("error", "Course name is required");
       return;
     }
@@ -938,8 +963,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setSubmitting(true);
     try {
       const finalFees = formIsFree ? "0" : (formFees.trim() || "0");
+      const capitalizedName = trimmedName.charAt(0).toUpperCase() + trimmedName.slice(1);
       const res = await crmAPI.createCourse({
-        coursename: formName.trim(),
+        coursename: capitalizedName,
         tagline: formTagline.trim(),
         fees: finalFees,
         assigned_staff: formAssignedStaff,
@@ -979,7 +1005,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     const rawLines = bulkCoursesText
       .split("\n")
       .map((l) => l.trim())
-      .filter((l) => l.length > 0);
+      .filter((l) => l.length > 0)
+      .map((l) => l.charAt(0).toUpperCase() + l.slice(1));
 
     if (rawLines.length === 0) {
       showToast("error", "Please write at least one Course name");
@@ -1019,7 +1046,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   const handleEditSave = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (!editingItem) return;
-    if (!formName.trim()) {
+    const trimmedName = formName.trim();
+    if (!trimmedName) {
       showToast("error", "Course Name is required");
       return;
     }
@@ -1027,8 +1055,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setSubmitting(true);
     try {
       const finalFees = formIsFree ? "0" : (formFees.trim() || "0");
+      const capitalizedName = trimmedName.charAt(0).toUpperCase() + trimmedName.slice(1);
       const res = await crmAPI.updateCourse(editingItem.ID, {
-        coursename: formName.trim(),
+        coursename: capitalizedName,
         tagline: formTagline.trim(),
         fees: finalFees,
         assigned_staff: formAssignedStaff,
@@ -1083,6 +1112,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       await crmAPI.hideCourse(item.ID);
       showSuccess("Course hidden successfully.");
       setSelectedIds((prev) => prev.filter((id) => id !== item.ID));
+      setDeletedCount((prev) => prev + 1);
       await fetchCourses();
       if (onRefresh) onRefresh();
     } catch (err) {
@@ -1134,6 +1164,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     try {
       await crmAPI.bulkHideCourses(selectedIds);
       showSuccess("Course hidden successfully.");
+      setDeletedCount((prev) => prev + selectedIds.length);
       setSelectedIds([]);
       await fetchCourses();
       if (onRefresh) onRefresh();
@@ -1169,16 +1200,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         <Layers size={15} style={{ color: "#16a34a" }} />
         <span>Create Bulk Courses</span>
       </button>
-    
-      <Link
-        to="/hidden-items"
-        className="btn-dash-refresh"
-        title="View and restore hidden courses, batches, and students"
-        style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
-      >
-        <Trash2 size={15} style={{ color: "#dc2626" }} />
-        <span>Deleted Courses</span>
-      </Link>
+
       <button
         type="button"
         className="btn-dash-create"
@@ -1229,11 +1251,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       <div className="cv-kpi-grid">
         {/* Card 1: TOTAL COURSES */}
         <div
-          className={`cv-kpi-card cv-card-blue ${
-            statusFilter === "all" && pricingFilter === "all"
+          className={`cv-kpi-card cv-card-blue ${statusFilter === "all" && pricingFilter === "all"
               ? "cv-card-selected"
               : ""
-          }`}
+            }`}
           onClick={() => handleCardFilterClick("all")}
           role="button"
           tabIndex={0}
@@ -1241,9 +1262,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">TOTAL COURSES</span>
-            <span className="cv-kpi-chip cv-chip-blue">
-              <Layers size={11} /> All Records
-            </span>
+
           </div>
           <div className="cv-kpi-bottom-row">
             <div className="cv-kpi-value">{totalCount}</div>
@@ -1255,9 +1274,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
         {/* Card 2: ACTIVE COURSES */}
         <div
-          className={`cv-kpi-card cv-card-green ${
-            statusFilter === "active" ? "cv-card-selected-green" : ""
-          }`}
+          className={`cv-kpi-card cv-card-green ${statusFilter === "active" ? "cv-card-selected-green" : ""
+            }`}
           onClick={() => handleCardFilterClick("active")}
           role="button"
           tabIndex={0}
@@ -1265,13 +1283,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">ACTIVE COURSES</span>
-            <span className="cv-kpi-chip cv-chip-green">
-              <TrendingUp size={11} />{" "}
-              {totalCount > 0
-                ? Math.round((activeCount / totalCount) * 100)
-                : 100}
-              % Active
-            </span>
+
           </div>
           <div className="cv-kpi-bottom-row">
             <div className="cv-kpi-value cv-val-green">{activeCount}</div>
@@ -1281,44 +1293,43 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           </div>
         </div>
 
-        {/* Card 3: TOTAL BATCHES */}
+        {/* Card 3: INACTIVE COURSES */}
         <div
-          className="cv-kpi-card cv-card-purple"
+          className={`cv-kpi-card cv-card-purple ${statusFilter === "inactive" ? "cv-card-selected-purple" : ""
+            }`}
+          onClick={() => handleCardFilterClick("inactive")}
           role="button"
           tabIndex={0}
-          title="Total academic batches created across all courses"
+          title="Click to filter inactive courses"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label" style={{color:"#b91c1c"}}>INACTIVE COURSES</span>
-            <span className="cv-kpi-chip cv-chip-purple">
-              <Layers size={11} /> Inactive Courses
-            </span>
+            <span className="cv-kpi-label">INACTIVE COURSES</span>
+
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{totalBatches}</div>
+            <div className="cv-kpi-value cv-val-purple">{inactiveCount}</div>
             <div className="cv-kpi-icon-box cv-box-purple">
-              <Layers size={20} />
+              <XCircle size={20} />
             </div>
           </div>
         </div>
 
-        {/* Card 4: ENROLLED STUDENTS */}
+        {/* Card 4: DELETED COURSES */}
         <div
-          className="cv-kpi-card cv-card-teal"
+          className="cv-kpi-card cv-card-red"
+          onClick={() => navigate("/hidden-items")}
           role="button"
           tabIndex={0}
-          title="Total active students enrolled across all courses"
+          title="Click to view and restore deleted courses in Trash Console"
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">DELETED COURSES</span>
-            <span className="cv-kpi-chip cv-chip-teal">
-              <Users size={11} /> Deleted Courses
-            </span>
+
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-teal">{totalStudents}</div>
-            <div className="cv-kpi-icon-box cv-box-teal">
-              <Users size={20} />
+            <div className="cv-kpi-value cv-val-red">{deletedCount}</div>
+            <div className="cv-kpi-icon-box cv-box-red">
+              <Trash2 size={20} />
             </div>
           </div>
         </div>
@@ -1327,30 +1338,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       {/* Filter & Search Toolbar with Icons */}
       <div className="cv-toolbar-card">
         {/* Left: Search box */}
-        <div className="cv-search-container">
-          <Search size={16} className="cv-search-magnifier" />
-          <input
-            type="text"
-            className="cv-search-control"
-            placeholder="Search course name, code, fee..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {search ? (
-            <button
-              type="button"
-              className="cv-search-clear"
-              onClick={() => setSearch("")}
-              title="Clear search"
-            >
-              <X size={14} />
-            </button>
-          ) : (
-            <span className="cv-search-badge">Search</span>
-          )}
-        </div>
-
-        {/* Right: Filters & Controls */}
+     
         <div className="cv-controls-group">
           {/* Status Dropdown */}
           <div className="cv-select-wrap">
@@ -1370,8 +1358,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   statusFilter === "active"
                     ? "Active Only"
                     : statusFilter === "inactive"
-                    ? "Inactive Only"
-                    : "All Statuses",
+                      ? "Inactive Only"
+                      : "All Statuses",
               }}
               onChange={(opt) => setStatusFilter(opt ? opt.value : "all")}
             />
@@ -1395,8 +1383,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   pricingFilter === "paid"
                     ? "Paid Courses Only"
                     : pricingFilter === "free"
-                    ? "Free / Undefined"
-                    : "All Pricing",
+                      ? "Free / Undefined"
+                      : "All Pricing",
               }}
               onChange={(opt) => setPricingFilter(opt ? opt.value : "all")}
             />
@@ -1424,10 +1412,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   sortBy === "order-asc"
                     ? "Order (Low to High)"
                     : sortBy === "name-asc"
-                    ? "Name (A-Z)"
-                    : sortBy === "fee-desc"
-                    ? "Fee (High to Low)"
-                    : "Latest First (ID)",
+                      ? "Name (A-Z)"
+                      : sortBy === "fee-desc"
+                        ? "Fee (High to Low)"
+                        : "Latest First (ID)",
               }}
               onChange={(opt) => setSortBy(opt ? opt.value : "id-desc")}
             />
@@ -1437,12 +1425,38 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           <button
             type="button"
             className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
-            onClick={() => fetchCourses(true)}
-            title="Refresh courses"
+            onClick={handleRefreshCourses}
+            title="Refresh courses & clear all searches and filters"
           >
             <RotateCw size={16} />
           </button>
         </div>
+
+
+           <div className="cv-search-container">
+          <Search size={16} className="cv-search-magnifier" />
+          <input
+            type="text"
+            className="cv-search-control"
+            placeholder="Search course name, code, fee..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search ? (
+            <button
+              type="button"
+              className="cv-search-clear"
+              onClick={() => setSearch("")}
+              title="Clear search"
+            >
+              <X size={14} />
+            </button>
+          ) : (
+            <span className="cv-search-badge">Search</span>
+          )}
+        </div>
+
+        {/* Right: Filters & Controls */}
       </div>
 
       {/* Bulk Action Bar (Visible when courses are checked) */}
@@ -1471,10 +1485,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               type="button"
               className="cv-btn-bulk"
               onClick={handleBulkHide}
-              style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
-              title="Hide selected courses and their batches/students"
+              style={{ background: "#c21d07ff", color: "#fff", borderColor: "#6e2520ff" }}
+              title="Delete selected courses"
             >
-              <EyeOff size={14} /> Hide Selected
+              <Trash size={14} /> Delete
             </button>
             <button
               type="button"
@@ -1489,7 +1503,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
       {/* Main Table Card with Rich Colored Column Headers & Row Badges */}
       <div className="cv-table-card">
-        {/* Status Legend Bar (Green = Active, Red = Disabled) */}
+        {/* Status Legend Bar (Green = Active, Red = Inactive) */}
         <div className="cv-status-legend-bar">
           <div className="cv-legend-container">
             <span className="cv-legend-title">STATUS:</span>
@@ -1497,7 +1511,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               <span className="cv-legend-dot cv-legend-dot-active" /> Active
             </span>
             <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-disabled" /> Disabled
+              <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
             </span>
           </div>
           <div className="cv-table-total-count">
@@ -1521,52 +1535,47 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     aria-label="Select all courses"
                   />
                 </th>
+                <th className="cv-th-sn">
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                    SN
+                  </span>
+                </th>
                 <th className="cv-th-course-info">
                   <span className="cv-th-content">
                     <BookOpen size={13} className="cv-th-icon cv-icon-blue" />
                     COURSE INFO
                   </span>
                 </th>
-                <th className="cv-th-batches">
-                  <span className="cv-th-content">
-                    <Layers size={13} className="cv-th-icon cv-icon-indigo" />
-                    BATCHES
-                  </span>
-                </th>
-                <th className="cv-th-students">
-                  <span className="cv-th-content">
-                    <Users size={13} className="cv-th-icon cv-icon-purple" />
-                    ENROLLED
-                  </span>
-                </th>
-                <th className="cv-th-fees">
-                  <span className="cv-th-content">
-                    <Banknote size={13} className="cv-th-icon cv-icon-indigo" />
-                    FEES 
-                  </span>
-                </th>
-              
-                <th className="cv-th-created">
-                  <span className="cv-th-content">
-                    <Clock size={13} className="cv-th-icon cv-icon-indigo" />
-                    CREATED DATE
-                  </span>
-                </th>
                 <th className="cv-th-actions">
                   <span
                     className="cv-th-content"
-                    style={{ justifyContent: "flex-end" }}
+                    style={{ justifyContent: "center" }}
                   >
                     <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
                     ACTIONS
                   </span>
                 </th>
+               
+                <th className="cv-th-fees">
+                  <span className="cv-th-content">
+                    <Banknote size={13} className="cv-th-icon cv-icon-indigo" />
+                    COURSE FEE
+                  </span>
+                </th>
+
+                <th className="cv-th-created">
+                  <span className="cv-th-content">
+                    <Clock size={13} className="cv-th-icon cv-icon-indigo" />
+                    DATE & TIME 
+                  </span>
+                </th>
+
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="cv-loading-cell">
+                  <td colSpan={9} className="cv-loading-cell">
                     <div className="cv-skeleton-loader">
                       <div className="cv-skeleton-row" />
                       <div className="cv-skeleton-row" />
@@ -1577,7 +1586,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 </tr>
               ) : filteredCourses.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="cv-empty-cell">
+                  <td colSpan={9} className="cv-empty-cell">
                     <div className="cv-empty-state">
                       <div className="cv-empty-icon-wrapper">
                         <BookOpen size={36} className="cv-empty-icon" />
@@ -1586,22 +1595,18 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       <p>
                         Try adjusting your search keywords or filter criteria.
                       </p>
-                      {(search ||
+                        {(search ||
                         statusFilter !== "all" ||
                         pricingFilter !== "all") && (
-                        <button
-                          type="button"
-                          className="cv-btn-reset-filters"
-                          onClick={() => {
-                            setSearch("");
-                            setStatusFilter("all");
-                            setPricingFilter("all");
-                          }}
-                        >
-                          <RotateCw size={13} />
-                          <span>Reset All Filters</span>
-                        </button>
-                      )}
+                          <button
+                            type="button"
+                            className="cv-btn-reset-filters"
+                            onClick={handleRefreshCourses}
+                          >
+                            <RotateCw size={13} />
+                            <span>Reset All Filters</span>
+                          </button>
+                        )}
                     </div>
                   </td>
                 </tr>
@@ -1611,7 +1616,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   const isActive = Number(item.status) === 1;
                   const initials = getInitials(item.coursename);
                   const formattedFee = formatFee(item.fees);
-                  const snNumber = (currentPage - 1) * pageSize + idx + 1;
+                  const snNumber =
+                    filteredCourses.length - ((currentPage - 1) * pageSize + idx);
                   const avatarStyle = getAvatarStyle(item.coursename, item.ID);
 
                   return (
@@ -1630,7 +1636,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                             backgroundColor: isActive ? "#10b981" : "#ef4444",
                           }}
                           title={
-                            isActive ? "Status: Active" : "Status: Disabled"
+                            isActive ? "Status: Active" : "Status: Inactive"
                           }
                         />
                         <input
@@ -1642,26 +1648,25 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                         />
                       </td>
 
-                      {/* Course Info with Harmonious Colorful Avatar */}
+                      {/* SN Column */}
+                      <td className="cv-td-sn">
+                        <span className="cv-serial-no">{snNumber}</span>
+                      </td>
+
+                      {/* Course Info */}
                       <td className="cv-td-course-info">
                         <div className="cv-course-info-wrap">
-                          <div
-                            className="cv-avatar-badge"
-                            style={{
-                              backgroundColor: avatarStyle.bg,
-                              color: avatarStyle.color,
-                              borderColor: avatarStyle.border,
-                            }}
-                            title={item.coursename}
-                          >
-                            {initials}
-                          </div>
                           <div className="cv-course-details">
                             <span
                               className="cv-course-name"
                               title={item.coursename}
                             >
                               {item.coursename}
+                              <sup
+                                className={`cv-status-sup ${isActive ? "cv-sup-active" : "cv-sup-inactive"}`}
+                              >
+                                {isActive ? "Active" : "Inactive"}
+                              </sup>
                             </span>
                             <div
                               className="cv-course-meta"
@@ -1671,16 +1676,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                               }}
                             >
                               <span
-                                className="cv-meta-pill"
-                                style={{
-                                  backgroundColor: avatarStyle.bg,
-                                  color: avatarStyle.color,
-                                  borderColor: avatarStyle.border,
-                                  whiteSpace: "nowrap",
-                                  flexShrink: 0,
-                                }}
+                                className="cv-meta-text"
+                                style={{ whiteSpace: "nowrap", flexShrink: 0 }}
                               >
-                                <Hash size={10} /> ID {item.ID}
+                                Total Batches : {item.batch_count || 0}
                               </span>
                               <span
                                 className="cv-meta-separator"
@@ -1692,64 +1691,56 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 className="cv-meta-text"
                                 style={{ whiteSpace: "nowrap", flexShrink: 0 }}
                               >
-                                SN: #{snNumber}
+                                Total Students : {item.student_count || 0}
                               </span>
-                              {(item.assigned_staff || item.staff_name) && (
-                                <>
-                                  <span
-                                    className="cv-meta-separator"
-                                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
-                                  >
-                                    •
-                                  </span>
-                                  <span
-                                    className="cv-meta-pill cv-staff-pill"
-                                    title={`Assigned Staff: ${item.assigned_staff || item.staff_name}`}
-                                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
-                                  >
-                                    <User size={10} /> {item.assigned_staff || item.staff_name}
-                                  </span>
-                                </>
-                              )}
                             </div>
                           </div>
                         </div>
                       </td>
-
-                      {/* Batches Count Pill */}
-                      <td className="cv-td-batches">
-                        <button
-                          type="button"
-                          className="cv-batch-students-pill"
-                          onClick={() =>
-                            handleOpenCourseReport(item, "batches")
-                          }
-                          title={`View ${item.batch_count || 0} batches for ${item.coursename}`}
-                          style={{
-                            background: "#eef2ff",
-                            color: "#4338ca",
-                            borderColor: "#c7d2fe",
-                          }}
-                        >
-                          <Layers size={12} style={{ color: "#4f46e5" }} />
-                          <span>{item.batch_count || 0} Batches</span>
-                        </button>
+                      {/* Actions Buttons: Toggle, Report Modal, Edit, Delete */}
+                      <td className="cv-td-actions">
+                        <div className="cv-actions-row">
+   <button
+                            type="button"
+                            className="cv-action-btn cv-action-edit"
+                            onClick={() => openEditModal(item)}
+                            title="Edit course"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                           <button
+                            type="button"
+                            className="cv-action-btn cv-action-copy"
+                            onClick={() => handleQuickCopyCourse(item)}
+                            title="Copy / Clone this course immediately"
+                          >
+                            <Copy size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-report"
+                            onClick={() =>
+                              handleOpenCourseReport(item, "batches")
+                            }
+                            title="Course Report"
+                          >
+                            <FileBarChart2 size={15} />
+                          </button>
+                         
+                       
+                          <button
+                            type="button"
+                            className="cv-action-btn cv-action-hide"
+                            onClick={() => handleHideSingle(item)}
+                            title="Hide course (safely hides associated batches & students)"
+                            
+                          >
+                            <Trash size={15} />
+                          </button>
+                        </div>
                       </td>
 
-                      {/* Enrolled Students Pill */}
-                      <td className="cv-td-students">
-                        <button
-                          type="button"
-                          className="cv-batch-students-pill"
-                          onClick={() =>
-                            handleOpenCourseReport(item, "students")
-                          }
-                          title={`View ${item.student_count || 0} enrolled students in ${item.coursename}`}
-                        >
-                          <Users size={12} className="cv-batch-pill-icon" />
-                          <span>{item.student_count || 0} Students</span>
-                        </button>
-                      </td>
+                    
 
                       {/* Fees & Collections */}
                       <td className="cv-td-fees">
@@ -1761,8 +1752,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                               className="cv-fee-badge-paid"
                               style={{ whiteSpace: "nowrap" }}
                             >
-                              <Banknote
-                                size={13}
+                              <Tag
+                                size={12}
                                 className="cv-fee-icon-paid"
                               />
                               <span>{formattedFee}</span>
@@ -1792,7 +1783,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                         </div>
                       </td>
 
-                 
+
 
                       {/* Created Date */}
                       <td className="cv-td-created">
@@ -1808,47 +1799,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                         </div>
                       </td>
 
-                      {/* Actions Buttons: Toggle, Report Modal, Edit, Delete */}
-                      <td className="cv-td-actions">
-                        <div className="cv-actions-row">
-                         
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-report"
-                            onClick={() =>
-                              handleOpenCourseReport(item, "batches")
-                            }
-                            title="Course Report"
-                          >
-                            <FileBarChart2 size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-copy"
-                            onClick={() => handleQuickCopyCourse(item)}
-                            title="Copy / Clone this course immediately"
-                          >
-                            <Copy size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-edit"
-                            onClick={() => openEditModal(item)}
-                            title="Edit course"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="cv-action-btn cv-action-hide"
-                            onClick={() => handleHideSingle(item)}
-                            title="Hide course (safely hides associated batches & students)"
-                            style={{ color: "#64748b" }}
-                          >
-                            <EyeOff size={15} />
-                          </button>
-                        </div>
-                      </td>
+
                     </tr>
                   );
                 })
@@ -1919,9 +1870,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       )}
                       <button
                         type="button"
-                        className={`cv-page-btn ${
-                          currentPage === p ? "cv-page-btn-active" : ""
-                        }`}
+                        className={`cv-page-btn ${currentPage === p ? "cv-page-btn-active" : ""
+                          }`}
                         onClick={() => setCurrentPage(p)}
                       >
                         {p}
@@ -1954,11 +1904,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           }}
         >
           <div
-            className={`cv-modal-dialog ${
-              createMode === "bulk" && !showEditModal
+            className={`cv-modal-dialog ${createMode === "bulk" && !showEditModal
                 ? "cv-modal-dialog-compact"
                 : "cv-modal-dialog-curriculum"
-            }`}
+              }`}
             style={createMode === "bulk" && !showEditModal ? { maxWidth: 580 } : undefined}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
@@ -1973,8 +1922,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     createMode === "copy" && !showEditModal
                       ? { background: "#eff6ff", borderColor: "#bfdbfe", color: "#2563eb" }
                       : createMode === "bulk" && !showEditModal
-                      ? { background: "#f0fdf4", borderColor: "#bbf7d0", color: "#16a34a" }
-                      : undefined
+                        ? { background: "#f0fdf4", borderColor: "#bbf7d0", color: "#16a34a" }
+                        : undefined
                   }
                 >
                   {createMode === "copy" && !showEditModal ? (
@@ -1990,19 +1939,19 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     {showEditModal
                       ? "Edit Course Details"
                       : createMode === "single"
-                      ? "Create New Course"
-                      : createMode === "copy"
-                      ? "Copy & Create Course"
-                      : "Bulk Upload Courses"}
+                        ? "Create New Course"
+                        : createMode === "copy"
+                          ? "Copy & Create Course"
+                          : "Bulk Upload Courses"}
                   </h3>
                   <p className="cv-curriculum-subtitle">
                     {showEditModal
                       ? "Craft insightful course curriculum that renders dynamically on TutorArc LMS"
                       : createMode === "single"
-                      ? "Craft insightful course curriculum that renders dynamically on TutorArc LMS"
-                      : createMode === "copy"
-                      ? "Select an existing course to duplicate its curriculum and fees."
-                      : "Add multiple courses quickly by writing one per line."}
+                        ? "Craft insightful course curriculum that renders dynamically on TutorArc LMS"
+                        : createMode === "copy"
+                          ? "Select an existing course to duplicate its curriculum and fees."
+                          : "Add multiple courses quickly by writing one per line."}
                   </p>
                 </div>
               </div>
@@ -2036,7 +1985,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 >
                   <BookOpen size={14} /> Single Course
                 </button>
-              
+
               </div>
             )}
 
@@ -2075,8 +2024,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 showEditModal
                   ? handleEditSave
                   : createMode === "bulk"
-                  ? handleBulkCreate
-                  : handleCreateCourse
+                    ? handleBulkCreate
+                    : handleCreateCourse
               }
               className="cv-curriculum-form"
             >
@@ -2108,168 +2057,147 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     </div>
                   </div>
                 ) : activeModalTab === "details" ? (
-                    /* Single Create / Edit Course Tab 1 */
-                    <div className="cv-tab-panel">
-                      {createMode === "copy" && !showEditModal && (
-                        <div className="cv-copy-batch-callout">
-                          <div className="cv-copy-callout-header">
-                            <Copy size={12} /> Select Course to Copy <span style={{ color: "#ef4444" }}>*</span>
-                          </div>
-                          <Select
-                            styles={modalFormSelectStyles}
-                            menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                            isSearchable={true}
-                            placeholder="Search or choose course to clone..."
-                            options={courses.map((c) => ({
-                              value: c.ID,
-                              label: `${c.coursename} (Fee: ₹${c.fees || 0} • Order #${c.sortorder ?? 50})`,
-                            }))}
-                            value={
-                              selectedCopyCourseId
-                                ? courses
-                                    .filter((c) => String(c.ID) === String(selectedCopyCourseId))
-                                    .map((c) => ({
-                                      value: c.ID,
-                                      label: `${c.coursename} (Fee: ₹${c.fees || 0} • Order #${c.sortorder ?? 50})`,
-                                    }))[0] || null
-                                : null
-                            }
-                            onChange={(opt) => handleCopyCourseSelect(opt ? opt.value : "")}
-                          />
-                          <div className="cv-copy-callout-hint">
-                            💡 All curriculum details, fees, and parameters are pre-filled from the chosen course. Just customize the Course Name!
-                          </div>
+                  /* Single Create / Edit Course Tab 1 */
+                  <div className="cv-tab-panel">
+                    {createMode === "copy" && !showEditModal && (
+                      <div className="cv-copy-batch-callout">
+                        <div className="cv-copy-callout-header">
+                          <Copy size={12} /> Select Course to Copy <span style={{ color: "#ef4444" }}>*</span>
                         </div>
-                      )}
-
-                      {/* Field 1: Course Name */}
-                      <div className="cv-field-group">
-                        <label className="cv-field-label">
-                          {createMode === "copy" ? "NEW COURSE NAME" : "COURSE NAME"}{" "}
-                          <span className="cv-req-star">*</span>
-                        </label>
-                        <div className="cv-input-with-icon">
-                          <BookOpen size={16} className="cv-leading-icon" />
-                          <input
-                            type="text"
-                            required
-                            className="cv-text-input cv-has-icon"
-                            placeholder="e.g. CUET Preparatory Mock Tests..."
-                            value={formName}
-                            onChange={(e) => setFormName(e.target.value)}
-                            autoFocus
-                          />
-                        </div>
-                      </div>
-
-                      {/* Field 2: Course Tagline / Subtitle */}
-                      <div className="cv-field-group">
-                        <label className="cv-field-label">COURSE TAGLINE / SUBTITLE</label>
-                        <div className="cv-input-with-icon">
-                          <Sparkles size={16} className="cv-leading-icon" />
-                          <input
-                            type="text"
-                            className="cv-text-input cv-has-icon"
-                            placeholder="e.g. Comprehensive Chapter-wise Video Lectures & Notes"
-                            value={formTagline}
-                            onChange={(e) => setFormTagline(e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Field 3: Course Fees */}
-                      <div className="cv-field-group">
-                        <div className="cv-field-label-row">
-                          <label className="cv-field-label">COURSE FEES (₹ INR)</label>
-                          <label className="cv-checkbox-label">
-                            <input
-                              type="checkbox"
-                              checked={formIsFree}
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                setFormIsFree(checked);
-                                if (checked) setFormFees("0");
-                              }}
-                            />
-                            <span>Mark as Free Course</span>
-                          </label>
-                        </div>
-                        <div className="cv-input-with-prefix">
-                          <span className="cv-currency-symbol">₹</span>
-                          <input
-                            type="text"
-                            className="cv-text-input cv-has-prefix"
-                            placeholder="0"
-                            disabled={formIsFree}
-                            value={formIsFree ? "0" : formFees}
-                            onChange={(e) => setFormFees(e.target.value)}
-                          />
-                        </div>
-                        <p className="cv-field-helper">
-                          Enter the tuition / enrollment fee in Indian Rupees.
-                        </p>
-                      </div>
-
-                      {/* Field 4: Assigned Staff */}
-                      <div className="cv-field-group">
-                        <label className="cv-field-label">ASSIGNED STAFF</label>
                         <Select
                           styles={modalFormSelectStyles}
                           menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
                           isSearchable={true}
-                          options={staffOptions}
+                          placeholder="Search or choose course to clone..."
+                          options={courses.map((c) => ({
+                            value: c.ID,
+                            label: `${c.coursename} (Fee: ₹${c.fees || 0} • Order #${c.sortorder ?? 50})`,
+                          }))}
                           value={
-                            staffOptions.find((opt) => opt.value === formAssignedStaff) || {
-                              value: formAssignedStaff,
-                              label: formAssignedStaff,
-                            }
+                            selectedCopyCourseId
+                              ? courses
+                                .filter((c) => String(c.ID) === String(selectedCopyCourseId))
+                                .map((c) => ({
+                                  value: c.ID,
+                                  label: `${c.coursename} (Fee: ₹${c.fees || 0} • Order #${c.sortorder ?? 50})`,
+                                }))[0] || null
+                              : null
                           }
-                          onChange={(opt) => {
-                            if (opt) {
-                              setFormAssignedStaff(opt.value);
-                              if (opt.adminId) setFormAdminId(opt.adminId);
-                            }
-                          }}
+                          onChange={(opt) => handleCopyCourseSelect(opt ? opt.value : "")}
                         />
-                        <p className="cv-field-helper">
-                          Clicking the staff badge in the table will display their profile details.
-                        </p>
+                        <div className="cv-copy-callout-hint">
+                          💡 All curriculum details, fees, and parameters are pre-filled from the chosen course. Just customize the Course Name!
+                        </div>
                       </div>
+                    )}
 
-                      {/* Field 5: Publishing Status */}
-                      <div className="cv-field-group">
-                        <label className="cv-field-label">PUBLISHING STATUS</label>
-                        <Select
-                          styles={modalFormSelectStyles}
-                          menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                          isSearchable={false}
-                          options={[
-                            { value: 1, label: "Active" },
-                            { value: 0, label: "Disabled" },
-                          ]}
-                          value={{
-                            value: Number(formStatus),
-                            label: Number(formStatus) === 1 ? "Active" : "Disabled",
+                    {/* Field 1: Course Name */}
+                    <div className="cv-field-group">
+                      <label className="cv-field-label">
+                        {createMode === "copy" ? "NEW COURSE NAME" : "COURSE NAME"}{" "}
+                        <span className="cv-req-star">*</span>
+                      </label>
+                      <div className="cv-input-with-icon">
+                        <BookOpen size={16} className="cv-leading-icon" />
+                        <input
+                          type="text"
+                          required
+                          className="cv-text-input cv-has-icon"
+                          placeholder="e.g. CUET Preparatory Mock Tests..."
+                          value={formName}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormName(val ? val.charAt(0).toUpperCase() + val.slice(1) : "");
                           }}
-                          onChange={(opt) => setFormStatus(opt ? opt.value : 1)}
+                          autoFocus
                         />
-                        <p className="cv-field-helper">
-                          Choose whether this course is immediately published or kept inactive.
-                        </p>
-                      </div>
-
-                      {/* Navigation Link to Description */}
-                      <div className="cv-next-step-row">
-                        <button
-                          type="button"
-                          className="cv-btn-next-tab"
-                          onClick={() => setActiveModalTab("description")}
-                        >
-                          <span>Next: Course Description</span>
-                          <ArrowRight size={14} />
-                        </button>
                       </div>
                     </div>
+
+                    {/* Field 2: Course Tagline / Subtitle */}
+                    <div className="cv-field-group">
+                      <label className="cv-field-label">COURSE TAGLINE / SUBTITLE</label>
+                      <div className="cv-input-with-icon">
+                        <Sparkles size={16} className="cv-leading-icon" />
+                        <input
+                          type="text"
+                          className="cv-text-input cv-has-icon"
+                          placeholder="e.g. Comprehensive Chapter-wise Video Lectures & Notes"
+                          value={formTagline}
+                          onChange={(e) => setFormTagline(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Field 3: Course Fees */}
+                    <div className="cv-field-group">
+                      <div className="cv-field-label-row">
+                        <label className="cv-field-label">COURSE FEES (₹ INR)</label>
+                        <label className="cv-checkbox-label">
+                          <input
+                            type="checkbox"
+                            checked={formIsFree}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setFormIsFree(checked);
+                              if (checked) setFormFees("0");
+                            }}
+                          />
+                          <span>Mark as Free Course</span>
+                        </label>
+                      </div>
+                      <div className="cv-input-with-prefix">
+                        <span className="cv-currency-symbol">₹</span>
+                        <input
+                          type="text"
+                          className="cv-text-input cv-has-prefix"
+                          placeholder="0"
+                          disabled={formIsFree}
+                          value={formIsFree ? "0" : formFees}
+                          onChange={(e) => setFormFees(e.target.value)}
+                        />
+                      </div>
+                      <p className="cv-field-helper">
+                        Enter the tuition / enrollment fee in Indian Rupees.
+                      </p>
+                    </div>
+
+
+
+                    {/* Field 5: Publishing Status */}
+                    <div className="cv-field-group">
+                      <label className="cv-field-label">STATUS</label>
+                      <Select
+                        styles={modalFormSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={false}
+                        options={[
+                          { value: 1, label: "Active" },
+                          { value: 0, label: "Inactive" },
+                        ]}
+                        value={{
+                          value: Number(formStatus),
+                          label: Number(formStatus) === 1 ? "Active" : "Inactive",
+                        }}
+                        onChange={(opt) => setFormStatus(opt ? opt.value : 1)}
+                      />
+                      <p className="cv-field-helper">
+                        Choose whether this course is Active or Inactive.
+                      </p>
+                    </div>
+
+                    {/* Navigation Link to Description */}
+                    <div className="cv-next-step-row">
+                      <button
+                        type="button"
+                        className="cv-btn-next-tab"
+                        onClick={() => setActiveModalTab("description")}
+                      >
+                        <span>Next: Course Description</span>
+                        <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  </div>
                 ) : (
                   /* Tab 2: Course Description */
                   <div className="cv-tab-panel">
@@ -2535,8 +2463,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                         {descEditorMode === "preview"
                           ? "Live Preview"
                           : descEditorMode === "code"
-                          ? "HTML / Code"
-                          : "Visual"}{" "}
+                            ? "HTML / Code"
+                            : "Visual"}{" "}
                         •{" "}
                         {
                           getWordAndReadTime(formDescription).words
@@ -2559,18 +2487,17 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               <div className="cv-modal-footer cv-footer-flex">
                 <div className="cv-footer-status-badge">
                   <span
-                    className={`cv-footer-dot ${
-                      (createMode === "bulk" && !showEditModal ? 1 : Number(formStatus)) === 1
+                    className={`cv-footer-dot ${(createMode === "bulk" && !showEditModal ? 1 : Number(formStatus)) === 1
                         ? "cv-dot-active"
                         : "cv-dot-inactive"
-                    }`}
+                      }`}
                   />
                   <span className="cv-footer-status-text">
                     Status:{" "}
                     <strong>
                       {(createMode === "bulk" && !showEditModal ? 1 : Number(formStatus)) === 1
-                        ? "Active / Published"
-                        : "Inactive / Disabled"}
+                        ? "Active"
+                        : "Inactive"}
                     </strong>
                   </span>
                 </div>
@@ -2604,7 +2531,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     ) : (
                       <>
                         <Save size={14} />
-                        <span>{submitting ? "SAVING..." : "PUBLISH / SAVE COURSE"}</span>
+                        <span>{submitting ? "SAVING..." : "CREATE COURSE"}</span>
                       </>
                     )}
                   </button>
@@ -2644,15 +2571,14 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       ID #{reportCourse?.ID}
                     </span>
                     <span
-                      className={`batch-report-status-badge ${
-                        Number(reportCourse?.status) === 1
+                      className={`batch-report-status-badge ${Number(reportCourse?.status) === 1
                           ? "status-active"
                           : "status-disabled"
-                      }`}
+                        }`}
                     >
                       {Number(reportCourse?.status) === 1
                         ? "Active"
-                        : "Disabled"}
+                        : "Inactive"}
                     </span>
                   </div>
 
@@ -2757,11 +2683,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               <div className="batch-report-kpi-grid">
                 {/* 1. Enrolled Students */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "students"
+                  className={`batch-report-kpi-card ${reportTab === "students"
                       ? "batch-report-kpi-card-active"
                       : ""
-                  }`}
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("students");
@@ -2797,11 +2722,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                 {/* 2. Active Batches Running */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "batches"
+                  className={`batch-report-kpi-card ${reportTab === "batches"
                       ? "batch-report-kpi-card-active"
                       : ""
-                  }`}
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("batches");
@@ -2841,9 +2765,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                 {/* 3. Total Expected Fees */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "fees" ? "batch-report-kpi-card-active" : ""
-                  }`}
+                  className={`batch-report-kpi-card ${reportTab === "fees" ? "batch-report-kpi-card-active" : ""
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("fees");
@@ -2872,11 +2795,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                 {/* 4. Total Fees Received */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "payments"
+                  className={`batch-report-kpi-card ${reportTab === "payments"
                       ? "batch-report-kpi-card-active"
                       : ""
-                  }`}
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("payments");
@@ -2904,11 +2826,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                 {/* 5. Total Outstanding Balance */}
                 <div
-                  className={`batch-report-kpi-card ${
-                    reportTab === "fees" && reportFeeFilter !== "all"
+                  className={`batch-report-kpi-card ${reportTab === "fees" && reportFeeFilter !== "all"
                       ? "batch-report-kpi-card-active"
                       : ""
-                  }`}
+                    }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
                     setReportTab("fees");
@@ -2943,15 +2864,14 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     {reportLoading
                       ? "..."
                       : formatCurrency(
-                          reportData?.stats?.totalOutstanding ?? 0,
-                        )}
+                        reportData?.stats?.totalOutstanding ?? 0,
+                      )}
                   </div>
                   <div className="batch-kpi-sub">
                     {(reportData?.stats?.totalOutstanding ?? 0) > 0
-                      ? `Pending from ${
-                          (reportData?.stats?.partialCount || 0) +
-                          (reportData?.stats?.unpaidCount || 0)
-                        } student(s)`
+                      ? `Pending from ${(reportData?.stats?.partialCount || 0) +
+                      (reportData?.stats?.unpaidCount || 0)
+                      } student(s)`
                       : "All dues fully cleared ✓"}
                   </div>
                 </div>
@@ -2997,9 +2917,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 <div className="batch-report-tabs">
                   <button
                     type="button"
-                    className={`batch-tab-btn ${
-                      reportTab === "batches" ? "batch-tab-btn-active" : ""
-                    }`}
+                    className={`batch-tab-btn ${reportTab === "batches" ? "batch-tab-btn-active" : ""
+                      }`}
                     onClick={() => setReportTab("batches")}
                   >
                     <Layers size={14} />
@@ -3010,9 +2929,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   </button>
                   <button
                     type="button"
-                    className={`batch-tab-btn ${
-                      reportTab === "students" ? "batch-tab-btn-active" : ""
-                    }`}
+                    className={`batch-tab-btn ${reportTab === "students" ? "batch-tab-btn-active" : ""
+                      }`}
                     onClick={() => setReportTab("students")}
                   >
                     <Users size={14} />
@@ -3023,9 +2941,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   </button>
                   <button
                     type="button"
-                    className={`batch-tab-btn ${
-                      reportTab === "fees" ? "batch-tab-btn-active" : ""
-                    }`}
+                    className={`batch-tab-btn ${reportTab === "fees" ? "batch-tab-btn-active" : ""
+                      }`}
                     onClick={() => setReportTab("fees")}
                   >
                     <Receipt size={14} />
@@ -3043,9 +2960,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   </button>
                   <button
                     type="button"
-                    className={`batch-tab-btn ${
-                      reportTab === "payments" ? "batch-tab-btn-active" : ""
-                    }`}
+                    className={`batch-tab-btn ${reportTab === "payments" ? "batch-tab-btn-active" : ""
+                      }`}
                     onClick={() => setReportTab("payments")}
                   >
                     <Wallet size={14} />
@@ -3106,18 +3022,16 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   </span>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      batchFilter === "all" ? "batch-filter-chip-active" : ""
-                    }`}
+                    className={`batch-filter-chip ${batchFilter === "all" ? "batch-filter-chip-active" : ""
+                      }`}
                     onClick={() => setBatchFilter("all")}
                   >
                     All Batches ({reportData?.batches?.length || 0})
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      batchFilter === "active" ? "batch-filter-chip-active" : ""
-                    }`}
+                    className={`batch-filter-chip ${batchFilter === "active" ? "batch-filter-chip-active" : ""
+                      }`}
                     onClick={() => setBatchFilter("active")}
                   >
                     Active Cohorts (
@@ -3127,14 +3041,13 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      batchFilter === "disabled"
+                    className={`batch-filter-chip ${batchFilter === "disabled"
                         ? "batch-filter-chip-active"
                         : ""
-                    }`}
+                      }`}
                     onClick={() => setBatchFilter("disabled")}
                   >
-                    Disabled (
+                    Inactive (
                     {reportData?.batches?.filter((b) => Number(b.status) === 0)
                       .length || 0}
                     )
@@ -3153,44 +3066,40 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   </span>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      reportFeeFilter === "all"
+                    className={`batch-filter-chip ${reportFeeFilter === "all"
                         ? "batch-filter-chip-active"
                         : ""
-                    }`}
+                      }`}
                     onClick={() => setReportFeeFilter("all")}
                   >
                     All Students ({reportData?.students?.length || 0})
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      reportFeeFilter === "paid"
+                    className={`batch-filter-chip ${reportFeeFilter === "paid"
                         ? "batch-filter-chip-active"
                         : ""
-                    }`}
+                      }`}
                     onClick={() => setReportFeeFilter("paid")}
                   >
                     Fully Paid ({reportData?.stats?.paidCount || 0})
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      reportFeeFilter === "partial"
+                    className={`batch-filter-chip ${reportFeeFilter === "partial"
                         ? "batch-filter-chip-active"
                         : ""
-                    }`}
+                      }`}
                     onClick={() => setReportFeeFilter("partial")}
                   >
                     Partial Dues ({reportData?.stats?.partialCount || 0})
                   </button>
                   <button
                     type="button"
-                    className={`batch-filter-chip ${
-                      reportFeeFilter === "unpaid"
+                    className={`batch-filter-chip ${reportFeeFilter === "unpaid"
                         ? "batch-filter-chip-active"
                         : ""
-                    }`}
+                      }`}
                     onClick={() => setReportFeeFilter("unpaid")}
                   >
                     Pending / Unpaid ({reportData?.stats?.unpaidCount || 0})
@@ -3219,11 +3128,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 <div className="batch-report-tab-pane">
                   <div className="batch-classes-summary-bar">
                     <div
-                      className={`batch-class-stat-item ${
-                        batchFilter === "all"
+                      className={`batch-class-stat-item ${batchFilter === "all"
                           ? "batch-class-stat-item-active"
                           : ""
-                      }`}
+                        }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setBatchFilter("all")}
                       title="Click to view all batches"
@@ -3242,11 +3150,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     </div>
 
                     <div
-                      className={`batch-class-stat-item ${
-                        batchFilter === "active"
+                      className={`batch-class-stat-item ${batchFilter === "active"
                           ? "batch-class-stat-item-active"
                           : ""
-                      }`}
+                        }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setBatchFilter("active")}
                       title="Click to view active running cohorts"
@@ -3426,7 +3333,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                   ) : (
                                     <span className="batch-status-badge batch-badge-disabled">
                                       <span className="cv-status-dot-inactive" />{" "}
-                                      Disabled
+                                      Inactive
                                     </span>
                                   )}
                                 </td>
@@ -3444,11 +3351,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   {/* Students Summary Ribbon */}
                   <div className="batch-classes-summary-bar">
                     <div
-                      className={`batch-class-stat-item ${
-                        reportFeeFilter === "all"
+                      className={`batch-class-stat-item ${reportFeeFilter === "all"
                           ? "batch-class-stat-item-active"
                           : ""
-                      }`}
+                        }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("all")}
                       title="Click to view all enrolled students"
@@ -3479,11 +3385,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     </div>
 
                     <div
-                      className={`batch-class-stat-item ${
-                        reportFeeFilter === "paid"
+                      className={`batch-class-stat-item ${reportFeeFilter === "paid"
                           ? "batch-class-stat-item-active"
                           : ""
-                      }`}
+                        }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("paid")}
                       title="Click to filter fully paid students"
@@ -3515,11 +3420,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     </div>
 
                     <div
-                      className={`batch-class-stat-item ${
-                        reportFeeFilter === "partial"
+                      className={`batch-class-stat-item ${reportFeeFilter === "partial"
                           ? "batch-class-stat-item-active"
                           : ""
-                      }`}
+                        }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("partial")}
                       title="Click to filter students with partial dues"
@@ -3553,11 +3457,10 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     </div>
 
                     <div
-                      className={`batch-class-stat-item ${
-                        reportFeeFilter === "unpaid"
+                      className={`batch-class-stat-item ${reportFeeFilter === "unpaid"
                           ? "batch-class-stat-item-active"
                           : ""
-                      }`}
+                        }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("unpaid")}
                       title="Click to filter students with pending dues"
@@ -3686,8 +3589,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                       ? typeof st.admission_date === "string"
                                         ? st.admission_date.split("T")[0]
                                         : new Date(
-                                            st.admission_date,
-                                          ).toLocaleDateString()
+                                          st.admission_date,
+                                        ).toLocaleDateString()
                                       : "—"}
                                   </span>
                                 </td>
@@ -3713,7 +3616,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                 </td>
                                 <td>
                                   {st.computedStatus === "Paid" ||
-                                  st.outstanding === 0 ? (
+                                    st.outstanding === 0 ? (
                                     <span className="batch-status-badge batch-badge-paid">
                                       Fully Paid
                                     </span>
@@ -3938,7 +3841,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                               </td>
                               <td>
                                 {st.computedStatus === "Paid" ||
-                                st.outstanding === 0 ? (
+                                  st.outstanding === 0 ? (
                                   <span className="batch-status-badge batch-badge-paid">
                                     Paid in Full
                                   </span>
@@ -4013,8 +3916,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                                   ? typeof p.payment_date === "string"
                                     ? p.payment_date.split("T")[0]
                                     : new Date(
-                                        p.payment_date,
-                                      ).toLocaleDateString()
+                                      p.payment_date,
+                                    ).toLocaleDateString()
                                   : "Recent"}
                               </td>
                               <td>
@@ -4069,6 +3972,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       icon={<BookOpen size={24} className="lead-page-title-icon" />}
       subtitle="Manage, filter, and track all course curriculum and system records."
       actions={courseActions}
+      hideBreadcrumbTrail={true}
     >
       {content}
     </AdminLayout>

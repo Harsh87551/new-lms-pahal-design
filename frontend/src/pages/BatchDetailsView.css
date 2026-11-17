@@ -146,13 +146,18 @@
 
 .cv-th-actions,
 .cv-td-actions {
-  min-width: 130px;
-  width: 140px;
-  text-align: right;
+  min-width: 195px;
+  width: 195px;
+  text-align: center;
+}
+
+.cv-td-actions .cv-actions-row {
+  justify-content: center;
 }
 
 /* Responsive Breakpoints */
 @media (max-width: 767px) {
+
   .cv-th-batch-info,
   .cv-th-package,
   .cv-th-mentor-campus,
@@ -419,8 +424,13 @@
 }
 
 @keyframes fadeInModal {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .batch-report-modal {
@@ -442,6 +452,7 @@
     transform: translateY(20px) scale(0.98);
     opacity: 0;
   }
+
   to {
     transform: translateY(0) scale(1);
     opacity: 1;
@@ -616,11 +627,30 @@
   justify-content: center;
 }
 
-.batch-kpi-icon-blue { background: #eff6ff; color: #2563eb; }
-.batch-kpi-icon-purple { background: #faf5ff; color: #9333ea; }
-.batch-kpi-icon-green { background: #ecfdf5; color: #059669; }
-.batch-kpi-icon-red { background: #fff1f2; color: #e11d48; }
-.batch-kpi-icon-indigo { background: #eef2ff; color: #4f46e5; }
+.batch-kpi-icon-blue {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.batch-kpi-icon-purple {
+  background: #faf5ff;
+  color: #9333ea;
+}
+
+.batch-kpi-icon-green {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.batch-kpi-icon-red {
+  background: #fff1f2;
+  color: #e11d48;
+}
+
+.batch-kpi-icon-indigo {
+  background: #eef2ff;
+  color: #4f46e5;
+}
 
 .batch-kpi-value {
   font-size: 22px;
@@ -1003,22 +1033,26 @@
   body * {
     visibility: hidden;
   }
+
   .batch-report-modal,
   .batch-report-modal * {
     visibility: visible;
   }
+
   .batch-report-overlay {
     position: absolute;
     inset: 0;
     background: transparent;
     padding: 0;
   }
+
   .batch-report-modal {
     max-width: 100%;
     max-height: 100%;
     box-shadow: none;
     border: none;
   }
+
   .batch-report-close-btn,
   .batch-report-controls,
   .batch-report-footer {
@@ -1031,9 +1065,11 @@
   .batch-report-kpi-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
   .batch-search-input {
     width: 100%;
   }
+
   .batch-report-actions-right {
     width: 100%;
     justify-content: flex-end;
@@ -1134,7 +1170,7 @@
   background: #ffffff;
   border: 1px solid #e2e8f0;
   color: #4f46e5;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
 .batch-class-stat-label {
@@ -1197,8 +1233,15 @@
 }
 
 @keyframes pulseLive {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.75; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.75;
+  }
 }
 
 .batch-class-upcoming {
@@ -1961,7 +2004,3 @@
   border-radius: 3px;
   border: 1px solid #fecaca;
 }
-
-
-
-

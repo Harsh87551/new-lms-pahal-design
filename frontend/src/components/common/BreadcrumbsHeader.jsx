@@ -294,6 +294,7 @@ export const BreadcrumbsHeader = ({
   onExportData,
   actions,
   customLinks,
+  hideBreadcrumbTrail = false,
 }) => {
   const location = useLocation();
   const currentPath = location.pathname.toLowerCase();
@@ -353,70 +354,76 @@ export const BreadcrumbsHeader = ({
           <p className="lead-page-subtitle">{activeSubtitle}</p>
         </div>
 
-        <ol className="breadcrumb lead-breadcrumb-list">
-          <li>
-            <Link to="/dashboard" className="lead-bc-brand">
-              Pahal Design
-            </Link>
-          </li>
+        {hideBreadcrumbTrail ? (
+          actions && <div className="lead-header-top-actions">{actions}</div>
+        ) : (
+          <ol className="breadcrumb lead-breadcrumb-list">
+            <li>
+              <Link to="/dashboard" className="lead-bc-brand">
+                Pahal Design
+              </Link>
+            </li>
 
-          {customLinks &&
-            customLinks.map((item, idx) => (
-              <li key={idx}>
-                {item.onClick ? (
-                  <a onClick={item.onClick} className="lead-bc-link">
-                    {item.label}
-                  </a>
-                ) : item.url ? (
-                  <Link to={item.url} className="lead-bc-link">
-                    {item.label}
-                  </Link>
-                ) : (
-                  <span className="lead-bc-link">{item.label}</span>
-                )}
+            {customLinks &&
+              customLinks.map((item, idx) => (
+                <li key={idx}>
+                  {item.onClick ? (
+                    <a onClick={item.onClick} className="lead-bc-link">
+                      {item.label}
+                    </a>
+                  ) : item.url ? (
+                    <Link to={item.url} className="lead-bc-link">
+                      {item.label}
+                    </Link>
+                  ) : (
+                    <span className="lead-bc-link">{item.label}</span>
+                  )}
+                </li>
+              ))}
+
+            {onEmptyTable && (
+              <li>
+                <a onClick={onEmptyTable} className="lead-bc-link">
+                  Empty Table
+                </a>
               </li>
-            ))}
+            )}
 
-          {onEmptyTable && (
+            {onImportData && (
+              <li>
+                <a
+                  onClick={onImportData}
+                  className="lead-bc-export-btn"
+                  style={{ backgroundColor: "#00a65a" }}
+                >
+                  <Upload size={11} /> Import
+                </a>
+              </li>
+            )}
+
+            {onExportData && (
+              <li>
+                <a
+                  onClick={onExportData}
+                  className="lead-bc-export-btn"
+                  style={{ backgroundColor: "#00a65a" }}
+                >
+                  <Download size={11} /> Export Data
+                </a>
+              </li>
+            )}
+
             <li>
-              <a onClick={onEmptyTable} className="lead-bc-link">
-                Empty Table
-              </a>
+              <span className="lead-bc-active">{activeTitle}</span>
             </li>
-          )}
-
-          {onImportData && (
-            <li>
-              <a
-                onClick={onImportData}
-                className="lead-bc-export-btn"
-                style={{ backgroundColor: "#00a65a" }}
-              >
-                <Upload size={11} /> Import
-              </a>
-            </li>
-          )}
-
-          {onExportData && (
-            <li>
-              <a
-                onClick={onExportData}
-                className="lead-bc-export-btn"
-                style={{ backgroundColor: "#00a65a" }}
-              >
-                <Download size={11} /> Export Data
-              </a>
-            </li>
-          )}
-
-          <li>
-            <span className="lead-bc-active">{activeTitle}</span>
-          </li>
-        </ol>
+          </ol>
+        )}
       </div>
 
       {/* Row 2: Structured Actions Bar */}
-      {actions && <div className="lead-header-actions-row">{actions}</div>}
+      {!hideBreadcrumbTrail && actions && (
+        <div className="lead-header-actions-row">{actions}</div>
+      )}
     </section>
   );
 };

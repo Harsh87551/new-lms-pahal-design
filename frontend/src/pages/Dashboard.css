@@ -730,14 +730,16 @@ html, body, #root {
   color: #ffffff;
 }
 
-.menu-item.active {
+.menu-item.active,
+.menu-item.open {
   background-color: rgba(255, 255, 255, 0.08);
   color: #ffffff;
-  border-left-color: var(--crm-blue-btn, #3c8dbc);
+  border-left-color: #00c0ef;
 }
 
-.sidebar.collapsed .menu-item.active {
-  border-left-color: var(--crm-blue-btn, #3c8dbc);
+.sidebar.collapsed .menu-item.active,
+.sidebar.collapsed .menu-item.open {
+  border-left-color: #00c0ef;
 }
 
 .menu-left {
@@ -798,7 +800,7 @@ svg.menu-icon {
 
 .submenu-caret.open i {
   transform: rotate(-90deg) !important;
-  color: #3c8dbc;
+  color: #00c0ef;
 }
 
 /* Smooth Accordion Slide-Down for Sidebar Submenus */
@@ -830,10 +832,10 @@ svg.menu-icon {
 .submenu-list {
   display: flex;
   flex-direction: column;
-  background-color: rgba(0, 0, 0, 0.15);
+  background-color: rgba(0, 0, 0, 0.2);
   padding: 3px 0;
   margin: 1px 4px 3px;
-  border-radius: 5px;
+  border-radius: 4px;
 }
 
 .submenu-item {
@@ -845,12 +847,12 @@ svg.menu-icon {
   background: transparent;
   border: none;
   color: #8aa4af;
-  padding: 4.5px 10px 4.5px 26px;
+  padding: 4.5px 10px 4.5px 24px;
   font-size: 13px;
   line-height: 1.32;
   cursor: pointer;
   text-align: left;
-  border-radius: 3px;
+  border-radius: 4px;
   transition: all 0.15s ease;
   text-decoration: none;
 }
@@ -863,14 +865,14 @@ svg.menu-icon {
 .submenu-item.active {
   color: #ffffff;
   font-weight: 500;
-  background-color: rgba(255, 255, 255, 0.07);
+  background-color: #243447;
 }
 
 .sub-bullet {
   flex-shrink: 0;
   color: #6c8290;
-  font-size: 6px;
-  width: 8px;
+  font-size: 7px;
+  width: 9px;
   text-align: center;
   font-family: 'FontAwesome', 'Font Awesome 6 Free', sans-serif !important;
   transition: color 0.15s ease;
@@ -878,7 +880,7 @@ svg.menu-icon {
 
 .submenu-item:hover .sub-bullet,
 .submenu-item.active .sub-bullet {
-  color: #3c8dbc;
+  color: #00c0ef;
 }
 
 /* ================= MAIN CONTENT ================= */

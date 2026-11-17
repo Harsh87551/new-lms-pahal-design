@@ -244,7 +244,7 @@ export const formSingleSelectStyles = createSingleSelectStyles(38, 6, 13);
 export const drawerSelectStyles = createSingleSelectStyles(34, 4, 12);
 
 export const toolbarFilterSelectStyles = {
-    ...createSingleSelectStyles(40, 8, 13),
+    ...createSingleSelectStyles(40, 4, 13),
     container: (base) => ({
         ...base,
         minWidth: "155px",
@@ -253,7 +253,7 @@ export const toolbarFilterSelectStyles = {
         ...base,
         minHeight: "40px",
         height: "40px",
-        borderRadius: "8px",
+        borderRadius: "4px",
         borderColor: state.isFocused ? "#3b82f6" : "#e2e8f0",
         boxShadow: state.isFocused ? "0 0 0 2px rgba(59, 130, 246, 0.2)" : "none",
         fontSize: "13px",
@@ -292,7 +292,7 @@ export const toolbarFilterSelectStyles = {
 };
 
 export const paginationSelectStyles = {
-    ...createSingleSelectStyles(30, 6, 12),
+    ...createSingleSelectStyles(30, 4, 12),
     container: (base) => ({
         ...base,
         width: "72px",
@@ -302,7 +302,7 @@ export const paginationSelectStyles = {
         ...base,
         minHeight: "30px",
         height: "30px",
-        borderRadius: "6px",
+        borderRadius: "4px",
         borderColor: state.isFocused ? "#3b82f6" : "#e2e8f0",
         backgroundColor: state.isFocused ? "#ffffff" : "#f8fafc",
         boxShadow: state.isFocused ? "0 0 0 2px rgba(59, 130, 246, 0.2)" : "none",
@@ -341,12 +341,12 @@ export const paginationSelectStyles = {
 };
 
 export const modalFormSelectStyles = {
-    ...createSingleSelectStyles(38, 8, 13),
+    ...createSingleSelectStyles(38, 4, 13),
     control: (base, state) => ({
         ...base,
         minHeight: "38px",
         height: "38px",
-        borderRadius: "8px",
+        borderRadius: "4px",
         borderColor: state.isFocused ? "#3b82f6" : "#cbd5e1",
         boxShadow: state.isFocused ? "0 0 0 3px rgba(59, 130, 246, 0.18)" : "none",
         fontSize: "13px",

@@ -17,6 +17,7 @@ export const AdminLayout = ({
   children,
   actions,
   hideBreadcrumbs = false,
+  hideBreadcrumbTrail = false,
 }) => {
   const location = useLocation();
 
@@ -139,6 +140,7 @@ export const AdminLayout = ({
                 onImportData={onImportData}
                 onExportData={onExportData}
                 actions={actions}
+                hideBreadcrumbTrail={hideBreadcrumbTrail}
               />
             )}
 
