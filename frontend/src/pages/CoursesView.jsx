@@ -15,7 +15,6 @@ import {
   XCircle,
   Banknote,
   Trash2,
-  EyeOff,
   Power,
   Layers,
   ChevronLeft,
@@ -355,6 +354,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         }
         if (res.data?.hiddenCoursesCount !== undefined) {
           setDeletedCount(Number(res.data.hiddenCoursesCount) || 0);
+        } else if (res.data?.hiddenStats?.deletedCourses !== undefined) {
+          setDeletedCount(Number(res.data.hiddenStats.deletedCourses || 0));
         }
         // Ensure accurate real-time count of hidden courses only
         crmAPI.getHiddenItems().then((hRes) => {
@@ -1295,8 +1296,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
         {/* Card 3: INACTIVE COURSES */}
         <div
-          className={`cv-kpi-card cv-card-purple ${statusFilter === "inactive" ? "cv-card-selected-purple" : ""
-            }`}
+          className={`cv-kpi-card cv-card-purple ${
+            statusFilter === "inactive" ? "cv-card-selected-purple" : ""
+          }`}
           onClick={() => handleCardFilterClick("inactive")}
           role="button"
           tabIndex={0}
@@ -1304,7 +1306,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">INACTIVE COURSES</span>
-
           </div>
           <div className="cv-kpi-bottom-row">
             <div className="cv-kpi-value cv-val-purple">{inactiveCount}</div>
@@ -1317,14 +1318,13 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         {/* Card 4: DELETED COURSES */}
         <div
           className="cv-kpi-card cv-card-red"
-          onClick={() => navigate("/hidden-items")}
+          onClick={() => navigate("/hidden-items?tab=courses")}
           role="button"
           tabIndex={0}
           title="Click to view and restore deleted courses in Trash Console"
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">DELETED COURSES</span>
-
           </div>
           <div className="cv-kpi-bottom-row">
             <div className="cv-kpi-value cv-val-red">{deletedCount}</div>
@@ -1486,9 +1486,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               className="cv-btn-bulk"
               onClick={handleBulkHide}
               style={{ background: "#c21d07ff", color: "#fff", borderColor: "#6e2520ff" }}
-              title="Delete selected courses"
+              title="Delete selected courses (safely hides associated batches & students)"
             >
-              <Trash size={14} /> Delete
+              <Trash size={14} /> Delete Selected
             </button>
             <button
               type="button"
@@ -1798,8 +1798,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                           <span>{formatDateTime(item.createdon)}</span>
                         </div>
                       </td>
-
-
                     </tr>
                   );
                 })

@@ -14,7 +14,7 @@ export const DEFAULT_LMS_PAGES = [
   { id: 211, category: 0, pagename: 'Course Directory', page_url: 'courses', sort: '2.11', tab_icon: 'fa fa-book', icon_color: '#AAAAAA', status: 1 },
   { id: 212, category: 0, pagename: 'Subjects & Modules', page_url: 'subjects', sort: '2.12', tab_icon: 'fa fa-cubes', icon_color: '#AAAAAA', status: 1 },
   { id: 213, category: 0, pagename: 'Batches & Cohorts', page_url: 'batches', sort: '2.13', tab_icon: 'fa fa-users', icon_color: '#AAAAAA', status: 1 },
-  { id: 220, category: 1, pagename: 'Digital Classroom', page_url: '#', sort: '2.20', submenudetails: '221,222,223', tab_icon: 'fa fa-video-camera', icon_color: '#4f46e5', status: 1 },
+  { id: 220, category: 1, pagename: 'Online Classroom', page_url: '#', sort: '2.20', submenudetails: '221,222,223', tab_icon: 'fa fa-video-camera', icon_color: '#4f46e5', status: 1 },
   { id: 221, category: 0, pagename: 'Live Online Classes', page_url: 'online-classes', sort: '2.21', tab_icon: 'fa fa-desktop', icon_color: '#AAAAAA', status: 1 },
   { id: 222, category: 0, pagename: 'Video Lectures', page_url: 'lessons', sort: '2.22', tab_icon: 'fa fa-play-circle', icon_color: '#AAAAAA', status: 1 },
   { id: 223, category: 0, pagename: 'Study Materials & Notes', page_url: 'materials', sort: '2.23', tab_icon: 'fa fa-file-text-o', icon_color: '#AAAAAA', status: 1 },

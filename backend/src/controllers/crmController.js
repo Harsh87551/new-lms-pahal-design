@@ -2424,16 +2424,28 @@ export const getOperationalSettings = async (req, res) => {
     );
 
     let hiddenCoursesCount = 0;
-    try {
-      const [[hCourseRow]] = await pool.query("SELECT COUNT(*) as cnt FROM course WHERE is_hidden = 1");
-      hiddenCoursesCount = Number(hCourseRow?.cnt || 0);
-    } catch (_) { }
-
     let hiddenBatchesCount = 0;
+    let hiddenStats = { hiddenCourses: 0, hiddenBatches: 0, hiddenStudents: 0, deletedCourses: 0, deletedBatches: 0, deletedStudents: 0 };
     try {
-      const [[hBatchRow]] = await pool.query("SELECT COUNT(*) as cnt FROM batches WHERE is_hidden = 1");
-      hiddenBatchesCount = Number(hBatchRow?.cnt || 0);
-    } catch (_) { }
+      const [[counts]] = await pool.query(`
+        SELECT
+          (SELECT COUNT(*) FROM course WHERE is_hidden = 1) as hiddenCourses,
+          (SELECT COUNT(*) FROM batches WHERE is_hidden = 1) as hiddenBatches,
+          (SELECT COUNT(*) FROM students WHERE is_hidden = 1) as hiddenStudents
+      `);
+      if (counts) {
+        hiddenCoursesCount = Number(counts.hiddenCourses || 0);
+        hiddenBatchesCount = Number(counts.hiddenBatches || 0);
+        hiddenStats = {
+          hiddenCourses: Number(counts.hiddenCourses || 0),
+          hiddenBatches: Number(counts.hiddenBatches || 0),
+          hiddenStudents: Number(counts.hiddenStudents || 0),
+          deletedCourses: Number(counts.hiddenCourses || 0),
+          deletedBatches: Number(counts.hiddenBatches || 0),
+          deletedStudents: Number(counts.hiddenStudents || 0),
+        };
+      }
+    } catch (_hErr) {}
 
     // Aggregate batch_count and student_count per course
     const batchCountMap = new Map();
@@ -2491,6 +2503,7 @@ export const getOperationalSettings = async (req, res) => {
       staffList,
       hiddenCoursesCount,
       hiddenBatchesCount,
+      hiddenStats,
     });
   } catch (err) {
     console.error("getOperationalSettings error:", err);

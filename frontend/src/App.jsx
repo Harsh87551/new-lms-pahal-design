@@ -160,22 +160,22 @@ const RootLandingRedirect = () => {
 };
 
 const LogoutRouteHandler = () => {
-    const { logout } = useAuth();
-    const navigate = useNavigate();
-    useEffect(() => {
-        logout().then(() => navigate("/login", { replace: true }));
-    }, [logout, navigate]);
-    return null;
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  useEffect(() => {
+    logout().then(() => navigate("/login", { replace: true }));
+  }, [logout, navigate]);
+  return null;
 };
 
 const AppRoutes = () => {
-    return (
-      <Routes>
-        <Route path="/login" element={<LoginPage />}/>
-        <Route path="/logout" element={<LogoutRouteHandler />}/>
-        <Route path="/dashboard" element={<ProtectedRoute><DashboardRouteWrapper /></ProtectedRoute>}/>
-        <Route path="/admin-dashboard" element={<Navigate to="/dashboard" replace/>}/>
-        <Route path="/user-dashboard" element={<ProtectedRoute><UserDashboardPage /></ProtectedRoute>}/>
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/logout" element={<LogoutRouteHandler />} />
+      <Route path="/dashboard" element={<ProtectedRoute><DashboardRouteWrapper /></ProtectedRoute>} />
+      <Route path="/admin-dashboard" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/user-dashboard" element={<ProtectedRoute><UserDashboardPage /></ProtectedRoute>} />
 
       {/* Pure LMS Core Academic Routes */}
       <Route path="/courses" element={<ProtectedRoute><CoursesPage /></ProtectedRoute>} />

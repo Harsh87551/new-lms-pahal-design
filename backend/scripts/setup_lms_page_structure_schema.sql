@@ -44,7 +44,7 @@ VALUES
 (211, 0, 'Course Directory', 'courses', '2.11', '', 'fa fa-book', '#AAAAAA', 1, 1, 0),
 (212, 0, 'Subjects & Modules', 'subjects', '2.12', '', 'fa fa-cubes', '#AAAAAA', 1, 1, 0),
 (213, 0, 'Batches & Cohorts', 'batches', '2.13', '', 'fa fa-users', '#AAAAAA', 1, 1, 0),
-(220, 1, 'Digital Classroom', '#', '2.20', '221,222,223', 'fa fa-video-camera', '#4f46e5', 1, 1, 0),
+(220, 1, 'Online Classroom', '#', '2.20', '221,222,223', 'fa fa-video-camera', '#4f46e5', 1, 1, 0),
 (221, 0, 'Live Online Classes', 'online-classes', '2.21', '', 'fa fa-desktop', '#AAAAAA', 1, 1, 0),
 (222, 0, 'Video Lectures', 'lessons', '2.22', '', 'fa fa-play-circle', '#AAAAAA', 1, 1, 0),
 (223, 0, 'Study Materials & Notes', 'materials', '2.23', '', 'fa fa-file-text-o', '#AAAAAA', 1, 1, 0);

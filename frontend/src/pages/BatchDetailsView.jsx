@@ -17,7 +17,6 @@ import {
   Banknote,
   Trash,
   Trash2,
-  EyeOff,
   Power,
   ChevronLeft,
   ChevronRight,
@@ -276,6 +275,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           if (isManualRefresh) {
             showToast("success", "Batches list refreshed successfully");
           }
+        }
+        if (res.data?.hiddenStats?.deletedBatches !== undefined) {
+          setDeletedBatchesCount(Number(res.data.hiddenStats.deletedBatches || 0));
+        } else {
+          crmAPI.getHiddenItems().then((hRes) => {
+            if (hRes.data?.stats?.hiddenBatches !== undefined) {
+              setDeletedBatchesCount(Number(hRes.data.stats.hiddenBatches || 0));
+            }
+          }).catch(() => {});
         }
       }
     } catch (err) {
@@ -1297,8 +1305,6 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         <Plus size={16} strokeWidth={2.5} />
         <span>Create Batch</span>
       </button>
-
-
     </div>
   );
 
@@ -1384,8 +1390,9 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
         {/* Card 3: INACTIVE BATCHES */}
         <div
-          className={`cv-kpi-card cv-card-purple ${statusFilter === "inactive" ? "cv-card-selected-purple" : ""
-            }`}
+          className={`cv-kpi-card cv-card-purple ${
+            statusFilter === "inactive" ? "cv-card-selected-purple" : ""
+          }`}
           onClick={() => handleCardFilterClick("inactive")}
           role="button"
           tabIndex={0}
@@ -1393,7 +1400,6 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">INACTIVE BATCHES</span>
-
           </div>
           <div className="cv-kpi-bottom-row">
             <div className="cv-kpi-value cv-val-purple">{inactiveCount}</div>
@@ -1406,7 +1412,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         {/* Card 4: DELETED BATCHES */}
         <div
           className="cv-kpi-card cv-card-red"
-          onClick={() => navigate("/hidden-items")}
+          onClick={() => navigate("/hidden-items?tab=batches")}
           role="button"
           tabIndex={0}
           title="Click to view and restore deleted batches in Trash Console"
@@ -1612,9 +1618,9 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               className="cv-btn-bulk"
               onClick={handleBulkHide}
               style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
-              title="Hide selected batches and their enrolled students"
+              title="Delete selected batches (safely hides associated students)"
             >
-              <Trash2Icon size={14} /> Delete
+              <Trash2 size={14} /> Delete Selected
             </button>
             <button
               type="button"
@@ -3599,7 +3605,6 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               >
                 <BookOpen size={14} /> Single Batch
               </button>
-
             </div>
 
             {createMode === "single" || createMode === "copy" ? (

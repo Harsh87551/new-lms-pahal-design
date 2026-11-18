@@ -14,7 +14,6 @@ import {
   ChevronsDown,
   ChevronRight,
   Check,
-  EyeOff,
   List,
   Search,
   PlusSquare,

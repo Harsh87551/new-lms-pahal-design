@@ -420,7 +420,7 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
   },
   {
     id: 220,
-    name: "Digital Classroom",
+    name: "Online Classroom",
     url: "#",
     icon: "fa fa-video-camera",
     sort: "2.20",
@@ -561,8 +561,7 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
       { id: 714, name: "Menu Icons Upload", url: "/icon-menu", icon: "fa fa-picture-o", sort: "7.14" },
       { id: 715, name: "User Activity Logs", url: "/user-log-file", icon: "fa fa-file-code-o", sort: "7.15" },
       { id: 716, name: "Super Admin Institute Profile", url: "/institute", icon: "fa fa-institution", sort: "7.16" },
-      { id: 717, name: "Hidden Items Console", url: "/hidden-items", icon: "fa fa-eye-slash", sort: "7.17" },
-      { id: 718, name: "Logout", url: "logout", icon: "fa fa-sign-out", sort: "7.18" },
+      { id: 717, name: "Hidden Items Console", url: "/hidden-items", icon: "fa fa-trash", sort: "7.17" },
     ],
   },
   {
