@@ -102,11 +102,16 @@ export const showHideConfirm = async ({
 } = {}) => {
   const isCourse = entityType === "course";
   const isBatch = entityType === "batch";
+  const isAdmission = entityType === "admission";
 
   const message = isCourse
     ? "Hide this course? All associated batches and students will also be hidden."
     : isBatch
     ? "Hide this batch? All students enrolled in this batch will also be hidden."
+    : isAdmission
+    ? isBulk
+      ? `Hide ${count} selected admission(s)? They will be moved to Hidden Items.`
+      : `Hide this admission (${entityName || "record"})? It will be moved to Hidden Items.`
     : "Hide this student? They will be removed from active student listings.";
 
   const result = await crmSwal.fire({

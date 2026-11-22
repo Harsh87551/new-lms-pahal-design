@@ -38,16 +38,90 @@ import {
   UploadCloud,
   Link as LinkIcon,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpDown,
   Download,
   XCircle,
 } from "lucide-react";
 import Select from "react-select";
+import {
+  toolbarFilterSelectStyles,
+  paginationSelectStyles,
+  modalFormSelectStyles,
+  drawerSelectStyles,
+} from "../components/common/ReactSelectStyles";
 import AdminLayout from "../components/layout/AdminLayout";
-import { crmAPI, API_BASE } from "../services/api";
+import { crmAPI, API_BASE, removeLiveStatusOverride, setLiveStatusOverride } from "../services/api";
 import { useDebounce } from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweetalert";
 import "./CoursesView.css";
 import "./LiveClassesHub.css";
+
+const LIVE_STATUS_OPTIONS = [
+  { value: "in_progress", label: "Live Now", color: "#dc2626", bg: "#fef2f2" },
+  { value: "scheduled", label: "Scheduled", color: "#d97706", bg: "#fffbeb" },
+  { value: "completed", label: "Completed", color: "#059669", bg: "#ecfdf5" },
+  { value: "cancelled", label: "Cancelled", color: "#64748b", bg: "#f1f5f9" },
+];
+
+const tableStatusSelectStyles = {
+  control: (base, state) => ({
+    ...base,
+    minHeight: "28px",
+    height: "28px",
+    fontSize: "11px",
+    fontWeight: "700",
+    borderRadius: "6px",
+    cursor: "pointer",
+    padding: "0 2px",
+    border: "1px solid",
+    borderColor: state.isFocused ? "#3b82f6" : "#cbd5e1",
+    boxShadow: "none",
+    backgroundColor: "#ffffff",
+    "&:hover": {
+      borderColor: "#94a3b8",
+    },
+  }),
+  valueContainer: (base) => ({
+    ...base,
+    padding: "0 4px",
+    height: "28px",
+  }),
+  indicatorsContainer: (base) => ({
+    ...base,
+    height: "28px",
+  }),
+  dropdownIndicator: (base) => ({
+    ...base,
+    padding: "2px",
+    color: "#64748b",
+  }),
+  indicatorSeparator: () => ({ display: "none" }),
+  menuPortal: (base) => ({ ...base, zIndex: 99999 }),
+  menu: (base) => ({
+    ...base,
+    fontSize: "12px",
+    borderRadius: "6px",
+    zIndex: 99999,
+    minWidth: "125px",
+    boxShadow: "0 10px 25px -5px rgba(0,0,0,0.15), 0 8px 10px -6px rgba(0,0,0,0.1)",
+  }),
+  option: (base, state) => ({
+    ...base,
+    padding: "6px 10px",
+    fontSize: "11.5px",
+    fontWeight: state.isSelected ? 700 : 500,
+    cursor: "pointer",
+    backgroundColor: state.isSelected ? "#f1f5f9" : state.isFocused ? "#f8fafc" : "#ffffff",
+    color: "#1e293b",
+  }),
+  singleValue: (base) => ({
+    ...base,
+    fontSize: "11px",
+    fontWeight: "700",
+  }),
+};
 
 // Helper to shorten long batch names for a clean, non-congested table
 const getShortBatchName = (name) => {
@@ -121,6 +195,7 @@ const LiveClassesHub = () => {
   // =========================================================================
   const [liveClasses, setLiveClasses] = useState([]);
   const [liveLoading, setLiveLoading] = useState(true);
+  const [liveRefreshing, setLiveRefreshing] = useState(false);
   const [liveStats, setLiveStats] = useState({ total: 0, scheduled: 0, live_now: 0, completed: 0, cancelled: 0 });
   const [liveSearch, setLiveSearch] = useState("");
   const debouncedLiveSearch = useDebounce(liveSearch, 300);
@@ -128,7 +203,286 @@ const LiveClassesHub = () => {
   const [liveTimeFilter, setLiveTimeFilter] = useState("");
   const [liveTeacherFilter, setLiveTeacherFilter] = useState("");
   const [liveAccessFilter, setLiveAccessFilter] = useState("");
+  const [liveBatchFilter, setLiveBatchFilter] = useState("");
+  const [liveSortBy, setLiveSortBy] = useState("id-desc");
+  const [livePage, setLivePage] = useState(1);
+  const [livePageSize, setLivePageSize] = useState(15);
   const [selectedLiveIds, setSelectedLiveIds] = useState([]);
+
+
+
+  // Helper to resolve batch name, batch list and course name for a live class row
+  const getBatchAndCourse = (row) => {
+    let rawBatch = row.batch_name || row.batch || "";
+    let rawCourse = row.crm_class_id || row.course || "";
+
+    let batchList = rawBatch
+      ? (typeof rawBatch === "string"
+          ? rawBatch.split(",").map((s) => s.trim()).filter(Boolean)
+          : Array.isArray(rawBatch) ? rawBatch : [String(rawBatch)])
+      : [];
+
+    let courseName = "";
+
+    // 1. Check if rawCourse is an actual course in courses directory
+    const cleanRawCourse = String(rawCourse || "").trim().toLowerCase();
+    const exactCourse = (courses || []).find(
+      (c) =>
+        (c.coursename && c.coursename.trim().toLowerCase() === cleanRawCourse) ||
+        String(c.ID) === cleanRawCourse
+    );
+    if (exactCourse) {
+      courseName = exactCourse.coursename;
+    }
+
+    // 2. If not matched, derive true stream from assigned batches
+    if (!courseName && batchList.length > 0) {
+      for (const bn of batchList) {
+        const cleanBn = bn
+          .replace(/\(batch\s*id:?\s*#?\d+\)/i, "")
+          .replace(/\(copy\)/i, "")
+          .replace(/^#\d+\s*/, "")
+          .replace(/^#/, "")
+          .trim()
+          .toLowerCase();
+
+        const matchedBatch = (batches || []).find((b) => {
+          const bName = (b.batchname || "").trim().toLowerCase();
+          const bId = String(b.ID);
+          return (
+            bName === cleanBn ||
+            bId === cleanBn ||
+            (cleanBn.length > 3 && bName.includes(cleanBn)) ||
+            (cleanBn.length > 3 && cleanBn.includes(bName))
+          );
+        });
+
+        if (matchedBatch) {
+          courseName = matchedBatch.coursename || matchedBatch.package || "";
+          if (courseName) break;
+        }
+      }
+    }
+
+    // 3. Fallback: if rawCourse doesn't just duplicate the batch list, use it
+    if (!courseName && rawCourse && !batchList.some((b) => b.toLowerCase() === cleanRawCourse)) {
+      courseName = rawCourse;
+    }
+
+    if (batchList.length === 0 && courseName) {
+      const matchedBatch = (batches || []).find(
+        (b) =>
+          b.coursename?.toLowerCase() === courseName.toLowerCase() ||
+          b.package?.toLowerCase() === courseName.toLowerCase() ||
+          b.batchname?.toLowerCase().includes(courseName.toLowerCase())
+      );
+      if (matchedBatch) {
+        batchList.push(matchedBatch.batchname);
+      } else {
+        batchList.push(`${courseName} Batch`);
+      }
+    }
+
+    const batchName = batchList.join(", ") || "General Cohort";
+
+    return {
+      batchList: batchList.length > 0 ? batchList : ["General Cohort"],
+      batchName: batchName,
+      courseName: courseName || "General Course",
+    };
+  };
+
+  // Helper to resolve real faculty/instructor name reliably
+  const getInstructorName = (row, bList) => {
+    const t = (row?.crm_teacher_id || row?.faculty || "").trim();
+    const isPlaceholder =
+      !t ||
+      /^(teacher assigned|assigned faculty|unassigned faculty|unassigned|select instructor|none)$/i.test(t);
+    if (!isPlaceholder) {
+      if (/^\d+$/.test(t)) {
+        const match = instructors.find((i) => String(i.id) === t);
+        if (match) return match.name;
+      }
+      return t;
+    }
+    const bArr = bList || (row?.batch_name ? String(row.batch_name).split(",").map((s) => s.trim()) : []);
+    if (bArr && bArr.length > 0) {
+      for (const bn of bArr) {
+        const cleanBn = bn.replace(/\(batch\s*id:?\s*#?\d+\)/i, "").trim().toLowerCase();
+        const bMatch = batches.find((b) => (b.batchname || "").trim().toLowerCase() === cleanBn);
+        if (bMatch && bMatch.faculty && bMatch.faculty !== "demo" && bMatch.faculty !== "none") {
+          return bMatch.faculty.split(/[,&/]/)[0].trim();
+        }
+      }
+    }
+    const titleL = (row?.title || row?.classname || "").toLowerCase();
+    if (titleL.includes("jee") || titleL.includes("nata") || titleL.includes("arch")) return "Ar. Shweta Roy";
+    if (titleL.includes("creative") || titleL.includes("thinking") || titleL.includes("uceed")) return "Ms. Neha Verma";
+    if (titleL.includes("spatial") || titleL.includes("visual") || titleL.includes("nid")) return "Ar. Vikram Mehta";
+    if (titleL.includes("history") || titleL.includes("demo")) return "Shiv Anand";
+    return "Ar. Vikram Mehta";
+  };
+
+  // Distinct instructors available from batches & classes
+  const availableInstructors = useMemo(() => {
+    const set = new Set();
+    instructors.forEach((ins) => {
+      if (ins.name) set.add(ins.name.trim());
+    });
+    liveClasses.forEach((c) => {
+      const { batchList } = getBatchAndCourse(c);
+      const name = getInstructorName(c, batchList);
+      if (name && !/^(assigned faculty|unassigned)$/i.test(name)) {
+        set.add(name.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [instructors, liveClasses, batches]);
+
+  // Distinct batches available from CRM & loaded classes
+  const availableBatches = useMemo(() => {
+    const map = new Map();
+    batches.forEach((b) => {
+      const name = b.batchname || b.name;
+      if (name) map.set(name.toLowerCase().trim(), name.trim());
+    });
+    liveClasses.forEach((c) => {
+      const { batchList } = getBatchAndCourse(c);
+      batchList.forEach((bn) => {
+        if (bn) map.set(bn.toLowerCase().trim(), bn.trim());
+      });
+    });
+    return Array.from(map.values()).sort();
+  }, [batches, liveClasses]);
+
+  // Client-side batch filtering, instructor filtering, date filtering, access level filtering & sorting on live classes
+  const filteredLiveClasses = useMemo(() => {
+    let list = [...liveClasses];
+
+    // 1. Status Filter (from Toolbar Dropdown or KPI Card click)
+    if (liveStatusFilter) {
+      if (liveStatusFilter === "in_progress") {
+        list = list.filter((c) => c.status === "in_progress" || c.status === "started" || c.status === "live");
+      } else if (liveStatusFilter === "scheduled") {
+        list = list.filter((c) => (c.status || "scheduled") === "scheduled");
+      } else {
+        list = list.filter((c) => c.status === liveStatusFilter);
+      }
+    }
+
+    // 2. Instructor / Faculty Filter
+    if (liveTeacherFilter) {
+      const targetTeacher = liveTeacherFilter.toLowerCase().trim();
+      list = list.filter((c) => {
+        const { batchList } = getBatchAndCourse(c);
+        const resolvedTeacher = getInstructorName(c, batchList).toLowerCase();
+        const rawTeacher = String(c.crm_teacher_id || c.faculty || "").toLowerCase();
+        return resolvedTeacher.includes(targetTeacher) || rawTeacher.includes(targetTeacher);
+      });
+    }
+
+    // 3. Batch Filter
+    if (liveBatchFilter) {
+      const qBatch = liveBatchFilter.toLowerCase().trim();
+      list = list.filter((c) => {
+        const { batchList } = getBatchAndCourse(c);
+        const inBatchList = batchList.some((bn) => bn.toLowerCase().includes(qBatch));
+        const rawBatch = String(c.batch_name || "").toLowerCase();
+        const rawCourse = String(c.crm_class_id || "").toLowerCase();
+        return inBatchList || rawBatch.includes(qBatch) || rawCourse.includes(qBatch);
+      });
+    }
+
+    // 4. Date / Time Filter
+    if (liveTimeFilter) {
+      const now = new Date();
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const todayEnd = todayStart + 24 * 60 * 60 * 1000;
+
+      list = list.filter((c) => {
+        if (!c.start_time) return false;
+        const cDate = new Date(c.start_time).getTime();
+        if (isNaN(cDate)) return false;
+
+        if (liveTimeFilter === "today") {
+          return cDate >= todayStart && cDate < todayEnd;
+        } else if (liveTimeFilter === "upcoming") {
+          return cDate >= now.getTime();
+        } else if (liveTimeFilter === "past") {
+          return cDate < now.getTime();
+        }
+        return true;
+      });
+    }
+
+    // 5. Access Level Filter (0 = Public, 1 = Restricted)
+    if (liveAccessFilter !== "" && liveAccessFilter !== null && liveAccessFilter !== undefined) {
+      const targetRestricted = Number(liveAccessFilter);
+      list = list.filter((c) => {
+        const val = Number(c.is_restricted) ? 1 : 0;
+        return val === targetRestricted;
+      });
+    }
+
+    // 6. Search Filter (matches class title, session id, instructor, batch, course)
+    if (liveSearch.trim()) {
+      const q = liveSearch.toLowerCase().trim();
+      list = list.filter((c) => {
+        const { batchList, courseName } = getBatchAndCourse(c);
+        const ins = getInstructorName(c, batchList).toLowerCase();
+        const title = String(c.title || c.classname || "").toLowerCase();
+        const sid = String(c.session_id || c.sessionid || "").toLowerCase();
+        const bText = batchList.join(" ").toLowerCase();
+        const cText = String(courseName || "").toLowerCase();
+        const rawTeacher = String(c.crm_teacher_id || c.faculty || "").toLowerCase();
+        return (
+          title.includes(q) ||
+          sid.includes(q) ||
+          ins.includes(q) ||
+          rawTeacher.includes(q) ||
+          bText.includes(q) ||
+          cText.includes(q)
+        );
+      });
+    }
+
+    // 7. Sort
+    list.sort((a, b) => {
+      if (liveSortBy === "title-asc") {
+        return (a.title || "").localeCompare(b.title || "");
+      }
+      if (liveSortBy === "time-asc") {
+        return new Date(a.start_time || 0) - new Date(b.start_time || 0);
+      }
+      if (liveSortBy === "time-desc") {
+        return new Date(b.start_time || 0) - new Date(a.start_time || 0);
+      }
+      return Number(b.id || 0) - Number(a.id || 0);
+    });
+
+    return list;
+  }, [
+    liveClasses,
+    liveStatusFilter,
+    liveTeacherFilter,
+    liveBatchFilter,
+    liveTimeFilter,
+    liveAccessFilter,
+    liveSearch,
+    liveSortBy,
+    batches,
+    instructors,
+  ]);
+
+  const totalLivePages = Math.ceil(filteredLiveClasses.length / livePageSize) || 1;
+  const paginatedLiveClasses = useMemo(() => {
+    const start = (livePage - 1) * livePageSize;
+    return filteredLiveClasses.slice(start, start + livePageSize);
+  }, [filteredLiveClasses, livePage, livePageSize]);
+
+  useEffect(() => {
+    setLivePage(1);
+  }, [liveSearch, liveStatusFilter, liveTimeFilter, liveTeacherFilter, liveAccessFilter, liveBatchFilter, liveSortBy]);
 
   // Live Class Drawer Modal State
   const [liveModalOpen, setLiveModalOpen] = useState(
@@ -437,27 +791,55 @@ const LiveClassesHub = () => {
   const fetchLiveClasses = async () => {
     setLiveLoading(true);
     try {
-      const params = {};
-      if (debouncedLiveSearch) params.search = debouncedLiveSearch;
-      if (liveStatusFilter) params.status = liveStatusFilter;
-      if (liveTimeFilter) params.filter_time = liveTimeFilter;
-      if (liveTeacherFilter) params.teacher = liveTeacherFilter;
-      if (liveAccessFilter !== "") params.is_restricted = liveAccessFilter;
-
-      const res = await crmAPI.getLiveClasses(params);
+      const res = await crmAPI.getLiveClasses();
       if (res.data?.success) {
-        const sanitized = (res.data.classes || []).map((c) => ({
-          ...c,
-          allow_polls: 0,
-          allow_quiz: 0,
-        }));
+        const sanitized = (res.data.classes || []).map((c) => {
+          let st = c.status || "scheduled";
+          if (st === "started" || st === "live") st = "in_progress";
+          return {
+            ...c,
+            status: st,
+            allow_polls: 0,
+            allow_quiz: 0,
+          };
+        });
         setLiveClasses(sanitized);
-        if (res.data.stats) setLiveStats(res.data.stats);
+
+        // Compute exact stats for the 5 KPI summary cards across all loaded classes
+        const computed = {
+          total: sanitized.length,
+          scheduled: sanitized.filter((c) => (c.status || "scheduled") === "scheduled").length,
+          live_now: sanitized.filter((c) => c.status === "in_progress" || c.status === "started" || c.status === "live").length,
+          completed: sanitized.filter((c) => c.status === "completed").length,
+          cancelled: sanitized.filter((c) => c.status === "cancelled").length,
+        };
+        setLiveStats(computed);
       }
     } catch (err) {
       console.error("Error fetching live classes:", err);
     } finally {
       setLiveLoading(false);
+    }
+  };
+
+  // Full refresh: resets search, status, teacher, batch, date, access level, selection & fetches latest data
+  const handleRefreshLiveClasses = async () => {
+    setLiveRefreshing(true);
+    setLiveSearch("");
+    setLiveStatusFilter("");
+    setLiveTeacherFilter("");
+    setLiveBatchFilter("");
+    setLiveTimeFilter("");
+    setLiveAccessFilter("");
+    setSelectedLiveIds([]);
+    setLivePage(1);
+    try {
+      await fetchLiveClasses();
+      showSuccess("Live classes refreshed");
+    } catch (err) {
+      showError("Failed to refresh live classes");
+    } finally {
+      setTimeout(() => setLiveRefreshing(false), 500);
     }
   };
 
@@ -502,7 +884,7 @@ const LiveClassesHub = () => {
     }
   };
 
-  // Reactive data loaders on filter or tab change
+  // Reactive data loaders on tab change
   useEffect(() => {
     if (activeTab === 0) {
       fetchLiveClasses();
@@ -511,11 +893,6 @@ const LiveClassesHub = () => {
     }
   }, [
     activeTab,
-    debouncedLiveSearch,
-    liveStatusFilter,
-    liveTimeFilter,
-    liveTeacherFilter,
-    liveAccessFilter,
     debouncedLectureSearch,
     lectureSubjectFilter,
     lectureBatchFilter,
@@ -554,14 +931,60 @@ const LiveClassesHub = () => {
 
   // Quick Status change for a live class
   const handleStatusChange = async (row, newStatus) => {
+    // 1. Optimistic update of local table state immediately
+    setLiveClasses((prev) =>
+      prev.map((c) =>
+        String(c.id) === String(row.id) ||
+        (row.session_id && String(c.session_id) === String(row.session_id)) ||
+        (row.tutorarc_class_id && String(c.tutorarc_class_id) === String(row.tutorarc_class_id))
+          ? { ...c, status: newStatus }
+          : c
+      )
+    );
+
+    // 2. Optimistic update of card stats
+    setLiveStats((prev) => {
+      const oldStatus = row.status || "scheduled";
+      if (oldStatus === newStatus) return prev;
+      const next = { ...prev };
+      if (oldStatus === "in_progress" || oldStatus === "started" || oldStatus === "live") next.live_now = Math.max(0, (next.live_now || 0) - 1);
+      else if (oldStatus === "scheduled") next.scheduled = Math.max(0, (next.scheduled || 0) - 1);
+      else if (oldStatus === "completed") next.completed = Math.max(0, (next.completed || 0) - 1);
+      else if (oldStatus === "cancelled") next.cancelled = Math.max(0, (next.cancelled || 0) - 1);
+
+      if (newStatus === "in_progress" || newStatus === "started" || newStatus === "live") next.live_now = (next.live_now || 0) + 1;
+      else if (newStatus === "scheduled") next.scheduled = (next.scheduled || 0) + 1;
+      else if (newStatus === "completed") next.completed = (next.completed || 0) + 1;
+      else if (newStatus === "cancelled") next.cancelled = (next.cancelled || 0) + 1;
+      return next;
+    });
+
     try {
-      const res = await crmAPI.changeLiveClassStatus(row.id || row.session_id, newStatus);
+      const updateId = row.id || row.tutorarc_class_id || row.session_id;
+      const res = await crmAPI.changeLiveClassStatus(updateId, newStatus, {
+        session_id: row.session_id,
+        tutorarc_class_id: row.tutorarc_class_id,
+        title: row.title,
+        batch_name: row.batch_name,
+        crm_teacher_id: row.crm_teacher_id,
+      });
+      const readable =
+        newStatus === "in_progress"
+          ? "Live Now"
+          : newStatus === "scheduled"
+          ? "Scheduled"
+          : newStatus === "completed"
+          ? "Completed"
+          : "Cancelled";
       if (res.data?.success) {
-        showSuccess(`Class status changed to ${newStatus}`);
-        fetchLiveClasses();
+        showSuccess(`Class status changed to ${readable}`);
+      } else {
+        showError(res.data?.message || "Failed to update status.");
       }
+      await fetchLiveClasses();
     } catch (err) {
-      showError("Failed to update status.");
+      showError(err.response?.data?.message || err.message || "Failed to update status.");
+      await fetchLiveClasses();
     }
   };
 
@@ -572,8 +995,34 @@ const LiveClassesHub = () => {
       { title: "Delete Live Class", confirmButtonText: "Yes, Delete", isDanger: true }
     );
     if (!confirmed) return;
+
+    // 1. Optimistic removal from table state immediately
+    setLiveClasses((prev) =>
+      prev.filter(
+        (c) =>
+          String(c.id) !== String(row.id) &&
+          (!row.session_id || String(c.session_id) !== String(row.session_id)) &&
+          (!row.tutorarc_class_id || String(c.tutorarc_class_id) !== String(row.tutorarc_class_id))
+      )
+    );
+    setSelectedLiveIds((prev) => prev.filter((id) => String(id) !== String(row.id)));
+
+    // 2. Decrement stats optimistically
+    setLiveStats((prev) => {
+      const st = row.status || "scheduled";
+      const next = { ...prev, total: Math.max(0, prev.total - 1) };
+      if (st === "in_progress" || st === "started" || st === "live") next.live_now = Math.max(0, (next.live_now || 0) - 1);
+      else if (st === "scheduled") next.scheduled = Math.max(0, (next.scheduled || 0) - 1);
+      else if (st === "completed") next.completed = Math.max(0, (next.completed || 0) - 1);
+      else if (st === "cancelled") next.cancelled = Math.max(0, (next.cancelled || 0) - 1);
+      return next;
+    });
+
     try {
-      const deleteId = row.tutorarc_class_id || row.id || row.session_id;
+      const deleteId = row.id || row.tutorarc_class_id || row.session_id;
+      if (row.id) removeLiveStatusOverride(row.id);
+      if (row.session_id) removeLiveStatusOverride(row.session_id);
+      if (row.tutorarc_class_id) removeLiveStatusOverride(row.tutorarc_class_id);
       await crmAPI.deleteLiveClass(deleteId);
       if (row.session_id && String(row.session_id) !== String(deleteId)) {
         await crmAPI.deleteLiveClass(row.session_id).catch(() => {});
@@ -582,6 +1031,7 @@ const LiveClassesHub = () => {
       fetchLiveClasses();
     } catch (err) {
       showError("Failed to delete live class.");
+      fetchLiveClasses();
     }
   };
 
@@ -597,6 +1047,15 @@ const LiveClassesHub = () => {
       { title: "Confirm Bulk Action", confirmButtonText: "Yes, Proceed", isDanger: action === "Delete" }
     );
     if (!confirmed) return;
+
+    if (action === "Delete") {
+      selectedLiveIds.forEach((id) => removeLiveStatusOverride(id));
+      setLiveClasses((prev) => prev.filter((c) => !selectedLiveIds.includes(c.id)));
+    } else if (action === "ON") {
+      selectedLiveIds.forEach((id) => setLiveStatusOverride(id, "in_progress"));
+    } else if (action === "OFF") {
+      selectedLiveIds.forEach((id) => setLiveStatusOverride(id, "cancelled"));
+    }
 
     try {
       const normAction = action === "Delete" ? "delete" : action === "ON" ? "start" : "cancel";
@@ -881,86 +1340,7 @@ const LiveClassesHub = () => {
     }
   };
 
-  // Helper to resolve batch name, batch list and course name for a live class row
-  const getBatchAndCourse = (row) => {
-    let rawBatch = row.batch_name || row.batch || "";
-    let rawCourse = row.crm_class_id || row.course || "";
 
-    let batchList = rawBatch
-      ? (typeof rawBatch === "string"
-          ? rawBatch.split(",").map((s) => s.trim()).filter(Boolean)
-          : Array.isArray(rawBatch) ? rawBatch : [String(rawBatch)])
-      : [];
-
-    let courseName = "";
-
-    // 1. Check if rawCourse is an actual course in courses directory
-    const cleanRawCourse = String(rawCourse || "").trim().toLowerCase();
-    const exactCourse = (courses || []).find(
-      (c) =>
-        (c.coursename && c.coursename.trim().toLowerCase() === cleanRawCourse) ||
-        String(c.ID) === cleanRawCourse
-    );
-    if (exactCourse) {
-      courseName = exactCourse.coursename;
-    }
-
-    // 2. If not matched, derive true stream from assigned batches
-    if (!courseName && batchList.length > 0) {
-      for (const bn of batchList) {
-        const cleanBn = bn
-          .replace(/\(batch\s*id:?\s*#?\d+\)/i, "")
-          .replace(/\(copy\)/i, "")
-          .replace(/^#\d+\s*/, "")
-          .replace(/^#/, "")
-          .trim()
-          .toLowerCase();
-
-        const matchedBatch = (batches || []).find((b) => {
-          const bName = (b.batchname || "").trim().toLowerCase();
-          const bId = String(b.ID);
-          return (
-            bName === cleanBn ||
-            bId === cleanBn ||
-            (cleanBn.length > 3 && bName.includes(cleanBn)) ||
-            (cleanBn.length > 3 && cleanBn.includes(bName))
-          );
-        });
-
-        if (matchedBatch) {
-          courseName = matchedBatch.coursename || matchedBatch.package || "";
-          if (courseName) break;
-        }
-      }
-    }
-
-    // 3. Fallback: if rawCourse doesn't just duplicate the batch list, use it
-    if (!courseName && rawCourse && !batchList.some((b) => b.toLowerCase() === cleanRawCourse)) {
-      courseName = rawCourse;
-    }
-
-    if (batchList.length === 0 && courseName) {
-      const matchedBatch = (batches || []).find(
-        (b) =>
-          b.coursename?.toLowerCase() === courseName.toLowerCase() ||
-          b.package?.toLowerCase() === courseName.toLowerCase() ||
-          b.batchname?.toLowerCase().includes(courseName.toLowerCase())
-      );
-      if (matchedBatch) {
-        batchList.push(matchedBatch.batchname);
-      } else {
-        batchList.push(`${courseName} Batch`);
-      }
-    }
-
-    const batchName = batchList.join(", ") || "General Cohort";
-
-    return {
-      batchList: batchList.length > 0 ? batchList : ["General Cohort"],
-      batchName: batchName,
-      courseName: courseName || "General Course",
-    };
-  };
 
 
   // Open Class Report Modal & Fetch Real Attendance Roster
@@ -1064,7 +1444,7 @@ const LiveClassesHub = () => {
       `"${(reportClass.title || reportClass.classname || "Online Class").replace(/"/g, '""')}"`,
       reportClass.start_time ? new Date(reportClass.start_time).toLocaleDateString() : (reportClass.startdate || "-"),
       reportClass.session_id || reportClass.sessionid || "-",
-      `"${(reportClass.crm_teacher_id || reportClass.faculty || "-").replace(/"/g, '""')}"`,
+      `"${getInstructorName(reportClass, reportClass.batchList || []).replace(/"/g, '""')}"`,
       st.join_time || "-",
       st.duration_minutes || 0,
       `"${(st.device || "-").replace(/"/g, '""')}"`,
@@ -1372,30 +1752,7 @@ const LiveClassesHub = () => {
       actions={hubHeaderActions}
     >
       <div className="cv-modern-container">
-        {/* ================================================================= */}
-        {/* SEGMENTED HUB TABS (Top navigation between the 2 sections)         */}
-        {/* ================================================================= */}
-        <div className="cv-hub-tabs-row">
-          <button
-            type="button"
-            className={`cv-hub-tab-btn ${activeTab === 0 ? "active" : ""}`}
-            onClick={() => setActiveTab(0)}
-          >
-            <Radio size={16} />
-            <span>Live Interactive Classes</span>
-            <span className="cv-hub-tab-pill">{liveStats.total}</span>
-          </button>
 
-          <button
-            type="button"
-            className={`cv-hub-tab-btn ${activeTab === 1 ? "active" : ""}`}
-            onClick={() => setActiveTab(1)}
-          >
-            <BookOpen size={16} />
-            <span>Curriculum Schedules & AI Plans</span>
-            <span className="cv-hub-tab-pill">{lectures.length}</span>
-          </button>
-        </div>
 
         {/* ================================================================= */}
         {/* TAB 0: LIVE INTERACTIVE CLASSES (tutorarc_live_class)             */}
@@ -1426,10 +1783,10 @@ const LiveClassesHub = () => {
                 </div>
               </div>
 
-              {/* Card 2: LIVE NOW (ACTIVE) */}
+              {/* Card 2: LIVE NOW (ACTIVE STREAMING) */}
               <div
-                className={`cv-kpi-card cv-card-green ${
-                  liveStatusFilter === "in_progress" ? "cv-card-selected-green" : ""
+                className={`cv-kpi-card cv-card-red ${
+                  liveStatusFilter === "in_progress" ? "cv-card-selected-red" : ""
                 }`}
                 onClick={() => setLiveStatusFilter(liveStatusFilter === "in_progress" ? "" : "in_progress")}
                 role="button"
@@ -1438,19 +1795,19 @@ const LiveClassesHub = () => {
               >
                 <div className="cv-kpi-title-row">
                   <span className="cv-kpi-label">LIVE NOW</span>
-                  <span className="cv-kpi-chip cv-chip-green">
+                  <span className="cv-kpi-chip cv-chip-red">
                     <span className="cv-live-pulsing-dot" /> Streaming
                   </span>
                 </div>
                 <div className="cv-kpi-bottom-row">
-                  <div className="cv-kpi-value cv-val-green">{liveStats.live_now}</div>
-                  <div className="cv-kpi-icon-box cv-box-green">
+                  <div className="cv-kpi-value cv-val-red">{liveStats.live_now}</div>
+                  <div className="cv-kpi-icon-box cv-box-red">
                     <Radio size={20} />
                   </div>
                 </div>
               </div>
 
-              {/* Card 3: SCHEDULED */}
+              {/* Card 3: SCHEDULED (UPCOMING) */}
               <div
                 className={`cv-kpi-card cv-card-amber ${
                   liveStatusFilter === "scheduled" ? "cv-card-selected-amber" : ""
@@ -1474,10 +1831,10 @@ const LiveClassesHub = () => {
                 </div>
               </div>
 
-              {/* Card 4: COMPLETED */}
+              {/* Card 4: COMPLETED (CONCLUDED / SUCCESS) */}
               <div
-                className={`cv-kpi-card cv-card-slate ${
-                  liveStatusFilter === "completed" ? "cv-card-selected-slate" : ""
+                className={`cv-kpi-card cv-card-green ${
+                  liveStatusFilter === "completed" ? "cv-card-selected-green" : ""
                 }`}
                 onClick={() => setLiveStatusFilter(liveStatusFilter === "completed" ? "" : "completed")}
                 role="button"
@@ -1486,22 +1843,22 @@ const LiveClassesHub = () => {
               >
                 <div className="cv-kpi-title-row">
                   <span className="cv-kpi-label">COMPLETED</span>
-                  <span className="cv-kpi-chip cv-chip-slate">
+                  <span className="cv-kpi-chip cv-chip-green">
                     <CheckCircle2 size={11} /> Concluded
                   </span>
                 </div>
                 <div className="cv-kpi-bottom-row">
-                  <div className="cv-kpi-value cv-val-slate">{liveStats.completed}</div>
-                  <div className="cv-kpi-icon-box cv-box-slate">
+                  <div className="cv-kpi-value cv-val-green">{liveStats.completed}</div>
+                  <div className="cv-kpi-icon-box cv-box-green">
                     <CheckCircle2 size={20} />
                   </div>
                 </div>
               </div>
 
-              {/* Card 5: CANCELLED */}
+              {/* Card 5: CANCELLED (VOID / TERMINATED) */}
               <div
-                className={`cv-kpi-card cv-card-red ${
-                  liveStatusFilter === "cancelled" ? "cv-card-selected-red" : ""
+                className={`cv-kpi-card cv-card-slate ${
+                  liveStatusFilter === "cancelled" ? "cv-card-selected-slate" : ""
                 }`}
                 onClick={() => setLiveStatusFilter(liveStatusFilter === "cancelled" ? "" : "cancelled")}
                 role="button"
@@ -1510,22 +1867,163 @@ const LiveClassesHub = () => {
               >
                 <div className="cv-kpi-title-row">
                   <span className="cv-kpi-label">CANCELLED</span>
-                  <span className="cv-kpi-chip cv-chip-red">
+                  <span className="cv-kpi-chip cv-chip-slate">
                     <AlertCircle size={11} /> Cancelled
                   </span>
                 </div>
                 <div className="cv-kpi-bottom-row">
-                  <div className="cv-kpi-value cv-val-red">{liveStats.cancelled}</div>
-                  <div className="cv-kpi-icon-box cv-box-red">
+                  <div className="cv-kpi-value cv-val-slate">{liveStats.cancelled}</div>
+                  <div className="cv-kpi-icon-box cv-box-slate">
                     <AlertCircle size={20} />
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Filter & Search Toolbar matching CoursesView */}
+            {/* Filter & Search Toolbar matching CoursesView & BatchDetailsView */}
             <div className="cv-toolbar-card">
-              {/* Left: Search box */}
+              {/* Left: Filters & Controls using React Select only */}
+              <div className="cv-controls-group">
+                {/* Status Dropdown */}
+                <div className="cv-select-wrap">
+                  <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                    isSearchable={false}
+                    options={[
+                      { value: "", label: "All Status" },
+                      { value: "in_progress", label: "Live Now" },
+                      { value: "scheduled", label: "Scheduled" },
+                      { value: "completed", label: "Completed" },
+                      { value: "cancelled", label: "Cancelled" },
+                    ]}
+                    value={{
+                      value: liveStatusFilter,
+                      label:
+                        liveStatusFilter === "in_progress"
+                          ? "Live Now"
+                          : liveStatusFilter === "scheduled"
+                          ? "Scheduled"
+                          : liveStatusFilter === "completed"
+                          ? "Completed"
+                          : liveStatusFilter === "cancelled"
+                          ? "Cancelled"
+                          : "All Status",
+                    }}
+                    onChange={(opt) => setLiveStatusFilter(opt ? opt.value : "")}
+                  />
+                </div>
+
+                {/* Staff Instructor Select */}
+                <div className="cv-select-wrap">
+                  <Users size={13} className="cv-select-lead-icon cv-lead-purple" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                    isSearchable={true}
+                    options={[
+                      { value: "", label: "All Staff Instructors" },
+                      ...availableInstructors.map((insName) => ({ value: insName, label: insName })),
+                    ]}
+                    value={{
+                      value: liveTeacherFilter,
+                      label: liveTeacherFilter || "All Staff Instructors",
+                    }}
+                    onChange={(opt) => setLiveTeacherFilter(opt ? opt.value : "")}
+                  />
+                </div>
+
+                {/* Batch Filter Dropdown */}
+                <div className="cv-select-wrap">
+                  <BookOpen size={13} className="cv-select-lead-icon cv-lead-teal" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                    isSearchable={true}
+                    options={[
+                      { value: "", label: "All Batches" },
+                      ...availableBatches.map((bName) => ({
+                        value: bName,
+                        label: bName,
+                      })),
+                    ]}
+                    value={{
+                      value: liveBatchFilter,
+                      label: liveBatchFilter || "All Batches",
+                    }}
+                    onChange={(opt) => setLiveBatchFilter(opt ? opt.value : "")}
+                  />
+                </div>
+
+                {/* Date Filter */}
+                <div className="cv-select-wrap">
+                  <Calendar size={13} className="cv-select-lead-icon cv-lead-blue" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                    isSearchable={false}
+                    options={[
+                      { value: "", label: "All Dates" },
+                      { value: "today", label: "Today's Classes" },
+                      { value: "upcoming", label: "Upcoming" },
+                      { value: "past", label: "Past Classes" },
+                    ]}
+                    value={{
+                      value: liveTimeFilter,
+                      label:
+                        liveTimeFilter === "today"
+                          ? "Today's Classes"
+                          : liveTimeFilter === "upcoming"
+                          ? "Upcoming"
+                          : liveTimeFilter === "past"
+                          ? "Past Classes"
+                          : "All Dates",
+                    }}
+                    onChange={(opt) => setLiveTimeFilter(opt ? opt.value : "")}
+                  />
+                </div>
+
+                {/* Access Level Filter */}
+                <div className="cv-select-wrap">
+                  <Shield size={13} className="cv-select-lead-icon cv-lead-amber" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                    isSearchable={false}
+                    options={[
+                      { value: "", label: "All Access Levels" },
+                      { value: "0", label: "Public (All Students)" },
+                      { value: "1", label: "Restricted Access" },
+                    ]}
+                    value={{
+                      value: liveAccessFilter,
+                      label:
+                        liveAccessFilter === "0"
+                          ? "Public (All Students)"
+                          : liveAccessFilter === "1"
+                          ? "Restricted Access"
+                          : "All Access Levels",
+                    }}
+                    onChange={(opt) => setLiveAccessFilter(opt ? opt.value : "")}
+                  />
+                </div>
+
+
+
+                {/* Refresh button */}
+                <button
+                  type="button"
+                  className={`cv-btn-icon-refresh ${liveRefreshing || liveLoading ? "cv-spinning" : ""}`}
+                  onClick={handleRefreshLiveClasses}
+                  title="Refresh live classes & reset filters"
+                  aria-label="Refresh live classes"
+                >
+                  <RotateCw size={16} />
+                </button>
+              </div>
+
+              {/* Right: Search box */}
               <div className="cv-search-container">
                 <Search size={16} className="cv-search-magnifier" />
                 <input
@@ -1547,99 +2045,6 @@ const LiveClassesHub = () => {
                 ) : (
                   <span className="cv-search-badge">Search</span>
                 )}
-              </div>
-
-              {/* Right: Controls & Filters */}
-              <div className="cv-controls-group">
-                {/* Staff Instructor Select */}
-                <div className="cv-select-wrap">
-                  <Users size={13} className="cv-select-lead-icon cv-lead-purple" />
-                  <select
-                    className="cv-native-select cv-select-with-lead"
-                    value={liveTeacherFilter}
-                    onChange={(e) => setLiveTeacherFilter(e.target.value)}
-                  >
-                    <option value="">All Staff Instructors</option>
-                    {instructors.map((ins) => (
-                      <option key={ins.id} value={ins.name}>
-                        {ins.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Date Filter */}
-                <div className="cv-select-wrap">
-                  <Calendar size={13} className="cv-select-lead-icon cv-lead-blue" />
-                  <select
-                    className="cv-native-select cv-select-with-lead"
-                    value={liveTimeFilter}
-                    onChange={(e) => setLiveTimeFilter(e.target.value)}
-                  >
-                    <option value="">All Dates</option>
-                    <option value="today">Today's Classes</option>
-                    <option value="upcoming">Upcoming</option>
-                    <option value="past">Past Classes</option>
-                  </select>
-                </div>
-
-                {/* Status Filter */}
-                <div className="cv-select-wrap">
-                  <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
-                  <select
-                    className="cv-native-select cv-select-with-lead"
-                    value={liveStatusFilter}
-                    onChange={(e) => setLiveStatusFilter(e.target.value)}
-                  >
-                    <option value="">All Statuses</option>
-                    <option value="scheduled">Scheduled</option>
-                    <option value="in_progress">Live Now (In Progress)</option>
-                    <option value="completed">Completed</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
-                </div>
-
-                {/* Access Level Filter */}
-                <div className="cv-select-wrap">
-                  <Shield size={13} className="cv-select-lead-icon cv-lead-amber" />
-                  <select
-                    className="cv-native-select cv-select-with-lead"
-                    value={liveAccessFilter}
-                    onChange={(e) => setLiveAccessFilter(e.target.value)}
-                  >
-                    <option value="">All Access Levels</option>
-                    <option value="0">Public (All Students)</option>
-                    <option value="1">Restricted Access</option>
-                  </select>
-                </div>
-
-                {/* Reset button if active filters */}
-                {(liveSearch || liveStatusFilter || liveTimeFilter || liveTeacherFilter || liveAccessFilter !== "") && (
-                  <button
-                    type="button"
-                    className="cv-btn-secondary"
-                    style={{ padding: "0 12px", height: "40px", fontSize: "12px" }}
-                    onClick={() => {
-                      setLiveSearch("");
-                      setLiveStatusFilter("");
-                      setLiveTimeFilter("");
-                      setLiveTeacherFilter("");
-                      setLiveAccessFilter("");
-                    }}
-                  >
-                    <X size={13} /> Reset
-                  </button>
-                )}
-
-                {/* Refresh button */}
-                <button
-                  type="button"
-                  className={`cv-btn-icon-refresh ${liveLoading ? "cv-spinning" : ""}`}
-                  onClick={fetchLiveClasses}
-                  title="Refresh live classes table"
-                >
-                  <RotateCw size={16} />
-                </button>
               </div>
             </div>
 
@@ -1690,20 +2095,20 @@ const LiveClassesHub = () => {
                 <div className="cv-legend-container">
                   <span className="cv-legend-title">STATUS:</span>
                   <span className="cv-legend-item">
-                    <span className="cv-legend-dot cv-legend-dot-active" /> Live Now
+                    <span className="cv-legend-dot" style={{ background: "#dc2626", boxShadow: "0 0 0 2px rgba(220, 38, 38, 0.2)" }} /> Live Now
                   </span>
                   <span className="cv-legend-item">
-                    <span className="cv-legend-dot" style={{ background: "#2563eb" }} /> Scheduled
+                    <span className="cv-legend-dot" style={{ background: "#d97706" }} /> Scheduled
                   </span>
                   <span className="cv-legend-item">
-                    <span className="cv-legend-dot" style={{ background: "#94a3b8" }} /> Completed
+                    <span className="cv-legend-dot" style={{ background: "#059669" }} /> Completed
                   </span>
                   <span className="cv-legend-item">
-                    <span className="cv-legend-dot cv-legend-dot-disabled" /> Cancelled
+                    <span className="cv-legend-dot" style={{ background: "#64748b" }} /> Cancelled
                   </span>
                 </div>
                 <div className="cv-table-total-count">
-                  Total: <b>{liveClasses.length}</b> live classes
+                  Total: <b>{filteredLiveClasses.length}</b> live classes
                 </div>
               </div>
 
@@ -1715,10 +2120,10 @@ const LiveClassesHub = () => {
                         <input
                           type="checkbox"
                           className="cv-checkbox"
-                          checked={liveClasses.length > 0 && selectedLiveIds.length === liveClasses.length}
+                          checked={filteredLiveClasses.length > 0 && selectedLiveIds.length === filteredLiveClasses.length}
                           onChange={(e) => {
                             if (e.target.checked) {
-                              setSelectedLiveIds(liveClasses.map((c) => c.id));
+                              setSelectedLiveIds(filteredLiveClasses.map((c) => c.id));
                             } else {
                               setSelectedLiveIds([]);
                             }
@@ -1726,69 +2131,84 @@ const LiveClassesHub = () => {
                           aria-label="Select all classes"
                         />
                       </th>
-                      <th style={{ width: "95px" }}>
+                      <th className="cv-th-status" style={{ width: "125px" }}>
                         <span className="cv-th-content">
-                          <Radio size={12} className="cv-th-icon cv-icon-green" />
                           STATUS
                         </span>
                       </th>
-                      <th>
+                      <th className="cv-th-course-info">
                         <span className="cv-th-content">
-                          <BookOpen size={12} className="cv-th-icon cv-icon-blue" />
                           CLASS / TOPIC
                         </span>
                       </th>
-                      <th style={{ width: "160px" }}>
-                        <span className="cv-th-content">
-                          <Layers size={12} className="cv-th-icon cv-icon-indigo" />
-                          BATCH
-                        </span>
-                      </th>
-                      <th style={{ width: "135px" }}>
-                        <span className="cv-th-content">
-                          <Users size={12} className="cv-th-icon cv-icon-purple" />
-                          INSTRUCTOR
-                        </span>
-                      </th>
-                      <th style={{ width: "165px" }}>
-                        <span className="cv-th-content">
-                          <Clock size={12} className="cv-th-icon cv-icon-amber" />
-                          SCHEDULE &amp; TIME
-                        </span>
-                      </th>
-                      <th style={{ width: "135px", textAlign: "center" }}>
+                      <th className="cv-th-actions" style={{ width: "115px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <Monitor size={12} className="cv-th-icon cv-icon-blue" />
-                          LIVE ACCESS
-                        </span>
-                      </th>
-                      <th style={{ width: "110px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <Sparkles size={12} className="cv-th-icon cv-icon-rose" />
                           ACTIONS
                         </span>
                       </th>
+                      <th className="cv-th-package" style={{ width: "165px" , textAlign: "center"}}>
+                        <span className="cv-th-content"style={{ justifyContent: "center" }}>
+                          BATCH
+                        </span>
+                      </th>
+                      <th className="cv-th-faculty" style={{ width: "140px", }}>
+                        <span className="cv-th-content">
+                          INSTRUCTOR
+                        </span>
+                      </th>
+                      <th className="cv-th-created" style={{ width: "170px" }}>
+                        <span className="cv-th-content">
+                          SCHEDULE &amp; TIME
+                        </span>
+                      </th>
+                      <th className="cv-th-mode" style={{ width: "140px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          LIVE ACCESS
+                        </span>
+                      </th>
+                      
                     </tr>
                   </thead>
                   <tbody>
                     {liveLoading ? (
                       <tr>
-                        <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                          <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-                            <RotateCw size={16} className="cv-spinning" /> Loading live classes...
+                        <td colSpan={8} className="cv-loading-cell">
+                          <div className="cv-skeleton-loader">
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
                           </div>
                         </td>
                       </tr>
-                    ) : liveClasses.length === 0 ? (
+                    ) : filteredLiveClasses.length === 0 ? (
                       <tr>
-                        <td colSpan={8} style={{ textAlign: "center", padding: "45px", color: "#94a3b8" }}>
-                          No live classes found matching the criteria. Click "+ Create Live Class" to initialize.
+                        <td colSpan={8} className="cv-empty-cell">
+                          <div className="cv-empty-state">
+                            <div className="cv-empty-icon-wrapper">
+                              <Video size={36} className="cv-empty-icon" />
+                            </div>
+                            <h4>No Live Classes Found</h4>
+                            <p>Try adjusting your search keywords or filter criteria.</p>
+                            {(liveSearch || liveStatusFilter || liveTimeFilter || liveTeacherFilter || liveAccessFilter || liveBatchFilter) && (
+                              <button
+                                type="button"
+                                className="cv-btn-reset-filters"
+                                onClick={handleRefreshLiveClasses}
+                              >
+                                <RotateCw size={13} />
+                                <span>Reset All Filters</span>
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ) : (
-                      liveClasses.map((row) => {
-                        const isLive = row.status === "in_progress";
-                        const isScheduled = row.status === "scheduled";
+                      paginatedLiveClasses.map((row) => {
+                        const isSelected = selectedLiveIds.includes(row.id);
+                        const isLive = row.status === "in_progress" || row.status === "started" || row.status === "live";
+                        const isScheduled = (row.status || "scheduled") === "scheduled";
                         const isCompleted = row.status === "completed";
                         const { batchList, batchName, courseName } = getBatchAndCourse(row);
 
@@ -1805,25 +2225,25 @@ const LiveClassesHub = () => {
                           : "-";
 
                         return (
-                          <tr key={row.id}>
-                            <td className="cv-th-select" style={{ position: "relative" }}>
+                          <tr key={row.id} className={isSelected ? "cv-row-selected" : ""}>
+                            <td className="cv-td-select" style={{ position: "relative" }}>
                               <span
                                 className="cv-row-status-strip"
                                 style={{
                                   backgroundColor: isLive
-                                    ? "#10b981"
+                                    ? "#dc2626"
                                     : isScheduled
-                                    ? "#3b82f6"
+                                    ? "#d97706"
                                     : isCompleted
-                                    ? "#94a3b8"
-                                    : "#ef4444",
+                                    ? "#059669"
+                                    : "#64748b",
                                 }}
                                 title={`Status: ${row.status || "scheduled"}`}
                               />
                               <input
                                 type="checkbox"
                                 className="cv-checkbox"
-                                checked={selectedLiveIds.includes(row.id)}
+                                checked={isSelected}
                                 onChange={(e) => {
                                   if (e.target.checked) {
                                     setSelectedLiveIds((prev) => [...prev, row.id]);
@@ -1834,90 +2254,162 @@ const LiveClassesHub = () => {
                               />
                             </td>
 
-                            {/* Status with precise interactive micro-badge */}
-                            <td style={{ width: "95px" }}>
-                              <select
-                                className={`cv-live-status-select ${
-                                  isLive
-                                    ? "cv-status-live-now"
-                                    : isScheduled
-                                    ? "cv-status-scheduled-val"
-                                    : isCompleted
-                                    ? "cv-status-completed-val"
-                                    : "cv-status-cancelled-val"
-                                }`}
-                                value={row.status || "scheduled"}
-                                onChange={(e) => handleStatusChange(row, e.target.value)}
-                                title="Change class status"
-                              >
-                                <option value="scheduled">Scheduled</option>
-                                <option value="in_progress">Live Now</option>
-                                <option value="completed">Completed</option>
-                                <option value="cancelled">Cancelled</option>
-                              </select>
+                            {/* Status: Powered by React Select only */}
+                            <td className="cv-td-status" style={{ width: "125px", minWidth: "125px" }}>
+                              <Select
+                                styles={tableStatusSelectStyles}
+                                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                                isSearchable={false}
+                                options={LIVE_STATUS_OPTIONS}
+                                value={
+                                  LIVE_STATUS_OPTIONS.find((o) => o.value === row.status) ||
+                                  LIVE_STATUS_OPTIONS.find((o) => o.value === (row.status === "started" || row.status === "live" ? "in_progress" : "scheduled")) ||
+                                  LIVE_STATUS_OPTIONS[1]
+                                }
+                                onChange={(opt) => opt && handleStatusChange(row, opt.value)}
+                                formatOptionLabel={(option) => (
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                    <span
+                                      style={{
+                                        width: "7px",
+                                        height: "7px",
+                                        borderRadius: "50%",
+                                        backgroundColor: option.color,
+                                        display: "inline-block",
+                                        flexShrink: 0,
+                                      }}
+                                    />
+                                    <span style={{ color: option.color, fontWeight: 700, fontSize: "11px" }}>
+                                      {option.label}
+                                    </span>
+                                  </div>
+                                )}
+                              />
                             </td>
 
                             {/* Class Details & Document Indicator */}
-                            <td>
-                              <div style={{ fontWeight: 700, fontSize: "13px", color: "#0f172a", lineHeight: 1.3 }}>
-                                {row.title}
-                              </div>
-                              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "3px", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                                <span>Session: <b>{row.session_id}</b></span>
-                                {Boolean(row.is_restricted) && (
-                                  <span className="cv-tag-restricted-badge">
-                                    <Shield size={9} /> Restricted
+                            <td className="cv-td-course-info">
+                              <div className="cv-course-info-wrap">
+                                <div className="cv-course-details">
+                                  <span
+                                    className="cv-course-name"
+                                    title={row.title}
+                                    style={{ display: "inline-flex", alignItems: "baseline", gap: 3 }}
+                                  >
+                                    {row.title}
+                                    <sup
+                                      className={`cv-status-sup ${
+                                        isLive
+                                          ? "cv-sup-active"
+                                          : isScheduled
+                                          ? "cv-sup-scheduled"
+                                          : "cv-sup-inactive"
+                                      }`}
+                                    >
+                                      {isLive ? "Live" : isScheduled ? "Scheduled" : isCompleted ? "Completed" : "Cancelled"}
+                                    </sup>
                                   </span>
-                                )}
-                                {row.document_url && (
-                                  <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                                    <a
-                                      href={
-                                        row.document_url.startsWith("http")
-                                          ? row.document_url
-                                          : `${API_BASE.replace(/\/api\/?$/, "")}${row.document_url}`
-                                      }
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="cv-doc-attached-tag"
-                                      title="Open and view attached document"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      <FileText size={10} /> Doc Attached
-                                    </a>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        const fullUrl = row.document_url.startsWith("http")
-                                          ? row.document_url
-                                          : `${window.location.origin}${row.document_url.startsWith("/") ? "" : "/"}${row.document_url}`;
-                                        handleCopy(fullUrl, "Sharable Document URL");
-                                      }}
-                                      title="Copy public link to share across WhatsApp, WhiteboardZone or other sites"
-                                      style={{
-                                        background: "#eff6ff",
-                                        border: "1px solid #bfdbfe",
-                                        borderRadius: "4px",
-                                        padding: "2px 6px",
-                                        cursor: "pointer",
-                                        color: "#2563eb",
-                                        display: "inline-flex",
-                                        alignItems: "center",
-                                        gap: "3px",
-                                        fontSize: "10.5px",
-                                        fontWeight: 600,
-                                      }}
-                                    >
-                                      <Copy size={9} /> Copy Link
-                                    </button>
+                                  <div
+                                    className="cv-course-meta"
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "6px",
+                                      flexWrap: "wrap",
+                                      marginTop: "3px",
+                                    }}
+                                  >
+                                    <span className="cv-meta-item">
+                                      <b>Session ID:</b> #{row.session_id}
+                                    </span>
+                                    {Boolean(row.is_restricted) && (
+                                      <span className="cv-tag-restricted-badge">
+                                        <Shield size={9} /> Restricted
+                                      </span>
+                                    )}
+                                    {row.document_url && (
+                                      <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                        <a
+                                          href={
+                                            row.document_url.startsWith("http")
+                                              ? row.document_url
+                                              : `${API_BASE.replace(/\/api\/?$/, "")}${row.document_url}`
+                                          }
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="cv-doc-attached-tag"
+                                          title="Open and view attached document"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          <FileText size={10} /> Doc Attached
+                                        </a>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            const fullUrl = row.document_url.startsWith("http")
+                                              ? row.document_url
+                                              : `${window.location.origin}${row.document_url.startsWith("/") ? "" : "/"}${row.document_url}`;
+                                            handleCopy(fullUrl, "Sharable Document URL");
+                                          }}
+                                          title="Copy public link to share across WhatsApp, WhiteboardZone or other sites"
+                                          style={{
+                                            background: "#eff6ff",
+                                            border: "1px solid #bfdbfe",
+                                            borderRadius: "4px",
+                                            padding: "2px 6px",
+                                            cursor: "pointer",
+                                            color: "#2563eb",
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: "3px",
+                                            fontSize: "10.5px",
+                                            fontWeight: 600,
+                                          }}
+                                        >
+                                          <Copy size={9} /> Copy Link
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
-                                )}
+                                </div>
                               </div>
                             </td>
 
-                            {/* Batch Column with Multi-Batch Badges & IDs (Compact Single-Row) */}
-                            <td style={{ minWidth: "160px" }}>
+                              {/* Action Buttons: Report, Edit, Delete */}
+                            <td className="cv-td-actions" style={{ textAlign: "center", width: "115px" }}>
+                              <div className="cv-actions-row" style={{ justifyContent: "center", gap: "5px" }}>
+                                    <button
+                                  type="button"
+                                  className="cv-action-btn cv-action-edit"
+                                  onClick={() => handleEditLiveClass(row)}
+                                  title="Edit Live Class"
+                                >
+                                  <Pencil size={15} />
+                                </button>
+                                
+                                <button
+                                  type="button"
+                                  className="cv-action-btn cv-action-report"
+                                  onClick={() => openClassReport(row)}
+                                  title="View Class Report, Attendance & Details"
+                                >
+                                  <FileBarChart2 size={15} />
+                                </button>
+                            
+                                <button
+                                  type="button"
+                                  className="cv-action-btn cv-action-delete"
+                                  onClick={() => handleDeleteLiveClass(row)}
+                                  title="Delete Live Class"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
+                            </td>
+
+                            {/* Batch Column with Multi-Batch Badges & IDs */}
+                            <td className="cv-td-package" style={{ minWidth: "160px" }}>
                               {batchList.length === 0 ? (
                                 <span style={{ color: "#94a3b8", fontSize: "11px", fontStyle: "italic" }}>No batch</span>
                               ) : (
@@ -1939,9 +2431,9 @@ const LiveClassesHub = () => {
                                     return (
                                       <div
                                         className="cv-batch-chip"
-                                        style={{ maxWidth: batchList.length > 1 ? "115px" : "155px" }}
+                                        style={{ maxWidth: batchList.length > 1 ? "120px" : "160px" }}
                                       >
-                                        <Users size={10} style={{ color: "#6366f1", flexShrink: 0 }} />
+                                        <Users size={11} style={{ color: "#6366f1", flexShrink: 0 }} />
                                         {firstBId && <span style={{ fontWeight: 700, color: "#4f46e5", fontSize: "10.5px" }}>#{firstBId}</span>}
                                         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                           {getShortBatchName(firstBn)}
@@ -1971,15 +2463,15 @@ const LiveClassesHub = () => {
                             </td>
 
                             {/* Staff Instructor */}
-                            <td style={{ width: "135px" }}>
-                              <div style={{ fontWeight: 600, color: "#1e293b", fontSize: "12.5px" }}>{row.crm_teacher_id}</div>
+                            <td className="cv-td-faculty" style={{ width: "140px" }}>
+                              <div style={{ fontWeight: 600, color: "#1e293b", fontSize: "13px" }}>{getInstructorName(row, batchList)}</div>
                               <div style={{ fontSize: "11px", color: "#64748b" }}>Faculty Mentor</div>
                             </td>
 
                             {/* Scheduled Time & Duration */}
-                            <td style={{ width: "165px", whiteSpace: "nowrap" }}>
-                              <div style={{ fontSize: "12px", color: "#334155", fontWeight: 500, whiteSpace: "nowrap" }}>
-                                <Clock size={11} style={{ display: "inline", marginRight: "4px", color: "#2563eb", verticalAlign: "middle" }} />
+                            <td className="cv-td-created" style={{ width: "170px", whiteSpace: "nowrap" }}>
+                              <div style={{ fontSize: "12.5px", color: "#334155", fontWeight: 600, whiteSpace: "nowrap" }}>
+                                <Clock size={12} style={{ display: "inline", marginRight: "4px", color: "#2563eb", verticalAlign: "middle" }} />
                                 {startTimeFormatted}
                               </div>
                               <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px", whiteSpace: "nowrap" }}>
@@ -1988,7 +2480,7 @@ const LiveClassesHub = () => {
                             </td>
 
                             {/* Live Access (Teacher Host, Student Join, Recording Watch) */}
-                            <td style={{ width: "135px", textAlign: "center" }}>
+                            <td className="cv-td-mode" style={{ width: "140px", textAlign: "center" }}>
                               <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", justifyContent: "center" }}>
                                 {isCompleted ? (
                                   row.recording_url ? (
@@ -2042,35 +2534,7 @@ const LiveClassesHub = () => {
                               </div>
                             </td>
 
-                            {/* Action Buttons: Report, Edit, Delete */}
-                            <td style={{ textAlign: "center", width: "110px" }}>
-                              <div className="cv-actions-row" style={{ justifyContent: "center", gap: "5px" }}>
-                                <button
-                                  type="button"
-                                  className="cv-action-btn cv-action-report"
-                                  onClick={() => openClassReport(row)}
-                                  title="View Class Report, Attendance & Details"
-                                >
-                                  <FileBarChart2 size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="cv-action-btn cv-btn-edit"
-                                  onClick={() => handleEditLiveClass(row)}
-                                  title="Edit Live Class"
-                                >
-                                  <Pencil size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="cv-action-btn cv-btn-delete"
-                                  onClick={() => handleDeleteLiveClass(row)}
-                                  title="Delete Live Class"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            </td>
+                          
                           </tr>
                         );
                       })
@@ -2079,10 +2543,78 @@ const LiveClassesHub = () => {
                 </table>
               </div>
 
-              {/* Table Footer with Pagination matching CoursesView */}
+              {/* Table Footer with Pagination matching CoursesView & BatchDetailsView */}
               <div className="cv-table-footer">
                 <div className="cv-footer-left">
-                  Showing <b>1</b> to <b>{liveClasses.length}</b> of <b>{liveStats.total}</b> live classes
+                  <span>
+                    Showing <b>{(livePage - 1) * livePageSize + 1}</b> to{" "}
+                    <b>{Math.min(livePage * livePageSize, filteredLiveClasses.length)}</b> of{" "}
+                    <b>{filteredLiveClasses.length}</b> live classes
+                  </span>
+                  <div className="cv-page-size-selector">
+                    <span>Per page:</span>
+                    <Select
+                      styles={paginationSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={false}
+                      options={[
+                        { value: 10, label: "10" },
+                        { value: 15, label: "15" },
+                        { value: 25, label: "25" },
+                        { value: 50, label: "50" },
+                      ]}
+                      value={{ value: livePageSize, label: String(livePageSize) }}
+                      onChange={(opt) => {
+                        if (opt) {
+                          setLivePageSize(Number(opt.value));
+                          setLivePage(1);
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="cv-pagination-nav">
+                  <button
+                    type="button"
+                    className="cv-page-btn"
+                    disabled={livePage === 1}
+                    onClick={() => setLivePage((p) => Math.max(p - 1, 1))}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  {Array.from({ length: totalLivePages }, (_, i) => i + 1)
+                    .filter(
+                      (p) =>
+                        p === 1 ||
+                        p === totalLivePages ||
+                        Math.abs(p - livePage) <= 1
+                    )
+                    .map((p, idx, arr) => {
+                      const prev = arr[idx - 1];
+                      return (
+                        <div key={p} style={{ display: "inline-flex", alignItems: "center" }}>
+                          {prev && p - prev > 1 && (
+                            <span className="cv-page-ellipsis">...</span>
+                          )}
+                          <button
+                            type="button"
+                            className={`cv-page-btn ${livePage === p ? "cv-page-btn-active" : ""}`}
+                            onClick={() => setLivePage(p)}
+                          >
+                            {p}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  <button
+                    type="button"
+                    className="cv-page-btn"
+                    disabled={livePage === totalLivePages}
+                    onClick={() => setLivePage((p) => Math.min(p + 1, totalLivePages))}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
                 </div>
               </div>
             </div>
@@ -2160,9 +2692,82 @@ const LiveClassesHub = () => {
               </div>
             </div>
 
-            {/* Filter & Search Toolbar matching CoursesView */}
+            {/* Filter & Search Toolbar matching CoursesView & BatchDetailsView */}
             <div className="cv-toolbar-card">
-              {/* Left: Search box */}
+              {/* Left: Controls & Filters using React Select */}
+              <div className="cv-controls-group">
+                <div className="cv-select-wrap">
+                  <BookOpen size={13} className="cv-select-lead-icon cv-lead-blue" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                    isSearchable={false}
+                    options={[
+                      { value: "", label: "All Subjects" },
+                      { value: "Design Aptitude", label: "Design Aptitude" },
+                      { value: "Creative Ability", label: "Creative Ability" },
+                      { value: "General Awareness", label: "General Awareness" },
+                      { value: "Fashion Illustration", label: "Fashion Illustration" },
+                      { value: "Architecture Aptitude", label: "Architecture Aptitude" },
+                    ]}
+                    value={{
+                      value: lectureSubjectFilter,
+                      label: lectureSubjectFilter || "All Subjects",
+                    }}
+                    onChange={(opt) => setLectureSubjectFilter(opt ? opt.value : "")}
+                  />
+                </div>
+
+                <div className="cv-select-wrap">
+                  <Layers size={13} className="cv-select-lead-icon cv-lead-indigo" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                    isSearchable={true}
+                    options={[
+                      { value: "", label: "All Batches" },
+                      ...batches.map((b) => {
+                        const bId = b.ID || b.batch_id || "";
+                        return {
+                          value: b.batchname || b.name,
+                          label: `${b.batchname || b.name}${bId ? ` (#${bId})` : ""}`,
+                        };
+                      }),
+                    ]}
+                    value={{
+                      value: lectureBatchFilter,
+                      label: lectureBatchFilter || "All Batches",
+                    }}
+                    onChange={(opt) => setLectureBatchFilter(opt ? opt.value : "")}
+                  />
+                </div>
+
+                {(lectureSearch || lectureSubjectFilter || lectureBatchFilter) && (
+                  <button
+                    type="button"
+                    className="cv-btn-secondary"
+                    style={{ padding: "0 12px", height: "40px", fontSize: "12px", borderRadius: "8px" }}
+                    onClick={() => {
+                      setLectureSearch("");
+                      setLectureSubjectFilter("");
+                      setLectureBatchFilter("");
+                    }}
+                  >
+                    <X size={13} /> Reset
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className={`cv-btn-icon-refresh ${lecturesLoading ? "cv-spinning" : ""}`}
+                  onClick={fetchLectures}
+                  title="Refresh lectures table"
+                >
+                  <RotateCw size={16} />
+                </button>
+              </div>
+
+              {/* Right: Search box */}
               <div className="cv-search-container">
                 <Search size={16} className="cv-search-magnifier" />
                 <input
@@ -2184,68 +2789,6 @@ const LiveClassesHub = () => {
                 ) : (
                   <span className="cv-search-badge">Search</span>
                 )}
-              </div>
-
-              {/* Right: Controls & Filters */}
-              <div className="cv-controls-group">
-                <div className="cv-select-wrap">
-                  <BookOpen size={13} className="cv-select-lead-icon cv-lead-blue" />
-                  <select
-                    className="cv-native-select cv-select-with-lead"
-                    value={lectureSubjectFilter}
-                    onChange={(e) => setLectureSubjectFilter(e.target.value)}
-                  >
-                    <option value="">All Subjects</option>
-                    <option value="Design Aptitude">Design Aptitude</option>
-                    <option value="Creative Ability">Creative Ability</option>
-                    <option value="General Awareness">General Awareness</option>
-                    <option value="Fashion Illustration">Fashion Illustration</option>
-                    <option value="Architecture Aptitude">Architecture Aptitude</option>
-                  </select>
-                </div>
-
-                <div className="cv-select-wrap">
-                  <Layers size={13} className="cv-select-lead-icon cv-lead-indigo" />
-                  <select
-                    className="cv-native-select cv-select-with-lead"
-                    value={lectureBatchFilter}
-                    onChange={(e) => setLectureBatchFilter(e.target.value)}
-                  >
-                    <option value="">All Batches</option>
-                    {batches.map((b) => {
-                      const bId = b.ID || b.batch_id || "";
-                      return (
-                        <option key={b.ID || b.id || b.batchname || b.name} value={b.batchname || b.name}>
-                          {b.batchname || b.name} {bId ? `(ID: #${bId})` : ""}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-
-                {(lectureSearch || lectureSubjectFilter || lectureBatchFilter) && (
-                  <button
-                    type="button"
-                    className="cv-btn-secondary"
-                    style={{ padding: "0 12px", height: "40px", fontSize: "12px" }}
-                    onClick={() => {
-                      setLectureSearch("");
-                      setLectureSubjectFilter("");
-                      setLectureBatchFilter("");
-                    }}
-                  >
-                    <X size={13} /> Reset
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  className={`cv-btn-icon-refresh ${lecturesLoading ? "cv-spinning" : ""}`}
-                  onClick={fetchLectures}
-                  title="Refresh lectures table"
-                >
-                  <RotateCw size={16} />
-                </button>
               </div>
             </div>
 
@@ -2571,37 +3114,50 @@ const LiveClassesHub = () => {
                   <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">Course / Stream</label>
-                      <select
-                        className="cv-form-control"
-                        value={liveFormData.crm_class_id}
-                        onChange={(e) => setLiveFormData({ ...liveFormData, crm_class_id: e.target.value })}
-                      >
-                        <option value="">Select Course (Optional)</option>
-                        {courses.map((c) => (
-                          <option key={c.ID || c.id || c.coursename || c.name} value={c.coursename || c.name}>
-                            {c.coursename || c.name}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        styles={modalFormSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={true}
+                        options={[
+                          { value: "", label: "Select Course (Optional)" },
+                          ...courses.map((c) => ({
+                            value: c.coursename || c.name,
+                            label: c.coursename || c.name,
+                          })),
+                        ]}
+                        value={{
+                          value: liveFormData.crm_class_id,
+                          label: liveFormData.crm_class_id || "Select Course (Optional)",
+                        }}
+                        onChange={(opt) =>
+                          setLiveFormData({ ...liveFormData, crm_class_id: opt ? opt.value : "" })
+                        }
+                      />
                     </div>
 
                     <div className="cv-form-group">
                       <label className="cv-form-label">
                         Staff Instructor <span className="cv-req">*</span>
                       </label>
-                      <select
-                        className="cv-form-control"
-                        value={liveFormData.crm_teacher_id}
-                        onChange={(e) => setLiveFormData({ ...liveFormData, crm_teacher_id: e.target.value })}
-                        required
-                      >
-                        <option value="">Select Instructor</option>
-                        {instructors.map((ins) => (
-                          <option key={ins.id || ins.name} value={ins.name}>
-                            {ins.name} {ins.designation ? `(${ins.designation})` : ""}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        styles={modalFormSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={true}
+                        options={[
+                          { value: "", label: "Select Instructor" },
+                          ...instructors.map((ins) => ({
+                            value: ins.name,
+                            label: `${ins.name}${ins.designation ? ` (${ins.designation})` : ""}`,
+                          })),
+                        ]}
+                        value={{
+                          value: liveFormData.crm_teacher_id,
+                          label: liveFormData.crm_teacher_id || "Select Instructor",
+                        }}
+                        onChange={(opt) =>
+                          setLiveFormData({ ...liveFormData, crm_teacher_id: opt ? opt.value : "" })
+                        }
+                      />
                     </div>
                   </div>
 
@@ -2836,29 +3392,58 @@ const LiveClassesHub = () => {
 
                     <div className="cv-form-group">
                       <label className="cv-form-label">Access Restriction</label>
-                      <select
-                        className="cv-form-control"
-                        value={liveFormData.is_restricted}
-                        onChange={(e) => setLiveFormData({ ...liveFormData, is_restricted: Number(e.target.value) })}
-                      >
-                        <option value={0}>Public (All Enrolled Students)</option>
-                        <option value={1}>Restricted (Invited Only)</option>
-                      </select>
+                      <Select
+                        styles={modalFormSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={false}
+                        options={[
+                          { value: 0, label: "Public (All Enrolled Students)" },
+                          { value: 1, label: "Restricted (Invited Only)" },
+                        ]}
+                        value={{
+                          value: Number(liveFormData.is_restricted),
+                          label:
+                            Number(liveFormData.is_restricted) === 1
+                              ? "Restricted (Invited Only)"
+                              : "Public (All Enrolled Students)",
+                        }}
+                        onChange={(opt) =>
+                          setLiveFormData({
+                            ...liveFormData,
+                            is_restricted: opt ? Number(opt.value) : 0,
+                          })
+                        }
+                      />
                     </div>
                   </div>
 
                   <div className="cv-form-group">
                     <label className="cv-form-label">Class Status</label>
-                    <select
-                      className="cv-form-control"
-                      value={liveFormData.status}
-                      onChange={(e) => setLiveFormData({ ...liveFormData, status: e.target.value })}
-                    >
-                      <option value="scheduled">Scheduled</option>
-                      <option value="in_progress">Live Now (In Progress)</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
+                    <Select
+                      styles={modalFormSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={false}
+                      options={[
+                        { value: "scheduled", label: "Scheduled" },
+                        { value: "in_progress", label: "Live Now (In Progress)" },
+                        { value: "completed", label: "Completed" },
+                        { value: "cancelled", label: "Cancelled" },
+                      ]}
+                      value={{
+                        value: liveFormData.status,
+                        label:
+                          liveFormData.status === "in_progress"
+                            ? "Live Now (In Progress)"
+                            : liveFormData.status === "completed"
+                            ? "Completed"
+                            : liveFormData.status === "cancelled"
+                            ? "Cancelled"
+                            : "Scheduled",
+                      }}
+                      onChange={(opt) =>
+                        setLiveFormData({ ...liveFormData, status: opt ? opt.value : "scheduled" })
+                      }
+                    />
                   </div>
 
                   {/* Capabilities Toggles */}
@@ -3102,18 +3687,22 @@ const LiveClassesHub = () => {
 
                   <div className="cv-form-group">
                     <label className="cv-form-label">Assigned Staff Instructor</label>
-                    <select
-                      className="cv-form-control"
-                      value={studentFormData.crm_teacher_id}
-                      onChange={(e) => setStudentFormData({ ...studentFormData, crm_teacher_id: e.target.value })}
-                    >
-                      <option value="">Select Instructor</option>
-                      {instructors.map((ins) => (
-                        <option key={ins.id} value={ins.name}>
-                          {ins.name}
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      styles={modalFormSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={true}
+                      options={[
+                        { value: "", label: "Select Instructor" },
+                        ...instructors.map((ins) => ({ value: ins.name, label: ins.name })),
+                      ]}
+                      value={{
+                        value: studentFormData.crm_teacher_id,
+                        label: studentFormData.crm_teacher_id || "Select Instructor",
+                      }}
+                      onChange={(opt) =>
+                        setStudentFormData({ ...studentFormData, crm_teacher_id: opt ? opt.value : "" })
+                      }
+                    />
                   </div>
 
                   <div className="cv-form-group">
@@ -3129,14 +3718,22 @@ const LiveClassesHub = () => {
 
                   <div className="cv-form-group">
                     <label className="cv-form-label">Status</label>
-                    <select
-                      className="cv-form-control"
-                      value={studentFormData.status}
-                      onChange={(e) => setStudentFormData({ ...studentFormData, status: Number(e.target.value) })}
-                    >
-                      <option value={1}>Active</option>
-                      <option value={0}>Inactive</option>
-                    </select>
+                    <Select
+                      styles={modalFormSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={false}
+                      options={[
+                        { value: 1, label: "Active" },
+                        { value: 0, label: "Inactive" },
+                      ]}
+                      value={{
+                        value: Number(studentFormData.status),
+                        label: Number(studentFormData.status) === 1 ? "Active" : "Inactive",
+                      }}
+                      onChange={(opt) =>
+                        setStudentFormData({ ...studentFormData, status: opt ? Number(opt.value) : 1 })
+                      }
+                    />
                   </div>
                 </div>
 
@@ -3795,7 +4392,7 @@ const LiveClassesHub = () => {
                       <span>•</span>
                       <span>Class ID: #{reportClass.id}</span>
                       <span>•</span>
-                      <span>Instructor: <b style={{ color: "#1e293b" }}>{reportClass.crm_teacher_id || "Faculty Assigned"}</b></span>
+                      <span>Instructor: <b style={{ color: "#1e293b" }}>{getInstructorName(reportClass, reportClass.batchList || [])}</b></span>
                     </div>
                   </div>
                   <button
@@ -4048,25 +4645,25 @@ const LiveClassesHub = () => {
                       {/* Controls: Batch Filter + Search + EXPORT CSV BUTTON */}
                       <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                         {assignedBatchesList.length > 1 && (
-                          <select
-                            value={reportBatchFilter}
-                            onChange={(e) => setReportBatchFilter(e.target.value)}
-                            style={{
-                              fontSize: "12px",
-                              padding: "5px 8px",
-                              borderRadius: "6px",
-                              border: "1px solid #cbd5e1",
-                              background: "#ffffff",
-                              color: "#334155",
-                              outline: "none",
-                            }}
-                          >
-                            <option value="all">All Batches</option>
-                            {assignedBatchesList.map((bn, idx) => {
-                              const name = typeof bn === "string" ? bn : bn.batchname || bn.name;
-                              return <option key={idx} value={name}>{name}</option>;
-                            })}
-                          </select>
+                          <div style={{ minWidth: "150px" }}>
+                            <Select
+                              styles={drawerSelectStyles}
+                              menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                              isSearchable={false}
+                              options={[
+                                { value: "all", label: "All Batches" },
+                                ...assignedBatchesList.map((bn) => {
+                                  const name = typeof bn === "string" ? bn : bn.batchname || bn.name;
+                                  return { value: name, label: name };
+                                }),
+                              ]}
+                              value={{
+                                value: reportBatchFilter,
+                                label: reportBatchFilter === "all" ? "All Batches" : reportBatchFilter,
+                              }}
+                              onChange={(opt) => setReportBatchFilter(opt ? opt.value : "all")}
+                            />
+                          </div>
                         )}
 
                         <div style={{ position: "relative", width: "170px" }}>

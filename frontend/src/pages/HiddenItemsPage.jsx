@@ -18,6 +18,7 @@ import {
   HelpCircle,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
@@ -28,6 +29,7 @@ import {
   showError,
   showToast,
 } from "../utils/sweetalert";
+import { formatDateTime } from "../utils/dateUtils";
 import "./HiddenItemsPage.css";
 
 const escapeHtml = (str) =>
@@ -72,18 +74,29 @@ const PERMANENT_DELETE_CONFIG = {
     singleApi: (id) => crmAPI.permanentDeleteStudent(id),
     bulkApi: (ids) => crmAPI.bulkPermanentDeleteStudents(ids),
   },
+  admissions: {
+    singular: "Admission",
+    plural: "admission(s)",
+    getName: (a) => a.admission_no || a.course || `Admission #${a.ID || a.id}`,
+    singleWarning:
+      "this specific admission enrollment and course linkage (student profile is preserved)",
+    bulkWarning:
+      "these specific admission enrollments and course linkages (student profiles are preserved)",
+    singleApi: (id) => crmAPI.permanentDeleteAdmission(id),
+    bulkApi: (ids) => crmAPI.bulkPermanentDeleteAdmissions(ids),
+  },
 };
 
 const HiddenItemsPage = () => {
   const [searchParams] = useSearchParams();
   const queryTab = searchParams.get("tab");
   const [activeTab, setActiveTab] = useState(
-    queryTab && ["courses", "batches", "students"].includes(queryTab) ? queryTab : "courses"
+    queryTab && ["courses", "batches", "students", "admissions"].includes(queryTab) ? queryTab : "courses"
   );
 
   useEffect(() => {
     const currentTab = searchParams.get("tab");
-    if (currentTab && ["courses", "batches", "students"].includes(currentTab)) {
+    if (currentTab && ["courses", "batches", "students", "admissions"].includes(currentTab)) {
       setActiveTab(currentTab);
     }
   }, [searchParams]);
@@ -97,11 +110,13 @@ const HiddenItemsPage = () => {
     hiddenCourses: 0,
     hiddenBatches: 0,
     hiddenStudents: 0,
+    hiddenAdmissions: 0,
     totalHidden: 0,
   });
   const [hiddenCourses, setHiddenCourses] = useState([]);
   const [hiddenBatches, setHiddenBatches] = useState([]);
   const [hiddenStudents, setHiddenStudents] = useState([]);
+  const [hiddenAdmissions, setHiddenAdmissions] = useState([]);
 
   // Fetch all hidden items
   const fetchHiddenData = async (isManualRefresh = false) => {
@@ -116,6 +131,7 @@ const HiddenItemsPage = () => {
         setHiddenCourses(data.hiddenCourses || []);
         setHiddenBatches(data.hiddenBatches || []);
         setHiddenStudents(data.hiddenStudents || []);
+        setHiddenAdmissions(data.admissions || data.hiddenAdmissions || []);
       }
     } catch (err) {
       console.error("Error fetching hidden items:", err);
@@ -177,6 +193,24 @@ const HiddenItemsPage = () => {
         (s.batchname || "").toLowerCase().includes(q)
     );
   }, [hiddenStudents, search]);
+
+  const filteredAdmissions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return hiddenAdmissions;
+    return hiddenAdmissions.filter(
+      (a) =>
+        String(a.ID || a.id).includes(q) ||
+        (a.admission_no || "").toLowerCase().includes(q) ||
+        (a.student_name || "").toLowerCase().includes(q) ||
+        (a.student_profile_name || "").toLowerCase().includes(q) ||
+        (a.student_code || "").toLowerCase().includes(q) ||
+        (a.email || "").toLowerCase().includes(q) ||
+        (a.contact || "").includes(q) ||
+        (a.course || "").toLowerCase().includes(q) ||
+        (a.batch_name || "").toLowerCase().includes(q) ||
+        (a.branchname || "").toLowerCase().includes(q)
+    );
+  }, [hiddenAdmissions, search]);
 
   // Selection toggle
   const handleSelectAll = (e, currentList) => {
@@ -313,6 +347,47 @@ const HiddenItemsPage = () => {
     }
   };
 
+  // Restore Single Admission
+  const handleRestoreAdmission = async (adm) => {
+    const admissionId = adm.ID || adm.id;
+    const confirmed = await showUnhideConfirm({
+      entityType: "admission",
+      entityName: adm.admission_no || adm.course || `Admission #${admissionId}`,
+    });
+    if (!confirmed) return;
+
+    try {
+      await crmAPI.unhideAdmission(admissionId);
+      showSuccess("Admission restored successfully.");
+      fetchHiddenData();
+      setSelectedIds((prev) => prev.filter((id) => id !== admissionId));
+    } catch (err) {
+      console.error("Error restoring admission:", err);
+      showError("Failed to restore admission.");
+    }
+  };
+
+  // Bulk Restore Admissions
+  const handleBulkRestoreAdmissions = async () => {
+    if (selectedIds.length === 0) return;
+    const confirmed = await showUnhideConfirm({
+      entityType: "admission",
+      count: selectedIds.length,
+      isBulk: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await crmAPI.bulkUnhideAdmissions(selectedIds);
+      showSuccess("Selected admissions restored successfully.");
+      setSelectedIds([]);
+      fetchHiddenData();
+    } catch (err) {
+      console.error("Error bulk restoring admissions:", err);
+      showError("Failed to restore selected admissions.");
+    }
+  };
+
   const [deletingKey, setDeletingKey] = useState(null);
 
   const handlePermanentDelete = async (entityKey, item) => {
@@ -388,22 +463,7 @@ const HiddenItemsPage = () => {
     return `₹${Number(val).toLocaleString("en-IN")}`;
   };
 
-  const formatDate = (dateStr) => {
-    if (!dateStr) return "—";
-    try {
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return dateStr;
-      return d.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } catch {
-      return dateStr;
-    }
-  };
+  const formatDate = (dateStr) => formatDateTime(dateStr);
 
   return (
     <AdminLayout>
@@ -417,7 +477,7 @@ const HiddenItemsPage = () => {
             <div>
               <h1 className="hic-title">Hidden Items Console</h1>
               <p className="hic-subtitle">
-                Centralized registry of all hidden courses, batches, and students.
+                Centralized registry of all hidden courses, batches, students, and admissions.
                 Records are safely preserved and can be restored anytime with zero data loss.
               </p>
             </div>
@@ -444,6 +504,10 @@ const HiddenItemsPage = () => {
               <Users size={14} />
               <span>Students</span>
             </Link>
+            <Link to="/admissions" className="hic-btn-action" title="Back to Admissions View">
+              <Banknote size={14} />
+              <span>Admissions</span>
+            </Link>
           </div>
         </div>
 
@@ -451,7 +515,7 @@ const HiddenItemsPage = () => {
         <div className="hic-kpi-grid">
           {/* Card 1: Hidden Courses */}
           <div
-            className={`hic-kpi-card ${activeTab === "courses" ? "active" : ""}`}
+            className={`hic-kpi-card hic-card-blue ${activeTab === "courses" ? "active" : ""}`}
             onClick={() => handleTabChange("courses")}
           >
             <div>
@@ -468,7 +532,7 @@ const HiddenItemsPage = () => {
 
           {/* Card 2: Hidden Batches */}
           <div
-            className={`hic-kpi-card ${activeTab === "batches" ? "active" : ""}`}
+            className={`hic-kpi-card hic-card-purple ${activeTab === "batches" ? "active" : ""}`}
             onClick={() => handleTabChange("batches")}
           >
             <div>
@@ -485,7 +549,7 @@ const HiddenItemsPage = () => {
 
           {/* Card 3: Hidden Students */}
           <div
-            className={`hic-kpi-card ${activeTab === "students" ? "active" : ""}`}
+            className={`hic-kpi-card hic-card-pink ${activeTab === "students" ? "active" : ""}`}
             onClick={() => handleTabChange("students")}
           >
             <div>
@@ -500,8 +564,26 @@ const HiddenItemsPage = () => {
             </div>
           </div>
 
-          {/* Card 4: Total Preserved Records */}
-          <div className="hic-kpi-card">
+          {/* Card 4: Hidden Admissions */}
+          <div
+            className={`hic-kpi-card hic-card-green ${activeTab === "admissions" ? "active" : ""}`}
+            onClick={() => handleTabChange("admissions")}
+            style={{ cursor: "pointer" }}
+          >
+            <div>
+              <span className="hic-kpi-label">Hidden Admissions</span>
+              <div className="hic-kpi-value">{stats.hiddenAdmissions || 0}</div>
+              <span className="hic-kpi-badge" style={{ background: "#dcfce7", color: "#15803d" }}>
+                <Banknote size={11} /> Archived enrollments
+              </span>
+            </div>
+            <div className="hic-kpi-icon-box" style={{ background: "#dcfce7", color: "#16a34a" }}>
+              <Banknote size={20} />
+            </div>
+          </div>
+
+          {/* Card 5: Total Preserved Records */}
+          <div className="hic-kpi-card hic-card-orange">
             <div>
               <span className="hic-kpi-label">Total Preserved</span>
               <div className="hic-kpi-value">{stats.totalHidden || 0}</div>
@@ -544,6 +626,15 @@ const HiddenItemsPage = () => {
             <span>Hidden Students</span>
             <span className="hic-tab-count">{hiddenStudents.length}</span>
           </button>
+          <button
+            type="button"
+            className={`hic-tab-btn ${activeTab === "admissions" ? "active" : ""}`}
+            onClick={() => handleTabChange("admissions")}
+          >
+            <Banknote size={16} />
+            <span>Hidden Admissions</span>
+            <span className="hic-tab-count">{hiddenAdmissions.length}</span>
+          </button>
         </div>
 
         {/* Table Card */}
@@ -559,11 +650,31 @@ const HiddenItemsPage = () => {
                     ? "Search hidden courses by name, ID..."
                     : activeTab === "batches"
                     ? "Search hidden batches by name, faculty..."
-                    : "Search hidden students by name, email, roll..."
+                    : activeTab === "students"
+                    ? "Search hidden students by name, email, roll..."
+                    : "Search hidden admissions by student, course, batch, admission no..."
                 }
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
+              {search && (
+                <button
+                  type="button"
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "#94a3b8",
+                    cursor: "pointer",
+                    padding: "2px 4px",
+                    display: "flex",
+                    alignItems: "center",
+                  }}
+                  onClick={() => setSearch("")}
+                  title="Clear search"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
 
             {/* Bulk actions banner */}
@@ -579,7 +690,9 @@ const HiddenItemsPage = () => {
                       ? handleBulkRestoreCourses
                       : activeTab === "batches"
                       ? handleBulkRestoreBatches
-                      : handleBulkRestoreStudents
+                      : activeTab === "students"
+                      ? handleBulkRestoreStudents
+                      : handleBulkRestoreAdmissions
                   }
                 >
                   <Eye size={14} />
@@ -658,6 +771,17 @@ const HiddenItemsPage = () => {
                               ? `No courses matched your query "${search}". Try clearing the search.`
                               : "All courses are active in CRM and LMS. Hiding a course from the Courses view will display it here for safe restoration."}
                           </p>
+                          {search && (
+                            <button
+                              type="button"
+                              className="hic-btn-action"
+                              style={{ marginTop: "10px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                              onClick={() => setSearch("")}
+                            >
+                              <RotateCw size={12} />
+                              <span>Reset Search</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -795,6 +919,17 @@ const HiddenItemsPage = () => {
                               ? `No batches matched your query "${search}". Try clearing the search.`
                               : "All batches are active in CRM and LMS. Hiding a batch from Batch Details will display it here for safe restoration."}
                           </p>
+                          {search && (
+                            <button
+                              type="button"
+                              className="hic-btn-action"
+                              style={{ marginTop: "10px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                              onClick={() => setSearch("")}
+                            >
+                              <RotateCw size={12} />
+                              <span>Reset Search</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -932,6 +1067,17 @@ const HiddenItemsPage = () => {
                               ? `No students matched your query "${search}". Try clearing the search.`
                               : "All student records are active in directories and attendance rosters."}
                           </p>
+                          {search && (
+                            <button
+                              type="button"
+                              className="hic-btn-action"
+                              style={{ marginTop: "10px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                              onClick={() => setSearch("")}
+                            >
+                              <RotateCw size={12} />
+                              <span>Reset Search</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1022,6 +1168,151 @@ const HiddenItemsPage = () => {
                         </td>
                       </tr>
                     ))
+                  )}
+                </tbody>
+              </table>
+            )}
+            {/* =================== TAB 4: ADMISSIONS =================== */}
+            {activeTab === "admissions" && (
+              <table className="hic-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: "40px", textAlign: "center" }}>
+                      <input
+                        type="checkbox"
+                        checked={
+                          filteredAdmissions.length > 0 &&
+                          selectedIds.length === filteredAdmissions.length
+                        }
+                        onChange={(e) => handleSelectAll(e, filteredAdmissions)}
+                      />
+                    </th>
+                    <th style={{ width: "110px" }}>Admission No</th>
+                    <th>Student Name &amp; Contact</th>
+                    <th>Enrolled Course</th>
+                    <th>Enrolled Batch</th>
+                    <th>Fee Details</th>
+                    <th>Date Hidden</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: "center" }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAdmissions.length === 0 ? (
+                    <tr>
+                      <td colSpan={9}>
+                        <div className="hic-empty-state">
+                          <div className="hic-empty-icon">
+                            <ShieldCheck size={28} />
+                          </div>
+                          <div className="hic-empty-title">
+                            {search ? "No matching hidden admissions" : "No Hidden Admissions"}
+                          </div>
+                          <p className="hic-empty-desc">
+                            {search
+                              ? `No admissions matched your query "${search}". Try clearing the search.`
+                              : "All admission records are active in the Admissions list."}
+                          </p>
+                          {search && (
+                            <button
+                              type="button"
+                              className="hic-btn-action"
+                              style={{ marginTop: "10px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                              onClick={() => setSearch("")}
+                            >
+                              <RotateCw size={12} />
+                              <span>Reset Search</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredAdmissions.map((adm) => {
+                      const admId = adm.ID || adm.id;
+                      return (
+                        <tr key={admId}>
+                          <td style={{ textAlign: "center" }}>
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(admId)}
+                              onChange={() => handleToggleSelect(admId)}
+                            />
+                          </td>
+                          <td>
+                            <span style={{ fontWeight: 700, color: "#64748b" }}>
+                              {adm.admission_no ? adm.admission_no : `#${admId}`}
+                            </span>
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 700, color: "#0f172a" }}>
+                              {adm.student_name || adm.student_profile_name || "—"}
+                            </div>
+                            <div style={{ fontSize: "11.5px", color: "#64748b" }}>
+                              {adm.contact || adm.email || "—"}
+                            </div>
+                          </td>
+                          <td>
+                            <span style={{ fontWeight: 600, color: "#2563eb" }}>
+                              {adm.course || "—"}
+                            </span>
+                          </td>
+                          <td>
+                            <span style={{ color: "#475569" }}>
+                              {adm.batch_name || "—"}
+                            </span>
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 600, color: "#0f172a" }}>
+                              {formatCurrency(adm.net_fee || adm.total_fee)}
+                            </div>
+                            <div style={{ fontSize: "11px", color: "#059669" }}>
+                              Paid: {formatCurrency(adm.paid_amount)}
+                            </div>
+                          </td>
+                          <td style={{ color: "#64748b", fontSize: "12px" }}>
+                            {formatDate(adm.hidden_at)}
+                          </td>
+                          <td>
+                            {adm.hidden_reason === "student" ? (
+                              <span className="hic-reason-badge hic-reason-course" style={{ background: "#fef3c7", color: "#92400e" }} title={`Cascaded automatically when parent student #${adm.hidden_parent_id || ''} was hidden`}>
+                                Cascaded from Student
+                              </span>
+                            ) : (
+                              <span className="hic-reason-badge hic-reason-manual">
+                                Direct Admission Action
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ textAlign: "center" }}>
+                            <div className="hic-action-group">
+                              <button
+                                type="button"
+                                className="hic-btn-restore"
+                                disabled={deletingKey !== null}
+                                onClick={() => handleRestoreAdmission(adm)}
+                                title="Restore admission to active status"
+                              >
+                                <Eye size={13} />
+                                <span>Restore</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hic-btn-delete"
+                                disabled={deletingKey !== null}
+                                onClick={() => handlePermanentDelete("admissions", adm)}
+                                title="Permanently delete this admission record"
+                              >
+                                <Trash2 size={13} />
+                                <span>
+                                  {deletingKey === `admissions-${admId}` ? "Deleting..." : "Delete"}
+                                </span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

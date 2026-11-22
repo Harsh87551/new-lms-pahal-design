@@ -395,7 +395,7 @@
   height: 38px;
   background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   border-radius: 8px;
   text-decoration: none;
@@ -455,9 +455,8 @@
 }
 
 .cv-modern-table th {
-  padding: 10px 10px !important;
-  font-size: 10.5px !important;
-  letter-spacing: 0.04em !important;
+  padding: 6px 10px !important;
+  letter-spacing: normal !important;
   white-space: nowrap !important;
 }
 
@@ -592,46 +591,7 @@
   height: 17px !important;
 }
 
-/* Compact Filter Bar */
-.cv-toolbar-card {
-  padding: 8px 12px !important;
-  gap: 8px !important;
-  margin-bottom: 12px !important;
-}
 
-.cv-search-container {
-  min-width: 180px !important;
-  max-width: 320px !important;
-}
-
-.cv-search-control {
-  height: 34px !important;
-  font-size: 12px !important;
-  padding: 0 50px 0 32px !important;
-}
-
-.cv-search-magnifier {
-  left: 10px !important;
-  width: 14px !important;
-  height: 14px !important;
-}
-
-.cv-native-select {
-  height: 34px !important;
-  font-size: 11.5px !important;
-  padding: 0 22px 0 26px !important;
-}
-
-.cv-select-lead-icon {
-  left: 8px !important;
-  width: 12px !important;
-  height: 12px !important;
-}
-
-.cv-btn-icon-refresh {
-  height: 34px !important;
-  width: 34px !important;
-}
 
 /* Compact Action Buttons in Table */
 .cv-action-btn {
@@ -709,7 +669,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #64748b;
   flex: 1;
   min-width: 0;
@@ -989,50 +949,60 @@
     align-items: stretch !important;
     gap: 10px !important;
   }
+
   .ts-view-switcher {
     width: 100% !important;
     display: flex !important;
   }
+
   .ts-view-tab {
     flex: 1 !important;
     justify-content: center !important;
     padding: 7px 6px !important;
     font-size: 11.5px !important;
   }
+
   .ts-header-right-btns {
     width: 100% !important;
     display: flex !important;
     flex-wrap: wrap !important;
     gap: 8px !important;
   }
+
   .ts-header-right-btns button {
     flex: 1 1 calc(50% - 4px) !important;
     justify-content: center !important;
   }
+
   .ts-portal-banner {
     flex-direction: column !important;
     align-items: flex-start !important;
     gap: 12px !important;
     padding: 14px 16px !important;
   }
+
   .ts-portal-right {
     width: 100% !important;
     justify-content: flex-start !important;
   }
+
   .cv-modal-dialog-large {
     max-width: 95vw !important;
     margin: 10px !important;
     border-radius: 12px !important;
   }
+
   .cv-modal-body-scroll {
     padding: 16px 14px !important;
     max-height: calc(90vh - 120px) !important;
   }
+
   .ts-qb-header {
     flex-direction: column !important;
     align-items: flex-start !important;
     gap: 8px !important;
   }
+
   .ts-qb-card-actions {
     width: 100% !important;
     justify-content: flex-end !important;
@@ -1048,21 +1018,12 @@
 }
 
 .compact-ts-table th {
-  padding: 10px 12px !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  color: #475569 !important;
-  background-color: #f8fafc !important;
-  border-bottom: 2px solid #e2e8f0 !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.5px !important;
+  padding: 6px 10px !important;
   white-space: nowrap !important;
 }
 
 .compact-ts-row td {
-  padding: 9px 12px !important;
-  font-size: 12px !important;
-  border-bottom: 1px solid #f1f5f9 !important;
+  padding: 6px 10px !important;
   vertical-align: middle !important;
 }
 
@@ -1133,10 +1094,12 @@
   body * {
     visibility: hidden;
   }
+
   .ts-report-dialog-box,
   .ts-report-dialog-box * {
     visibility: visible;
   }
+
   .cv-modal-backdrop {
     position: absolute;
     inset: 0;
@@ -1144,18 +1107,17 @@
     display: block;
     padding: 0;
   }
+
   .ts-report-dialog-box {
     box-shadow: none !important;
     border: none !important;
     max-width: 100% !important;
     width: 100% !important;
   }
+
   .cv-modal-header,
   .cv-modal-footer,
   .cv-modal-close {
     display: none !important;
   }
 }
-
-
-

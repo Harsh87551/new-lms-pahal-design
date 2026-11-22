@@ -403,7 +403,7 @@ const InterestFormPage = () => {
     const [ownersList, setOwnersList] = useState([]);
     const [popupInfo, setPopupInfo] = useState(null);
     // Filter Bar state
-    const [startDate, setStartDate] = useState("2025-01-01");
+    const [startDate, setStartDate] = useState("11-11-2026");
     const [endDate, setEndDate] = useState(getTodayString());
     // Filter Dropdown selections (multi-select arrays)
     const [selectedLeadStatuses, setSelectedLeadStatuses] = useState([]);

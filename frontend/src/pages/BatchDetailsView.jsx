@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Layers,
@@ -49,6 +49,7 @@ import {
   FileBarChart2,
   Globe,
   Trash2Icon,
+  Archive,
 } from "lucide-react";
 import { crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
@@ -60,6 +61,7 @@ import {
   toolbarFilterSelectStyles,
   paginationSelectStyles,
 } from "../components/common/ReactSelectStyles";
+import { formatDateTime, formatDateDisplay } from "../utils/dateUtils";
 import "./CoursesView.css";
 import "./BatchDetailsView.css";
 
@@ -223,13 +225,19 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const verifiedBatchesRef = useRef(new Set());
+
   // Fetch batches & operational dependencies
   const fetchBatches = async (isManualRefresh = false) => {
     if (isManualRefresh) setRefreshing(true);
     else setLoading(true);
 
     try {
-      const res = await crmAPI.getOperationalSettings();
+      const [res, stuRes] = await Promise.all([
+        crmAPI.getOperationalSettings(),
+        crmAPI.getStudents({ limit: 500, is_hidden: 0 }).catch(() => null),
+      ]);
+
       if (res.data?.success) {
         let loadedCourses = [];
         if (res.data.courses) {
@@ -246,6 +254,41 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             .filter(Boolean);
           setBranchOptions(Array.from(new Set(bNames)));
         }
+
+        // Build student enrollment map from students API as fallback/enrichment
+        const studentEnrollMap = new Map();
+        let allStudents = Array.isArray(stuRes?.data?.students) ? [...stuRes.data.students] : [];
+        if (stuRes?.data?.totalPages > 1 && stuRes.data.totalPages <= 5) {
+          try {
+            const pagePromises = [];
+            for (let p = 2; p <= stuRes.data.totalPages; p++) {
+              pagePromises.push(crmAPI.getStudents({ page: p, limit: 500, is_hidden: 0 }).catch(() => null));
+            }
+            const extraPages = await Promise.all(pagePromises);
+            extraPages.forEach((ep) => {
+              if (Array.isArray(ep?.data?.students)) {
+                allStudents.push(...ep.data.students);
+              }
+            });
+          } catch (_) { }
+        }
+
+        allStudents.forEach((st) => {
+          if (st.is_hidden == 1) return;
+          if (st.status !== undefined && st.status !== null && Number(st.status) === 0) return;
+          const sId = st.ID || st.student_id;
+          const bId = st.batchid ? String(st.batchid).trim() : "";
+          const bName = st.batchname ? String(st.batchname).trim().toLowerCase() : "";
+          if (bId) {
+            if (!studentEnrollMap.has(`id_${bId}`)) studentEnrollMap.set(`id_${bId}`, new Set());
+            studentEnrollMap.get(`id_${bId}`).add(sId);
+          }
+          if (bName) {
+            if (!studentEnrollMap.has(`name_${bName}`)) studentEnrollMap.set(`name_${bName}`, new Set());
+            studentEnrollMap.get(`name_${bName}`).add(sId);
+          }
+        });
+
         if (res.data.batches) {
           const list = res.data.batches.map((b) => {
             let cName = (b.coursename || b.package || "").trim();
@@ -253,10 +296,25 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               const matchedC = loadedCourses.find((c) => String(c.ID) === String(b.course));
               if (matchedC) cName = (matchedC.coursename || "").trim();
             }
+
+            const bIdStr = String(b.ID).trim();
+            const bNameStr = String(b.batchname || "").trim().toLowerCase();
+            const computedCount = new Set([
+              ...(studentEnrollMap.get(`id_${bIdStr}`) || []),
+              ...(studentEnrollMap.get(`name_${bNameStr}`) || []),
+            ]).size;
+
+            const backendCount = b.student_count !== undefined && b.student_count !== null
+              ? Number(b.student_count)
+              : Number(b.enrolled_students || b.students_count || 0);
+
+            const studentCount = backendCount > 0 ? Math.max(backendCount, computedCount) : computedCount;
+
             return {
               ...b,
               coursename: cName,
               package: b.package || cName,
+              student_count: studentCount,
             };
           });
           // Sort descending by ID initially
@@ -283,7 +341,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             if (hRes.data?.stats?.hiddenBatches !== undefined) {
               setDeletedBatchesCount(Number(hRes.data.stats.hiddenBatches || 0));
             }
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
     } catch (err) {
@@ -297,6 +355,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
   // Full refresh: resets search, status, filters, sort, selection & fetches latest data
   const handleRefreshBatches = async () => {
+    if (verifiedBatchesRef.current) verifiedBatchesRef.current.clear();
     setSearch("");
     setStatusFilter("all");
     setWebFilter("all");
@@ -446,6 +505,65 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     return filteredBatches.slice(start, start + pageSize);
   }, [filteredBatches, currentPage, pageSize]);
 
+  // Dynamic Academic Year options for batch modals
+  const academicYearOptions = useMemo(() => {
+    const yearsSet = new Set([
+      "2023-24",
+      "2024-25",
+      "2025-26",
+      "2026-27",
+      "2027-28",
+      "2028-29",
+      "2029-30",
+    ]);
+    const curY = new Date().getFullYear();
+    for (let y = curY - 2; y <= curY + 4; y++) {
+      const nextYY = String((y + 1) % 100).padStart(2, "0");
+      yearsSet.add(`${y}-${nextYY}`);
+    }
+    (batches || []).forEach((b) => {
+      const y = (b.year || b.academic_year || "").trim();
+      if (y) yearsSet.add(y);
+    });
+    return Array.from(yearsSet).sort();
+  }, [batches]);
+
+  const yearSelectOptions = useMemo(() => {
+    const opts = academicYearOptions.map((yr) => ({ value: yr, label: yr }));
+    if (formYear && !academicYearOptions.includes(formYear)) {
+      opts.push({ value: formYear, label: formYear });
+      opts.sort((a, b) => a.value.localeCompare(b.value));
+    }
+    return opts;
+  }, [academicYearOptions, formYear]);
+
+  // Background verification: for any batch in paginatedBatches where student_count === 0,
+  // query getBatchReport in the background to ensure no enrolled student (e.g. from course_enrollments) is missed
+  useEffect(() => {
+    if (!paginatedBatches || paginatedBatches.length === 0) return;
+    const zeroStudentBatches = paginatedBatches.filter(
+      (b) => Number(b.student_count || 0) === 0 && !verifiedBatchesRef.current.has(b.ID)
+    );
+    if (zeroStudentBatches.length === 0) return;
+
+    zeroStudentBatches.forEach((b) => {
+      verifiedBatchesRef.current.add(b.ID);
+      crmAPI
+        .getBatchReport(b.ID)
+        .then((rRes) => {
+          if (rRes.data?.success) {
+            const count = rRes.data?.stats?.totalStudents ?? rRes.data?.students?.length ?? 0;
+            if (count > 0) {
+              setBatches((prev) =>
+                prev.map((item) => (item.ID === b.ID ? { ...item, student_count: count } : item))
+              );
+            }
+          }
+        })
+        .catch(() => { });
+    });
+  }, [paginatedBatches]);
+
   // Selection handlers
   const handleSelectAll = (e) => {
     if (e.target.checked) {
@@ -558,22 +676,6 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     return num.toLocaleString("en-IN");
   };
 
-  // Format real timestamp or date
-  const formatDateTime = (val) => {
-    if (!val) return "—";
-    try {
-      const d = new Date(val);
-      if (isNaN(d.getTime())) return String(val);
-      return d.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
-    } catch (e) {
-      return String(val);
-    }
-  };
-
   // Open Batch Report & Students Modal
   const handleOpenBatchReport = async (batchItem, initialTab = "students") => {
     setReportBatch(batchItem);
@@ -589,6 +691,10 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       const res = await crmAPI.getBatchReport(batchItem.ID);
       if (res.data?.success) {
         setReportData(res.data);
+        const reportCount = res.data?.stats?.totalStudents ?? res.data?.students?.length ?? 0;
+        setBatches((prev) =>
+          prev.map((b) => (b.ID === batchItem.ID ? { ...b, student_count: reportCount } : b))
+        );
       } else {
         showToast("error", res.data?.message || "Failed to load batch report");
       }
@@ -613,7 +719,6 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         "Conducted Status",
         "Class Date",
         "Timings",
-        "Faculty Mentor",
         "Delivery Status",
         "Total Enrolled",
         "Students Present",
@@ -939,7 +1044,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       handleCopyBatchSelect(batches[0].ID);
     } else {
       setFormName("");
-      setFormPackage(courseOptions[0] || "");
+      setFormPackage("");
       setFormFees("");
       setFormFaculty("");
       setFormCenter(branchOptions[0] || "Head Office");
@@ -952,7 +1057,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       setFormPublishedWeb("Published");
       setFormDescription("");
     }
-    setBulkPackage(courseOptions[0] || "");
+    setBulkPackage("");
     setBulkBatchType("Online Batch");
     setBulkYear("2026-27");
     setBulkStartDate(today);
@@ -1198,22 +1303,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
   const handleDeleteSingle = handleHideSingleBatch;
 
-  // Inline update for Sort Order
-  const handleOrderBlur = async (id, currentOrder, newOrderStr) => {
-    const newOrder = parseInt(newOrderStr, 10);
-    if (isNaN(newOrder) || newOrder === currentOrder) return;
 
-    try {
-      await crmAPI.updateBatch(id, { sortorder: newOrder });
-      setBatches((prev) =>
-        prev.map((s) => (s.ID === id ? { ...s, sortorder: newOrder } : s))
-      );
-      showToast("success", "Sort order updated");
-    } catch (err) {
-      console.error("Update sortorder error:", err);
-      showToast("error", "Failed to update sort order");
-    }
-  };
 
   // Bulk Actions
   const handleBulkStatus = async (newStatus) => {
@@ -1390,9 +1480,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
         {/* Card 3: INACTIVE BATCHES */}
         <div
-          className={`cv-kpi-card cv-card-purple ${
-            statusFilter === "inactive" ? "cv-card-selected-purple" : ""
-          }`}
+          className={`cv-kpi-card cv-card-inactive cv-card-purple ${statusFilter === "inactive" ? "cv-card-selected-red" : ""
+            }`}
           onClick={() => handleCardFilterClick("inactive")}
           role="button"
           tabIndex={0}
@@ -1402,28 +1491,28 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             <span className="cv-kpi-label">INACTIVE BATCHES</span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{inactiveCount}</div>
-            <div className="cv-kpi-icon-box cv-box-purple">
+            <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
+            <div className="cv-kpi-icon-box cv-box-red">
               <XCircle size={20} />
             </div>
           </div>
         </div>
 
-        {/* Card 4: DELETED BATCHES */}
+        {/* Card 4: ARCHIVE BATCHES */}
         <div
-          className="cv-kpi-card cv-card-red"
+          className="cv-kpi-card cv-card-deleted cv-card-red"
           onClick={() => navigate("/hidden-items?tab=batches")}
           role="button"
           tabIndex={0}
           title="Click to view and restore deleted batches in Trash Console"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">DELETED BATCHES</span>
+            <span className="cv-kpi-label">ARCHIVE BATCHES</span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-red">{deletedCount}</div>
-            <div className="cv-kpi-icon-box cv-box-red">
-              <Trash2 size={20} />
+            <div className="cv-kpi-value cv-val-deleted">{deletedCount}</div>
+            <div className="cv-kpi-icon-box cv-box-deleted">
+              <Archive size={20} />
             </div>
           </div>
         </div>
@@ -1431,31 +1520,9 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
       {/* Filter & Search Toolbar matching CoursesView */}
       <div className="cv-toolbar-card">
-        {/* Left: Search box */}
-        <div className="cv-search-container">
-          <Search size={16} className="cv-search-magnifier" />
-          <input
-            type="text"
-            className="cv-search-control"
-            placeholder="Search batch name, course, faculty, campus..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {search ? (
-            <button
-              type="button"
-              className="cv-search-clear"
-              onClick={() => setSearch("")}
-              title="Clear search"
-            >
-              <X size={14} />
-            </button>
-          ) : (
-            <span className="cv-search-badge">Search</span>
-          )}
-        </div>
 
-        {/* Right: Filters & Controls */}
+
+        {/* Left: Filters & Controls */}
         <div className="cv-controls-group">
           {/* Status Dropdown */}
           <div className="cv-select-wrap">
@@ -1465,7 +1532,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
               isSearchable={false}
               options={[
-                { value: "all", label: "All Statuses" },
+                { value: "all", label: "All Status" },
                 { value: "active", label: "Active Only" },
                 { value: "inactive", label: "Inactive Only" },
               ]}
@@ -1476,7 +1543,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     ? "Active Only"
                     : statusFilter === "inactive"
                       ? "Inactive Only"
-                      : "All Statuses",
+                      : "All Status",
               }}
               onChange={(opt) => setStatusFilter(opt ? opt.value : "all")}
             />
@@ -1589,6 +1656,29 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             <RotateCw size={16} />
           </button>
         </div>
+        {/* Right: Search box */}
+        <div className="cv-search-container">
+          <Search size={16} className="cv-search-magnifier" />
+          <input
+            type="text"
+            className="cv-search-control"
+            placeholder="Search batch name, course, faculty, campus..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search ? (
+            <button
+              type="button"
+              className="cv-search-clear"
+              onClick={() => setSearch("")}
+              title="Clear search"
+            >
+              <X size={14} />
+            </button>
+          ) : (
+            <span className="cv-search-badge">Search</span>
+          )}
+        </div>
       </div>
 
       {/* Bulk Action Bar (Visible when batches are checked) */}
@@ -1618,9 +1708,9 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
               className="cv-btn-bulk"
               onClick={handleBulkHide}
               style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
-              title="Delete selected batches (safely hides associated students)"
+              title="Archive selected batches (safely hides associated students)"
             >
-              <Trash2 size={14} /> Delete Selected
+              <Archive size={14} /> Archive Selected
             </button>
             <button
               type="button"
@@ -1633,22 +1723,150 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         </div>
       )}
 
-      {/* Main Table Card matching CoursesView */}
+      {/* Main Table Card matching Master Student Table Design */}
       <div className="cv-table-card">
-        {/* Status Legend Bar (Green = Active, Red = Disabled) */}
-        <div className="cv-status-legend-bar">
-          <div className="cv-legend-container">
-            <span className="cv-legend-title">STATUS:</span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-active" /> Active
-            </span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
+        {/* Master Top Control Bar (Red X, Green Dot, Red Dot, Record Count, Top Pagination) */}
+        <div className="student-table-topbar">
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedIds.length > 0) {
+                  handleBulkAction("Hide");
+                } else {
+                  handleReset();
+                }
+              }}
+              title={selectedIds.length > 0 ? `Delete ${selectedIds.length} selected batch(es)` : "Reset all filters"}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "#ef4444",
+                fontSize: "17px",
+                fontWeight: 900,
+                cursor: "pointer",
+                lineHeight: 1,
+                padding: "2px",
+              }}
+            >
+              ✕
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}
+              title={statusFilter === "active" ? "Active filter applied (click to show all)" : "Filter Active batches"}
+              style={{
+                width: "12px",
+                height: "12px",
+                borderRadius: "50%",
+                background: "#22c55e",
+                border: statusFilter === "active" ? "2px solid #15803d" : "none",
+                boxShadow: statusFilter === "active" ? "0 0 0 2px rgba(34, 197, 94, 0.4)" : "none",
+                cursor: "pointer",
+                padding: 0,
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))}
+              title={statusFilter === "inactive" ? "Inactive filter applied (click to show all)" : "Filter Inactive batches"}
+              style={{
+                width: "12px",
+                height: "12px",
+                borderRadius: "50%",
+                background: "#ef4444",
+                border: statusFilter === "inactive" ? "2px solid #b91c1c" : "none",
+                boxShadow: statusFilter === "inactive" ? "0 0 0 2px rgba(239, 68, 68, 0.4)" : "none",
+                cursor: "pointer",
+                padding: 0,
+              }}
+            />
+
+            <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#1e293b", marginLeft: "4px" }}>
+              Record = <b>{filteredBatches.length}</b>
             </span>
           </div>
-          <div className="cv-table-total-count">
-            Total: <b>{filteredBatches.length}</b> batches
-          </div>
+
+          {totalPages > 1 && pageSize !== "all" && (
+            <div className="student-top-pagination" style={{ display: "flex", alignItems: "center", gap: "3px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  background: currentPage === 1 ? "#f8fafc" : "#ffffff",
+                  color: currentPage === 1 ? "#94a3b8" : "#4338ca",
+                  padding: "3px 8px",
+                  fontSize: "12px",
+                  fontWeight: 500,
+                  borderRadius: "2px",
+                  cursor: currentPage === 1 ? "not-allowed" : "pointer",
+                }}
+              >
+                Previous
+              </button>
+
+              {(() => {
+                const pages = [];
+                if (totalPages <= 20) {
+                  for (let i = 1; i <= totalPages; i++) pages.push(i);
+                } else {
+                  for (let i = 1; i <= 15; i++) pages.push(i);
+                  pages.push("...");
+                  pages.push(totalPages - 1);
+                  pages.push(totalPages);
+                }
+                return pages.map((item, idx) =>
+                  item === "..." ? (
+                    <span key={`top-ell-${idx}`} style={{ padding: "0 4px", color: "#64748b", fontSize: "12px" }}>
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={`top-page-${item}`}
+                      type="button"
+                      onClick={() => setCurrentPage(item)}
+                      style={{
+                        border: "1px solid #cbd5e1",
+                        background: currentPage === item ? "#1e1b4b" : "#ffffff",
+                        color: currentPage === item ? "#ffffff" : "#4338ca",
+                        padding: "3px 7px",
+                        fontSize: "12px",
+                        fontWeight: currentPage === item ? 700 : 500,
+                        borderRadius: "2px",
+                        cursor: "pointer",
+                        minWidth: "24px",
+                        textAlign: "center",
+                      }}
+                    >
+                      {item}
+                    </button>
+                  )
+                );
+              })()}
+
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  background: currentPage >= totalPages ? "#f8fafc" : "#ffffff",
+                  color: currentPage >= totalPages ? "#94a3b8" : "#4338ca",
+                  padding: "3px 8px",
+                  fontSize: "12px",
+                  fontWeight: 500,
+                  borderRadius: "2px",
+                  cursor: currentPage >= totalPages ? "not-allowed" : "pointer",
+                }}
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="cv-table-responsive">
@@ -1672,10 +1890,14 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     SN
                   </span>
                 </th>
+                <th className="cv-th-package">
+                  <span className="cv-th-content">
+                    COURSE
+                  </span>
+                </th>
                 <th className="cv-th-course-info">
                   <span className="cv-th-content">
-                    <Layers size={13} className="cv-th-icon cv-icon-blue" />
-                    BATCH INFO
+                    BATCH NAME
                   </span>
                 </th>
                 <th className="cv-th-actions">
@@ -1683,32 +1905,44 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     className="cv-th-content"
                     style={{ justifyContent: "center" }}
                   >
-                    <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
                     ACTIONS
+                  </span>
+                </th>
+
+                <th className="cv-th-mode">
+                  <span className="cv-th-content">
+                    MODE
+                  </span>
+                </th>
+                <th className="cv-th-year">
+                  <span className="cv-th-content">
+                    ACADEMIC YEAR
+                  </span>
+                </th>
+                <th className="cv-th-students">
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                    STUDENTS
+                  </span>
+                </th>
+                <th className="cv-th-campus">
+                  <span className="cv-th-content">
+                    CENTER
                   </span>
                 </th>
                 <th className="cv-th-fees">
                   <span className="cv-th-content">
-                    <Banknote size={13} className="cv-th-icon cv-icon-indigo" />
                     BATCH FEE
                   </span>
                 </th>
-                <th className="cv-th-package">
+
+                <th className="cv-th-web">
                   <span className="cv-th-content">
-                    <BookOpen size={13} className="cv-th-icon cv-icon-green" />
-                    COURSE / PACKAGE
-                  </span>
-                </th>
-                <th className="cv-th-mentor-campus">
-                  <span className="cv-th-content">
-                    <User size={13} className="cv-th-icon cv-icon-purple" />
-                    FACULTY &amp; CAMPUS
+                    WEB STATUS
                   </span>
                 </th>
                 <th className="cv-th-created">
                   <span className="cv-th-content">
-                    <Clock size={13} className="cv-th-icon cv-icon-indigo" />
-                    DATE &amp; TIME
+                    DATE & TIME
                   </span>
                 </th>
               </tr>
@@ -1716,7 +1950,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="cv-loading-cell">
+                  <td colSpan={16} className="cv-loading-cell">
                     <div className="cv-skeleton-loader">
                       <div className="cv-skeleton-row" />
                       <div className="cv-skeleton-row" />
@@ -1728,7 +1962,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 </tr>
               ) : filteredBatches.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="cv-empty-cell">
+                  <td colSpan={16} className="cv-empty-cell">
                     <div className="cv-empty-state">
                       <div className="cv-empty-icon-wrapper">
                         <Layers size={36} className="cv-empty-icon" />
@@ -1765,7 +1999,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       key={item.ID}
                       className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
                     >
-                      {/* Checkbox with Status Color Strip */}
+                      {/* 1. Checkbox with Status Color Strip */}
                       <td className="cv-td-select" style={{ position: "relative" }}>
                         <span
                           className="cv-row-status-strip"
@@ -1783,62 +2017,39 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         />
                       </td>
 
-                      {/* SN Column */}
+                      {/* 2. SN Column */}
                       <td className="cv-td-sn">
                         <span className="cv-serial-no">{snNumber}</span>
                       </td>
-
-                      {/* Batch Info */}
-                      <td className="cv-td-course-info">
-                        <div className="cv-course-info-wrap">
-                          <div className="cv-course-details">
-                            <span className="cv-course-name" title={item.batchname}>
-                              {item.batchname}
-                              <sup
-                                className={`cv-status-sup ${isActive ? "cv-sup-active" : "cv-sup-inactive"}`}
-                              >
-                                {isActive ? "Active" : "Inactive"}
-                              </sup>
-                            </span>
-                            <div className="cv-course-meta" style={{ whiteSpace: "nowrap", flexWrap: "nowrap" }}>
-                              <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
-                                Total Students : {item.student_count || 0}
-                              </span>
-                              {item.batch_type && (
-                                <>
-                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
-                                  <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{item.batch_type}</span>
-                                </>
-                              )}
-                              {item.year && (
-                                <>
-                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
-                                  <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{item.year}</span>
-                                </>
-                              )}
-                              {item.classes_taken !== undefined && (
-                                <>
-                                  <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>•</span>
-                                  <span
-                                    className="cv-meta-classes-pill"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleOpenBatchReport(item, "classes");
-                                    }}
-                                    title="Click to view classes taken and student attendance"
-                                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
-                                  >
-                                    <Video size={10} style={{ display: "inline", marginRight: 3 }} />
-                                    {item.classes_taken} Classes Taken
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                      {/* 5. Course */}
+                      <td className="cv-td-package">
+                        {resolveBatchCourseName(item) ? (
+                          <span
+                            className="cv-batch-name"
+                            title={`Filter batches for ${resolveBatchCourseName(item)}`}
+                            style={{ cursor: "pointer", whiteSpace: "nowrap" }}
+                            onClick={() => setCourseFilter(resolveBatchCourseName(item))}
+                          >
+                            <span>{resolveBatchCourseName(item)}</span>
+                          </span>
+                        ) : (
+                          <span className="cv-course-name" style={{ whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          </span>
+                        )}
                       </td>
 
-                      {/* Actions Buttons - All 5 actions preserved */}
+                      {/* 3. Batch Name & Active Sup */}
+                      <td className="cv-td-course-info">
+                        <span className="cv-course-name" style={{ whiteSpace: "nowrap", display: "inline-flex", alignItems: "baseline", gap: 2 }} title={item.batchname}>
+                          {item.batchname}<sup
+                            className={`cv-status-sup ${isActive ? "cv-sup-active" : "cv-sup-inactive"}`}
+                          >
+                            {isActive ? "Active" : "Inactive"}
+                          </sup>
+                        </span>
+                      </td>
+
+                      {/* 4. Actions Buttons - All actions preserved without changes */}
                       <td className="cv-td-actions">
                         <div className="cv-actions-row">
                           <button
@@ -1877,94 +2088,98 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                             type="button"
                             className="cv-action-btn cv-action-hide"
                             onClick={() => handleHideSingleBatch(item)}
-                            title="Hide batch (safely hides enrolled students)"
+                            title="Archive batch (safely hides enrolled students)"
                           >
-                            <Trash2Icon size={14} />
+                            <Archive size={14} />
                           </button>
                         </div>
                       </td>
 
-                      {/* Fees & Collections */}
+
+
+                      {/* 6. Delivery Mode */}
+                      <td className="cv-td-mode">
+                        <span style={{ whiteSpace: "nowrap", fontWeight: 600, color: "#475569", fontSize: "12px" }}>
+                          {item.batch_type || "Classroom"}
+                        </span>
+                      </td>
+
+                      {/* 7. Session / Year */}
+                      <td className="cv-td-year">
+                        <span style={{ whiteSpace: "nowrap", fontWeight: 600, color: "#475569", fontSize: "12px" }}>
+                          {item.year || "—"}
+                        </span>
+                      </td>
+
+                      {/* 8. Students Enrolled */}
+                      <td className="cv-td-students" style={{ textAlign: "center" }}>
+                        <span
+                          className="cv-meta-classes-pill"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenBatchReport(item, "students");
+                          }}
+                          title="Click to view enrolled students"
+                          style={{ whiteSpace: "nowrap", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, fontSize: "12px" }}
+                        >
+                          <Users size={13} />
+                          <span>{item.student_count || 0}</span>
+                        </span>
+                      </td>
+
+
+
+
+
+                      {/* 11. Centre Campus */}
+                      <td className="cv-td-campus">
+                        <div className="cv-campus-row" style={{ whiteSpace: "nowrap", fontSize: "12.5px" }} title="Centre Campus">
+                          <Building size={13} className="cv-campus-icon" />
+                          <span>{item.center_name || "Head Office"}</span>
+                        </div>
+                      </td>
+
+                      {/* 12. Batch Fee */}
                       <td className="cv-td-fees">
-                        <div className="cv-fee-badge">
-                          {formattedFee ? (
-                            <div className="cv-fee-badge-paid" style={{ whiteSpace: "nowrap" }}>
-                              <Tag size={12} className="cv-fee-icon-paid" />
-                              <span>{formattedFee}</span>
-                            </div>
-                          ) : (
-                            <div className="cv-fee-badge-free" style={{ whiteSpace: "nowrap" }}>
-                              <Tag size={12} className="cv-fee-icon-free" />
-                              <span>Free / Not Set</span>
-                            </div>
-                          )}
-                          {Number(item.total_received) > 0 && (
-                            <div className="cv-batch-finance-stack">
-                              <span
-                                className="cv-batch-tag-received"
-                                onClick={() => handleOpenBatchReport(item, "fees")}
-                                title="Click to view batch fee breakdown"
-                              >
-                                Recv: ₹{formatCurrency(item.total_received)}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Course / Package */}
-                      <td className="cv-td-package">
-                        <div style={{ display: "flex", flexDirection: "column", gap: "5px", alignItems: "flex-start" }}>
-                          {resolveBatchCourseName(item) ? (
-                            <span
-                              className="cv-course-pill"
-                              title={`Filter batches for ${resolveBatchCourseName(item)}`}
-                              style={{ cursor: "pointer" }}
-                              onClick={() => setCourseFilter(resolveBatchCourseName(item))}
-                            >
-                              <BookOpen size={12} style={{ color: "#16a34a" }} />
-                              <span>{resolveBatchCourseName(item)}</span>
-                            </span>
-                          ) : (
-                            <span className="cv-course-pill cv-course-pill-empty">
-                              General Design
-                            </span>
-                          )}
-
-                          {/* 1-Click Interactive Web Publish Toggle Badge */}
-                          <button
-                            type="button"
-                            className={`cv-web-publish-badge ${(item.published_web || "Published").toLowerCase() === "published" ? "published" : "unpublished"}`}
-                            onClick={() => handleToggleWebPublish(item)}
-                            title={`Click to ${(item.published_web || "Published").toLowerCase() === "published" ? "Unpublish from" : "Publish on"} Website`}
-                          >
-                            <Globe size={11} />
-                            <span>{(item.published_web || "Published").toLowerCase() === "published" ? "Published on Web" : "Unpublished"}</span>
-                          </button>
-                        </div>
-                      </td>
-
-                      {/* Faculty Mentor & Campus */}
-                      <td className="cv-td-mentor-campus">
-                        <div className="cv-faculty-campus-cell">
-                          <div className="cv-faculty-row" title="Faculty Mentor">
-                            <User size={13} className="cv-faculty-icon" />
-                            <span>{item.faculty || "Faculty Assigned"}</span>
+                        {formattedFee ? (
+                          <div className="cv-fee-badge-paid" style={{ whiteSpace: "nowrap", fontSize: "12.5px" }}>
+                            <Tag size={13} className="cv-fee-icon-paid" />
+                            <span>{formattedFee}</span>
                           </div>
-                          <div className="cv-campus-row" title="Centre Campus">
-                            <Building size={12} className="cv-campus-icon" />
-                            <span>{item.center_name || "Head Office"}</span>
+                        ) : (
+                          <div className="cv-fee-badge-free" style={{ whiteSpace: "nowrap", fontSize: "12.5px" }}>
+                            <Tag size={13} className="cv-fee-icon-free" />
+                            <span>Free / Not Set</span>
                           </div>
-                        </div>
+                        )}
                       </td>
 
-                      {/* Date & Time */}
+
+
+                      {/* 14. Web Status Toggle */}
+                      <td className="cv-td-web">
+                        <button
+                          type="button"
+                          className={`cv-web-publish-badge ${(item.published_web || "Published").toLowerCase() === "published" ? "published" : "unpublished"}`}
+                          onClick={() => handleToggleWebPublish(item)}
+                          title={`Click to ${(item.published_web || "Published").toLowerCase() === "published" ? "Unpublish from" : "Publish on"} Website`}
+                          style={{ whiteSpace: "nowrap" }}
+                        >
+                          <span className="cv-web-dot" />
+                          <Globe size={11.5} className="cv-web-globe-icon" />
+                          <span>{(item.published_web || "Published").toLowerCase() === "published" ? "Published" : "Unpublished"}</span>
+                        </button>
+                      </td>
+
+                      {/* 15. Date & Time */}
                       <td className="cv-td-created">
                         <div className="cv-date-badge" style={{ whiteSpace: "nowrap" }}>
-                          <Clock size={13} className="cv-date-icon cv-date-icon-colored" />
+                          <Clock size={12} className="cv-date-icon cv-date-icon-colored" />
                           <span>{formatDateTime(item.createdon || item.created_at || item.start_date)}</span>
                         </div>
                       </td>
+
+
                     </tr>
                   );
                 })
@@ -2055,7 +2270,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       </div>
 
       {/* ================================================================ */}
-      {/* Batch Students Directory & Financial Audit Modal                 */}
+      {/* Batch Students Details& Financial Audit Modal                 */}
       {/* ================================================================ */}
       {showReportModal && (
         <div
@@ -3673,6 +3888,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         styles={compactModalSelectStyles}
                         menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
                         isSearchable={true}
+                        isClearable={true}
                         placeholder="Select Course"
                         options={courseOptions.map((c) => ({ value: c, label: c }))}
                         value={formPackage ? { value: formPackage, label: formPackage } : null}
@@ -3682,8 +3898,11 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                           const found = coursesRawList.find(
                             (c) => (c.coursename || "").trim().toLowerCase() === val.trim().toLowerCase()
                           );
-                          if (found && found.fees && (!formFees || formFees === "0")) {
-                            setFormFees(found.fees);
+                          if (found) {
+                            const feeVal = found.fees !== undefined && found.fees !== null ? String(found.fees) : "";
+                            setFormFees(feeVal);
+                          } else if (!val) {
+                            setFormFees("");
                           }
                         }}
                       />
@@ -3701,34 +3920,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     </div>
                   </div>
 
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Faculty Mentor</label>
-                      <input
-                        type="text"
-                        className="cv-form-input"
-                        placeholder="e.g. Prof. Arvind Verma"
-                        value={formFaculty}
-                        onChange={(e) => setFormFaculty(e.target.value)}
-                      />
-                    </div>
 
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Centre Campus</label>
-                      <Select
-                        styles={compactModalSelectStyles}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                        isSearchable={true}
-                        placeholder="Select Campus"
-                        options={[
-                          ...branchOptions.map((b) => ({ value: b, label: b })),
-                          { value: "Online / Remote", label: "Online / Remote" },
-                        ]}
-                        value={formCenter ? { value: formCenter, label: formCenter } : null}
-                        onChange={(opt) => setFormCenter(opt ? opt.value : "")}
-                      />
-                    </div>
-                  </div>
 
                   {/* Batch Timeline & Duration Row */}
                   <div className="cv-form-row">
@@ -3792,7 +3984,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       </div>
                       <input
                         type="date"
-                        className="cv-form-input"
+                        className={`cv-form-input ${!formEndDate ? "cv-date-empty" : ""}`}
                         value={formEndDate}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -3826,15 +4018,17 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     </div>
                   )}
 
-                  <div className="cv-form-row" style={{ gridTemplateColumns: "1fr 1.2fr 0.8fr" }}>
+                  <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">Academic Year</label>
-                      <input
-                        type="text"
-                        className="cv-form-input"
-                        placeholder="2026-27"
-                        value={formYear}
-                        onChange={(e) => setFormYear(e.target.value)}
+                      <Select
+                        styles={compactModalSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={true}
+                        placeholder="Select Academic Year"
+                        options={yearSelectOptions}
+                        value={formYear ? { value: formYear, label: formYear } : null}
+                        onChange={(opt) => setFormYear(opt ? opt.value : "2026-27")}
                       />
                     </div>
 
@@ -3867,15 +4061,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       />
                     </div>
 
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Sort Order</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formSortOrder}
-                        onChange={(e) => setFormSortOrder(e.target.value)}
-                      />
-                    </div>
+
                   </div>
 
                   <div className="cv-form-row">
@@ -3886,12 +4072,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
                         isSearchable={false}
                         options={[
-                          { value: 1, label: "Active & Open for Enrolment" },
-                          { value: 0, label: "Disabled / Inactive" },
+                          { value: 1, label: "Active" },
+                          { value: 0, label: "Inactive" },
                         ]}
                         value={{
                           value: formStatus,
-                          label: Number(formStatus) === 1 ? "Active & Open for Enrolment" : "Disabled / Inactive",
+                          label: Number(formStatus) === 1 ? "Active" : "Inactive",
                         }}
                         onChange={(opt) => {
                           const val = opt ? Number(opt.value) : 1;
@@ -3903,32 +4089,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       />
                     </div>
 
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Website Publishing</label>
-                      <Select
-                        styles={compactModalSelectStyles}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                        isSearchable={false}
-                        options={[
-                          { value: "Published", label: "🌐 Published on Website" },
-                          { value: "Unpublished", label: "🔒 Unpublished (Hidden from Web)" },
-                        ]}
-                        value={{
-                          value: formPublishedWeb,
-                          label:
-                            formPublishedWeb === "Unpublished"
-                              ? "🔒 Unpublished (Hidden from Web)"
-                              : "🌐 Published on Website",
-                        }}
-                        onChange={(opt) => {
-                          const val = opt ? opt.value : "Published";
-                          setFormPublishedWeb(val);
-                          if (val === "Published" && Number(formStatus) === 0) {
-                            setFormStatus(1);
-                          }
-                        }}
-                      />
-                    </div>
+
                   </div>
 
                   <div className="cv-form-group">
@@ -4070,6 +4231,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       styles={compactModalSelectStyles}
                       menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
                       isSearchable={true}
+                      isClearable={true}
                       placeholder="Select Course"
                       options={courseOptions.map((c) => ({ value: c, label: c }))}
                       value={formPackage ? { value: formPackage, label: formPackage } : null}
@@ -4079,8 +4241,11 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                         const found = coursesRawList.find(
                           (c) => (c.coursename || "").trim().toLowerCase() === val.trim().toLowerCase()
                         );
-                        if (found && found.fees && (!formFees || formFees === "0")) {
-                          setFormFees(found.fees);
+                        if (found) {
+                          const feeVal = found.fees !== undefined && found.fees !== null ? String(found.fees) : "";
+                          setFormFees(feeVal);
+                        } else if (!val) {
+                          setFormFees("");
                         }
                       }}
                     />
@@ -4098,34 +4263,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   </div>
                 </div>
 
-                <div className="cv-form-row">
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Faculty Mentor</label>
-                    <input
-                      type="text"
-                      className="cv-form-input"
-                      placeholder="e.g. Prof. Arvind Verma"
-                      value={formFaculty}
-                      onChange={(e) => setFormFaculty(e.target.value)}
-                    />
-                  </div>
 
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Centre Campus</label>
-                    <Select
-                      styles={compactModalSelectStyles}
-                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                      isSearchable={true}
-                      placeholder="Select Campus"
-                      options={[
-                        ...branchOptions.map((b) => ({ value: b, label: b })),
-                        { value: "Online / Remote", label: "Online / Remote" },
-                      ]}
-                      value={formCenter ? { value: formCenter, label: formCenter } : null}
-                      onChange={(opt) => setFormCenter(opt ? opt.value : "")}
-                    />
-                  </div>
-                </div>
 
                 {/* Batch Timeline & Duration Row */}
                 <div className="cv-form-row">
@@ -4189,7 +4327,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     </div>
                     <input
                       type="date"
-                      className="cv-form-input"
+                      className={`cv-form-input ${!formEndDate ? "cv-date-empty" : ""}`}
                       value={formEndDate}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -4223,15 +4361,17 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   </div>
                 )}
 
-                <div className="cv-form-row" style={{ gridTemplateColumns: "1fr 1.2fr 0.8fr" }}>
+                <div className="cv-form-row">
                   <div className="cv-form-group">
                     <label className="cv-form-label">Academic Year</label>
-                    <input
-                      type="text"
-                      className="cv-form-input"
-                      placeholder="2026-27"
-                      value={formYear}
-                      onChange={(e) => setFormYear(e.target.value)}
+                    <Select
+                      styles={compactModalSelectStyles}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      isSearchable={true}
+                      placeholder="Select Academic Year"
+                      options={yearSelectOptions}
+                      value={formYear ? { value: formYear, label: formYear } : null}
+                      onChange={(opt) => setFormYear(opt ? opt.value : "2026-27")}
                     />
                   </div>
 
@@ -4264,15 +4404,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     />
                   </div>
 
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Sort Order</label>
-                    <input
-                      type="number"
-                      className="cv-form-input"
-                      value={formSortOrder}
-                      onChange={(e) => setFormSortOrder(e.target.value)}
-                    />
-                  </div>
+
                 </div>
 
                 <div className="cv-form-row">
@@ -4373,7 +4505,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
       title="Batches"
       pageName="Batches"
       icon={<Layers size={24} className="lead-page-title-icon" />}
-      subtitle="Organize academic batches, assign faculty mentors, and configure classroom schedules."
+      subtitle="Organize academic batches and configure classroom schedules."
       actions={batchActions}
       hideBreadcrumbTrail={true}
     >

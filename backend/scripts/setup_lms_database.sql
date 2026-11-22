@@ -9,7 +9,7 @@ SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 SET time_zone = "+05:30";
 
 -- -----------------------------------------------------------------------------
--- 1. COURSES DIRECTORY (`course`)
+-- 1. COURSES Details(`course`)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `course` (
   `ID` INT(11) NOT NULL AUTO_INCREMENT,
@@ -163,6 +163,7 @@ CREATE TABLE IF NOT EXISTS `lms_materials` (
   `course_id` INT(11) DEFAULT NULL,
   `subject_id` INT(11) DEFAULT NULL,
   `batch_id` INT(11) DEFAULT NULL,
+  `batch_name` VARCHAR(500) DEFAULT NULL,
   `category` ENUM('Notes', 'Syllabus', 'Previous Paper', 'E-Book', 'Assignment Guide') DEFAULT 'Notes',
   `file_url` VARCHAR(500) NOT NULL,
   `file_name` VARCHAR(255) DEFAULT NULL,
@@ -334,7 +335,7 @@ CREATE TABLE IF NOT EXISTS `lms_announcements` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
--- 16. STUDENTS DIRECTORY (`students`)
+-- 16. STUDENTS Details(`students`)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `students` (
   `ID` INT(11) NOT NULL AUTO_INCREMENT,

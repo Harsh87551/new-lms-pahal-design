@@ -7,7 +7,7 @@
   padding: 12px 18px 28px;
   background: #f8fafc;
   min-height: calc(100vh - 60px);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
 /* ================= 1. COMPACT TOP HEADER BANNER ================= */
@@ -110,8 +110,15 @@
 }
 
 @keyframes pulse-badge {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.75; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.75;
+  }
 }
 
 .btn-pulse-save {
@@ -174,9 +181,20 @@
   font-weight: 700;
 }
 
-.chip-green { background: #ecfdf5; color: #047857; }
-.chip-red { background: #fef2f2; color: #b91c1c; }
-.chip-amber { background: #fffbeb; color: #b45309; }
+.chip-green {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.chip-red {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.chip-amber {
+  background: #fffbeb;
+  color: #b45309;
+}
 
 .att-kpi-divider {
   width: 1px;
@@ -184,10 +202,21 @@
   background: #e2e8f0;
 }
 
-.text-green { color: #059669 !important; }
-.text-red { color: #dc2626 !important; }
-.text-amber { color: #d97706 !important; }
-.text-purple { color: #7c3aed !important; }
+.text-green {
+  color: #059669 !important;
+}
+
+.text-red {
+  color: #dc2626 !important;
+}
+
+.text-amber {
+  color: #d97706 !important;
+}
+
+.text-purple {
+  color: #7c3aed !important;
+}
 
 /* ================= 3. COMPACT TOOLBAR & FILTERS ================= */
 .att-compact-toolbar {
@@ -404,10 +433,25 @@
   font-size: 10.5px;
 }
 
-.badge-p { background: #dcfce7; color: #166534; }
-.badge-a { background: #fee2e2; color: #991b1b; }
-.badge-l { background: #fef3c7; color: #92400e; }
-.badge-e { background: #e0f2fe; color: #0369a1; }
+.badge-p {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.badge-a {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.badge-l {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.badge-e {
+  background: #e0f2fe;
+  color: #0369a1;
+}
 
 .att-bulk-actions {
   display: flex;
@@ -433,14 +477,20 @@
   border: 1px solid #a7f3d0;
   color: #065f46;
 }
-.btn-bulk-present:hover { background: #d1fae5; }
+
+.btn-bulk-present:hover {
+  background: #d1fae5;
+}
 
 .btn-bulk-absent {
   background: #fef2f2;
   border: 1px solid #fecaca;
   color: #991b1b;
 }
-.btn-bulk-absent:hover { background: #fee2e2; }
+
+.btn-bulk-absent:hover {
+  background: #fee2e2;
+}
 
 /* ================= 4. STATUS LEGEND BAR ================= */
 .att-legend-header-bar {
@@ -710,9 +760,17 @@
   transition: width 0.2s ease;
 }
 
-.bg-green { background: #10b981; }
-.bg-amber { background: #f59e0b; }
-.bg-red { background: #ef4444; }
+.bg-green {
+  background: #10b981;
+}
+
+.bg-amber {
+  background: #f59e0b;
+}
+
+.bg-red {
+  background: #ef4444;
+}
 
 /* Column 6: Compact Segmented Toggle */
 .col-status-c {
@@ -827,5 +885,7 @@
 }
 
 @keyframes att-spin-c {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }

@@ -4,6 +4,7 @@ import ScrollToTop from "./components/common/ScrollToTop";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
 import StudentsPage from "./pages/StudentsPage";
+import AdmissionsPage from "./pages/AdmissionsPage";
 import AddStudentPage from "./pages/AddStudentPage";
 import OutstandingFeePage from "./pages/OutstandingFeePage";
 import ReceivedFeePage from "./pages/ReceivedFeePage";
@@ -229,11 +230,12 @@ const AppRoutes = () => {
       <Route path="/add-student" element={<ProtectedRoute><AddStudentPage /></ProtectedRoute>} />
       <Route path="/addstudents" element={<Navigate to="/add-student" replace />} />
       <Route path="/addstudent" element={<Navigate to="/add-student" replace />} />
-      <Route path="/general-admission" element={<Navigate to="/add-student" replace />} />
-      <Route path="/coursewise-admission" element={<Navigate to="/add-student" replace />} />
       <Route path="/new-admission" element={<Navigate to="/add-student" replace />} />
-      <Route path="/admission" element={<Navigate to="/students" replace />} />
-      <Route path="/admissions" element={<Navigate to="/students" replace />} />
+      <Route path="/general-admission" element={<ProtectedRoute><AdmissionsPage /></ProtectedRoute>} />
+      <Route path="/coursewise-admission" element={<ProtectedRoute><AdmissionsPage /></ProtectedRoute>} />
+      <Route path="/admission" element={<ProtectedRoute><AdmissionsPage /></ProtectedRoute>} />
+      <Route path="/admissions" element={<ProtectedRoute><AdmissionsPage /></ProtectedRoute>} />
+      <Route path="/admission-details" element={<ProtectedRoute><AdmissionsPage /></ProtectedRoute>} />
       <Route path="/attendance" element={<ProtectedRoute><LmsAttendancePage /></ProtectedRoute>} />
 
       {/* Fees Management */}

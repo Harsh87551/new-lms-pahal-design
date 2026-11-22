@@ -11,7 +11,7 @@ These rules govern how the agent handles code changes, file modifications, and a
 
 ## 2. No Automatic Commits
 - The agent must **never** run `git commit` or mark changes as permanently approved on its own.
-- All modified files must remain uncommitted in the working directory so the user can review git diffs.
+- All modified files must remain uncommitted in the working Detailsso the user can review git diffs.
 - Only run `git commit` when the user explicitly provides a command or message asking to commit.
 
 ## 3. Post-Edit Summary

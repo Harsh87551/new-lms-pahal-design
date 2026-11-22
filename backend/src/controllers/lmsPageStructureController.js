@@ -31,7 +31,7 @@ export const DEFAULT_LMS_PAGES = [
 
   { id: 400, category: 2, pagename: 'STUDENTS & ADMISSIONS', page_url: '#', sort: '4.00', tab_icon: 'fa fa-users', icon_color: '#4f46e5', status: 1 },
   { id: 410, category: 1, pagename: 'Student Administration', page_url: '#', sort: '4.10', submenudetails: '411,412,413,414', tab_icon: 'fa fa-user-plus', icon_color: '#4f46e5', status: 1 },
-  { id: 411, category: 0, pagename: 'Student Directory', page_url: 'students', sort: '4.11', tab_icon: 'fa fa-address-book-o', icon_color: '#AAAAAA', status: 1 },
+  { id: 411, category: 0, pagename: 'Student Details', page_url: 'students', sort: '4.11', tab_icon: 'fa fa-address-book-o', icon_color: '#AAAAAA', status: 1 },
   { id: 412, category: 0, pagename: 'New Student Enrolment', page_url: 'add-student', sort: '4.12', tab_icon: 'fa fa-plus-circle', icon_color: '#AAAAAA', status: 1 },
   { id: 413, category: 0, pagename: 'Course Admissions', page_url: 'admissions', sort: '4.13', tab_icon: 'fa fa-id-card-o', icon_color: '#AAAAAA', status: 1 },
   { id: 414, category: 0, pagename: 'Daily Attendance', page_url: 'attendance', sort: '4.14', tab_icon: 'fa fa-calendar-check-o', icon_color: '#AAAAAA', status: 1 },

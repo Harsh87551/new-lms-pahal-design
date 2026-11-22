@@ -33,22 +33,53 @@ export const getStudents = async (req, res) => {
       whereClauses.push("branchid = ?");
       params.push(branchid);
     }
-    if (course && course.trim() !== "") {
-      whereClauses.push("course = ?");
-      params.push(course);
+    if (course && course !== "all" && course.trim() !== "") {
+      const cTrim = course.trim();
+      whereClauses.push(`(
+        course = ? OR course LIKE ? OR ID IN (
+          SELECT student_id FROM admissions WHERE (course = ? OR course LIKE ?) AND (is_hidden = 0 OR is_hidden IS NULL)
+        )
+      )`);
+      params.push(cTrim, `%${cTrim}%`, cTrim, `%${cTrim}%`);
     }
-    if (startdate && startdate.trim() !== "") {
-      whereClauses.push("(date >= ? OR register_date >= ? OR admission_date >= ? OR createdon >= ?)");
-      params.push(startdate, startdate, startdate, startdate);
+    let isoStartDate = startdate;
+    if (startdate && startdate.includes("-") && startdate.split("-")[0].length === 2) {
+      const [d, m, y] = startdate.split("-");
+      isoStartDate = `${y}-${m}-${d}`;
     }
-    if (enddate && enddate.trim() !== "") {
-      whereClauses.push("(date <= ? OR register_date <= ? OR admission_date <= ? OR createdon <= ?)");
-      params.push(enddate, enddate, enddate, enddate);
+    let isoEndDate = enddate;
+    if (enddate && enddate.includes("-") && enddate.split("-")[0].length === 2) {
+      const [d, m, y] = enddate.split("-");
+      isoEndDate = `${y}-${m}-${d}`;
+    }
+
+    const effectiveDateSql = `COALESCE(
+      NULLIF(DATE(date), NULL),
+      NULLIF(DATE(register_date), NULL),
+      NULLIF(DATE(admission_date), NULL),
+      NULLIF(STR_TO_DATE(SUBSTRING_INDEX(createdon, ',', 1), '%d/%m/%Y'), NULL),
+      NULLIF(STR_TO_DATE(SUBSTRING_INDEX(createdon, ' ', 1), '%d/%m/%Y'), NULL),
+      NULLIF(DATE(createdon), NULL)
+    )`;
+
+    if (isoStartDate && isoStartDate.trim() !== "") {
+      whereClauses.push(`${effectiveDateSql} >= ?`);
+      params.push(isoStartDate.trim());
+    }
+    if (isoEndDate && isoEndDate.trim() !== "") {
+      whereClauses.push(`${effectiveDateSql} <= ?`);
+      params.push(isoEndDate.trim());
     }
     if (search && search.trim() !== "") {
       const s = `%${search.trim()}%`;
-      whereClauses.push("(name LIKE ? OR contact LIKE ? OR email LIKE ? OR student_id LIKE ? OR batchname LIKE ? OR course LIKE ? OR city LIKE ?)");
-      params.push(s, s, s, s, s, s, s);
+      whereClauses.push(`(
+        name LIKE ? OR contact LIKE ? OR email LIKE ? OR student_id LIKE ? OR batchname LIKE ? OR course LIKE ? OR city LIKE ?
+        OR ID IN (
+          SELECT student_id FROM admissions 
+          WHERE (course LIKE ? OR batch_name LIKE ? OR admission_no LIKE ?) AND (is_hidden = 0 OR is_hidden IS NULL)
+        )
+      )`);
+      params.push(s, s, s, s, s, s, s, s, s, s);
     }
 
     const whereSql = "WHERE " + whereClauses.join(" AND ");
@@ -68,6 +99,59 @@ export const getStudents = async (req, res) => {
       [...params, pageLimit, offset]
     );
 
+    // If admissions table exists, enrich student entities with their separate course admissions
+    try {
+      const [admTable] = await pool.query("SHOW TABLES LIKE 'admissions'");
+      if (admTable.length > 0 && students.length > 0) {
+        const studentIds = students.map((s) => s.ID);
+        const studentCodes = students.map((s) => s.student_id).filter(Boolean);
+        const [admissionsList] = await pool.query(
+          `SELECT id, admission_no, student_id, student_code, course, batch_name, total_fee, discount, net_fee, paid_amount, balance_fee, payment_status, payment_mode, remarks, admission_date, status
+           FROM admissions 
+           WHERE (student_id IN (?) OR student_code IN (?)) AND (is_hidden = 0 OR is_hidden IS NULL)
+           ORDER BY id ASC`,
+          [studentIds, studentCodes.length > 0 ? studentCodes : [-1]]
+        );
+
+        const admByStudent = new Map();
+        admissionsList.forEach((a) => {
+          const k1 = String(a.student_id);
+          const k2 = a.student_code ? String(a.student_code).trim() : null;
+          if (!admByStudent.has(k1)) admByStudent.set(k1, []);
+          admByStudent.get(k1).push(a);
+          if (k2 && k2 !== k1) {
+            if (!admByStudent.has(k2)) admByStudent.set(k2, []);
+            admByStudent.get(k2).push(a);
+          }
+        });
+
+        students.forEach((s) => {
+          const matched = admByStudent.get(String(s.ID)) || (s.student_id ? admByStudent.get(String(s.student_id)) : []) || [];
+          if (matched.length > 0) {
+            s.admissions = matched;
+            const courseNames = [...new Set(matched.map((m) => m.course).filter((c) => c && c !== "0" && c.toLowerCase() !== "general design"))];
+            const batchNames = [...new Set(matched.map((m) => m.batch_name).filter((b) => b && b !== "0" && b.toLowerCase() !== "general"))];
+            if (courseNames.length > 0) {
+              s.course = courseNames.join(", ");
+            }
+            if (batchNames.length > 0) {
+              s.batchname = batchNames.join(", ");
+            }
+            const aggTotalFee = matched.reduce((sum, m) => sum + (parseFloat(m.total_fee) || 0), 0);
+            const aggDiscount = matched.reduce((sum, m) => sum + (parseFloat(m.discount) || 0), 0);
+            const aggNetFee = matched.reduce((sum, m) => sum + (parseFloat(m.net_fee) || 0), 0);
+            const aggPaid = matched.reduce((sum, m) => sum + (parseFloat(m.paid_amount) || 0), 0);
+            s.total_fee = String(aggTotalFee);
+            s.discount = String(aggDiscount);
+            s.net_fee = String(aggNetFee);
+            s.paid_amount = String(aggPaid);
+          }
+        });
+      }
+    } catch (_err) {
+      console.warn("Could not enrich students with admissions:", _err.message);
+    }
+
     return res.json({
       success: true,
       total,
@@ -82,7 +166,7 @@ export const getStudents = async (req, res) => {
   }
 };
 
-// POST /api/students
+// POST /api/students - Register New Student Profile ONLY
 export const createStudent = async (req, res) => {
   try {
     const {
@@ -90,12 +174,10 @@ export const createStudent = async (req, res) => {
       name,
       email,
       contact,
+      address,
       father_name,
       mother_name,
       dob,
-      course,
-      batchname,
-      batchid,
       branchid,
       city,
       state,
@@ -104,193 +186,276 @@ export const createStudent = async (req, res) => {
       counselor_id,
       category,
       remarks,
-      total_fee,
-      paid_amount,
-      net_fee,
-      discount,
-      discount_reason,
-      payment_mode,
-      transaction_id,
-      admission_date,
-      register_date,
-      date,
       status = 1,
     } = req.body;
 
+    const trimmedName = name ? String(name).trim() : "";
+    const trimmedContact = contact ? String(contact).trim() : "";
+    const trimmedEmail = email ? String(email).trim() : "";
+
+    if (!trimmedName) {
+      return res.status(400).json({ success: false, message: "Student Name is required" });
+    }
+    if (!trimmedContact) {
+      return res.status(400).json({ success: false, message: "Phone / Mobile Number is required" });
+    }
+
+    // 1. Prevent duplicate student profile registration (verified by contact + name)
+    const [existingStudent] = await pool.query(
+      `SELECT ID, student_id, name, contact FROM students 
+       WHERE contact = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND (is_hidden = 0 OR is_hidden IS NULL)
+       LIMIT 1`,
+      [trimmedContact, trimmedName]
+    );
+
+    if (existingStudent.length > 0) {
+      const match = existingStudent[0];
+      return res.status(409).json({
+        success: false,
+        message: `Student profile for "${trimmedName}" (${trimmedContact}) already exists with Student ID #${match.student_id || match.ID}.`,
+        studentId: match.ID,
+        student_id: match.student_id,
+      });
+    }
+
+    // 2. Generate canonical Student ID
     const now = new Date();
     const yy = String(now.getFullYear()).slice(-2);
     const mm = String(now.getMonth() + 1).padStart(2, "0");
     const dd = String(now.getDate()).padStart(2, "0");
     const randPart = String(Math.floor(100000 + Math.random() * 900000));
-
-    // REUSE existing student_id if student already exists in database
-    let generatedId = null;
-
-    // 1. Check if an existing student exists with this contact number and has a student_id
-    if (contact && String(contact).trim() !== "") {
-      const [existing] = await pool.query(
-        "SELECT student_id FROM students WHERE contact = ? AND student_id IS NOT NULL AND TRIM(student_id) != '' ORDER BY ID ASC LIMIT 1",
-        [String(contact).trim()]
-      );
-      if (existing.length > 0 && existing[0].student_id) {
-        generatedId = String(existing[0].student_id).trim();
-      }
-    }
-
-    // 2. Check if student_id passed from frontend belongs to an existing student in database
-    if (!generatedId && student_id && String(student_id).trim() !== "") {
-      const [existing] = await pool.query(
-        "SELECT student_id FROM students WHERE student_id = ? AND student_id IS NOT NULL AND TRIM(student_id) != '' LIMIT 1",
-        [String(student_id).trim()]
-      );
-      if (existing.length > 0 && existing[0].student_id) {
-        generatedId = String(existing[0].student_id).trim();
-      }
-    }
-
-    // 3. Check if an existing student exists with this name and has a student_id
-    if (!generatedId && name && String(name).trim() !== "") {
-      const [existing] = await pool.query(
-        "SELECT student_id FROM students WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND student_id IS NOT NULL AND TRIM(student_id) != '' ORDER BY ID ASC LIMIT 1",
-        [String(name).trim()]
-      );
-      if (existing.length > 0 && existing[0].student_id) {
-        generatedId = String(existing[0].student_id).trim();
-      }
-    }
-
-    // 4. Check if an existing student exists with this email and has a student_id
-    if (!generatedId && email && String(email).trim() !== "") {
-      const [existing] = await pool.query(
-        "SELECT student_id FROM students WHERE LOWER(TRIM(email)) = LOWER(TRIM(?)) AND student_id IS NOT NULL AND TRIM(student_id) != '' ORDER BY ID ASC LIMIT 1",
-        [String(email).trim()]
-      );
-      if (existing.length > 0 && existing[0].student_id) {
-        generatedId = String(existing[0].student_id).trim();
-      }
-    }
-
-    // 5. If it's a completely new student and a valid student_id was provided, use it
-    if (!generatedId && student_id && String(student_id).trim() !== "") {
-      generatedId = String(student_id).trim();
-    }
-
-    // 6. Otherwise generate a new ID only for new students
-    if (!generatedId) {
-      generatedId = `${yy}${mm}${dd}${randPart}`;
-    }
-
-    // 7. Harmonize: If this contact exists, make sure all rows for this student share the canonical student_id
-    if (contact && String(contact).trim() !== "") {
-      await pool.query(
-        "UPDATE students SET student_id = ? WHERE contact = ? AND (student_id IS NULL OR student_id = '' OR student_id != ?)",
-        [generatedId, String(contact).trim(), generatedId]
-      );
-    }
+    const generatedId = student_id && String(student_id).trim() !== "" ? String(student_id).trim() : `${yy}${mm}${dd}${randPart}`;
 
     const sessionid = crypto.randomBytes(10).toString("hex");
+    const todayStr = now.toISOString().slice(0, 10);
     const createdon = `${dd}/${mm}/${now.getFullYear()}, ${now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
 
-    // Auto-resolve batch and course relationships
-    let resolvedBatchName = batchname || "";
-    let resolvedBatchId = batchid || "";
-    let resolvedCourse = course || "";
-
-    if (resolvedBatchId) {
-      const [bRows] = await pool.query(
-        "SELECT ID, batchname, course, package FROM batches WHERE ID = ? OR batch_id = ? LIMIT 1",
-        [resolvedBatchId, resolvedBatchId]
-      );
-      if (bRows.length > 0) {
-        resolvedBatchId = bRows[0].ID;
-        if (!resolvedBatchName) resolvedBatchName = bRows[0].batchname;
-        if (!resolvedCourse) resolvedCourse = bRows[0].package || "";
-      }
-    } else if (resolvedBatchName) {
-      const [bRows] = await pool.query(
-        "SELECT ID, batchname, course, package FROM batches WHERE LOWER(TRIM(batchname)) = LOWER(TRIM(?)) LIMIT 1",
-        [resolvedBatchName]
-      );
-      if (bRows.length > 0) {
-        resolvedBatchId = bRows[0].ID;
-        if (!resolvedCourse) resolvedCourse = bRows[0].package || "";
-      }
-    }
-
-    if (!resolvedCourse && resolvedBatchId) {
-      const [bRows] = await pool.query("SELECT package FROM batches WHERE ID = ? LIMIT 1", [resolvedBatchId]);
-      if (bRows.length > 0 && bRows[0].package) resolvedCourse = bRows[0].package;
-    }
-
+    // 3. Create ONLY student profile (zero course, zero batch, zero fees, no admission)
     const [insertResult] = await pool.query(
       `INSERT INTO students (
-        student_id, name, email, contact, father_name, mother_name, dob, course,
-        batchname, batchid, branchid, city, state, pincode, school_college,
+        student_id, name, email, contact, address, father_name, mother_name, dob,
+        course, batchname, batchid, branchid, city, state, pincode, school_college,
         counselor_id, category, remarks, total_fee, paid_amount, net_fee,
         discount, discount_reason, payment_mode, transaction_id, admission_date,
-        register_date, date, status, sessionid, createdon, adminid
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        register_date, date, status, sessionid, createdon, adminid, is_hidden
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '', 'Cash', '', ?, ?, ?, ?, ?, ?, 1, 0)`,
       [
         generatedId,
-        name || "",
-        email || "",
-        contact || "",
-        father_name || "",
-        mother_name || "",
+        trimmedName,
+        trimmedEmail,
+        trimmedContact,
+        address ? String(address).trim() : "",
+        father_name ? String(father_name).trim() : "",
+        mother_name ? String(mother_name).trim() : "",
         dob || "",
-        resolvedCourse,
-        resolvedBatchName,
-        resolvedBatchId,
         branchid || "",
-        city || "",
-        state || "",
+        city || "Delhi",
+        state || "Delhi",
         pincode || "",
         school_college || "",
         counselor_id || "1",
         category || "Website",
-        remarks || "",
-        total_fee || "0",
-        paid_amount || "0",
-        net_fee || total_fee || "0",
-        discount || "0",
-        discount_reason || "",
-        payment_mode || "Cash",
-        transaction_id || "",
-        admission_date || new Date().toISOString().slice(0, 10),
-        register_date || new Date().toISOString().slice(0, 10),
-        date || new Date().toISOString().slice(0, 10),
+        remarks ? String(remarks).trim() : "",
+        todayStr,
+        todayStr,
+        todayStr,
         status !== undefined ? Number(status) : 1,
         sessionid,
         createdon,
-        1,
       ]
     );
 
-    // Automatically record in course_enrollments
-    if (resolvedBatchId || resolvedCourse) {
-      try {
-        let courseNumId = null;
-        if (resolvedCourse) {
-          const [cRows] = await pool.query("SELECT ID FROM course WHERE coursename = ? OR ID = ? LIMIT 1", [resolvedCourse, resolvedCourse]);
-          if (cRows.length > 0) courseNumId = cRows[0].ID;
-        }
-        await pool.query(
-          `INSERT INTO course_enrollments (student_id, course_id, batch_id, enrollment_date, status)
-           VALUES (?, ?, ?, ?, 1)
-           ON DUPLICATE KEY UPDATE batch_id = VALUES(batch_id), course_id = VALUES(course_id), status = 1`,
-          [insertResult.insertId, courseNumId, resolvedBatchId || null, admission_date || new Date().toISOString().slice(0, 10)]
-        );
-      } catch (_e) { }
-    }
-
     return res.json({
       success: true,
-      message: "Student created successfully",
+      message: `Student "${trimmedName}" registered successfully! Generated Student ID: #${generatedId}`,
       studentId: insertResult.insertId,
       student_id: generatedId,
     });
   } catch (err) {
     console.error("createStudent error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/students/import
+export const importStudents = async (req, res) => {
+  try {
+    const { students: importList } = req.body;
+    if (!Array.isArray(importList) || importList.length === 0) {
+      return res.status(400).json({ success: false, message: "No student records provided for import" });
+    }
+
+    let insertedCount = 0;
+    let duplicateCount = 0;
+    let skippedCount = 0;
+
+    const now = new Date();
+    const yy = String(now.getFullYear()).slice(-2);
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const todayStr = now.toISOString().slice(0, 10);
+    const createdon = `${dd}/${mm}/${now.getFullYear()}, ${now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+
+    for (const s of importList) {
+      const name = (s.name || s.studentname || "").trim();
+      const contact = (s.contact || s.phonenumber || "").trim();
+      const email = (s.email || "").trim();
+      const course = (s.course || "").trim();
+      const batchname = (s.batchname || "").trim();
+
+      if (!name && !contact && !email) {
+        skippedCount++;
+        continue;
+      }
+
+      // Check for duplicate student record in database (same contact and same course)
+      if (contact && course) {
+        const [existing] = await pool.query(
+          "SELECT ID FROM students WHERE contact = ? AND LOWER(TRIM(course)) = LOWER(TRIM(?)) LIMIT 1",
+          [contact, course]
+        );
+        if (existing.length > 0) {
+          duplicateCount++;
+          continue;
+        }
+      }
+
+      // Determine or generate student_id
+      let generatedId = (s.student_id || "").trim();
+      if (!generatedId && contact) {
+        const [existStu] = await pool.query(
+          "SELECT student_id FROM students WHERE contact = ? AND student_id IS NOT NULL AND TRIM(student_id) != '' ORDER BY ID ASC LIMIT 1",
+          [contact]
+        );
+        if (existStu.length > 0 && existStu[0].student_id) {
+          generatedId = String(existStu[0].student_id).trim();
+        }
+      }
+      if (!generatedId) {
+        const randPart = String(Math.floor(100000 + Math.random() * 900000));
+        generatedId = `${yy}${mm}${dd}${randPart}`;
+      }
+
+      // Resolve batch and course
+      let resolvedBatchId = "0";
+      let resolvedBatchName = batchname || "0";
+      let resolvedCourse = course || "0";
+
+      if (batchname && batchname !== "0") {
+        const [bRows] = await pool.query(
+          "SELECT ID, batchname, course, package FROM batches WHERE LOWER(TRIM(batchname)) = LOWER(TRIM(?)) LIMIT 1",
+          [batchname]
+        );
+        if (bRows.length > 0) {
+          resolvedBatchId = String(bRows[0].ID);
+          if (!resolvedCourse || resolvedCourse === "0") {
+            resolvedCourse = bRows[0].package || "0";
+          }
+        }
+      }
+
+      const totalFee = parseFloat(s.total_fee) || 0;
+      const discount = parseFloat(s.discount) || 0;
+      const netFee = Math.max(0, totalFee - discount);
+      const paidAmount = parseFloat(s.paid_amount) || 0;
+      const sessionid = crypto.randomBytes(10).toString("hex");
+
+      const [insertResult] = await pool.query(
+        `INSERT INTO students (
+          student_id, name, email, contact, address, father_name, mother_name, dob, course,
+          batchname, batchid, branchid, city, state, pincode, school_college,
+          counselor_id, category, remarks, total_fee, paid_amount, net_fee,
+          discount, discount_reason, payment_mode, transaction_id, admission_date,
+          register_date, date, status, sessionid, createdon, adminid
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          generatedId,
+          name,
+          email,
+          contact,
+          s.address || "",
+          s.father_name || "",
+          s.mother_name || "",
+          s.dob || "",
+          resolvedCourse,
+          resolvedBatchName,
+          resolvedBatchId,
+          s.branchid || "",
+          s.city || "",
+          s.state || "",
+          s.pincode || "",
+          s.school_college || "",
+          "1",
+          "Bulk Import",
+          s.remarks || "Imported via Student Bulk Import",
+          String(totalFee),
+          String(paidAmount),
+          String(netFee),
+          String(discount),
+          "",
+          s.payment_mode || "Cash",
+          s.transaction_id || "",
+          s.admission_date || todayStr,
+          s.register_date || todayStr,
+          todayStr,
+          s.status !== undefined ? Number(s.status) : 1,
+          sessionid,
+          createdon,
+          1,
+        ]
+      );
+
+      // Record enrollment in course_enrollments if course provided
+      if (resolvedCourse && resolvedCourse !== "0") {
+        try {
+          let courseNumId = null;
+          const [cRows] = await pool.query("SELECT ID FROM course WHERE coursename = ? OR ID = ? LIMIT 1", [resolvedCourse, resolvedCourse]);
+          if (cRows.length > 0) courseNumId = cRows[0].ID;
+
+          await pool.query(
+            `INSERT INTO course_enrollments (student_id, course_id, batch_id, enrollment_date, status)
+             VALUES (?, ?, ?, ?, 1)
+             ON DUPLICATE KEY UPDATE status = 1`,
+            [insertResult.insertId, courseNumId, resolvedBatchId !== "0" ? resolvedBatchId : null, s.admission_date || todayStr]
+          );
+        } catch (_) { }
+      }
+
+      // If initial paid_amount provided, log into student_payments
+      if (paidAmount > 0) {
+        try {
+          const receiptNo = `RCP-IMP-${Date.now().toString().slice(-5)}`;
+          await pool.query(
+            `INSERT INTO student_payments (student_id, student_name, receipt_no, amount, payment_mode, transaction_id, payment_date, remarks, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              insertResult.insertId,
+              name,
+              receiptNo,
+              paidAmount,
+              s.payment_mode || "Cash",
+              `TXN-IMP-${insertResult.insertId}`,
+              s.admission_date || todayStr,
+              `Initial payment imported for ${resolvedCourse}`,
+              "Success",
+            ]
+          );
+        } catch (_) { }
+      }
+
+      insertedCount++;
+    }
+
+    return res.json({
+      success: true,
+      message: `Successfully imported ${insertedCount} student record${insertedCount === 1 ? "" : "s"}! (${duplicateCount} duplicate${duplicateCount === 1 ? "" : "s"} skipped, ${skippedCount} invalid skipped)`,
+      inserted: insertedCount,
+      duplicates: duplicateCount,
+      skipped: skippedCount,
+      total: importList.length,
+    });
+  } catch (err) {
+    console.error("importStudents error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };
@@ -317,7 +482,25 @@ export const getStudentReport = async (req, res) => {
 
     const student = stuRows[0];
 
-    // 2. Fetch all active (non-hidden) course enrollments for this student entity
+    // 2. Fetch all admissions for this student from admissions table first
+    let admissionsRecords = [];
+    try {
+      const [admTable] = await pool.query("SHOW TABLES LIKE 'admissions'");
+      if (admTable.length > 0) {
+        const [admRows] = await pool.query(
+          `SELECT * FROM admissions 
+           WHERE (student_id = ? OR student_code = ? OR (contact = ? AND LOWER(TRIM(student_name)) = LOWER(TRIM(?))))
+             AND (is_hidden = 0 OR is_hidden IS NULL)
+           ORDER BY id ASC`,
+          [student.ID, student.student_id || "", student.contact || "", student.name || ""]
+        );
+        if (admRows && admRows.length > 0) {
+          admissionsRecords = admRows;
+        }
+      }
+    } catch (_) { }
+
+    // Fetch all active (non-hidden) course enrollments for this student entity from legacy students table
     const [enrollments] = await pool.query(
       `SELECT * FROM students 
        WHERE (is_hidden = 0 OR is_hidden IS NULL)
@@ -338,37 +521,93 @@ export const getStudentReport = async (req, res) => {
     let totalNetFee = 0;
     let totalPaid = 0;
 
-    const courseBreakdown = activeEnrollments.map((e, idx) => {
-      const fee = parseFloat(e.total_fee) || 0;
-      const disc = parseFloat(e.discount) || 0;
-      const net = Math.max(0, fee - disc); // Always mathematically sound: Course Fee - Discount
-      const paid = parseFloat(e.paid_amount) || 0;
-      const due = Math.max(0, net - paid);
+    const isValidBatchName = (name) => {
+      if (!name) return false;
+      const s = String(name).trim().toLowerCase();
+      return s !== "" && s !== "0" && s !== "none" && s !== "null" && s !== "undefined" && s !== "general";
+    };
 
-      totalFee += fee;
-      totalDiscount += disc;
-      totalNetFee += net;
-      totalPaid += paid;
+    const isValidBatchId = (id) => {
+      if (!id) return false;
+      const s = String(id).trim();
+      return s !== "" && s !== "0" && s !== "null" && s !== "undefined";
+    };
 
-      let ps = "Unpaid";
-      if (net > 0 && paid >= net) ps = "Paid";
-      else if (paid > 0 && due > 0) ps = "Partial";
-      else if (net === 0 && paid === 0) ps = "Complimentary";
+    const isValidCourseName = (name) => {
+      if (!name) return false;
+      const s = String(name).trim().toLowerCase();
+      return s !== "" && s !== "0" && s !== "none" && s !== "null" && s !== "undefined" && s !== "general design";
+    };
 
-      return {
-        id: e.ID || idx + 1,
-        course: e.course || "Main Program",
-        batchname: e.batchname || "Main Batch",
-        batchid: e.batchid,
-        total_fee: fee,
-        discount: disc,
-        net_fee: net,
-        paid_amount: paid,
-        outstanding: due,
-        paymentstatus: ps,
-        admission_date: e.admission_date || e.register_date || e.createdon || "",
-      };
-    });
+    let courseBreakdown = [];
+
+    if (admissionsRecords.length > 0) {
+      courseBreakdown = admissionsRecords.map((adm, idx) => {
+        const fee = parseFloat(adm.total_fee) || 0;
+        const disc = parseFloat(adm.discount) || 0;
+        const net = parseFloat(adm.net_fee) || Math.max(0, fee - disc);
+        const paid = parseFloat(adm.paid_amount) || 0;
+        const due = parseFloat(adm.balance_fee) || Math.max(0, net - paid);
+
+        totalFee += fee;
+        totalDiscount += disc;
+        totalNetFee += net;
+        totalPaid += paid;
+
+        return {
+          id: adm.id,
+          admission_no: adm.admission_no,
+          course: isValidCourseName(adm.course) ? adm.course : "Enrolled Program",
+          batchname: isValidBatchName(adm.batch_name) ? adm.batch_name : "-",
+          batchid: adm.batch_id || null,
+          total_fee: fee,
+          discount: disc,
+          net_fee: net,
+          paid_amount: paid,
+          outstanding: due,
+          paymentstatus: adm.payment_status || (paid >= net && net > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid"),
+          admission_date: adm.admission_date || adm.created_at || "",
+          remarks: adm.remarks || "",
+        };
+      });
+    } else {
+      // Fallback for students without admissions rows yet
+      const validCourseEnrollments = activeEnrollments.filter(
+        (e) => isValidCourseName(e.course) || isValidBatchName(e.batchname) || isValidBatchId(e.batchid) || (parseFloat(e.total_fee) || 0) > 0
+      );
+
+      courseBreakdown = validCourseEnrollments.map((e, idx) => {
+        const fee = parseFloat(e.total_fee) || 0;
+        const disc = parseFloat(e.discount) || 0;
+        const net = Math.max(0, fee - disc);
+        const paid = parseFloat(e.paid_amount) || 0;
+        const due = Math.max(0, net - paid);
+
+        totalFee += fee;
+        totalDiscount += disc;
+        totalNetFee += net;
+        totalPaid += paid;
+
+        let ps = "Unpaid";
+        if (net > 0 && paid >= net) ps = "Paid";
+        else if (paid > 0 && due > 0) ps = "Partial";
+        else if (net === 0 && paid === 0) ps = "Complimentary";
+
+        return {
+          id: e.ID || idx + 1,
+          course: isValidCourseName(e.course) ? e.course : "Enrolled Program",
+          batchname: isValidBatchName(e.batchname) ? e.batchname : "-",
+          batchid: isValidBatchId(e.batchid) ? e.batchid : null,
+          total_fee: fee,
+          discount: disc,
+          net_fee: net,
+          paid_amount: paid,
+          outstanding: due,
+          paymentstatus: ps,
+          admission_date: e.admission_date || e.register_date || e.createdon || "",
+        };
+      });
+    }
 
     const totalOutstanding = Math.max(0, totalNetFee - totalPaid);
     const collectionRate = totalNetFee > 0 ? Math.min(100, Math.round((totalPaid / totalNetFee) * 100)) : 100;
@@ -382,8 +621,8 @@ export const getStudentReport = async (req, res) => {
     }
 
     // 4. Batch details
-    const batchNames = [...new Set(activeEnrollments.map((e) => e.batchname).filter(Boolean))];
-    const batchIds = [...new Set(activeEnrollments.map((e) => e.batchid).filter(Boolean))];
+    const batchNames = [...new Set(activeEnrollments.map((e) => e.batchname).filter(isValidBatchName))];
+    const batchIds = [...new Set(activeEnrollments.map((e) => e.batchid).filter(isValidBatchId))];
     const studentDbIds = activeEnrollments.map((e) => e.ID);
 
     let batchDetails = [];
@@ -405,34 +644,42 @@ export const getStudentReport = async (req, res) => {
       batchDetails = bRows || [];
     }
 
-    // Map batches for the modal
-    const mappedBatches = activeEnrollments.map((e, idx) => {
-      const matchedBatch = batchDetails.find(
-        (b) => String(b.ID) === String(e.batchid) || (b.batchname && b.batchname.trim().toLowerCase() === (e.batchname || "").trim().toLowerCase())
-      );
-      const bFee = parseFloat(e.total_fee) || 0;
-      const bDisc = parseFloat(e.discount) || 0;
-      const bNet = Math.max(0, bFee - bDisc);
-      const bPaid = parseFloat(e.paid_amount) || 0;
-      const bDue = Math.max(0, bNet - bPaid);
+    // Map batches for the modal (only enrollments with actual assigned batches)
+    const enrollmentsWithBatches = activeEnrollments.filter(
+      (e) => isValidBatchName(e.batchname) || isValidBatchId(e.batchid)
+    );
 
-      return {
-        ID: e.batchid || matchedBatch?.ID || 100 + idx,
-        batchname: e.batchname || matchedBatch?.batchname || `Batch #${idx + 1}`,
-        coursename: e.course || matchedBatch?.package || "Design Program",
-        faculty: matchedBatch?.faculty || "Faculty Mentor",
-        center_name: matchedBatch?.center_name || "Main Campus",
-        batch_type: matchedBatch?.batch_type || "Regular Program",
-        year: matchedBatch?.year || "2026-27",
-        timings: matchedBatch?.batch_time || "10:00 AM - 01:00 PM",
-        status: matchedBatch ? matchedBatch.status : (e.status ?? 1),
-        total_fee: bFee,
-        discount: bDisc,
-        net_fee: bNet,
-        paid_amount: bPaid,
-        outstanding: bDue,
-      };
-    });
+    const mappedBatches = enrollmentsWithBatches
+      .map((e, idx) => {
+        const matchedBatch = batchDetails.find(
+          (b) => String(b.ID) === String(e.batchid) || (b.batchname && b.batchname.trim().toLowerCase() === (e.batchname || "").trim().toLowerCase())
+        );
+        const bFee = parseFloat(e.total_fee) || 0;
+        const bDisc = parseFloat(e.discount) || 0;
+        const bNet = Math.max(0, bFee - bDisc);
+        const bPaid = parseFloat(e.paid_amount) || 0;
+        const bDue = Math.max(0, bNet - bPaid);
+        const batchName = matchedBatch?.batchname || (isValidBatchName(e.batchname) ? e.batchname : "");
+        const batchId = matchedBatch?.ID || (isValidBatchId(e.batchid) ? e.batchid : null);
+
+        return {
+          ID: batchId || matchedBatch?.ID || 100 + idx,
+          batchname: batchName,
+          coursename: matchedBatch?.package || (isValidCourseName(e.course) ? e.course : "Design Program"),
+          faculty: matchedBatch?.faculty || "Faculty Mentor",
+          center_name: matchedBatch?.center_name || "Main Campus",
+          batch_type: matchedBatch?.batch_type || "Regular Program",
+          year: matchedBatch?.year || "2026-27",
+          timings: matchedBatch?.batch_time || "10:00 AM - 01:00 PM",
+          status: matchedBatch ? matchedBatch.status : (e.status ?? 1),
+          total_fee: bFee,
+          discount: bDisc,
+          net_fee: bNet,
+          paid_amount: bPaid,
+          outstanding: bDue,
+        };
+      })
+      .filter((b) => isValidBatchName(b.batchname) || isValidBatchId(b.ID));
 
     // 5. Query Real LMS Attendance records
     let attRows = [];
@@ -492,22 +739,22 @@ export const getStudentReport = async (req, res) => {
 
     const studentBatchIds = new Set(
       [
-        ...activeEnrollments.map((e) => String(e.batchid || "").trim()).filter(Boolean),
-        ...batchDetails.map((b) => String(b.ID || "").trim()).filter(Boolean),
-        ...batchDetails.map((b) => String(b.batch_id || "").trim()).filter(Boolean),
+        ...activeEnrollments.map((e) => String(e.batchid || "").trim()).filter(isValidBatchId),
+        ...batchDetails.map((b) => String(b.ID || "").trim()).filter(isValidBatchId),
+        ...batchDetails.map((b) => String(b.batch_id || "").trim()).filter(isValidBatchId),
       ].map((s) => s.toLowerCase())
     );
 
     const studentBatchNames = new Set(
       [
-        ...activeEnrollments.map((e) => (e.batchname || "").trim()).filter(Boolean),
-        ...batchDetails.map((b) => (b.batchname || "").trim()).filter(Boolean),
+        ...activeEnrollments.map((e) => (e.batchname || "").trim()).filter(isValidBatchName),
+        ...batchDetails.map((b) => (b.batchname || "").trim()).filter(isValidBatchName),
       ].map((s) => s.toLowerCase())
     );
 
     const studentCourses = new Set();
     activeEnrollments.forEach((e) => {
-      if (e.course) {
+      if (isValidCourseName(e.course)) {
         const cLower = e.course.trim().toLowerCase();
         studentCourses.add(cLower);
         if (courseIdToName.has(cLower)) studentCourses.add(courseIdToName.get(cLower));
@@ -516,13 +763,13 @@ export const getStudentReport = async (req, res) => {
     });
 
     batchDetails.forEach((b) => {
-      if (b.package) {
+      if (isValidCourseName(b.package)) {
         const pkgLower = b.package.trim().toLowerCase();
         studentCourses.add(pkgLower);
         if (courseIdToName.has(pkgLower)) studentCourses.add(courseIdToName.get(pkgLower));
         if (courseNameToId.has(pkgLower)) studentCourses.add(courseNameToId.get(pkgLower));
       }
-      if (b.course) {
+      if (b.course && isValidCourseName(b.course)) {
         const bCourseStr = String(b.course).trim().toLowerCase();
         studentCourses.add(bCourseStr);
         if (courseIdToName.has(bCourseStr)) studentCourses.add(courseIdToName.get(bCourseStr));
@@ -829,12 +1076,13 @@ export const getStudentReport = async (req, res) => {
         payment_amount: totalPaid,
         payment_mode: student.payment_mode || "Counter / Online",
         transaction_id: student.transaction_id || `TXN-ADM-${student.ID}`,
+        remarks: student.remarks || "Initial Admission Payment",
         status: "Verified",
       });
     }
 
-    // Unique courses list
-    const uniqueCourses = [...new Set(courseBreakdown.map((cb) => cb.course).filter(Boolean))];
+    // Unique courses list (excluding placeholder 0/None values)
+    const uniqueCourses = [...new Set(courseBreakdown.map((cb) => cb.course).filter(isValidCourseName))];
 
     return res.json({
       success: true,
@@ -887,6 +1135,7 @@ export const updateStudent = async (req, res) => {
       name,
       email,
       contact,
+      address,
       father_name,
       mother_name,
       dob,
@@ -1037,20 +1286,180 @@ export const updateStudent = async (req, res) => {
   }
 };
 
-// Hide / Unhide Student Helpers
+// Hide / Unhide Student Helpers (Cascading Architecture)
 export const hideSingleStudentCore = async (studentId) => {
+  const numId = Number(studentId);
+  if (!Number.isFinite(numId) || numId <= 0) return false;
+
+  // 1. Fetch student identifiers
+  const [stRows] = await pool.query(
+    "SELECT ID, student_id, name, email, contact FROM students WHERE ID = ? LIMIT 1",
+    [numId]
+  );
+  if (!stRows || stRows.length === 0) return false;
+  const student = stRows[0];
+  const sid = student.ID;
+  const sCode = student.student_id ? String(student.student_id).trim() : "";
+  const sContact = student.contact ? String(student.contact).trim() : "";
+  const sEmail = student.email ? String(student.email).trim() : "";
+
+  // 2. Hide the student profile
   await pool.query(
     "UPDATE students SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual', hidden_parent_id = NULL WHERE ID = ?",
-    [studentId]
+    [sid]
   );
+
+  // 3. Cascade to active admissions (preserve any independently hidden admissions!)
+  try {
+    await pool.query(
+      `UPDATE admissions 
+       SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'student', hidden_parent_id = ? 
+       WHERE (student_id = ? OR student_code = ?) 
+         AND (is_hidden = 0 OR is_hidden IS NULL)`,
+      [sid, sid, sCode || "__none__"]
+    );
+  } catch (_e) {
+    await pool.query(
+      `UPDATE admissions 
+       SET is_hidden = 1, status = 0, updated_at = NOW() 
+       WHERE (student_id = ? OR student_code = ?) 
+         AND (is_hidden = 0 OR is_hidden IS NULL)`,
+      [sid, sCode || "__none__"]
+    ).catch(() => { });
+  }
+
+  // 4. Cascade to student_payments
+  try {
+    await pool.query(
+      `UPDATE student_payments 
+       SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'student', hidden_parent_id = ? 
+       WHERE (student_id = ? OR student_id = ?) 
+         AND (is_hidden = 0 OR is_hidden IS NULL)`,
+      [sid, sid, sCode || "__none__"]
+    );
+  } catch (_e) { }
+
+  // 5. Cascade to lms_attendance
+  try {
+    await pool.query(
+      `UPDATE lms_attendance 
+       SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'student', hidden_parent_id = ? 
+       WHERE (student_id = ? OR student_id = ?) 
+         AND (is_hidden = 0 OR is_hidden IS NULL)`,
+      [sid, sid, sCode || "__none__"]
+    );
+  } catch (_e) { }
+
+  // 6. Cascade to lms_test_attempts and lms_results
+  try {
+    if (sEmail || sContact || sCode) {
+      await pool.query(
+        `UPDATE lms_test_attempts 
+         SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'student', hidden_parent_id = ? 
+         WHERE (student_id = ? OR student_phone = ? OR student_email = ?) 
+           AND (is_hidden = 0 OR is_hidden IS NULL)`,
+        [sid, sid, sContact || "__none__", sEmail || "__none__"]
+      );
+      await pool.query(
+        `UPDATE lms_results 
+         SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'student', hidden_parent_id = ? 
+         WHERE (student_id = ? OR roll_no = ?) 
+           AND (is_hidden = 0 OR is_hidden IS NULL)`,
+        [sid, sid, sCode || "__none__"]
+      );
+    }
+  } catch (_e) { }
+
   return true;
 };
 
 export const unhideSingleStudentCore = async (studentId) => {
+  const numId = Number(studentId);
+  if (!Number.isFinite(numId) || numId <= 0) return false;
+
+  const [stRows] = await pool.query(
+    "SELECT ID, student_id, name, email, contact FROM students WHERE ID = ? LIMIT 1",
+    [numId]
+  );
+  if (!stRows || stRows.length === 0) return false;
+  const student = stRows[0];
+  const sid = student.ID;
+  const sCode = student.student_id ? String(student.student_id).trim() : "";
+  const sContact = student.contact ? String(student.contact).trim() : "";
+  const sEmail = student.email ? String(student.email).trim() : "";
+
+  // 1. Restore student profile
   await pool.query(
     "UPDATE students SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL WHERE ID = ?",
-    [studentId]
+    [sid]
   );
+
+  // 2. Restore ONLY admissions that were cascaded by this student hide!
+  // Any independently hidden admission (hidden_reason != 'student') REMAIN HIDDEN!
+  try {
+    await pool.query(
+      `UPDATE admissions 
+       SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL 
+       WHERE (student_id = ? OR student_code = ?) 
+         AND hidden_reason = 'student' 
+         AND hidden_parent_id = ?`,
+      [sid, sCode || "__none__", sid]
+    );
+  } catch (_e) {
+    await pool.query(
+      `UPDATE admissions 
+       SET is_hidden = 0, status = 1, updated_at = NOW() 
+       WHERE (student_id = ? OR student_code = ?)`,
+      [sid, sCode || "__none__"]
+    ).catch(() => { });
+  }
+
+  // 3. Restore ONLY payments that were cascaded by this student hide
+  try {
+    await pool.query(
+      `UPDATE student_payments 
+       SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL 
+       WHERE (student_id = ? OR student_id = ?) 
+         AND hidden_reason = 'student' 
+         AND hidden_parent_id = ?`,
+      [sid, sCode || "__none__", sid]
+    );
+  } catch (_e) { }
+
+  // 4. Restore ONLY attendance records that were cascaded
+  try {
+    await pool.query(
+      `UPDATE lms_attendance 
+       SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL 
+       WHERE (student_id = ? OR student_id = ?) 
+         AND hidden_reason = 'student' 
+         AND hidden_parent_id = ?`,
+      [sid, sCode || "__none__", sid]
+    );
+  } catch (_e) { }
+
+  // 5. Restore ONLY test attempts & results that were cascaded
+  try {
+    if (sEmail || sContact || sCode) {
+      await pool.query(
+        `UPDATE lms_test_attempts 
+         SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL 
+         WHERE (student_id = ? OR student_phone = ? OR student_email = ?) 
+           AND hidden_reason = 'student' 
+           AND hidden_parent_id = ?`,
+        [sid, sContact || "__none__", sEmail || "__none__", sid]
+      );
+      await pool.query(
+        `UPDATE lms_results 
+         SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL 
+         WHERE (student_id = ? OR roll_no = ?) 
+           AND hidden_reason = 'student' 
+           AND hidden_parent_id = ?`,
+        [sid, sCode || "__none__", sid]
+      );
+    }
+  } catch (_e) { }
+
   return true;
 };
 
@@ -1153,49 +1562,131 @@ export const bulkStudentsAction = async (req, res) => {
 // GET /api/admissions
 export const getAdmissions = async (req, res) => {
   try {
-    const { search, course, student_id, newstudentid, page = 1, limit = 50 } = req.query;
+    const {
+      search,
+      course,
+      batch,
+      branch,
+      status,
+      startDate,
+      endDate,
+      student_id,
+      newstudentid,
+      sortBy = "id-desc",
+      page = 1,
+      limit = 50,
+    } = req.query;
     const userCtx = await getUserContext(req);
 
-    let whereClauses = ["(is_hidden = 0 OR is_hidden IS NULL)"];
+    let whereClauses = ["(a.is_hidden = 0 OR a.is_hidden IS NULL)"];
     let params = [];
 
     // Apply user scoping for non-admin users
     const studentScope = getStudentUserScope(userCtx);
     if (studentScope.clause) {
-      whereClauses.push(studentScope.clause);
+      whereClauses.push(studentScope.clause.replace(/\bbranchid\b/g, "a.branch_id"));
       params.push(...studentScope.params);
     }
 
     const targetStudentId = student_id || newstudentid;
     if (targetStudentId && String(targetStudentId).trim() !== "") {
-      whereClauses.push("(student_id = ? OR contact = ?)");
-      params.push(String(targetStudentId).trim(), String(targetStudentId).trim());
+      whereClauses.push("(a.student_code = ? OR a.contact = ? OR a.student_id = ?)");
+      params.push(String(targetStudentId).trim(), String(targetStudentId).trim(), String(targetStudentId).trim());
     }
 
-    if (course) {
-      whereClauses.push("course = ?");
-      params.push(course);
+    if (course && course !== "all" && course.trim() !== "") {
+      whereClauses.push("a.course = ?");
+      params.push(course.trim());
     }
+
+    if (batch && batch !== "all" && batch.trim() !== "") {
+      whereClauses.push("(a.batch_name LIKE ? OR a.batch_id = ?)");
+      params.push(`%${batch.trim()}%`, batch.trim());
+    }
+
+    if (branch && branch !== "all" && branch.trim() !== "") {
+      whereClauses.push("(a.branch_id = ? OR b.branchname LIKE ?)");
+      params.push(branch.trim(), `%${branch.trim()}%`);
+    }
+
+    if (status !== undefined && status !== "" && status !== "all") {
+      whereClauses.push("a.status = ?");
+      params.push(Number(status));
+    }
+
+    let isoStartDate = startDate;
+    if (startDate && startDate.includes("-") && startDate.split("-")[0].length === 2) {
+      const [d, m, y] = startDate.split("-");
+      isoStartDate = `${y}-${m}-${d}`;
+    }
+    let isoEndDate = endDate;
+    if (endDate && endDate.includes("-") && endDate.split("-")[0].length === 2) {
+      const [d, m, y] = endDate.split("-");
+      isoEndDate = `${y}-${m}-${d}`;
+    }
+
+    if (isoStartDate && isoStartDate.trim() !== "") {
+      whereClauses.push("(a.admission_date >= ? OR DATE(a.created_at) >= ?)");
+      params.push(isoStartDate.trim(), isoStartDate.trim());
+    }
+
+    if (isoEndDate && isoEndDate.trim() !== "") {
+      whereClauses.push("(a.admission_date <= ? OR DATE(a.created_at) <= ?)");
+      params.push(isoEndDate.trim(), isoEndDate.trim());
+    }
+
     if (search && search.trim() !== "") {
       const s = `%${search.trim()}%`;
-      whereClauses.push("(name LIKE ? OR contact LIKE ? OR student_id LIKE ? OR email LIKE ? OR city LIKE ?)");
-      params.push(s, s, s, s, s);
+      whereClauses.push(
+        "(a.student_name LIKE ? OR a.contact LIKE ? OR a.student_code LIKE ? OR a.email LIKE ? OR a.course LIKE ? OR a.batch_name LIKE ?)"
+      );
+      params.push(s, s, s, s, s, s);
     }
 
     const whereSql = whereClauses.length > 0 ? "WHERE " + whereClauses.join(" AND ") : "";
 
+    // Global Stats for KPI Summary Cards (Excludes test/demo records from financial figures as instructed)
+    const [statsRows] = await pool.query(
+      `SELECT 
+        COUNT(*) as total,
+        SUM(CASE WHEN a.status = 1 OR a.status = '1' OR a.status IS NULL THEN 1 ELSE 0 END) as active,
+        SUM(CASE WHEN a.status = 0 OR a.status = '0' THEN 1 ELSE 0 END) as inactive,
+        SUM(CASE WHEN a.is_demo_entry = 0 THEN COALESCE(CAST(a.total_fee AS DECIMAL(10,2)), 0) ELSE 0 END) as total_fees,
+        SUM(CASE WHEN a.is_demo_entry = 0 THEN COALESCE(CAST(a.paid_amount AS DECIMAL(10,2)), 0) ELSE 0 END) as total_collected
+       FROM admissions a
+       WHERE (a.is_hidden = 0 OR a.is_hidden IS NULL)`
+    );
+
     const [countRows] = await pool.query(
-      `SELECT COUNT(*) as total FROM students ${whereSql}`,
+      `SELECT COUNT(*) as total FROM admissions a LEFT JOIN branches b ON a.branch_id = b.ID ${whereSql}`,
       params
     );
     const total = Number(countRows[0]?.total || 0);
 
     const pageNum = Math.max(1, Number(page));
-    const pageLimit = Math.max(1, Math.min(100, Number(limit)));
+    const pageLimit = Math.max(1, Math.min(200, Number(limit)));
     const offset = (pageNum - 1) * pageLimit;
 
+    // Determine sort order
+    let orderSql = "ORDER BY a.id DESC";
+    if (sortBy === "id-asc") orderSql = "ORDER BY a.id ASC";
+    else if (sortBy === "name-asc") orderSql = "ORDER BY a.student_name ASC";
+    else if (sortBy === "name-desc") orderSql = "ORDER BY a.student_name DESC";
+    else if (sortBy === "date-desc") orderSql = "ORDER BY COALESCE(a.admission_date, a.created_at) DESC, a.id DESC";
+    else if (sortBy === "date-asc") orderSql = "ORDER BY COALESCE(a.admission_date, a.created_at) ASC, a.id ASC";
+    else if (sortBy === "fee-desc") orderSql = "ORDER BY CAST(a.total_fee AS DECIMAL(10,2)) DESC";
+
     const [admissions] = await pool.query(
-      `SELECT ID, student_id, name, contact, email, father_name, branchid, course, batchname, admission_date, date, admission_type, total_fee, paid_amount, net_fee, discount, payment_mode, counselor_id, city, state, sessionid, status, createdon FROM students ${whereSql} ORDER BY ID DESC LIMIT ? OFFSET ?`,
+      `SELECT a.id AS ID, a.student_id AS student_db_id, a.student_code, a.student_code AS student_id, a.admission_no, a.student_name AS name, a.contact, a.email,
+              a.branch_id AS branchid, a.course, a.batch_name AS batchname, a.admission_date, a.admission_date AS date,
+              a.admission_type, a.total_fee, a.paid_amount, a.net_fee, a.discount, a.payment_mode, a.counselor_id,
+              a.academic_year AS sessionid, a.status, a.created_at AS createdon, a.is_demo_entry,
+              b.branchname
+       FROM admissions a
+       LEFT JOIN branches b ON a.branch_id = b.ID
+       ${whereSql} 
+       ${orderSql} 
+       LIMIT ? OFFSET ?`,
       [...params, pageLimit, offset]
     );
 
@@ -1206,6 +1697,13 @@ export const getAdmissions = async (req, res) => {
       limit: pageLimit,
       totalPages: Math.ceil(total / pageLimit),
       admissions,
+      stats: {
+        total: Number(statsRows[0]?.total || 0),
+        active: Number(statsRows[0]?.active || 0),
+        inactive: Number(statsRows[0]?.inactive || 0),
+        total_fees: Number(statsRows[0]?.total_fees || 0),
+        total_collected: Number(statsRows[0]?.total_collected || 0),
+      },
     });
   } catch (err) {
     console.error("getAdmissions error:", err);
@@ -1303,6 +1801,114 @@ export const getFees = async (req, res) => {
   try {
     const { search, course, branchid, payment_mode, page = 1, limit = 50 } = req.query;
     const userCtx = await getUserContext(req);
+
+    // Check if admissions table exists and has records
+    let hasAdmissions = false;
+    try {
+      const [t] = await pool.query("SHOW TABLES LIKE 'admissions'");
+      if (t.length > 0) {
+        const [cnt] = await pool.query("SELECT COUNT(*) as c FROM admissions WHERE (is_hidden = 0 OR is_hidden IS NULL) AND CAST(COALESCE(paid_amount, 0) AS DECIMAL(10,2)) > 0");
+        if (Number(cnt[0]?.c || 0) > 0) hasAdmissions = true;
+      }
+    } catch (_) {}
+
+    if (hasAdmissions) {
+      let whereClauses = [
+        "(a.is_hidden = 0 OR a.is_hidden IS NULL)",
+        "(s.is_hidden = 0 OR s.is_hidden IS NULL OR s.ID IS NULL)",
+        "CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)) > 0",
+      ];
+      let params = [];
+
+      const studentScope = getStudentUserScope(userCtx);
+      if (studentScope.clause) {
+        whereClauses.push(studentScope.clause.replace(/\bbranchid\b/g, "a.branch_id"));
+        params.push(...studentScope.params);
+      }
+
+      if (search && search.trim() !== "") {
+        const s = `%${search.trim()}%`;
+        whereClauses.push(
+          "(a.student_code LIKE ? OR a.student_name LIKE ? OR s.contact LIKE ? OR s.email LIKE ? OR a.course LIKE ? OR a.batch_name LIKE ? OR a.admission_no LIKE ?)"
+        );
+        params.push(s, s, s, s, s, s, s);
+      }
+      if (payment_mode && payment_mode !== "all" && payment_mode !== "") {
+        whereClauses.push("a.payment_mode = ?");
+        params.push(payment_mode.trim());
+      }
+      if (course && course !== "all" && course.trim() !== "") {
+        whereClauses.push("a.course = ?");
+        params.push(course.trim());
+      }
+      if (branchid && branchid !== "all" && branchid !== "") {
+        whereClauses.push("(a.branch_id = ? OR a.branch_name LIKE ?)");
+        params.push(branchid, `%${branchid}%`);
+      }
+
+      const whereSql = "WHERE " + whereClauses.join(" AND ");
+
+      const [kpiRows] = await pool.query(
+        `SELECT 
+          COUNT(*) as collected_count,
+          COALESCE(SUM(CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))), 0) as total_received,
+          COALESCE(SUM(CAST(COALESCE(a.net_fee, a.total_fee, 0) AS DECIMAL(10,2))), 0) as total_net,
+          COALESCE(SUM(CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2))), 0) as total_remaining
+         FROM admissions a
+         LEFT JOIN students s ON (a.student_id = s.ID OR a.student_code = s.student_id COLLATE utf8mb4_unicode_ci)
+         ${whereSql}`,
+        params
+      );
+
+      const kpi = kpiRows[0] || {};
+      const totalRecords = Number(kpi.collected_count || 0);
+
+      const pageNum = Math.max(1, Number(page));
+      const pageLimit = Math.max(1, Math.min(200, Number(limit)));
+      const offset = (pageNum - 1) * pageLimit;
+
+      const [fees] = await pool.query(
+        `SELECT 
+          a.id AS ID,
+          a.id AS admission_id,
+          COALESCE(s.ID, a.student_id) AS student_db_id,
+          COALESCE(a.student_code, s.student_id, CONCAT('#', a.student_id)) AS student_id,
+          COALESCE(a.student_name, s.name, 'Student') AS name,
+          COALESCE(s.contact, '') AS contact,
+          COALESCE(s.email, '') AS email,
+          a.course,
+          COALESCE(a.batch_name, '') AS batchname,
+          a.branch_id AS branchid,
+          COALESCE(a.branch_name, '') AS branchname,
+          COALESCE(a.payment_mode, 'Offline') AS payment_mode,
+          a.admission_date,
+          COALESCE(a.status, 1) AS status,
+          CAST(COALESCE(a.total_fee, 0) AS DECIMAL(10,2)) AS total_fee,
+          CAST(COALESCE(a.net_fee, a.total_fee, 0) AS DECIMAL(10,2)) AS calc_net_fee,
+          CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)) AS calc_paid_amount,
+          CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2)) AS calc_due_amount
+         FROM admissions a
+         LEFT JOIN students s ON (a.student_id = s.ID OR a.student_code = s.student_id COLLATE utf8mb4_unicode_ci)
+         ${whereSql}
+         ORDER BY a.id DESC LIMIT ? OFFSET ?`,
+        [...params, pageLimit, offset]
+      );
+
+      return res.json({
+        success: true,
+        stats: {
+          totalReceivedRevenue: Number(kpi.total_received || 0),
+          collectionsCount: Number(kpi.collected_count || 0),
+          totalNetFees: Number(kpi.total_net || 0),
+          remainingDues: Number(kpi.total_remaining || 0),
+        },
+        total: totalRecords,
+        page: pageNum,
+        limit: pageLimit,
+        totalPages: Math.ceil(totalRecords / pageLimit) || 1,
+        fees,
+      });
+    }
 
     const cleanPaidCol = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(paid_amount, '0'), ',', ''), '₹', ''), 'Rs.', ''), 'Rs', ''), '/-', ''), ' ', '')";
     const cleanTotalCol = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(total_fee, '0'), ',', ''), '₹', ''), 'Rs.', ''), 'Rs', ''), '/-', ''), ' ', '')";
@@ -1413,6 +2019,114 @@ export const getOutstandingFees = async (req, res) => {
   try {
     const { search, course, branchid, payment_mode, page = 1, limit = 50 } = req.query;
     const userCtx = await getUserContext(req);
+
+    // Check if admissions table exists and has records
+    let hasAdmissions = false;
+    try {
+      const [t] = await pool.query("SHOW TABLES LIKE 'admissions'");
+      if (t.length > 0) {
+        const [cnt] = await pool.query("SELECT COUNT(*) as c FROM admissions WHERE (is_hidden = 0 OR is_hidden IS NULL) AND CAST(COALESCE(balance_fee, GREATEST(0, COALESCE(net_fee, total_fee, 0) - COALESCE(paid_amount, 0))) AS DECIMAL(10,2)) > 0");
+        if (Number(cnt[0]?.c || 0) > 0) hasAdmissions = true;
+      }
+    } catch (_) {}
+
+    if (hasAdmissions) {
+      let whereClauses = [
+        "(a.is_hidden = 0 OR a.is_hidden IS NULL)",
+        "(s.is_hidden = 0 OR s.is_hidden IS NULL OR s.ID IS NULL)",
+        "CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2)) > 0",
+      ];
+      let params = [];
+
+      const studentScope = getStudentUserScope(userCtx);
+      if (studentScope.clause) {
+        whereClauses.push(studentScope.clause.replace(/\bbranchid\b/g, "a.branch_id"));
+        params.push(...studentScope.params);
+      }
+
+      if (search && search.trim() !== "") {
+        const s = `%${search.trim()}%`;
+        whereClauses.push(
+          "(a.student_code LIKE ? OR a.student_name LIKE ? OR s.contact LIKE ? OR s.email LIKE ? OR a.course LIKE ? OR a.batch_name LIKE ? OR a.admission_no LIKE ?)"
+        );
+        params.push(s, s, s, s, s, s, s);
+      }
+      if (course && course !== "all" && course.trim() !== "") {
+        whereClauses.push("a.course = ?");
+        params.push(course.trim());
+      }
+      if (branchid && branchid !== "all" && branchid !== "") {
+        whereClauses.push("(a.branch_id = ? OR a.branch_name LIKE ?)");
+        params.push(branchid, `%${branchid}%`);
+      }
+      if (payment_mode && payment_mode !== "all" && payment_mode !== "") {
+        whereClauses.push("a.payment_mode = ?");
+        params.push(payment_mode);
+      }
+
+      const whereSql = "WHERE " + whereClauses.join(" AND ");
+
+      const [kpiRows] = await pool.query(
+        `SELECT 
+          COUNT(*) as pending_count,
+          COALESCE(SUM(CAST(COALESCE(a.net_fee, a.total_fee, 0) AS DECIMAL(10,2))), 0) as total_net,
+          COALESCE(SUM(CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))), 0) as total_paid,
+          COALESCE(SUM(CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2))), 0) as total_due
+         FROM admissions a
+         LEFT JOIN students s ON (a.student_id = s.ID OR a.student_code = s.student_id COLLATE utf8mb4_unicode_ci)
+         ${whereSql}`,
+        params
+      );
+
+      const kpi = kpiRows[0] || {};
+      const totalRecords = Number(kpi.pending_count || 0);
+
+      const pageNum = Math.max(1, Number(page));
+      const pageLimit = Math.max(1, Math.min(200, Number(limit)));
+      const offset = (pageNum - 1) * pageLimit;
+
+      const [admissionsRows] = await pool.query(
+        `SELECT 
+          a.id AS ID,
+          a.id AS admission_id,
+          COALESCE(s.ID, a.student_id) AS student_db_id,
+          COALESCE(a.student_code, s.student_id, CONCAT('#', a.student_id)) AS student_id,
+          COALESCE(a.student_name, s.name, 'Student') AS name,
+          COALESCE(s.contact, '') AS contact,
+          COALESCE(s.email, '') AS email,
+          a.course,
+          COALESCE(a.batch_name, '') AS batchname,
+          a.branch_id AS branchid,
+          COALESCE(a.branch_name, '') AS branchname,
+          COALESCE(a.payment_mode, 'Offline') AS payment_mode,
+          a.admission_date,
+          COALESCE(a.status, 1) AS status,
+          CAST(COALESCE(a.total_fee, 0) AS DECIMAL(10,2)) AS total_fee,
+          CAST(COALESCE(a.net_fee, a.total_fee, 0) AS DECIMAL(10,2)) AS calc_net_fee,
+          CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)) AS calc_paid_amount,
+          CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2)) AS calc_due_amount
+         FROM admissions a
+         LEFT JOIN students s ON (a.student_id = s.ID OR a.student_code = s.student_id COLLATE utf8mb4_unicode_ci)
+         ${whereSql}
+         ORDER BY a.id DESC LIMIT ? OFFSET ?`,
+        [...params, pageLimit, offset]
+      );
+
+      return res.json({
+        success: true,
+        stats: {
+          totalOutstandingDue: Number(kpi.total_due || 0),
+          pendingStudents: Number(kpi.pending_count || 0),
+          totalNetFees: Number(kpi.total_net || 0),
+          amountCollected: Number(kpi.total_paid || 0),
+        },
+        total: totalRecords,
+        page: pageNum,
+        limit: pageLimit,
+        totalPages: Math.ceil(totalRecords / pageLimit) || 1,
+        students: admissionsRows,
+      });
+    }
 
     const cleanPaidCol = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(paid_amount, '0'), ',', ''), '₹', ''), 'Rs.', ''), 'Rs', ''), '/-', ''), ' ', '')";
     const cleanTotalCol = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(total_fee, '0'), ',', ''), '₹', ''), 'Rs.', ''), 'Rs', ''), '/-', ''), ' ', '')";
@@ -2445,7 +3159,7 @@ export const getOperationalSettings = async (req, res) => {
           deletedStudents: Number(counts.hiddenStudents || 0),
         };
       }
-    } catch (_hErr) {}
+    } catch (_hErr) { }
 
     // Aggregate batch_count and student_count per course
     const batchCountMap = new Map();
@@ -2457,14 +3171,16 @@ export const getOperationalSettings = async (req, res) => {
     });
 
     const studentEnrollMap = new Map();
+    const batchStudentEnrollMap = new Map();
     try {
       const [stuRows] = await pool.query(
-        `SELECT DISTINCT s.ID, s.course, ce.course_id
+        `SELECT DISTINCT s.ID, s.course, s.batchid, s.batchname, ce.course_id, ce.batch_id
          FROM students s
          LEFT JOIN course_enrollments ce ON s.ID = ce.student_id
          WHERE (s.is_hidden = 0 OR s.is_hidden IS NULL) AND (s.status = 1 OR s.status IS NULL)`
       );
       (stuRows || []).forEach((st) => {
+        // Course mapping
         const cId = st.course_id ? String(st.course_id) : "";
         const cName = st.course ? String(st.course).trim().toLowerCase() : "";
         if (cId) {
@@ -2474,6 +3190,23 @@ export const getOperationalSettings = async (req, res) => {
         if (cName) {
           if (!studentEnrollMap.has(`name_${cName}`)) studentEnrollMap.set(`name_${cName}`, new Set());
           studentEnrollMap.get(`name_${cName}`).add(st.ID);
+        }
+
+        // Batch mapping
+        if (st.batch_id) {
+          const ceBId = String(st.batch_id);
+          if (!batchStudentEnrollMap.has(`id_${ceBId}`)) batchStudentEnrollMap.set(`id_${ceBId}`, new Set());
+          batchStudentEnrollMap.get(`id_${ceBId}`).add(st.ID);
+        }
+        if (st.batchid) {
+          const sBId = String(st.batchid);
+          if (!batchStudentEnrollMap.has(`id_${sBId}`)) batchStudentEnrollMap.set(`id_${sBId}`, new Set());
+          batchStudentEnrollMap.get(`id_${sBId}`).add(st.ID);
+        }
+        if (st.batchname) {
+          const sBName = String(st.batchname).trim().toLowerCase();
+          if (!batchStudentEnrollMap.has(`name_${sBName}`)) batchStudentEnrollMap.set(`name_${sBName}`, new Set());
+          batchStudentEnrollMap.get(`name_${sBName}`).add(st.ID);
         }
       });
     } catch (_) { }
@@ -2493,13 +3226,26 @@ export const getOperationalSettings = async (req, res) => {
       };
     });
 
+    const enrichedBatches = (batches || []).map((b) => {
+      const bIdStr = String(b.ID);
+      const bNameStr = String(b.batchname || "").trim().toLowerCase();
+      const bStuSet = new Set([
+        ...(batchStudentEnrollMap.get(`id_${bIdStr}`) || []),
+        ...(batchStudentEnrollMap.get(`name_${bNameStr}`) || []),
+      ]);
+      return {
+        ...b,
+        student_count: bStuSet.size,
+      };
+    });
+
     return res.json({
       success: true,
       branches,
       courses: enrichedCourses,
       sources,
       statuses,
-      batches,
+      batches: enrichedBatches,
       staffList,
       hiddenCoursesCount,
       hiddenBatchesCount,
@@ -2986,123 +3732,257 @@ export const createAdmission = async (req, res) => {
     const {
       name,
       student_id,
+      student_pk_id,
       contact,
       email,
       course,
       batchname,
+      batchid,
+      branchid,
       admission_date,
       admission_type = "Regular",
+      academic_year,
+      sessionid,
       total_fee = "0",
+      additional_charges = "0",
+      discount = "0",
+      discount_reason = "",
       paid_amount = "0",
+      payment_mode = "Cash",
+      transaction_id = "",
+      remarks = "",
       counselor_id = "1",
       city = "Delhi",
       state = "Delhi",
     } = req.body;
 
+    if (!course || course === "0" || !String(course).trim()) {
+      return res.status(400).json({ success: false, message: "A valid Course selection is required for admission." });
+    }
+
+    // 1. Locate the existing student profile in students table
+    let studentRecord = null;
+
+    if (student_pk_id) {
+      const [rows] = await pool.query(
+        "SELECT * FROM students WHERE ID = ? AND (is_hidden = 0 OR is_hidden IS NULL) LIMIT 1",
+        [student_pk_id]
+      );
+      if (rows.length > 0) studentRecord = rows[0];
+    }
+
+    if (!studentRecord && student_id) {
+      const [rows] = await pool.query(
+        "SELECT * FROM students WHERE (student_id = ? OR ID = ?) AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY ID ASC LIMIT 1",
+        [String(student_id).trim(), String(student_id).trim()]
+      );
+      if (rows.length > 0) studentRecord = rows[0];
+    }
+
+    if (!studentRecord && contact && name) {
+      const [rows] = await pool.query(
+        "SELECT * FROM students WHERE contact = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?)) AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY ID ASC LIMIT 1",
+        [String(contact).trim(), String(name).trim()]
+      );
+      if (rows.length > 0) studentRecord = rows[0];
+    }
+
+    // 2. If NO student profile exists in database, create the base student profile ONLY
+    if (!studentRecord) {
+      const now = new Date();
+      const yy = String(now.getFullYear()).slice(-2);
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      const randPart = String(Math.floor(100000 + Math.random() * 900000));
+      const generatedId = student_id && String(student_id).trim() !== "" ? String(student_id).trim() : `${yy}${mm}${dd}${randPart}`;
+      const sid = crypto.randomBytes(10).toString("hex");
+      const createdon = `${dd}/${mm}/${now.getFullYear()}, ${now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+
+      const [newStuRes] = await pool.query(
+        `INSERT INTO students (
+          student_id, name, contact, email, branchid, city, state,
+          course, batchname, batchid, total_fee, paid_amount, net_fee, discount,
+          status, sessionid, createdon, adminid, is_hidden
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '0', '0', '0', 1, ?, ?, 1, 0)`,
+        [
+          generatedId,
+          name ? String(name).trim() : "",
+          contact ? String(contact).trim() : "",
+          email ? String(email).trim() : "",
+          branchid || null,
+          city || "Delhi",
+          state || "Delhi",
+          sid,
+          createdon,
+        ]
+      );
+      const [createdRows] = await pool.query("SELECT * FROM students WHERE ID = ?", [newStuRes.insertId]);
+      studentRecord = createdRows[0];
+    }
+    // IF studentRecord ALREADY EXISTED, WE NEVER DUPLICATE IT IN students TABLE!
+
+    // 3. Resolve course, batch, branch names and IDs
+    let resolvedCourseId = null;
+    let resolvedCourseName = String(course).trim();
+    let resolvedBatchId = batchid && String(batchid) !== "0" ? Number(batchid) : null;
+    let resolvedBatchName = batchname && String(batchname) !== "0" ? String(batchname).trim() : "General";
+    let resolvedBranchId = branchid || studentRecord.branchid || null;
+    let resolvedBranchName = null;
+
+    const [cRows] = await pool.query(
+      "SELECT ID, coursename FROM course WHERE coursename = ? OR ID = ? LIMIT 1",
+      [resolvedCourseName, resolvedCourseName]
+    );
+    if (cRows.length > 0) {
+      resolvedCourseId = cRows[0].ID;
+      resolvedCourseName = cRows[0].coursename;
+    }
+
+    if (!resolvedBatchId && resolvedBatchName !== "General") {
+      const [bRows] = await pool.query(
+        "SELECT ID, batchname FROM batches WHERE LOWER(TRIM(batchname)) = LOWER(TRIM(?)) LIMIT 1",
+        [resolvedBatchName]
+      );
+      if (bRows.length > 0) {
+        resolvedBatchId = bRows[0].ID;
+        resolvedBatchName = bRows[0].batchname;
+      }
+    }
+
+    if (resolvedBranchId) {
+      const [brRows] = await pool.query("SELECT branchname FROM branches WHERE ID = ? LIMIT 1", [resolvedBranchId]);
+      if (brRows.length > 0) resolvedBranchName = brRows[0].branchname;
+    }
+
+    // 4. Generate unique admission_no
     const now = new Date();
     const yy = String(now.getFullYear()).slice(-2);
     const mm = String(now.getMonth() + 1).padStart(2, "0");
-    const dd = String(now.getDate()).padStart(2, "0");
-    const randPart = String(Math.floor(100000 + Math.random() * 900000));
+    const [lastAdm] = await pool.query("SELECT MAX(id) as maxId FROM admissions");
+    const nextSeq = ((lastAdm[0]?.maxId || 0) + 1).toString().padStart(4, "0");
+    const admission_no = `ADM-${yy}${mm}-${nextSeq}`;
 
-    // REUSE existing student_id if student already exists in database
-    let generatedId = null;
+    // 5. Compute Fee Structure & Payment Status
+    const numTotalFee = parseFloat(total_fee) || 0;
+    const numAdditionalCharges = parseFloat(additional_charges) || 0;
+    const numDiscount = parseFloat(discount) || 0;
+    const numNetFee = Math.max(0, numTotalFee + numAdditionalCharges - numDiscount);
+    const numPaidAmount = parseFloat(paid_amount) || 0;
+    const numBalanceFee = Math.max(0, numNetFee - numPaidAmount);
 
-    // 1. Check if an existing student exists with this contact number and has a student_id
-    if (contact && String(contact).trim() !== "") {
-      const [existing] = await pool.query(
-        "SELECT student_id FROM students WHERE contact = ? AND student_id IS NOT NULL AND TRIM(student_id) != '' ORDER BY ID ASC LIMIT 1",
-        [String(contact).trim()]
-      );
-      if (existing.length > 0 && existing[0].student_id) {
-        generatedId = String(existing[0].student_id).trim();
-      }
+    let paymentStatus = "Pending";
+    if (numNetFee === 0) {
+      paymentStatus = "Paid";
+    } else if (numPaidAmount >= numNetFee) {
+      paymentStatus = "Paid";
+    } else if (numPaidAmount > 0) {
+      paymentStatus = "Partial";
     }
 
-    // 2. Check if student_id passed from frontend belongs to an existing student in database
-    if (!generatedId && student_id && String(student_id).trim() !== "") {
-      const [existing] = await pool.query(
-        "SELECT student_id FROM students WHERE student_id = ? AND student_id IS NOT NULL AND TRIM(student_id) != '' LIMIT 1",
-        [String(student_id).trim()]
-      );
-      if (existing.length > 0 && existing[0].student_id) {
-        generatedId = String(existing[0].student_id).trim();
-      }
-    }
+    const admDate = admission_date ? (admission_date.includes("T") ? admission_date.split("T")[0] : admission_date) : now.toISOString().slice(0, 10);
+    const resolvedAcademicYear = academic_year || sessionid || `${now.getFullYear()}-${String(now.getFullYear() + 1).slice(-2)}`;
 
-    // 3. Check if an existing student exists with this name and has a student_id
-    if (!generatedId && name && String(name).trim() !== "") {
-      const [existing] = await pool.query(
-        "SELECT student_id FROM students WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND student_id IS NOT NULL AND TRIM(student_id) != '' ORDER BY ID ASC LIMIT 1",
-        [String(name).trim()]
-      );
-      if (existing.length > 0 && existing[0].student_id) {
-        generatedId = String(existing[0].student_id).trim();
-      }
-    }
-
-    // 4. Check if an existing student exists with this email and has a student_id
-    if (!generatedId && email && String(email).trim() !== "") {
-      const [existing] = await pool.query(
-        "SELECT student_id FROM students WHERE LOWER(TRIM(email)) = LOWER(TRIM(?)) AND student_id IS NOT NULL AND TRIM(student_id) != '' ORDER BY ID ASC LIMIT 1",
-        [String(email).trim()]
-      );
-      if (existing.length > 0 && existing[0].student_id) {
-        generatedId = String(existing[0].student_id).trim();
-      }
-    }
-
-    // 5. If it's a completely new student and a valid student_id was provided, use it
-    if (!generatedId && student_id && String(student_id).trim() !== "") {
-      generatedId = String(student_id).trim();
-    }
-
-    // 6. Otherwise generate a new ID only for new students
-    if (!generatedId) {
-      generatedId = `${yy}${mm}${dd}${randPart}`;
-    }
-
-    // 7. Harmonize: If this contact exists, make sure all rows for this student share the canonical student_id
-    if (contact && String(contact).trim() !== "") {
-      await pool.query(
-        "UPDATE students SET student_id = ? WHERE contact = ? AND (student_id IS NULL OR student_id = '' OR student_id != ?)",
-        [generatedId, String(contact).trim(), generatedId]
-      );
-    }
-
-    const sessionid = crypto.randomBytes(10).toString("hex");
-    const createdon = `${dd}/${mm}/${new Date().getFullYear()}, ${new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
-
-    const [result] = await pool.query(
-      `INSERT INTO students (
-        student_id, name, contact, email, course, batchname, admission_date,
-        admission_type, total_fee, paid_amount, net_fee, counselor_id, city, state,
-        status, sessionid, createdon, adminid
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1)`,
+    // 6. Insert new admission into admissions table
+    const [admResult] = await pool.query(
+      `INSERT INTO admissions (
+        admission_no, student_id, student_code, student_name, contact, email,
+        course_id, course, batch_id, batch_name, branch_id, branch_name,
+        admission_date, admission_type, academic_year,
+        total_fee, additional_charges, discount, discount_reason, net_fee,
+        paid_amount, balance_fee, payment_status, payment_mode,
+        counselor_id, remarks, is_demo_entry, status, is_hidden, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 0, NOW(), NOW())`,
       [
-        generatedId,
-        name || "",
-        contact || "",
-        email || "",
-        course || "",
-        batchname || "",
-        admission_date || new Date().toISOString().slice(0, 10),
-        admission_type,
-        total_fee,
-        paid_amount,
-        total_fee,
-        counselor_id,
-        city,
-        state,
-        sessionid,
-        createdon,
+        admission_no,
+        studentRecord.ID,
+        studentRecord.student_id,
+        studentRecord.name,
+        studentRecord.contact,
+        studentRecord.email,
+        resolvedCourseId,
+        resolvedCourseName,
+        resolvedBatchId,
+        resolvedBatchName,
+        resolvedBranchId,
+        resolvedBranchName,
+        admDate,
+        admission_type || "Regular",
+        resolvedAcademicYear,
+        numTotalFee,
+        numAdditionalCharges,
+        numDiscount,
+        discount_reason || "",
+        numNetFee,
+        numPaidAmount,
+        numBalanceFee,
+        paymentStatus,
+        payment_mode || "Cash",
+        counselor_id || 1,
+        remarks || "",
       ]
     );
+    const admissionId = admResult.insertId;
 
-    return res.json({ success: true, message: "Admission created successfully", id: result.insertId, student_id: generatedId });
+    // 7. Record Course Enrollment
+    try {
+      await pool.query(
+        `INSERT INTO course_enrollments (student_id, course_id, batch_id, enrollment_date, status)
+         VALUES (?, ?, ?, ?, 1)
+         ON DUPLICATE KEY UPDATE batch_id = VALUES(batch_id), status = 1`,
+        [studentRecord.ID, resolvedCourseId, resolvedBatchId, admDate]
+      );
+    } catch (_) { }
+
+    // 8. If initial payment provided, record in student_payments ledger
+    if (numPaidAmount > 0) {
+      const rcptNo = `RCP-${Date.now().toString().slice(-6)}`;
+      const txnId = transaction_id || `TXN-${Date.now().toString().slice(-8)}`;
+      const paymentRemarks = remarks || `Initial admission payment for ${resolvedCourseName}`;
+
+      await pool.query(
+        `INSERT INTO student_payments (
+          student_id, admission_id, student_name, receipt_no, amount,
+          payment_mode, transaction_id, payment_date, remarks, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Success')`,
+        [
+          studentRecord.ID,
+          admissionId,
+          studentRecord.name,
+          rcptNo,
+          numPaidAmount,
+          payment_mode || "Cash",
+          txnId,
+          admDate,
+          paymentRemarks,
+        ]
+      );
+    }
+
+    return res.json({
+      success: true,
+      message: `Student ${studentRecord.name} (#${studentRecord.student_id || studentRecord.ID}) enrolled in ${resolvedCourseName} successfully! Admission No: ${admission_no}`,
+      admission_id: admissionId,
+      admission_no: admission_no,
+      student_id: studentRecord.student_id,
+      student_pk_id: studentRecord.ID,
+    });
   } catch (err) {
     console.error("createAdmission error:", err);
     return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// Helper to ensure hidden_at column exists in admissions table on live/local DB
+let admissionsHiddenAtChecked = false;
+export const ensureAdmissionHiddenAtColumn = async () => {
+  if (admissionsHiddenAtChecked) return;
+  try {
+    await pool.query(
+      "ALTER TABLE admissions ADD COLUMN IF NOT EXISTS hidden_at DATETIME NULL AFTER is_hidden"
+    );
+    admissionsHiddenAtChecked = true;
+  } catch (e) {
+    // If ALTER fails or permission denied, ignore and use graceful query fallback
   }
 };
 
@@ -3110,59 +3990,136 @@ export const updateAdmission = async (req, res) => {
   try {
     const { id } = req.params;
     const {
-      name,
-      student_id,
-      contact,
-      email,
       course,
       batchname,
+      batch_name,
+      branchid,
+      branch_id,
       admission_date,
       admission_type,
       total_fee,
+      additional_charges,
+      discount,
+      discount_reason,
       paid_amount,
-      counselor_id,
-      city,
-      state,
+      payment_mode,
+      remarks,
       status,
+      is_hidden,
     } = req.body;
 
-    await pool.query(
-      `UPDATE students SET
-        name = COALESCE(?, name),
-        student_id = COALESCE(?, student_id),
-        contact = COALESCE(?, contact),
-        email = COALESCE(?, email),
-        course = COALESCE(?, course),
-        batchname = COALESCE(?, batchname),
-        admission_date = COALESCE(?, admission_date),
-        admission_type = COALESCE(?, admission_type),
-        total_fee = COALESCE(?, total_fee),
-        paid_amount = COALESCE(?, paid_amount),
-        net_fee = COALESCE(?, net_fee),
-        counselor_id = COALESCE(?, counselor_id),
-        city = COALESCE(?, city),
-        state = COALESCE(?, state),
-        status = COALESCE(?, status)
-      WHERE ID = ?`,
-      [
-        name,
-        student_id,
-        contact,
-        email,
-        course,
-        batchname,
-        admission_date,
-        admission_type,
-        total_fee,
-        paid_amount,
-        total_fee,
-        counselor_id,
-        city,
-        state,
-        status !== undefined ? Number(status) : null,
-        id,
-      ]
-    );
+    const [admRows] = await pool.query("SELECT * FROM admissions WHERE id = ? LIMIT 1", [id]);
+    if (!admRows || admRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Admission record not found" });
+    }
+    const current = admRows[0];
+
+    const numTotal = total_fee !== undefined ? parseFloat(total_fee) || 0 : parseFloat(current.total_fee);
+    const numAdd = additional_charges !== undefined ? parseFloat(additional_charges) || 0 : parseFloat(current.additional_charges || 0);
+    const numDisc = discount !== undefined ? parseFloat(discount) || 0 : parseFloat(current.discount || 0);
+    const numNet = Math.max(0, numTotal + numAdd - numDisc);
+    const numPaid = paid_amount !== undefined ? parseFloat(paid_amount) || 0 : parseFloat(current.paid_amount || 0);
+    const numBal = Math.max(0, numNet - numPaid);
+    let pStatus = "Pending";
+    if (numNet === 0) pStatus = "Paid";
+    else if (numPaid >= numNet) pStatus = "Paid";
+    else if (numPaid > 0) pStatus = "Partial";
+
+    await ensureAdmissionHiddenAtColumn();
+    try {
+      await pool.query(
+        `UPDATE admissions SET
+          course = COALESCE(?, course),
+          batch_name = COALESCE(?, batch_name),
+          branch_id = COALESCE(?, branch_id),
+          admission_date = COALESCE(?, admission_date),
+          admission_type = COALESCE(?, admission_type),
+          total_fee = ?,
+          additional_charges = ?,
+          discount = ?,
+          discount_reason = COALESCE(?, discount_reason),
+          net_fee = ?,
+          paid_amount = ?,
+          balance_fee = ?,
+          payment_status = ?,
+          payment_mode = COALESCE(?, payment_mode),
+          remarks = COALESCE(?, remarks),
+          status = COALESCE(?, status),
+          is_hidden = COALESCE(?, is_hidden),
+          hidden_at = CASE WHEN ? = 1 THEN NOW() WHEN ? = 0 THEN NULL ELSE hidden_at END,
+          updated_at = NOW()
+        WHERE id = ?`,
+        [
+          course,
+          batch_name || batchname,
+          branch_id || branchid,
+          admission_date,
+          admission_type,
+          numTotal,
+          numAdd,
+          numDisc,
+          discount_reason,
+          numNet,
+          numPaid,
+          numBal,
+          pStatus,
+          payment_mode,
+          remarks,
+          status !== undefined ? Number(status) : null,
+          is_hidden !== undefined ? Number(is_hidden) : null,
+          is_hidden !== undefined ? Number(is_hidden) : null,
+          is_hidden !== undefined ? Number(is_hidden) : null,
+          id,
+        ]
+      );
+    } catch (updateErr) {
+      if (updateErr?.code === "ER_BAD_FIELD_ERROR" || String(updateErr?.message || "").includes("hidden_at")) {
+        await pool.query(
+          `UPDATE admissions SET
+            course = COALESCE(?, course),
+            batch_name = COALESCE(?, batch_name),
+            branch_id = COALESCE(?, branch_id),
+            admission_date = COALESCE(?, admission_date),
+            admission_type = COALESCE(?, admission_type),
+            total_fee = ?,
+            additional_charges = ?,
+            discount = ?,
+            discount_reason = COALESCE(?, discount_reason),
+            net_fee = ?,
+            paid_amount = ?,
+            balance_fee = ?,
+            payment_status = ?,
+            payment_mode = COALESCE(?, payment_mode),
+            remarks = COALESCE(?, remarks),
+            status = COALESCE(?, status),
+            is_hidden = COALESCE(?, is_hidden),
+            updated_at = NOW()
+          WHERE id = ?`,
+          [
+            course,
+            batch_name || batchname,
+            branch_id || branchid,
+            admission_date,
+            admission_type,
+            numTotal,
+            numAdd,
+            numDisc,
+            discount_reason,
+            numNet,
+            numPaid,
+            numBal,
+            pStatus,
+            payment_mode,
+            remarks,
+            status !== undefined ? Number(status) : null,
+            is_hidden !== undefined ? Number(is_hidden) : null,
+            id,
+          ]
+        );
+      } else {
+        throw updateErr;
+      }
+    }
 
     return res.json({ success: true, message: "Admission updated successfully" });
   } catch (err) {
@@ -3171,12 +4128,188 @@ export const updateAdmission = async (req, res) => {
   }
 };
 
+export const hideSingleAdmissionCore = async (id) => {
+  const numId = Number(id);
+  if (!Number.isFinite(numId) || numId <= 0) return { hidden: false };
+  await ensureAdmissionHiddenAtColumn();
+  try {
+    await pool.query(
+      "UPDATE admissions SET is_hidden = 1, hidden_at = NOW(), status = 0, updated_at = NOW() WHERE id = ?",
+      [numId]
+    );
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || String(err?.message || "").includes("hidden_at")) {
+      await pool.query(
+        "UPDATE admissions SET is_hidden = 1, status = 0, updated_at = NOW() WHERE id = ?",
+        [numId]
+      );
+    } else {
+      throw err;
+    }
+  }
+  return { hidden: true, id: numId };
+};
+
+export const unhideSingleAdmissionCore = async (id) => {
+  const numId = Number(id);
+  if (!Number.isFinite(numId) || numId <= 0) return { restored: false };
+  await ensureAdmissionHiddenAtColumn();
+  try {
+    await pool.query(
+      "UPDATE admissions SET is_hidden = 0, hidden_at = NULL, status = 1, updated_at = NOW() WHERE id = ?",
+      [numId]
+    );
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || String(err?.message || "").includes("hidden_at")) {
+      await pool.query(
+        "UPDATE admissions SET is_hidden = 0, status = 1, updated_at = NOW() WHERE id = ?",
+        [numId]
+      );
+    } else {
+      throw err;
+    }
+  }
+  return { restored: true, id: numId };
+};
+
+export const hideAdmission = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await hideSingleAdmissionCore(id);
+    return res.json({ success: true, message: "Admission hidden successfully" });
+  } catch (err) {
+    console.error("hideAdmission error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const unhideAdmission = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await unhideSingleAdmissionCore(id);
+    return res.json({ success: true, message: "Admission restored successfully" });
+  } catch (err) {
+    console.error("unhideAdmission error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const bulkHideAdmissions = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No admissions selected" });
+    }
+    await ensureAdmissionHiddenAtColumn();
+    try {
+      await pool.query(
+        "UPDATE admissions SET is_hidden = 1, hidden_at = NOW(), status = 0, updated_at = NOW() WHERE id IN (?)",
+        [ids]
+      );
+    } catch (err) {
+      if (err?.code === "ER_BAD_FIELD_ERROR" || String(err?.message || "").includes("hidden_at")) {
+        await pool.query(
+          "UPDATE admissions SET is_hidden = 1, status = 0, updated_at = NOW() WHERE id IN (?)",
+          [ids]
+        );
+      } else {
+        throw err;
+      }
+    }
+    return res.json({ success: true, message: `${ids.length} admission(s) hidden successfully` });
+  } catch (err) {
+    console.error("bulkHideAdmissions error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const bulkUnhideAdmissions = async (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No admissions selected" });
+    }
+    await ensureAdmissionHiddenAtColumn();
+    try {
+      await pool.query(
+        "UPDATE admissions SET is_hidden = 0, hidden_at = NULL, status = 1, updated_at = NOW() WHERE id IN (?)",
+        [ids]
+      );
+    } catch (err) {
+      if (err?.code === "ER_BAD_FIELD_ERROR" || String(err?.message || "").includes("hidden_at")) {
+        await pool.query(
+          "UPDATE admissions SET is_hidden = 0, status = 1, updated_at = NOW() WHERE id IN (?)",
+          [ids]
+        );
+      } else {
+        throw err;
+      }
+    }
+    return res.json({ success: true, message: `${ids.length} admission(s) restored successfully` });
+  } catch (err) {
+    console.error("bulkUnhideAdmissions error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
 export const deleteAdmission = async (req, res) => {
-  return hideStudent(req, res);
+  return hideAdmission(req, res);
 };
 
 export const bulkAdmissionsAction = async (req, res) => {
-  return bulkStudentsAction(req, res);
+  try {
+    const { ids, action } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No admissions selected" });
+    }
+    const act = String(action || "").trim().toLowerCase();
+    await ensureAdmissionHiddenAtColumn();
+    if (act === "delete" || act === "hide") {
+      try {
+        await pool.query(
+          "UPDATE admissions SET is_hidden = 1, hidden_at = NOW(), status = 0, updated_at = NOW() WHERE id IN (?)",
+          [ids]
+        );
+      } catch (err) {
+        if (err?.code === "ER_BAD_FIELD_ERROR" || String(err?.message || "").includes("hidden_at")) {
+          await pool.query(
+            "UPDATE admissions SET is_hidden = 1, status = 0, updated_at = NOW() WHERE id IN (?)",
+            [ids]
+          );
+        } else {
+          throw err;
+        }
+      }
+      return res.json({ success: true, message: `${ids.length} admission(s) hidden successfully` });
+    } else if (act === "unhide" || act === "restore") {
+      try {
+        await pool.query(
+          "UPDATE admissions SET is_hidden = 0, hidden_at = NULL, status = 1, updated_at = NOW() WHERE id IN (?)",
+          [ids]
+        );
+      } catch (err) {
+        if (err?.code === "ER_BAD_FIELD_ERROR" || String(err?.message || "").includes("hidden_at")) {
+          await pool.query(
+            "UPDATE admissions SET is_hidden = 0, status = 1, updated_at = NOW() WHERE id IN (?)",
+            [ids]
+          );
+        } else {
+          throw err;
+        }
+      }
+      return res.json({ success: true, message: `${ids.length} admission(s) restored successfully` });
+    } else if (act === "on" || act === "active") {
+      await pool.query("UPDATE admissions SET status = 1, updated_at = NOW() WHERE id IN (?)", [ids]);
+      return res.json({ success: true, message: `${ids.length} admission(s) set to Active` });
+    } else if (act === "off" || act === "inactive") {
+      await pool.query("UPDATE admissions SET status = 0, updated_at = NOW() WHERE id IN (?)", [ids]);
+      return res.json({ success: true, message: `${ids.length} admission(s) set to Inactive` });
+    }
+    return res.status(400).json({ success: false, message: "Invalid action" });
+  } catch (err) {
+    console.error("bulkAdmissionsAction error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
 };
 
 // ==================== ENQUIRIES CRUD ====================
@@ -3343,6 +4476,9 @@ export const recordFeeReceipt = async (req, res) => {
       transaction_id = "",
       remarks = "",
       transaction_date = new Date().toISOString().slice(0, 10),
+      course = "",
+      batchname = "",
+      name = "",
     } = req.body;
 
     const numAmount = Number(amount);
@@ -3350,33 +4486,93 @@ export const recordFeeReceipt = async (req, res) => {
       return res.status(400).json({ success: false, message: "Valid student identifier and positive amount required" });
     }
 
-    // Insert transaction into outstanding_fee
-    await pool.query(
-      "INSERT INTO outstanding_fee (adminid, student_id, total_fee, paid_amount, transaction_date) VALUES (1, ?, ?, ?, ?)",
-      [student_id || student_pk_id, numAmount, numAmount, transaction_date]
-    );
-
     // Fetch existing student to update paid_amount and paymentstatus
-    const [rows] = await pool.query(
-      "SELECT ID, net_fee, total_fee, paid_amount FROM students WHERE ID = ? OR student_id = ? LIMIT 1",
-      [student_pk_id || 0, student_id || ""]
-    );
+    // When student_pk_id is provided, prioritize matching by ID (specific course/batch enrollment)
+    let stuQuery = "SELECT ID, name, net_fee, total_fee, paid_amount, course, batchname FROM students WHERE ID = ? LIMIT 1";
+    let stuParams = [student_pk_id];
+    if (!student_pk_id) {
+      stuQuery = "SELECT ID, name, net_fee, total_fee, paid_amount, course, batchname FROM students WHERE student_id = ? OR ID = ? LIMIT 1";
+      stuParams = [student_id, student_id];
+    }
+    const [rows] = await pool.query(stuQuery, stuParams);
 
+    let stuRecord = null;
     if (rows && rows.length > 0) {
-      const stu = rows[0];
-      const newPaid = Number(stu.paid_amount || 0) + numAmount;
-      const netFee = Number(stu.net_fee || stu.total_fee || 0);
+      stuRecord = rows[0];
+      const newPaid = Number(stuRecord.paid_amount || 0) + numAmount;
+      const netFee = Number(stuRecord.net_fee || stuRecord.total_fee || 0);
       const newStatus = newPaid >= netFee ? "Paid" : "Partial";
 
       await pool.query(
-        "UPDATE students SET paid_amount = ?, payment_mode = ?, paymentstatus = ?, transaction_id = COALESCE(NULLIF(?, ''), transaction_id) WHERE ID = ?",
-        [newPaid, payment_mode, newStatus, transaction_id, stu.ID]
+        "UPDATE students SET paid_amount = ?, payment_mode = ?, paymentstatus = ?, transaction_id = COALESCE(NULLIF(?, ''), transaction_id), remarks = COALESCE(NULLIF(?, ''), remarks) WHERE ID = ?",
+        [newPaid, payment_mode, newStatus, transaction_id, remarks || null, stuRecord.ID]
       );
     } else {
       await pool.query(
         "UPDATE students SET paid_amount = COALESCE(paid_amount, 0) + ?, payment_mode = ?, paymentstatus = 'Paid' WHERE student_id = ? OR ID = ?",
         [numAmount, payment_mode, student_id, student_id]
       );
+    }
+
+    // Also update admissions table for split architecture
+    let linkedAdmissionId = req.body.admission_id || null;
+    try {
+      const [admTable] = await pool.query("SHOW TABLES LIKE 'admissions'");
+      if (admTable.length > 0) {
+        let admRows = [];
+        if (linkedAdmissionId) {
+          [admRows] = await pool.query("SELECT id, total_fee, net_fee, paid_amount FROM admissions WHERE id = ? LIMIT 1", [linkedAdmissionId]);
+        } else if (stuRecord?.ID) {
+          [admRows] = await pool.query("SELECT id, total_fee, net_fee, paid_amount FROM admissions WHERE student_id = ? ORDER BY id DESC LIMIT 1", [stuRecord.ID]);
+        } else if (student_id) {
+          [admRows] = await pool.query("SELECT id, total_fee, net_fee, paid_amount FROM admissions WHERE student_code = ? OR student_id = ? ORDER BY id DESC LIMIT 1", [student_id, student_id]);
+        }
+
+        if (admRows && admRows.length > 0) {
+          const adm = admRows[0];
+          linkedAdmissionId = adm.id;
+          const newAdmPaid = Number(adm.paid_amount || 0) + numAmount;
+          const admNet = Number(adm.net_fee || adm.total_fee || 0);
+          const newAdmBal = Math.max(0, admNet - newAdmPaid);
+          const admStatus = newAdmBal === 0 && admNet > 0 ? "Paid" : (newAdmPaid > 0 ? "Partial" : "Pending");
+          await pool.query(
+            "UPDATE admissions SET paid_amount = ?, balance_fee = ?, payment_status = ?, remarks = COALESCE(NULLIF(?, ''), remarks) WHERE id = ?",
+            [newAdmPaid, newAdmBal, admStatus, remarks || null, adm.id]
+          );
+        }
+      }
+    } catch (_admErr) {
+      console.warn("admissions table sync warning:", _admErr?.message);
+    }
+
+    // Also record receipt into student_payments table for full transaction audit ledger
+    try {
+      const stuName = (stuRecord && stuRecord.name) || name || "Student";
+      const targetDbId = (stuRecord && stuRecord.ID) || student_pk_id || student_id;
+      const generatedReceipt = `RCP-${Date.now().toString().slice(-6)}`;
+      const generatedTxn = transaction_id || `TXN-${Date.now().toString().slice(-8)}`;
+      const paymentRemarks =
+        remarks ||
+        (course ? `Fee payment for ${course}${batchname ? ` (${batchname})` : ""}` : "Course fee installment");
+
+      await pool.query(
+        `INSERT INTO student_payments (student_id, admission_id, student_name, receipt_no, amount, payment_mode, transaction_id, payment_date, remarks, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          targetDbId,
+          linkedAdmissionId,
+          stuName,
+          generatedReceipt,
+          numAmount,
+          payment_mode,
+          generatedTxn,
+          transaction_date,
+          paymentRemarks,
+          "Success",
+        ]
+      );
+    } catch (_spErr) {
+      console.warn("student_payments table insert warning:", _spErr?.message);
     }
 
     return res.json({ success: true, message: "Fee payment recorded successfully" });
@@ -5859,17 +7055,64 @@ export const getHiddenItems = async (req, res) => {
        ORDER BY s.hidden_at DESC, s.ID DESC`
     );
 
+    await ensureAdmissionHiddenAtColumn();
+    let hiddenAdmissions = [];
+    try {
+      hiddenAdmissions = await safeSelect(
+        pool,
+        `SELECT a.id, a.id AS ID, a.admission_no, a.student_id, a.student_code, a.student_name,
+                a.course, a.batch_name, a.total_fee, a.net_fee, a.paid_amount, a.balance_fee,
+                a.is_hidden, COALESCE(a.hidden_at, a.updated_at, a.created_at) as hidden_at,
+                a.hidden_reason, a.hidden_parent_id,
+                a.admission_date, a.created_at,
+                COALESCE(s.name, a.student_name) as student_profile_name,
+                COALESCE(s.email, a.email) as email,
+                COALESCE(s.contact, a.contact) as contact,
+                b.branchname
+         FROM admissions a
+         LEFT JOIN students s ON a.student_id = s.ID
+         LEFT JOIN branches b ON a.branch_id = b.ID
+         WHERE a.is_hidden = 1
+         ORDER BY a.hidden_at DESC, a.id DESC`
+      );
+    } catch (_) { }
+
+    if (!hiddenAdmissions || hiddenAdmissions.length === 0) {
+      try {
+        hiddenAdmissions = await safeSelect(
+          pool,
+          `SELECT a.id, a.id AS ID, a.admission_no, a.student_id, a.student_code, a.student_name,
+                  a.course, a.batch_name, a.total_fee, a.net_fee, a.paid_amount, a.balance_fee,
+                  a.is_hidden, COALESCE(a.updated_at, a.created_at) as hidden_at,
+                  a.hidden_reason, a.hidden_parent_id,
+                  a.admission_date, a.created_at,
+                  COALESCE(s.name, a.student_name) as student_profile_name,
+                  COALESCE(s.email, a.email) as email,
+                  COALESCE(s.contact, a.contact) as contact,
+                  b.branchname
+           FROM admissions a
+           LEFT JOIN students s ON a.student_id = s.ID
+           LEFT JOIN branches b ON a.branch_id = b.ID
+           WHERE a.is_hidden = 1
+           ORDER BY a.updated_at DESC, a.id DESC`
+        );
+      } catch (_) { }
+    }
+
     return res.json({
       success: true,
       stats: {
         hiddenCourses: hiddenCourses.length,
         hiddenBatches: hiddenBatches.length,
         hiddenStudents: hiddenStudents.length,
-        totalHidden: hiddenCourses.length + hiddenBatches.length + hiddenStudents.length,
+        hiddenAdmissions: hiddenAdmissions.length,
+        totalHidden: hiddenCourses.length + hiddenBatches.length + hiddenStudents.length + hiddenAdmissions.length,
       },
       hiddenCourses,
       hiddenBatches,
       hiddenStudents,
+      hiddenAdmissions,
+      admissions: hiddenAdmissions,
     });
   } catch (err) {
     console.error("getHiddenItems error:", err);
@@ -5946,7 +7189,6 @@ export const permanentDeleteStudentCore = async (conn, studentIdOrRow, { require
 
   await safeExec(conn, "DELETE FROM course_enrollments WHERE student_id = ?", [sid]);
   await safeExec(conn, "DELETE FROM student_payments WHERE student_id IN (?)", [studentPaymentIds]);
-  await safeExec(conn, "DELETE FROM outstanding_fee WHERE student_id IN (?)", [strIdentifiers]);
   await safeExec(conn, "DELETE FROM lms_attendance WHERE student_id = ?", [sid]);
   await safeExec(conn, "DELETE FROM lms_submissions WHERE student_id = ?", [sid]);
   await safeExec(conn, "DELETE FROM lms_quiz_attempts WHERE student_id = ?", [sid]);
@@ -6319,6 +7561,45 @@ export const permanentDeleteStudent = (req, res) =>
 
 export const bulkPermanentDeleteStudents = (req, res) =>
   runBulkPermanentDelete(res, req.body?.ids, permanentDeleteStudentCore, "student(s)");
+
+export const permanentDeleteAdmissionCore = async (conn, admissionIdOrRow, { requireHidden = true } = {}) => {
+  let adm = null;
+  if (typeof admissionIdOrRow === "object" && admissionIdOrRow !== null && admissionIdOrRow.id) {
+    adm = admissionIdOrRow;
+  } else {
+    const numId = Number(admissionIdOrRow);
+    if (!Number.isFinite(numId) || numId <= 0) {
+      return { deleted: false, reason: "Invalid admission ID" };
+    }
+    const [rows] = await conn.query("SELECT * FROM admissions WHERE id = ? LIMIT 1", [numId]);
+    adm = rows?.[0] || null;
+  }
+
+  if (!adm) {
+    return { deleted: false, notFound: true, reason: "Admission not found" };
+  }
+  if (requireHidden && Number(adm.is_hidden) !== 1) {
+    return { deleted: false, notHidden: true, reason: "Only hidden admissions can be permanently deleted" };
+  }
+
+  const aid = Number(adm.id);
+  // Safely decouple any student payments linked to this admission
+  await safeExec(conn, "UPDATE student_payments SET admission_id = NULL WHERE admission_id = ?", [aid]);
+  // Also delete from course_enrollments if linked
+  if (adm.student_id && adm.course_id) {
+    await safeExec(conn, "DELETE FROM course_enrollments WHERE student_id = ? AND course_id = ?", [adm.student_id, adm.course_id]);
+  }
+  // Delete from admissions table
+  await conn.query("DELETE FROM admissions WHERE id = ?", [aid]);
+
+  return { deleted: true, id: aid };
+};
+
+export const permanentDeleteAdmission = (req, res) =>
+  runSinglePermanentDelete(res, req.params.id, permanentDeleteAdmissionCore, "Admission");
+
+export const bulkPermanentDeleteAdmissions = (req, res) =>
+  runBulkPermanentDelete(res, req.body?.ids, permanentDeleteAdmissionCore, "admission(s)");
 
 // =========================================================================
 // COURSE REPORT & STUDENT ATTENDANCE SYNC

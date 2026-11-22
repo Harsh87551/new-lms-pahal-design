@@ -1,9 +1,10 @@
 @import url("https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Source+Sans+Pro:ital,wght@0,300;0,400;0,600;0,700;1,400&display=swap");
+@import "./components/common/GlobalTable.css";
 
 
 
 :root {
-  --crm-font-family: Arial, Helvetica, sans-serif;
+  --crm-font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --crm-primary: #5e50a1;
   --crm-primary-dark: #4a3e80;
   --crm-header-bg: #5e50a1;
@@ -37,19 +38,23 @@
   display: inline-block;
   line-height: 1;
 }
+
 .fa {
   font-family: "FontAwesome", "Font Awesome 6 Free", "Font Awesome 5 Free" !important;
 }
+
 .far,
 .fa-regular {
   font-family: "Font Awesome 6 Free", "FontAwesome" !important;
   font-weight: 400 !important;
 }
+
 .fas,
 .fa-solid {
   font-family: "Font Awesome 6 Free", "FontAwesome" !important;
   font-weight: 900 !important;
 }
+
 .fab,
 .fa-brands {
   font-family: "Font Awesome 6 Brands", "FontAwesome" !important;
@@ -88,6 +93,7 @@ optgroup {
 svg text {
   font-family: var(--crm-font-family);
 }
+
 .fa-windows.straight {
   transform: rotate(25deg);
 }
@@ -103,6 +109,7 @@ input[type="number"] {
   -moz-appearance: textfield !important;
   appearance: textfield !important;
 }
+
 /* ================= BULK ACTION OPTIONS BAR ================= */
 .records-bulk-bar {
   display: flex;
@@ -130,7 +137,7 @@ input[type="number"] {
   border: none;
   padding: 5px 14px;
   border-radius: 3px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -149,7 +156,7 @@ input[type="number"] {
   border: 1px solid #00a65a;
   padding: 4px 14px;
   border-radius: 3px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -168,7 +175,7 @@ input[type="number"] {
   border: 1px solid #ff0000;
   padding: 4px 14px;
   border-radius: 3px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -232,11 +239,9 @@ input[type="number"] {
 /* Tailwind v4 bg-linear-to-r from-primary to-primary/60 */
 .bg-linear-to-r,
 .bg-gradient-to-r {
-  background-image: linear-gradient(
-    to right,
-    var(--color-primary, #0f172a) 0%,
-    rgba(15, 23, 42, 0.6) 100%
-  ) !important;
+  background-image: linear-gradient(to right,
+      var(--color-primary, #0f172a) 0%,
+      rgba(15, 23, 42, 0.6) 100%) !important;
 }
 
 .from-primary {
@@ -329,7 +334,7 @@ input[type="number"] {
 }
 
 .lead-page-subtitle {
-  font-size: 13px !important;
+  font-size: 14px !important;
   font-style: italic !important;
   color: #64748b !important;
   margin: 0 !important;
@@ -355,9 +360,10 @@ input[type="number"] {
   gap: 10px;
   align-self: center;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
-.lead-header-top-actions > .lead-header-actions {
+.lead-header-top-actions>.lead-header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -372,7 +378,7 @@ input[type="number"] {
   gap: 10px;
 }
 
-.lead-header-actions-row > .lead-header-actions {
+.lead-header-actions-row>.lead-header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -441,7 +447,7 @@ input[type="number"] {
     justify-content: flex-start !important;
   }
 
-  .lead-header-actions-row > .lead-header-actions,
+  .lead-header-actions-row>.lead-header-actions,
   .lead-header-actions {
     width: 100% !important;
     display: flex !important;
@@ -472,7 +478,7 @@ input[type="number"] {
   background: #ffffff;
   border: 1px solid #e2e8f0;
   color: #334155;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -500,7 +506,7 @@ input[type="number"] {
   background: #1681ff;
   border: 1px solid #1681ff;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(22, 129, 255, 0.28);
@@ -531,13 +537,13 @@ ul.breadcrumb,
   margin-left: auto !important;
   padding: 0 !important;
   background: transparent !important;
-  font-size: 13px !important;
+  font-size: 14px !important;
   user-select: none;
 }
 
-ol.breadcrumb > li,
-ul.breadcrumb > li,
-.lead-breadcrumb-list > li {
+ol.breadcrumb>li,
+ul.breadcrumb>li,
+.lead-breadcrumb-list>li {
   display: inline-flex !important;
   align-items: center !important;
   gap: 4px !important;
@@ -547,8 +553,8 @@ ul.breadcrumb > li,
   padding: 0 !important;
 }
 
-ol.breadcrumb > li + li::before,
-ul.breadcrumb > li + li::before {
+ol.breadcrumb>li+li::before,
+ul.breadcrumb>li+li::before {
   content: ">" !important;
   color: #94a3b8 !important;
   padding: 0 4px !important;
@@ -558,7 +564,7 @@ ul.breadcrumb > li + li::before {
 .lead-bc-brand {
   color: #d9534f !important;
   font-weight: 600 !important;
-  font-size: 13px !important;
+  font-size: 14px !important;
   display: inline-flex;
   align-items: center;
   cursor: pointer;
@@ -600,7 +606,7 @@ ul.breadcrumb > li + li::before {
 .lead-bc-active {
   color: #2563eb !important;
   font-weight: 500 !important;
-  font-size: 13px !important;
+  font-size: 14px !important;
 }
 
 /* ================= SWEETALERT2 LMS THEME ENHANCEMENTS ================= */
@@ -634,14 +640,14 @@ ul.breadcrumb > li + li::before {
   border-radius: 4px !important;
   font-weight: 500 !important;
   padding: 8px 20px !important;
-  font-size: 13px !important;
+  font-size: 14px !important;
 }
 
 .swal2-styled.crm-swal-cancel-btn {
   border-radius: 4px !important;
   font-weight: 500 !important;
   padding: 8px 20px !important;
-  font-size: 13px !important;
+  font-size: 14px !important;
 }
 
 .crm-swal-cascade-popup {
@@ -879,9 +885,9 @@ button:has(> svg.lucide-x):hover {
 
 /* 5. Icon Hover State: Smooth 90-degree Rotation & Vivid Red Color */
 svg.lucide-x:hover,
-button:hover > svg.lucide-x,
-a:hover > svg.lucide-x,
-span:hover > svg.lucide-x,
+button:hover>svg.lucide-x,
+a:hover>svg.lucide-x,
+span:hover>svg.lucide-x,
 .batch-report-close-btn:hover svg,
 .cv-modal-close:hover svg,
 .cv-curriculum-close-btn:hover svg,
@@ -928,7 +934,7 @@ button:has(> svg.lucide-x):hover svg {
 
 /* 7. Active tactile press effect */
 svg.lucide-x:active,
-button:active > svg.lucide-x,
+button:active>svg.lucide-x,
 .batch-report-close-btn:active svg,
 .cv-modal-close:active svg,
 .cv-curriculum-close-btn:active svg,

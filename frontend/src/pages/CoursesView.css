@@ -4,7 +4,7 @@
    ========================================================================== */
 
 .cv-modern-container {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   color: #1e293b;
   width: 100%;
   box-sizing: border-box;
@@ -142,198 +142,480 @@
 }
 
 .cv-kpi-card {
-  border-radius: 10px;
-  padding: 16px 18px;
+  border-radius: 12px;
+  padding: 14px 16px;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
-  transition: all 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s ease;
   user-select: none;
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 102px;
+  min-height: 98px;
   box-sizing: border-box;
   overflow: hidden;
 }
 
-.cv-kpi-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 50%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 100%);
-  pointer-events: none;
-}
-
+.cv-kpi-card::before,
 .cv-kpi-card::after {
-  content: "";
-  position: absolute;
-  top: -25px;
-  right: -25px;
-  width: 100px;
-  height: 100px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0) 70%);
-  border-radius: 50%;
-  pointer-events: none;
+  display: none !important;
 }
 
 .cv-kpi-card:hover {
-  transform: translateY(-3px) scale(1.01);
-  filter: brightness(1.06);
+  transform: translateY(-2px);
+  filter: none;
 }
 
-/* Unique & Bold Jewel-Tone Gradients */
+/* ==========================================================================
+   Ambient Pastel Aesthetic KPI Cards (Matches User Design Code)
+   - Total: White to Blue-50 to Indigo-100/65
+   - Active: White to Emerald-50 to Teal-100/65
+   - Inactive: White to Rose-50 to Pink-100/65
+   - Deleted: White to Rose-50 to Red-100/65
+   - Paid/Amber: White to Amber-50 to Orange-100/65
+   ========================================================================== */
+
+/* Card 1: TOTAL COURSES / TOTAL STUDENTS */
 .cv-card-blue {
-  background: url("/assets/card-bg-blue.png") center / 100% 100% no-repeat,
-    linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0284c7 100%);
-  border: 1px solid rgba(125, 211, 252, 0.5);
-  box-shadow: 0 8px 24px -4px rgba(30, 64, 175, 0.42), 0 0 12px rgba(56, 189, 248, 0.2);
-  border-radius: 12px;
+  background: linear-gradient(135deg, #ffffff 0%, rgba(239, 246, 255, 0.7) 50%, rgba(224, 231, 255, 0.65) 100%) !important;
+  border: 1px solid rgba(191, 219, 254, 0.7) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
 }
+
 .cv-card-blue::before,
 .cv-card-blue::after {
   display: none !important;
 }
+
 .cv-card-blue:hover {
-  box-shadow: 0 14px 32px -2px rgba(37, 99, 235, 0.55), 0 0 20px rgba(56, 189, 248, 0.4);
-  filter: brightness(1.08);
-}
-.cv-card-blue .cv-kpi-label {
-  color: rgba(255, 255, 255, 0.95) !important;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-}
-.cv-card-blue .cv-kpi-value {
-  color: #ffffff !important;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-}
-.cv-card-blue .cv-kpi-chip {
-  background: rgba(255, 255, 255, 0.2) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-.cv-card-blue .cv-kpi-icon-box {
-  background: rgba(255, 255, 255, 0.2) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+  border-color: #93c5fd !important;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08) !important;
+  transform: translateY(-2px);
+  filter: none !important;
 }
 
-.cv-card-green {
-  background: url("/assets/card-bg-active.png") center / 100% 100% no-repeat,
-    linear-gradient(135deg, #064e3b 0%, #059669 55%, #10b981 100%);
-  border: 1px solid rgba(167, 243, 208, 0.5);
-  box-shadow: 0 8px 24px -4px rgba(5, 150, 105, 0.42), 0 0 12px rgba(52, 211, 153, 0.2);
-  border-radius: 12px;
+.cv-card-blue .cv-kpi-label {
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  text-shadow: none !important;
 }
+
+.cv-card-blue .cv-kpi-value {
+  color: #0f172a !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  text-shadow: none !important;
+}
+
+.cv-card-blue .cv-kpi-chip {
+  background: rgba(37, 99, 235, 0.08) !important;
+  color: #2563eb !important;
+  border: 1px solid rgba(191, 219, 254, 0.7) !important;
+}
+
+.cv-card-blue .cv-kpi-icon-box,
+.cv-box-blue {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #2563eb !important;
+  border: 1px solid rgba(191, 219, 254, 0.7) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Card 2: ACTIVE COURSES / ACTIVE STUDENTS */
+.cv-card-green {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(236, 253, 245, 0.7) 50%, rgba(204, 251, 241, 0.65) 100%) !important;
+  border: 1px solid rgba(167, 243, 208, 0.7) !important;
+  border-radius: 8px !important;
+}
+
 .cv-card-green::before,
 .cv-card-green::after {
   display: none !important;
 }
+
 .cv-card-green:hover {
-  box-shadow: 0 14px 32px -2px rgba(5, 150, 105, 0.55), 0 0 20px rgba(52, 211, 153, 0.4);
-  filter: brightness(1.08);
-}
-.cv-card-green .cv-kpi-label {
-  color: rgba(255, 255, 255, 0.95) !important;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-}
-.cv-card-green .cv-kpi-value {
-  color: #ffffff !important;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-}
-.cv-card-green .cv-kpi-chip {
-  background: rgba(255, 255, 255, 0.2) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-.cv-card-green .cv-kpi-icon-box {
-  background: rgba(255, 255, 255, 0.2) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+  border-color: #6ee7b7 !important;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.08) !important;
+  transform: translateY(-2px);
+  filter: none !important;
 }
 
-.cv-card-purple {
-  background: url("/assets/card-bg-inactive.png") center / 100% 100% no-repeat,
-    linear-gradient(135deg, #881337 0%, #b91c1c 55%, #ef4444 100%);
-  border: 1px solid rgba(254, 202, 202, 0.5);
-  box-shadow: 0 8px 24px -4px rgba(185, 28, 28, 0.42), 0 0 12px rgba(248, 113, 113, 0.2);
-  border-radius: 12px;
+.cv-card-green .cv-kpi-label {
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  text-shadow: none !important;
 }
+
+.cv-card-green .cv-kpi-value,
+.cv-card-green .cv-val-green {
+  color: #059669 !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  text-shadow: none !important;
+}
+
+.cv-card-green .cv-kpi-chip {
+  background: rgba(5, 150, 105, 0.08) !important;
+  color: #059669 !important;
+  border: 1px solid rgba(167, 243, 208, 0.7) !important;
+}
+
+.cv-card-green .cv-kpi-icon-box,
+.cv-box-green {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #059669 !important;
+  border: 1px solid rgba(167, 243, 208, 0.7) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Card 3: INACTIVE COURSES / INACTIVE STUDENTS */
+.cv-card-inactive,
+.cv-card-purple {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(255, 241, 242, 0.7) 50%, rgba(252, 231, 243, 0.65) 100%) !important;
+  border: 1px solid rgba(254, 205, 211, 0.7) !important;
+  border-radius: 8px !important;
+}
+
+.cv-card-inactive::before,
+.cv-card-inactive::after,
 .cv-card-purple::before,
 .cv-card-purple::after {
   display: none !important;
 }
+
+.cv-card-inactive:hover,
 .cv-card-purple:hover {
-  box-shadow: 0 14px 32px -2px rgba(185, 28, 28, 0.55), 0 0 20px rgba(248, 113, 113, 0.4);
-  filter: brightness(1.08);
-}
-.cv-card-purple .cv-kpi-label {
-  color: rgba(255, 255, 255, 0.95) !important;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-}
-.cv-card-purple .cv-kpi-value {
-  color: #ffffff !important;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-}
-.cv-card-purple .cv-kpi-chip {
-  background: rgba(255, 255, 255, 0.2) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-.cv-card-purple .cv-kpi-icon-box {
-  background: rgba(255, 255, 255, 0.2) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+  border-color: #fda4af !important;
+  transform: translateY(-2px);
+  filter: none !important;
 }
 
-.cv-card-red {
-  background: url("/assets/card-bg-deleted.png") center / 100% 100% no-repeat,
-    linear-gradient(135deg, #450a0a 0%, #7f1d1d 55%, #991b1b 100%);
-  border: 1px solid rgba(252, 165, 165, 0.45);
-  box-shadow: 0 8px 24px -4px rgba(127, 29, 29, 0.48), 0 0 12px rgba(239, 68, 68, 0.2);
-  border-radius: 12px;
+.cv-card-inactive .cv-kpi-label,
+.cv-card-purple .cv-kpi-label {
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  text-shadow: none !important;
 }
+
+.cv-card-inactive .cv-kpi-value,
+.cv-card-purple .cv-kpi-value,
+.cv-card-inactive .cv-val-red,
+.cv-card-purple .cv-val-red {
+  color: #e11d48 !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  text-shadow: none !important;
+}
+
+.cv-card-inactive .cv-kpi-chip,
+.cv-card-purple .cv-kpi-chip {
+  background: rgba(225, 29, 72, 0.08) !important;
+  color: #e11d48 !important;
+  border: 1px solid rgba(254, 205, 211, 0.7) !important;
+}
+
+.cv-card-inactive .cv-kpi-icon-box,
+.cv-card-purple .cv-kpi-icon-box,
+.cv-box-red,
+.cv-box-purple {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #e11d48 !important;
+  border: 1px solid rgba(254, 205, 211, 0.7) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Card 4: DELETED COURSES / DELETED STUDENTS */
+.cv-card-deleted,
+.cv-card-red {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(255, 241, 242, 0.75) 50%, rgba(254, 226, 226, 0.7) 100%) !important;
+  border: 1px solid rgba(254, 202, 202, 0.7) !important;
+  border-radius: 8px !important;
+}
+
+.cv-card-deleted::before,
+.cv-card-deleted::after,
 .cv-card-red::before,
 .cv-card-red::after {
   display: none !important;
 }
+
+.cv-card-deleted:hover,
 .cv-card-red:hover {
-  box-shadow: 0 14px 32px -2px rgba(153, 27, 27, 0.6), 0 0 20px rgba(239, 68, 68, 0.4);
+  border-color: #fca5a5 !important;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.08) !important;
+  transform: translateY(-2px);
+  filter: none !important;
+}
+
+.cv-card-deleted .cv-kpi-label,
+.cv-card-red .cv-kpi-label {
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  text-shadow: none !important;
+}
+
+.cv-card-deleted .cv-kpi-value,
+.cv-card-red .cv-kpi-value,
+.cv-card-deleted .cv-val-deleted {
+  color: #dc2626 !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  text-shadow: none !important;
+}
+
+.cv-card-deleted .cv-kpi-chip,
+.cv-card-red .cv-kpi-chip {
+  background: rgba(220, 38, 38, 0.08) !important;
+  color: #dc2626 !important;
+  border: 1px solid rgba(254, 202, 202, 0.7) !important;
+}
+
+.cv-card-deleted .cv-kpi-icon-box,
+.cv-card-red .cv-kpi-icon-box,
+.cv-box-deleted {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #dc2626 !important;
+  border: 1px solid rgba(254, 202, 202, 0.7) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* PAID / AMBER COURSES */
+.cv-card-orange,
+.cv-card-amber,
+.ts-card-amber {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(255, 251, 235, 0.7) 50%, rgba(255, 237, 213, 0.65) 100%) !important;
+  border: 1px solid rgba(253, 230, 138, 0.7) !important;
+  border-radius: 8px !important;
+}
+
+.cv-card-orange::before,
+.cv-card-orange::after,
+.cv-card-amber::before,
+.cv-card-amber::after,
+.ts-card-amber::before,
+.ts-card-amber::after {
+  display: none !important;
+}
+
+.cv-card-orange:hover,
+.cv-card-amber:hover,
+.ts-card-amber:hover {
+  border-color: #fcd34d !important;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.08) !important;
+  transform: translateY(-2px);
+  filter: none !important;
+}
+
+.cv-card-orange .cv-kpi-label,
+.cv-card-amber .cv-kpi-label,
+.ts-card-amber .cv-kpi-label {
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  text-shadow: none !important;
+}
+
+.cv-card-orange .cv-kpi-value,
+.cv-card-amber .cv-kpi-value,
+.ts-card-amber .cv-kpi-value {
+  color: #b45309 !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  text-shadow: none !important;
+}
+
+.cv-card-orange .cv-kpi-icon-box,
+.cv-card-amber .cv-kpi-icon-box,
+.ts-card-amber .cv-kpi-icon-box {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #d97706 !important;
+  border: 1px solid rgba(253, 230, 138, 0.7) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* COMPLETED / SLATE KPI CARD */
+.cv-card-slate {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(241, 245, 249, 0.8) 50%, rgba(226, 232, 240, 0.75) 100%) !important;
+  border: 1px solid rgba(203, 213, 225, 0.8) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+}
+
+.cv-card-slate::before,
+.cv-card-slate::after {
+  display: none !important;
+}
+
+.cv-card-slate:hover {
+  border-color: #94a3b8 !important;
+  box-shadow: 0 4px 12px rgba(100, 116, 139, 0.08) !important;
+  transform: translateY(-2px);
+  filter: none !important;
+}
+
+.cv-card-selected-slate {
+  border-color: #64748b !important;
+  box-shadow: 0 0 0 2px rgba(100, 116, 139, 0.25), 0 4px 14px rgba(100, 116, 139, 0.15) !important;
+}
+
+.cv-card-slate .cv-kpi-label {
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  text-shadow: none !important;
+}
+
+.cv-card-slate .cv-kpi-value,
+.cv-val-slate {
+  color: #334155 !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  text-shadow: none !important;
+}
+
+.cv-card-slate .cv-kpi-chip,
+.cv-chip-slate {
+  background: rgba(71, 85, 105, 0.08) !important;
+  color: #475569 !important;
+  border: 1px solid rgba(203, 213, 225, 0.8) !important;
+  font-weight: 600 !important;
+}
+
+.cv-card-slate .cv-kpi-icon-box,
+.cv-box-slate {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #475569 !important;
+  border: 1px solid rgba(203, 213, 225, 0.8) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.cv-card-pink {
+  background: linear-gradient(135deg, #b11a59 0%, #db2777 55%, #a7326c 100%);
+  border: 1px solid rgba(251, 207, 232, 0.5);
+  border-radius: 8px;
+}
+
+.cv-card-pink::before,
+.cv-card-pink::after {
+  display: none !important;
+}
+
+.cv-card-pink:hover {
+  box-shadow: 0 14px 32px -2px rgba(219, 39, 119, 0.55), 0 0 20px rgba(236, 72, 153, 0.4);
   filter: brightness(1.08);
 }
-.cv-card-red .cv-kpi-label {
+
+.cv-card-pink .cv-kpi-label {
   color: rgba(255, 255, 255, 0.95) !important;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
-.cv-card-red .cv-kpi-value {
+
+.cv-card-pink .cv-kpi-value {
   color: #ffffff !important;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
 }
-.cv-card-red .cv-kpi-chip {
+
+.cv-card-pink .cv-kpi-chip {
   background: rgba(255, 255, 255, 0.2) !important;
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.35) !important;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
-.cv-card-red .cv-kpi-icon-box {
+
+.cv-card-pink .cv-kpi-icon-box {
+  background: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.cv-card-yellow {
+  background: linear-gradient(135deg, #a16207 0%, #ca8a04 55%, #eab308 100%);
+  border: 1px solid rgba(254, 240, 138, 0.5);
+  border-radius: 8px;
+}
+
+.cv-card-yellow::before,
+.cv-card-yellow::after {
+  display: none !important;
+}
+
+.cv-card-yellow:hover {
+  box-shadow: 0 14px 32px -2px rgba(202, 138, 4, 0.55), 0 0 20px rgba(234, 179, 8, 0.4);
+  filter: brightness(1.08);
+}
+
+.cv-card-yellow .cv-kpi-label {
+  color: rgba(255, 255, 255, 0.95) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.cv-card-yellow .cv-kpi-value {
+  color: #ffffff !important;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.cv-card-yellow .cv-kpi-chip {
+  background: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.cv-card-yellow .cv-kpi-icon-box {
   background: rgba(255, 255, 255, 0.2) !important;
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.35) !important;
@@ -345,68 +627,41 @@
 .cv-card-teal {
   background: linear-gradient(135deg, #134e4a 0%, #0d9488 55%, #14b8a6 100%);
   border: 1px solid rgba(153, 246, 228, 0.45);
-  box-shadow: 0 8px 24px -4px rgba(13, 148, 136, 0.38);
 }
+
 .cv-card-teal:hover {
   box-shadow: 0 12px 28px -2px rgba(13, 148, 136, 0.5);
 }
 
-/* Active card highlight states */
+/* Active card highlight states (Matches User Design Code) */
 .cv-card-selected {
-  outline: 2.5px solid #ffffff !important;
-  outline-offset: -2px;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.7), 0 14px 32px rgba(37, 99, 235, 0.5) !important;
+  outline: none !important;
+  border: 2px solid #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15), 0 4px 12px rgba(37, 99, 235, 0.08) !important;
 }
 
 .cv-card-selected-green {
-  outline: 2.5px solid #ffffff !important;
-  outline-offset: -2px;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.7), 0 14px 32px rgba(16, 185, 129, 0.5) !important;
+  outline: none !important;
+  border: 2px solid #059669 !important;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15), 0 4px 12px rgba(5, 150, 105, 0.08) !important;
 }
 
 .cv-card-selected-red {
-  outline: 2.5px solid #ffffff !important;
-  outline-offset: -2px;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.7), 0 14px 32px rgba(239, 68, 68, 0.5) !important;
+  outline: none !important;
+  border: 2px solid #e11d48 !important;
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.15), 0 4px 12px rgba(225, 29, 72, 0.08) !important;
 }
 
 .cv-card-selected-purple {
-  outline: 2.5px solid #ffffff !important;
-  outline-offset: -2px;
-  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.7), 0 14px 32px rgba(168, 85, 247, 0.5) !important;
+  outline: none !important;
+  border: 2px solid #e11d48 !important;
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.15), 0 4px 12px rgba(225, 29, 72, 0.08) !important;
 }
 
-/* Typography on Bold Cards */
-.cv-kpi-card .cv-kpi-label {
-  color: rgba(255, 255, 255, 0.9) !important;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-}
-
-.cv-kpi-card .cv-kpi-value {
-  color: #ffffff !important;
-  font-weight: 800;
-  font-size: 29px;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-}
-
-.cv-kpi-card .cv-kpi-chip {
-  background: rgba(255, 255, 255, 0.22) !important;
-  color: #ffffff !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-.cv-kpi-card .cv-kpi-icon-box {
-  background: rgba(255, 255, 255, 0.22) !important;
-  color: #ffffff !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.38) !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16) !important;
+.cv-card-selected-amber {
+  outline: none !important;
+  border: 2px solid #d97706 !important;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15), 0 4px 12px rgba(217, 119, 6, 0.08) !important;
 }
 
 /* Horizontal Title + Subtitle Chip Row */
@@ -419,7 +674,7 @@
 }
 
 .cv-kpi-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #64748b;
   letter-spacing: 0.05em;
@@ -480,8 +735,14 @@
   color: #16a34a;
 }
 
-.cv-val-red {
+.cv-val-red,
+.cv-val-deleted {
   color: #dc2626;
+}
+
+.cv-card-deleted .cv-val-deleted,
+.cv-card-red .cv-val-red {
+  color: #853a3a !important;
 }
 
 .cv-val-purple {
@@ -526,27 +787,32 @@
 }
 
 .cv-box-blue {
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #2563eb !important;
+  border: 1px solid rgba(191, 219, 254, 0.7) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
 }
 
 .cv-box-green {
-  background: linear-gradient(135deg, #10b981, #047857);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #059669 !important;
+  border: 1px solid rgba(167, 243, 208, 0.7) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
 }
 
-.cv-box-red {
-  background: linear-gradient(135deg, #ef4444, #b91c1c);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.28);
+.cv-box-red,
+.cv-box-deleted {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #dc2626 !important;
+  border: 1px solid rgba(254, 202, 202, 0.7) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
 }
 
 .cv-box-purple {
-  background: linear-gradient(135deg, #a855f7, #7e22ce);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(168, 85, 247, 0.28);
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #e11d48 !important;
+  border: 1px solid rgba(254, 205, 211, 0.7) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -569,8 +835,8 @@
 .cv-search-container {
   position: relative;
   flex: 1;
-  min-width: 240px;
-  max-width: 420px;
+  min-width: 200px;
+  max-width: 400px;
 }
 
 .cv-search-magnifier {
@@ -588,7 +854,7 @@
   padding: 0 60px 0 38px;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #0f172a;
   background: #f8fafc;
   outline: none;
@@ -656,6 +922,43 @@
   align-items: center;
 }
 
+.cv-date-wrap {
+  width: 140px;
+}
+
+.cv-date-wrap .custom-datepicker-container {
+  width: 100%;
+}
+
+.cv-date-wrap .custom-datepicker-input {
+  height: 40px !important;
+  border-radius: 4px !important;
+  border: 1px solid #e2e8f0 !important;
+  background-color: #f8fafc !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  color: #0f172a !important;
+  padding: 0 10px 0 32px !important;
+  box-sizing: border-box !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+.cv-date-wrap .custom-datepicker-input:hover {
+  border-color: #cbd5e1 !important;
+  background-color: #ffffff !important;
+}
+
+.cv-date-wrap .custom-datepicker-input:focus {
+  border-color: #3b82f6 !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2) !important;
+}
+
+.cv-date-wrap .custom-datepicker-toggle-btn {
+  display: none !important;
+}
+
 .cv-select-lead-icon {
   position: absolute;
   left: 11px;
@@ -701,7 +1004,7 @@
   padding: 0 28px 0 12px;
   border: 1px solid #e2e8f0;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: #334155;
   background-color: #f8fafc;
@@ -904,7 +1207,7 @@
 .cv-modern-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
 }
 
@@ -915,8 +1218,8 @@
 
 .cv-modern-table th {
   padding: 13px 16px;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: #475569;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -924,6 +1227,7 @@
 }
 
 .cv-th-content {
+  font-size: 14px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1044,7 +1348,7 @@
 }
 
 .cv-serial-no {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #64748b;
   min-width: 28px;
@@ -1062,7 +1366,7 @@
   height: 40px;
   border-radius: 10px;
   font-weight: 750;
-  font-size: 13px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1090,15 +1394,19 @@
   color: #0f172a;
   line-height: 1.3;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2 !important;
 }
 
 .cv-status-sup {
   font-size: 12px;
   font-weight: 400;
-  margin-left: 6px;
   vertical-align: super;
   position: relative;
   top: -4px;
+  margin-left: 0 !important;
+  padding-left: 0 !important;
   letter-spacing: 0.02em;
   text-transform: capitalize;
 }
@@ -1200,7 +1508,7 @@
   padding: 4px 10px;
   border-radius: 6px;
   font-weight: 600;
-  font-size: 11.5px;
+  font-size: 11px;
   box-shadow: 0 1px 2px rgba(217, 119, 6, 0.06);
   transition: all 0.15s ease;
   box-sizing: border-box;
@@ -1340,8 +1648,8 @@
 
 /* Actions Column (Colorful Micro-Interactions) */
 .cv-td-actions {
-  text-align: right;
-  padding-right: 20px !important;
+  text-align: center;
+  /* padding-right: 20px !important; */
 }
 
 .cv-actions-row {
@@ -1375,11 +1683,13 @@
   transform: translateY(-2px);
   box-shadow: 0 4px 8px rgba(22, 163, 74, 0.28);
 }
+
 .cv-action-hide {
   background: #f0fdf4;
   color: #a31616;
   border: 1px solid #bbf7d0;
 }
+
 .cv-action-hide:hover {
   background: #a31b16;
   color: #ffffff;
@@ -1387,6 +1697,7 @@
   transform: translateY(-2px);
   box-shadow: 0 4px 8px rgba(163, 67, 22, 0.28);
 }
+
 .cv-action-copy {
   background: #eff6ff;
   color: #2563eb;
@@ -1525,7 +1836,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 13px;
+  font-size: 14px;
   color: #64748b;
   flex-wrap: wrap;
   gap: 14px;
@@ -1540,7 +1851,7 @@
   align-items: center;
   gap: 14px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: 14px;
   color: #475569;
 }
 
@@ -1608,7 +1919,7 @@
   border-radius: 8px;
   background: #ffffff;
   color: #334155;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1695,6 +2006,7 @@
   0% {
     background-position: 200% 0;
   }
+
   100% {
     background-position: -200% 0;
   }
@@ -1733,7 +2045,7 @@
 }
 
 .cv-empty-state p {
-  font-size: 13px;
+  font-size: 14px;
   color: #64748b;
   margin: 0 0 16px 0;
 }
@@ -1779,6 +2091,7 @@
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
@@ -1799,6 +2112,7 @@
     opacity: 0;
     transform: translateY(12px) scale(0.98);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -1885,7 +2199,7 @@
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #64748b;
   cursor: pointer;
@@ -1933,13 +2247,20 @@
   width: 100%;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #0f172a;
   padding: 9px 12px;
   box-sizing: border-box;
   outline: none;
   background: #ffffff;
   transition: all 0.15s ease;
+}
+
+.cv-form-input::placeholder,
+.cv-form-textarea::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1 !important;
+  font-weight: 400 !important;
 }
 
 .cv-form-input:focus,
@@ -1975,7 +2296,7 @@
   background: #ffffff;
   border: 1px solid #cbd5e1;
   color: #475569;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   padding: 8px 16px;
   border-radius: 8px;
@@ -1992,7 +2313,7 @@
   background: linear-gradient(135deg, #2563eb, #4f46e5);
   border: 1px solid #1d4ed8;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   padding: 8px 18px;
   border-radius: 8px;
@@ -2027,7 +2348,7 @@
   gap: 10px;
   padding: 12px 18px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
   animation: cvToastSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -2038,6 +2359,7 @@
     opacity: 0;
     transform: translateY(-12px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -2135,7 +2457,7 @@
     flex: 1;
     justify-content: center;
     padding: 8px 10px;
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .cv-footer-left {
@@ -2159,7 +2481,7 @@
 
   .cv-course-name {
     white-space: nowrap !important;
-    font-size: 13px !important;
+    font-size: 14px !important;
   }
 
   .cv-course-meta {
@@ -2313,8 +2635,13 @@
 }
 
 @keyframes fadeInModal {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .batch-report-modal {
@@ -2336,6 +2663,7 @@
     transform: translateY(20px) scale(0.98);
     opacity: 0;
   }
+
   to {
     transform: translateY(0) scale(1);
     opacity: 1;
@@ -2510,11 +2838,30 @@
   justify-content: center;
 }
 
-.batch-kpi-icon-blue { background: #eff6ff; color: #2563eb; }
-.batch-kpi-icon-purple { background: #faf5ff; color: #9333ea; }
-.batch-kpi-icon-green { background: #ecfdf5; color: #059669; }
-.batch-kpi-icon-red { background: #fff1f2; color: #e11d48; }
-.batch-kpi-icon-indigo { background: #eef2ff; color: #4f46e5; }
+.batch-kpi-icon-blue {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.batch-kpi-icon-purple {
+  background: #faf5ff;
+  color: #9333ea;
+}
+
+.batch-kpi-icon-green {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.batch-kpi-icon-red {
+  background: #fff1f2;
+  color: #e11d48;
+}
+
+.batch-kpi-icon-indigo {
+  background: #eef2ff;
+  color: #4f46e5;
+}
 
 .batch-kpi-value {
   font-size: 22px;
@@ -2599,7 +2946,7 @@
   border: 1px solid transparent;
   padding: 6px 12px;
   border-radius: 7px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #64748b;
   cursor: pointer;
@@ -2680,7 +3027,7 @@
   background: #f8fafc;
   border-color: #94a3b8;
 }
- 
+
 /* Status Filter Pills Row */
 .batch-status-filters {
   display: flex;
@@ -2817,7 +3164,7 @@
   width: 100%;
   min-width: 960px;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
 }
 
@@ -3043,6 +3390,7 @@
     opacity: 0;
     transform: scale(0.96) translateY(-8px);
   }
+
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
@@ -3245,7 +3593,7 @@
   height: 40px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #0f172a;
   padding: 8px 12px;
   background: #ffffff;
@@ -3277,7 +3625,7 @@
   width: 100%;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #0f172a;
   padding: 10px 12px;
   background: #ffffff;
@@ -3460,6 +3808,7 @@
   color: #a16207;
   border-color: #fef08a;
 }
+
 .cv-chip-takeaway:hover {
   background: #fef08a;
 }
@@ -3469,6 +3818,7 @@
   color: #1d4ed8;
   border-color: #bfdbfe;
 }
+
 .cv-chip-protip:hover {
   background: #dbeafe;
 }
@@ -3478,6 +3828,7 @@
   color: #047857;
   border-color: #a7f3d0;
 }
+
 .cv-chip-steps:hover {
   background: #d1fae5;
 }
@@ -3487,6 +3838,7 @@
   color: #7e22ce;
   border-color: #e9d5ff;
 }
+
 .cv-chip-quote:hover {
   background: #f3e8ff;
 }
@@ -3496,6 +3848,7 @@
   color: #475569;
   border-color: #cbd5e1;
 }
+
 .cv-chip-table:hover {
   background: #f1f5f9;
 }
@@ -3580,7 +3933,7 @@
   border: 1px solid #cbd5e1;
   border-radius: 0 0 8px 8px;
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: 14px;
   font-family: inherit;
   line-height: 1.55;
   color: #0f172a;
@@ -3614,7 +3967,7 @@
   max-height: 320px;
   overflow-y: auto;
   background: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   color: #1e293b;
   box-sizing: border-box;
@@ -3888,13 +4241,11 @@
 /* ================================================================ */
 
 .cv-modern-table th {
-  padding: 8px 12px !important;
-  font-size: 11px !important;
+  padding: 6px 10px !important;
 }
 
 .cv-modern-table td {
-  padding: 6px 12px !important;
-  font-size: 12.5px !important;
+  padding: 6px 10px !important;
 }
 
 .cv-avatar-badge {
@@ -3909,7 +4260,7 @@
 }
 
 .cv-course-name {
-  font-size: 13px !important;
+  font-size: 14px !important;
   font-weight: 700 !important;
   line-height: 1.25 !important;
 }
@@ -3945,7 +4296,7 @@
   justify-content: center !important;
   min-width: 108px !important;
   padding: 2px 8px !important;
-  font-size: 11.5px !important;
+  font-size: 12.5px !important;
   border-radius: 5px !important;
   box-sizing: border-box !important;
 }
@@ -3955,7 +4306,7 @@
   justify-content: center !important;
   min-width: 108px !important;
   padding: 2px 8px !important;
-  font-size: 11.5px !important;
+  font-size: 12px !important;
   border-radius: 5px !important;
   box-sizing: border-box !important;
 }
@@ -3972,7 +4323,7 @@
 }
 
 .cv-date-badge {
-  font-size: 11.5px !important;
+  font-size: 12.5px !important;
 }
 
 
@@ -4200,7 +4551,7 @@
 .batch-syllabus-card-body {
   padding: 16px 20px;
   background: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   color: #334155;
   line-height: 1.6;
 }

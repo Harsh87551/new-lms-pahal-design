@@ -264,7 +264,7 @@ export default function LmsAssignmentsPage() {
                 cursor: "pointer",
               }}
             >
-              Assignments Directory ({assignments.length})
+              Assignments Details({assignments.length})
             </button>
             <button
               type="button"
@@ -285,142 +285,146 @@ export default function LmsAssignmentsPage() {
             </button>
           </div>
 
-          {/* Table */}
-          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden" }}>
+          {/* Table Container */}
+          <div className="global-table-card">
             {activeTab === "assignments" ? (
-              <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "13px" }}>
-                <thead>
-                  <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", height: "40px", color: "#475569", fontWeight: "700" }}>
-                    <th style={{ padding: "8px 16px", width: "40px" }}>#</th>
-                    <th style={{ padding: "8px 16px" }}>Assignment Task</th>
-                    <th style={{ padding: "8px 16px" }}>Subject</th>
-                    <th style={{ padding: "8px 16px" }}>Due Date</th>
-                    <th style={{ padding: "8px 16px" }}>Max Points</th>
-                    <th style={{ padding: "8px 16px" }}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loading ? (
+              <div className="global-table-responsive">
+                <table className="global-table">
+                  <thead>
                     <tr>
-                      <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                        Loading assignments...
-                      </td>
+                      <th style={{ padding: "8px 16px", width: "40px" }}>#</th>
+                      <th style={{ padding: "8px 16px" }}>Assignment Task</th>
+                      <th style={{ padding: "8px 16px" }}>Subject</th>
+                      <th style={{ padding: "8px 16px" }}>Due Date</th>
+                      <th style={{ padding: "8px 16px" }}>Max Points</th>
+                      <th style={{ padding: "8px 16px" }}>Status</th>
                     </tr>
-                  ) : filteredAssignments.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                        No assignments found.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredAssignments.map((a, idx) => (
-                      <tr key={a.id} style={{ borderBottom: "1px solid #f1f5f9", height: "52px" }}>
-                        <td style={{ padding: "8px 16px", color: "#94a3b8", fontWeight: "600" }}>{idx + 1}</td>
-                        <td style={{ padding: "8px 16px" }}>
-                          <div style={{ fontWeight: "600", color: "#0f172a" }}>{a.title}</div>
-                          {a.description && (
-                            <div style={{ fontSize: "11.5px", color: "#64748b", maxWidth: "340px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                              {a.description}
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ padding: "8px 16px" }}>
-                          <span style={{ background: "#f1f5f9", color: "#334155", padding: "3px 8px", borderRadius: "12px", fontSize: "12px", fontWeight: "500" }}>
-                            {a.subject_name || "General Studio"}
-                          </span>
-                        </td>
-                        <td style={{ padding: "8px 16px", color: "#64748b" }}>
-                          <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                            <Calendar size={13} />
-                            {a.due_date ? String(a.due_date).split("T")[0] : "Open"}
-                          </div>
-                        </td>
-                        <td style={{ padding: "8px 16px", fontWeight: "700", color: "#4338ca" }}>
-                          {a.max_marks || 50} pts
-                        </td>
-                        <td style={{ padding: "8px 16px" }}>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: "600", color: "#15803d", background: "#dcfce7", padding: "3px 10px", borderRadius: "12px" }}>
-                            <CheckCircle2 size={12} />
-                            Active
-                          </span>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                          Loading assignments...
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            ) : (
-              <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "13px" }}>
-                <thead>
-                  <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", height: "40px", color: "#475569", fontWeight: "700" }}>
-                    <th style={{ padding: "8px 16px", width: "40px" }}>#</th>
-                    <th style={{ padding: "8px 16px" }}>Student</th>
-                    <th style={{ padding: "8px 16px" }}>Assignment</th>
-                    <th style={{ padding: "8px 16px" }}>Submission File</th>
-                    <th style={{ padding: "8px 16px" }}>Marks Obtained</th>
-                    <th style={{ padding: "8px 16px", width: "110px", textAlign: "right" }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {submissions.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                        No submissions recorded for this assignment yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    submissions.map((sub, idx) => {
-                      const isGraded = sub.status === "Graded" || sub.marks_obtained !== null;
-
-                      return (
-                        <tr key={sub.id} style={{ borderBottom: "1px solid #f1f5f9", height: "52px" }}>
+                    ) : filteredAssignments.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                          No assignments found.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredAssignments.map((a, idx) => (
+                        <tr key={a.id} style={{ borderBottom: "1px solid #f1f5f9", height: "52px" }}>
                           <td style={{ padding: "8px 16px", color: "#94a3b8", fontWeight: "600" }}>{idx + 1}</td>
-                          <td style={{ padding: "8px 16px", fontWeight: "600", color: "#0f172a" }}>
-                            {sub.student_name || `Student #${sub.student_id}`}
-                          </td>
-                          <td style={{ padding: "8px 16px", color: "#475569" }}>
-                            {sub.assignment_title || "Studio Challenge"}
-                          </td>
                           <td style={{ padding: "8px 16px" }}>
-                            {sub.file_url ? (
-                              <a
-                                href={sub.file_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "#4f46e5", fontWeight: "500" }}
-                              >
-                                View Artwork <ExternalLink size={12} />
-                              </a>
-                            ) : (
-                              <span style={{ color: "#94a3b8" }}>No file attached</span>
+                            <div style={{ fontWeight: "600", color: "#0f172a" }}>{a.title}</div>
+                            {a.description && (
+                              <div style={{ fontSize: "11.5px", color: "#64748b", maxWidth: "340px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                {a.description}
+                              </div>
                             )}
                           </td>
                           <td style={{ padding: "8px 16px" }}>
-                            {isGraded ? (
-                              <span style={{ fontWeight: "700", color: "#15803d", background: "#dcfce7", padding: "3px 8px", borderRadius: "4px" }}>
-                                {sub.marks_obtained} pts
-                              </span>
-                            ) : (
-                              <span style={{ color: "#b45309", background: "#fef3c7", padding: "3px 8px", borderRadius: "4px", fontSize: "11px", fontWeight: "700" }}>
-                                Pending Review
-                              </span>
-                            )}
+                            <span style={{ background: "#f1f5f9", color: "#334155", padding: "3px 8px", borderRadius: "12px", fontSize: "12px", fontWeight: "500" }}>
+                              {a.subject_name || "General Studio"}
+                            </span>
                           </td>
-                          <td style={{ padding: "8px 16px", textAlign: "right" }}>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenGrade(sub)}
-                              style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: "4px", padding: "4px 10px", fontSize: "12px", fontWeight: "600", color: "#4338ca", cursor: "pointer" }}
-                            >
-                              {isGraded ? "Edit Grade" : "Grade"}
-                            </button>
+                          <td style={{ padding: "8px 16px", color: "#64748b" }}>
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                              <Calendar size={13} />
+                              {a.due_date ? String(a.due_date).split("T")[0] : "Open"}
+                            </div>
+                          </td>
+                          <td style={{ padding: "8px 16px", fontWeight: "700", color: "#4338ca" }}>
+                            {a.max_marks || 50} pts
+                          </td>
+                          <td style={{ padding: "8px 16px" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: "600", color: "#15803d", background: "#dcfce7", padding: "3px 10px", borderRadius: "12px" }}>
+                              <CheckCircle2 size={12} />
+                              Active
+                            </span>
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="global-table-responsive">
+                <table className="global-table">
+                  <thead>
+                    <tr>
+                      <th style={{ padding: "8px 16px", width: "40px" }}>#</th>
+                      <th style={{ padding: "8px 16px" }}>Student</th>
+                      <th style={{ padding: "8px 16px" }}>Assignment</th>
+                      <th style={{ padding: "8px 16px" }}>Submission File</th>
+                      <th style={{ padding: "8px 16px" }}>Marks Obtained</th>
+                      <th style={{ padding: "8px 16px", width: "110px", textAlign: "right" }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {submissions.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                          No submissions recorded for this assignment yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      submissions.map((sub, idx) => {
+                        const isGraded = sub.status === "Graded" || sub.marks_obtained !== null;
+
+                        return (
+                          <tr key={sub.id} style={{ borderBottom: "1px solid #f1f5f9", height: "52px" }}>
+                            <td style={{ padding: "8px 16px", color: "#94a3b8", fontWeight: "600" }}>{idx + 1}</td>
+                            <td style={{ padding: "8px 16px", fontWeight: "600", color: "#0f172a" }}>
+                              {sub.student_name || `Student #${sub.student_id}`}
+                            </td>
+                            <td style={{ padding: "8px 16px", color: "#475569" }}>
+                              {sub.assignment_title || "Studio Challenge"}
+                            </td>
+                            <td style={{ padding: "8px 16px" }}>
+                              {sub.file_url ? (
+                                <a
+                                  href={sub.file_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "#4f46e5", fontWeight: "500" }}
+                                >
+                                  View Artwork <ExternalLink size={12} />
+                                </a>
+                              ) : (
+                                <span style={{ color: "#94a3b8" }}>No file attached</span>
+                              )}
+                            </td>
+                            <td style={{ padding: "8px 16px" }}>
+                              {isGraded ? (
+                                <span style={{ fontWeight: "700", color: "#15803d", background: "#dcfce7", padding: "3px 8px", borderRadius: "4px" }}>
+                                  {sub.marks_obtained} pts
+                                </span>
+                              ) : (
+                                <span style={{ color: "#b45309", background: "#fef3c7", padding: "3px 8px", borderRadius: "4px", fontSize: "11px", fontWeight: "700" }}>
+                                  Pending Review
+                                </span>
+                              )}
+                            </td>
+                            <td style={{ padding: "8px 16px", textAlign: "right" }}>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenGrade(sub)}
+                                style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: "4px", padding: "4px 10px", fontSize: "12px", fontWeight: "600", color: "#4338ca", cursor: "pointer" }}
+                              >
+                                {isGraded ? "Edit Grade" : "Grade"}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </div>

@@ -44,6 +44,7 @@ const lmsTablesSQL = [
     course_id INT NULL,
     subject_id INT NULL,
     batch_id INT NULL,
+    batch_name VARCHAR(500) NULL,
     category ENUM('Notes', 'E-Book', 'Question Paper', 'Assignment Sheet', 'Syllabus', 'Reference') DEFAULT 'Notes',
     file_url VARCHAR(500) NOT NULL,
     file_name VARCHAR(255) NULL,
@@ -209,6 +210,17 @@ export async function initializeLmsTables() {
     }
   } catch (err) {
     console.error("Error ensuring batches columns:", err.message);
+  }
+
+  // Ensure batch_name column in lms_materials table
+  try {
+    const [mCols] = await pool.query("DESCRIBE lms_materials");
+    if (!mCols.some((c) => c.Field.toLowerCase() === "batch_name")) {
+      await pool.query("ALTER TABLE lms_materials ADD COLUMN batch_name VARCHAR(500) NULL DEFAULT NULL AFTER batch_id");
+      console.log("✅ Added batch_name column to lms_materials table.");
+    }
+  } catch (err) {
+    console.error("Error ensuring lms_materials batch_name column:", err.message);
   }
 
   // Ensure is_hidden, hidden_at, hidden_reason, hidden_parent_id columns in course, batches, and students tables

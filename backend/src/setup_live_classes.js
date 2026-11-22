@@ -25,7 +25,6 @@ async function setup() {
           allow_chats TINYINT(1) NOT NULL DEFAULT 1,
           allow_screen_sharing TINYINT(1) NOT NULL DEFAULT 1,
           recording_url TEXT NULL,
-          ended_at DATETIME NULL,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           INDEX idx_session_id (session_id),

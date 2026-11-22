@@ -1,0 +1,1214 @@
+/* ========================================================================= */
+/* GLOBAL REUSABLE TABLE STYLING SYSTEM FOR THE ENTIRE LMS                  */
+/* Master Reference: Student Management Table Design                        */
+/* ========================================================================= */
+
+/* 1. TABLE CARD CONTAINER */
+.global-table-card,
+.cv-table-card,
+.att-compact-table-card,
+.enquiry-card-container,
+.lead-table-container,
+.cu-table-container,
+.st-table-container,
+.pwu-table-container,
+.wwu-table-container,
+.if-table-container {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+  overflow: hidden !important;
+  margin-top: 16px !important;
+  width: 100% !important;
+}
+
+/* 2. TOP CONTROL BAR (Red X, Green Dot, Red Dot, Record Count, Top Pagination) */
+.global-table-topbar,
+.student-table-topbar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 10px 16px !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+}
+
+.global-topbar-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+.global-topbar-close {
+  background: transparent !important;
+  border: none !important;
+  color: #ef4444 !important;
+  font-size: 17px !important;
+  font-weight: 900 !important;
+  cursor: pointer !important;
+  line-height: 1 !important;
+  padding: 2px !important;
+  transition: transform 0.15s ease, color 0.15s ease !important;
+}
+
+.global-topbar-close:hover {
+  color: #dc2626 !important;
+  transform: scale(1.15) !important;
+}
+
+.global-dot-active {
+  width: 12px !important;
+  height: 12px !important;
+  border-radius: 50% !important;
+  background: #22c55e !important;
+  border: none !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  transition: all 0.15s ease !important;
+}
+
+.global-dot-active.is-active,
+.global-dot-active:hover {
+  border: 2px solid #15803d !important;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.4) !important;
+}
+
+.global-dot-inactive {
+  width: 12px !important;
+  height: 12px !important;
+  border-radius: 50% !important;
+  background: #ef4444 !important;
+  border: none !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  transition: all 0.15s ease !important;
+}
+
+.global-dot-inactive.is-active,
+.global-dot-inactive:hover {
+  border: 2px solid #b91c1c !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.4) !important;
+}
+
+.global-record-count {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #1e293b !important;
+  margin-left: 4px !important;
+}
+
+.global-record-count b {
+  color: #0f172a !important;
+}
+
+/* TOP COMPACT PAGINATION */
+.global-top-pagination,
+.student-top-pagination {
+  display: flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  flex-wrap: wrap !important;
+}
+
+.global-top-page-btn {
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #4338ca !important;
+  padding: 3px 8px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  border-radius: 2px !important;
+  cursor: pointer !important;
+  min-width: 24px !important;
+  text-align: center !important;
+  transition: all 0.15s ease !important;
+}
+
+.global-top-page-btn:hover:not(:disabled) {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+}
+
+.global-top-page-btn.is-active {
+  background: #1e1b4b !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  border-color: #1e1b4b !important;
+}
+
+.global-top-page-btn:disabled {
+  background: #f8fafc !important;
+  color: #94a3b8 !important;
+  cursor: not-allowed !important;
+  border-color: #e2e8f0 !important;
+}
+
+.global-top-page-ellipsis {
+  padding: 0 4px !important;
+  color: #64748b !important;
+  font-size: 12px !important;
+}
+
+/* 3. TABLE RESPONSIVE WRAPPER */
+.global-table-responsive,
+.cv-table-responsive {
+  width: 100% !important;
+  overflow-x: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #94a3b8 #f1f5f9 !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+
+.global-table-responsive::-webkit-scrollbar,
+.cv-table-responsive::-webkit-scrollbar {
+  width: 8px !important;
+  height: 8px !important;
+}
+
+.global-table-responsive::-webkit-scrollbar-track,
+.cv-table-responsive::-webkit-scrollbar-track {
+  background: #f1f5f9 !important;
+  border-radius: 4px !important;
+}
+
+.global-table-responsive::-webkit-scrollbar-thumb,
+.cv-table-responsive::-webkit-scrollbar-thumb {
+  background: #cbd5e1 !important;
+  border-radius: 4px !important;
+}
+
+.global-table-responsive::-webkit-scrollbar-thumb:hover,
+.cv-table-responsive::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8 !important;
+}
+
+/* 4. CORE TABLE STYLING (The Master Table Standard for all LMS Pages) */
+.global-table,
+.cv-modern-table,
+.students-clean-table,
+.compact-ts-table,
+.att-compact-table,
+.exact-college-table,
+.cu-table,
+.dq-table,
+.enquiry-table,
+.if-table,
+.lead-table,
+.classes-table,
+.pwu-table,
+.st-table,
+.audit-log-table,
+.wwu-table,
+.pr-table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  font-size: 14px !important;
+  text-align: left !important;
+}
+
+/* Table Header Row */
+html body table thead tr,
+html body .global-table thead tr,
+html body .cv-modern-table thead tr,
+html body .students-clean-table thead tr,
+html body .students-exact-table thead tr,
+html body .compact-ts-table thead tr,
+html body .att-compact-table thead tr,
+html body .exact-college-table thead tr,
+html body .cu-table thead tr,
+html body .dq-table thead tr,
+html body .enquiry-table thead tr,
+html body .if-table thead tr,
+html body .lead-table thead tr,
+html body .classes-table thead tr,
+html body .pwu-table thead tr,
+html body .st-table thead tr,
+html body .audit-log-table thead tr,
+html body .wwu-table thead tr,
+html body .pr-table thead tr,
+html body .datatable-table thead tr,
+html body .table-responsive thead tr,
+html body .cv-table-responsive thead tr,
+.global-table thead tr,
+.cv-modern-table thead tr,
+.students-clean-table thead tr,
+.students-exact-table thead tr,
+.compact-ts-table thead tr,
+.att-compact-table thead tr,
+.exact-college-table thead tr,
+.cu-table thead tr,
+.dq-table thead tr,
+.enquiry-table thead tr,
+.if-table thead tr,
+.lead-table thead tr,
+.classes-table thead tr,
+.pwu-table thead tr,
+.st-table thead tr,
+.audit-log-table thead tr,
+.wwu-table thead tr,
+.pr-table thead tr,
+.datatable-table thead tr,
+.table-responsive thead tr,
+.cv-table-responsive thead tr,
+table thead tr {
+  background-color: #ccc !important;
+  border: none !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
+  height: 33px !important;
+}
+
+/* Table Header Cells - Clean Simple Color (#ccc), 33px Height, -webkit-center, No Border Line or Shadow */
+html body table th,
+html body .global-table th,
+html body .cv-modern-table th,
+html body .students-clean-table th,
+html body .students-exact-table th,
+html body .compact-ts-table th,
+html body .att-compact-table th,
+html body .exact-college-table th,
+html body .cu-table th,
+html body .dq-table th,
+html body .enquiry-table th,
+html body .if-table th,
+html body .lead-table th,
+html body .classes-table th,
+html body .pwu-table th,
+html body .st-table th,
+html body .audit-log-table th,
+html body .wwu-table th,
+html body .pr-table th,
+html body .datatable-table th,
+html body .datatable-table thead th,
+html body .lead-table thead tr.theader th,
+html body .lead-table thead tr.theader td,
+html body .table-responsive th,
+html body .cv-table-responsive th,
+html body .table th,
+.global-table th,
+.cv-modern-table th,
+.students-clean-table th,
+.students-exact-table th,
+.compact-ts-table th,
+.att-compact-table th,
+.exact-college-table th,
+.cu-table th,
+.dq-table th,
+.enquiry-table th,
+.if-table th,
+.lead-table th,
+.classes-table th,
+.pwu-table th,
+.st-table th,
+.audit-log-table th,
+.wwu-table th,
+.pr-table th,
+.datatable-table th,
+.datatable-table thead th,
+.lead-table thead tr.theader th,
+.lead-table thead tr.theader td,
+.table-responsive th,
+.cv-table-responsive th,
+table th {
+  background-color: #ccc !important;
+  color: #333333 !important;
+  font-weight: 700 !important;
+  font-style: normal !important;
+  font-size: 14px !important;
+  line-height: 1.428571;
+  font-family: var(--crm-font-family, 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif) !important;
+  text-align: left !important;
+  border: 1px solid #b8bfc6 !important;
+  box-shadow: none !important;
+  padding: 4px 10px !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  white-space: nowrap !important;
+  vertical-align: middle !important;
+  height: 33px !important;
+}
+
+/* Center-aligned headers (SN, #, Checkbox, Mobile, Login Id, Date, Action) */
+html body table th.center,
+html body table th.text-center,
+html body table th.cv-th-select,
+html body table th[style*="center"],
+html body table th[align="center"],
+.global-table th.center,
+.cv-modern-table th.center,
+.students-clean-table th.center,
+.students-exact-table th.center,
+table th.center,
+table th.text-center,
+th.center,
+th.text-center {
+  text-align: center !important;
+}
+
+/* Left-aligned headers (Status, Student Name, Course, Batch, Topic, etc.) */
+html body table th.text-left,
+html body table th.th-left,
+html body table th[style*="left"],
+html body table th[align="left"],
+.global-table th.text-left,
+.cv-modern-table th.text-left,
+.students-clean-table th.text-left,
+table th.text-left,
+table th.th-left,
+th.text-left,
+th.th-left {
+  text-align: left !important;
+}
+
+/* Table Body Rows - Alternating: One row #FFFFFF, other row #F8F8FF matching screenshot */
+html body table tbody tr:nth-of-type(odd),
+.global-table tbody tr:nth-of-type(odd),
+.cv-modern-table tbody tr:nth-of-type(odd),
+.students-clean-table tbody tr:nth-of-type(odd),
+.students-exact-table tbody tr:nth-of-type(odd),
+.compact-ts-table tbody tr:nth-of-type(odd),
+.att-compact-table tbody tr:nth-of-type(odd),
+.exact-college-table tbody tr:nth-of-type(odd),
+.cu-table tbody tr:nth-of-type(odd),
+.dq-table tbody tr:nth-of-type(odd),
+.enquiry-table tbody tr:nth-of-type(odd),
+.if-table tbody tr:nth-of-type(odd),
+.lead-table tbody tr:nth-of-type(odd),
+.classes-table tbody tr:nth-of-type(odd),
+.pwu-table tbody tr:nth-of-type(odd),
+.st-table tbody tr:nth-of-type(odd),
+.audit-log-table tbody tr:nth-of-type(odd),
+.wwu-table tbody tr:nth-of-type(odd),
+.pr-table tbody tr:nth-of-type(odd),
+.datatable-table tbody tr:nth-of-type(odd),
+.table-responsive tbody tr:nth-of-type(odd),
+.cv-table-responsive tbody tr:nth-of-type(odd),
+table tbody tr:nth-of-type(odd) {
+  background-color: #FFFFFF !important;
+}
+
+html body table tbody tr:nth-of-type(even),
+.global-table tbody tr:nth-of-type(even),
+.cv-modern-table tbody tr:nth-of-type(even),
+.students-clean-table tbody tr:nth-of-type(even),
+.students-exact-table tbody tr:nth-of-type(even),
+.compact-ts-table tbody tr:nth-of-type(even),
+.att-compact-table tbody tr:nth-of-type(even),
+.exact-college-table tbody tr:nth-of-type(even),
+.cu-table tbody tr:nth-of-type(even),
+.dq-table tbody tr:nth-of-type(even),
+.enquiry-table tbody tr:nth-of-type(even),
+.if-table tbody tr:nth-of-type(even),
+.lead-table tbody tr:nth-of-type(even),
+.classes-table tbody tr:nth-of-type(even),
+.pwu-table tbody tr:nth-of-type(even),
+.st-table tbody tr:nth-of-type(even),
+.audit-log-table tbody tr:nth-of-type(even),
+.wwu-table tbody tr:nth-of-type(even),
+.pr-table tbody tr:nth-of-type(even),
+.datatable-table tbody tr:nth-of-type(even),
+.table-responsive tbody tr:nth-of-type(even),
+.cv-table-responsive tbody tr:nth-of-type(even),
+table tbody tr:nth-of-type(even) {
+  background-color: #F8F8FF !important;
+}
+
+.global-table tbody tr:hover td,
+.cv-modern-table tbody tr:hover td,
+.students-clean-table tbody tr:hover td,
+.students-exact-table tbody tr:hover td,
+.compact-ts-table tbody tr:hover td,
+.att-compact-table tbody tr:hover td,
+.exact-college-table tbody tr:hover td,
+.cu-table tbody tr:hover td,
+.dq-table tbody tr:hover td,
+.enquiry-table tbody tr:hover td,
+.if-table tbody tr:hover td,
+.lead-table tbody tr:hover td,
+.classes-table tbody tr:hover td,
+.pwu-table tbody tr:hover td,
+.st-table tbody tr:hover td,
+.audit-log-table tbody tr:hover td,
+.wwu-table tbody tr:hover td,
+.pr-table tbody tr:hover td,
+.datatable-table tbody tr:hover td,
+table tbody tr:hover td {
+  background: #f1f4f7 !important;
+}
+
+/* Selected Row */
+.global-table tbody tr.is-selected,
+.cv-modern-table tbody tr.cv-row-selected,
+.students-clean-table tbody tr.cv-row-selected {
+  background: #eff6ff !important;
+}
+
+/* Table Body Cells - Matching Screenshot Font Size, Weight & Style */
+html body table td,
+html body .global-table td,
+html body .cv-modern-table td,
+html body .students-clean-table td,
+html body .students-exact-table td,
+html body .compact-ts-table td,
+html body .att-compact-table td,
+html body .exact-college-table td,
+html body .cu-table td,
+html body .dq-table td,
+html body .enquiry-table td,
+html body .if-table td,
+html body .lead-table td,
+html body .classes-table td,
+html body .pwu-table td,
+html body .st-table td,
+html body .audit-log-table td,
+html body .wwu-table td,
+html body .pr-table td,
+html body .datatable-table td,
+html body .datatable-table tbody td,
+html body .table-responsive td,
+html body .cv-table-responsive td,
+html body .table td,
+.global-table td,
+.cv-modern-table td,
+.students-clean-table td,
+.students-exact-table td,
+.compact-ts-table td,
+.att-compact-table td,
+.exact-college-table td,
+.cu-table td,
+.dq-table td,
+.enquiry-table td,
+.if-table td,
+.lead-table td,
+.classes-table td,
+.pwu-table td,
+.st-table td,
+.audit-log-table td,
+.wwu-table td,
+.pr-table td,
+.datatable-table td,
+.datatable-table tbody td,
+.table-responsive td,
+.cv-table-responsive td,
+table td {
+  padding: 6px 10px !important;
+  vertical-align: middle !important;
+  border: 1px solid #e1e4e8 !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  font-family: var(--crm-font-family, 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif) !important;
+  color: #333333 !important;
+  box-sizing: border-box !important;
+}
+
+/* Checkbox Column Cell */
+.global-table .cv-td-select,
+.cv-modern-table .cv-td-select {
+  text-align: center !important;
+  width: 45px !important;
+  padding: 8px !important;
+}
+
+/* 5. ACTION PILLS & BUTTONS (Exact Matching Design Reference) */
+.btn-pill-fee {
+  background-color: #0284c7 !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 3px !important;
+  padding: 3px 10px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  letter-spacing: 0.02em !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 1px 2px rgba(2, 132, 199, 0.25) !important;
+}
+
+.btn-pill-fee:hover {
+  background-color: #0369a1 !important;
+  transform: translateY(-1px) !important;
+}
+
+.btn-pill-admission {
+  background-color: #06b6d4 !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 3px !important;
+  padding: 3px 10px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  letter-spacing: 0.02em !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 1px 2px rgba(6, 182, 212, 0.25) !important;
+}
+
+.btn-pill-admission:hover {
+  background-color: #0891b2 !important;
+  transform: translateY(-1px) !important;
+}
+
+.btn-pill-primary {
+  background-color: #4f46e5 !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 3px !important;
+  padding: 3px 10px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 1px 2px rgba(79, 70, 229, 0.25) !important;
+}
+
+.btn-pill-primary:hover {
+  background-color: #4338ca !important;
+  transform: translateY(-1px) !important;
+}
+
+.btn-pill-success {
+  background-color: #10b981 !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 3px !important;
+  padding: 3px 10px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.btn-pill-success:hover {
+  background-color: #059669 !important;
+  transform: translateY(-1px) !important;
+}
+
+.btn-student-play {
+  background: transparent !important;
+  border: none !important;
+  cursor: pointer !important;
+  padding: 4px 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #0f172a !important;
+  transition: transform 0.15s ease !important;
+}
+
+.btn-student-play:hover {
+  transform: scale(1.2) !important;
+}
+
+/* 6. STATUS INDICATORS */
+.global-status-text {
+  font-weight: 600 !important;
+  font-size: 12.5px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+
+.global-status-text.active {
+  color: #16a34a !important;
+}
+
+.global-status-text.inactive {
+  color: #dc2626 !important;
+}
+
+.global-status-dot {
+  font-size: 14px !important;
+  line-height: 1 !important;
+}
+
+/* 7. CHIPS */
+.student-batch-chip,
+.global-batch-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #334155 !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 2px 7px !important;
+  border-radius: 4px !important;
+  line-height: 1.3 !important;
+  white-space: nowrap !important;
+}
+
+.student-batch-chip-icon,
+.global-batch-chip-icon {
+  color: #475569 !important;
+  flex-shrink: 0 !important;
+}
+
+/* 8. UNIVERSAL TABLE PAGINATION FOOTER */
+.global-table-footer,
+.cv-table-footer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 12px 16px !important;
+  background: #ffffff !important;
+  border-top: 1px solid #e2e8f0 !important;
+  font-size: 14px !important;
+  color: #64748b !important;
+  flex-wrap: wrap !important;
+  gap: 12px !important;
+}
+
+.global-footer-left,
+.cv-footer-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  flex-wrap: wrap !important;
+}
+
+.global-page-size-selector,
+.cv-page-size-selector {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.global-pagination,
+.cv-pagination {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+.global-page-btn,
+.cv-page-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 5px 10px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #4338ca !important;
+  border-radius: 4px !important;
+  cursor: pointer !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  transition: all 0.15s ease !important;
+}
+
+.global-page-btn:hover:not(:disabled),
+.cv-page-btn:hover:not(:disabled) {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+}
+
+.global-page-btn.is-active,
+.cv-page-btn.cv-page-active {
+  background: #1e1b4b !important;
+  color: #ffffff !important;
+  border-color: #1e1b4b !important;
+  font-weight: 700 !important;
+}
+
+.global-page-btn:disabled,
+.cv-page-btn:disabled {
+  background: #f8fafc !important;
+  color: #94a3b8 !important;
+  cursor: not-allowed !important;
+  border-color: #e2e8f0 !important;
+}
+
+.global-page-ellipsis,
+.cv-page-ellipsis {
+  padding: 0 4px !important;
+  color: #64748b !important;
+}
+
+/* 9. LOADING SKELETON & EMPTY STATE */
+.cv-loading-cell {
+  padding: 30px !important;
+  text-align: center !important;
+}
+
+.cv-skeleton-loader {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+}
+
+.cv-skeleton-row {
+  height: 20px !important;
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%) !important;
+  background-size: 200% 100% !important;
+  animation: skeletonShimmer 1.5s infinite !important;
+  border-radius: 4px !important;
+}
+
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.cv-empty-cell {
+  padding: 48px 16px !important;
+  text-align: center !important;
+}
+
+.cv-empty-state {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  max-width: 360px !important;
+  margin: 0 auto !important;
+}
+
+.cv-empty-icon-wrapper {
+  width: 64px !important;
+  height: 64px !important;
+  border-radius: 50% !important;
+  background: #f1f5f9 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin-bottom: 12px !important;
+  color: #94a3b8 !important;
+}
+
+.cv-empty-state h4 {
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  color: #1e293b !important;
+  margin-bottom: 6px !important;
+}
+
+.cv-empty-state p {
+  font-size: 12.5px !important;
+  color: #64748b !important;
+  margin-bottom: 14px !important;
+}
+
+.cv-btn-reset-filters {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 6px 14px !important;
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 6px !important;
+  color: #334155 !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+}
+
+.cv-btn-reset-filters:hover {
+  background: #e2e8f0 !important;
+}
+
+/* ========================================================================= */
+/* 24. GLOBAL STANDARDIZED KPI / METRIC SUMMARY CARDS SYSTEM                 */
+/* Master Reference: ReceivedFeePage.css & User Approved Screenshot          */
+/* ========================================================================= */
+
+.cv-kpi-grid,
+.received-metrics-row,
+.metrics-row,
+.ts-reports-kpi-grid,
+.enquiry-kpi-grid,
+.cd-kpi-grid,
+.pr-kpi-grid,
+.metric-cards-row,
+.lms-kpi-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 16px !important;
+  margin-bottom: 20px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+@media (max-width: 1100px) {
+  .cv-kpi-grid,
+  .received-metrics-row,
+  .metrics-row,
+  .ts-reports-kpi-grid,
+  .enquiry-kpi-grid,
+  .cd-kpi-grid,
+  .pr-kpi-grid,
+  .metric-cards-row,
+  .lms-kpi-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .cv-kpi-grid,
+  .received-metrics-row,
+  .metrics-row,
+  .ts-reports-kpi-grid,
+  .enquiry-kpi-grid,
+  .cd-kpi-grid,
+  .pr-kpi-grid,
+  .metric-cards-row,
+  .lms-kpi-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Master KPI Card Container */
+.cv-kpi-card,
+.received-metric-card,
+.metric-card,
+.enquiry-kpi-card,
+.cd-kpi-card,
+.pr-kpi-card,
+.cv-report-kpi-card,
+.batch-report-kpi-card,
+.lms-stat-card {
+  border-radius: 12px !important;
+  padding: 16px 20px !important;
+  transition: all 0.2s ease !important;
+  position: relative !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  min-height: 104px !important;
+  box-sizing: border-box !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+  cursor: pointer !important;
+  user-select: none !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+.cv-kpi-card::before,
+.cv-kpi-card::after,
+.received-metric-card::before,
+.received-metric-card::after,
+.metric-card::before,
+.metric-card::after {
+  display: none !important;
+}
+
+.cv-kpi-card:hover,
+.received-metric-card:hover,
+.metric-card:hover,
+.enquiry-kpi-card:hover,
+.cd-kpi-card:hover,
+.pr-kpi-card:hover,
+.batch-report-kpi-card:hover {
+  transform: translateY(-2px) !important;
+  filter: none !important;
+}
+
+/* Title Row & Label */
+.cv-kpi-title-row,
+.metric-card-title-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 12px !important;
+  width: 100% !important;
+}
+
+.cv-kpi-label,
+.received-metric-lbl,
+.metric-label,
+.cd-kpi-label,
+.pr-kpi-label {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: #64748b !important;
+  margin: 0 !important;
+  line-height: 1.2 !important;
+  text-shadow: none !important;
+}
+
+/* Bottom Row & Value */
+.cv-kpi-bottom-row,
+.metric-card-bottom-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  margin-top: auto !important;
+}
+
+.cv-kpi-value,
+.received-metric-val,
+.metric-value,
+.stat-value,
+.cd-kpi-value,
+.pr-kpi-value {
+  font-size: 26px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.1 !important;
+  margin: 0 !important;
+  text-shadow: none !important;
+}
+
+/* Icon Box */
+.cv-kpi-icon-box,
+.metric-icon-box,
+.cd-kpi-icon-box {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 10px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+  flex-shrink: 0 !important;
+}
+
+.cv-kpi-icon-box svg,
+.metric-icon-box svg,
+.cd-kpi-icon-box svg {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+/* ------------------------------------------------------------- */
+/* COLOR SCHEME 1: GREEN / EMERALD (Total Received / Active)     */
+/* ------------------------------------------------------------- */
+.cv-card-green,
+.received-metric-card.cv-card-green,
+.kpi-border-green,
+.cd-kpi-card.green,
+.pr-kpi-card.green {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(236, 253, 245, 0.75) 50%, rgba(209, 250, 229, 0.7) 100%) !important;
+  border: 1px solid rgba(167, 243, 208, 0.8) !important;
+  box-shadow: 0 1px 3px rgba(16, 185, 129, 0.06) !important;
+}
+
+.cv-card-green:hover,
+.received-metric-card.cv-card-green:hover,
+.kpi-border-green:hover,
+.cd-kpi-card.green:hover,
+.pr-kpi-card.green:hover {
+  border-color: #6ee7b7 !important;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.12) !important;
+}
+
+.cv-card-green .cv-kpi-value,
+.received-metric-card.cv-card-green .cv-kpi-value,
+.cv-card-green .received-metric-val,
+.cv-card-green .cv-val-green,
+.cv-val-green {
+  color: #047857 !important;
+}
+
+.cv-card-green .cv-kpi-icon-box,
+.received-metric-card .cv-box-green,
+.cv-box-green {
+  color: #059669 !important;
+  border: 1px solid rgba(167, 243, 208, 0.8) !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* ------------------------------------------------------------- */
+/* COLOR SCHEME 2: BLUE (Collections Count / Total Count)        */
+/* ------------------------------------------------------------- */
+.cv-card-blue,
+.received-metric-card.cv-card-blue,
+.kpi-border-blue,
+.kpi-border-sky {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(239, 246, 255, 0.75) 50%, rgba(224, 231, 255, 0.7) 100%) !important;
+  border: 1px solid rgba(191, 219, 254, 0.8) !important;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.06) !important;
+}
+
+.cv-card-blue:hover,
+.received-metric-card.cv-card-blue:hover,
+.kpi-border-blue:hover,
+.kpi-border-sky:hover {
+  border-color: #93c5fd !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.12) !important;
+}
+
+.cv-card-blue .cv-kpi-value,
+.received-metric-card.cv-card-blue .cv-kpi-value,
+.cv-card-blue .received-metric-val,
+.cv-val-blue {
+  color: #0f172a !important;
+}
+
+.cv-card-blue .cv-kpi-icon-box,
+.received-metric-card .cv-box-blue,
+.cv-box-blue {
+  color: #2563eb !important;
+  border: 1px solid rgba(191, 219, 254, 0.8) !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* ------------------------------------------------------------- */
+/* COLOR SCHEME 3: PURPLE / MAGENTA (Total Net Fees / Inactive)  */
+/* ------------------------------------------------------------- */
+.cv-card-purple,
+.received-metric-card.cv-card-purple {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(245, 243, 255, 0.75) 50%, rgba(237, 233, 254, 0.7) 100%) !important;
+  border: 1px solid rgba(221, 214, 254, 0.8) !important;
+  box-shadow: 0 1px 3px rgba(124, 58, 237, 0.06) !important;
+}
+
+.cv-card-purple:hover,
+.received-metric-card.cv-card-purple:hover {
+  border-color: #c4b5fd !important;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.12) !important;
+}
+
+.cv-card-purple .cv-kpi-value,
+.received-metric-card.cv-card-purple .cv-kpi-value,
+.cv-card-purple .received-metric-val,
+.cv-val-purple {
+  color: #db2777 !important;
+}
+
+.cv-card-purple .cv-kpi-icon-box,
+.received-metric-card .cv-box-purple,
+.cv-box-purple {
+  color: #db2777 !important;
+  border: 1px solid rgba(244, 114, 182, 0.6) !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* ------------------------------------------------------------- */
+/* COLOR SCHEME 4: ORANGE / AMBER (Remaining Dues / Fees)        */
+/* ------------------------------------------------------------- */
+.cv-card-orange,
+.cv-card-amber,
+.ts-card-amber,
+.received-metric-card.cv-card-orange,
+.received-metric-card.cv-card-amber,
+.kpi-border-amber,
+.pr-kpi-card.orange {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(255, 247, 237, 0.75) 50%, rgba(254, 237, 213, 0.7) 100%) !important;
+  border: 1px solid rgba(254, 215, 170, 0.8) !important;
+  box-shadow: 0 1px 3px rgba(234, 88, 12, 0.06) !important;
+}
+
+.cv-card-orange:hover,
+.cv-card-amber:hover,
+.ts-card-amber:hover,
+.received-metric-card.cv-card-orange:hover,
+.received-metric-card.cv-card-amber:hover,
+.kpi-border-amber:hover,
+.pr-kpi-card.orange:hover {
+  border-color: #fdba74 !important;
+  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.12) !important;
+}
+
+.cv-card-orange .cv-kpi-value,
+.cv-card-amber .cv-kpi-value,
+.ts-card-amber .cv-kpi-value,
+.received-metric-card.cv-card-orange .cv-kpi-value,
+.received-metric-card.cv-card-amber .cv-kpi-value,
+.cv-card-orange .received-metric-val,
+.cv-card-amber .received-metric-val,
+.cv-val-orange,
+.cv-val-amber {
+  color: #b45309 !important;
+}
+
+.cv-card-orange .cv-kpi-icon-box,
+.cv-card-amber .cv-kpi-icon-box,
+.ts-card-amber .cv-kpi-icon-box,
+.received-metric-card .cv-box-orange,
+.received-metric-card .cv-box-amber,
+.cv-box-orange,
+.cv-box-amber {
+  color: #ea580c !important;
+  border: 1px solid rgba(254, 215, 170, 0.8) !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* ------------------------------------------------------------- */
+/* COLOR SCHEME 5: RED (Deleted / Inactive / Dues / Danger)      */
+/* ------------------------------------------------------------- */
+.cv-card-red,
+.cv-card-deleted,
+.cv-card-inactive:not(.cv-card-purple),
+.kpi-border-red,
+.cd-kpi-card.red,
+.pr-kpi-card.red {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(255, 241, 242, 0.75) 50%, rgba(254, 226, 226, 0.7) 100%) !important;
+  border: 1px solid rgba(254, 205, 211, 0.8) !important;
+  box-shadow: 0 1px 3px rgba(239, 68, 68, 0.06) !important;
+}
+
+.cv-card-red:hover,
+.cv-card-deleted:hover,
+.kpi-border-red:hover,
+.cd-kpi-card.red:hover,
+.pr-kpi-card.red:hover {
+  border-color: #fda4af !important;
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.12) !important;
+}
+
+.cv-card-red .cv-kpi-value,
+.cv-card-deleted .cv-kpi-value,
+.cv-val-red,
+.cv-val-deleted {
+  color: #e11d48 !important;
+}
+
+.cv-card-red .cv-kpi-icon-box,
+.cv-card-deleted .cv-kpi-icon-box,
+.cv-box-red,
+.cv-box-deleted {
+  color: #e11d48 !important;
+  border: 1px solid rgba(254, 205, 211, 0.8) !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* Selected States */
+.cv-card-selected {
+  box-shadow: 0 0 0 2px #2563eb !important;
+  border-color: #2563eb !important;
+}
+
+.cv-card-selected-green {
+  box-shadow: 0 0 0 2px #059669 !important;
+  border-color: #059669 !important;
+}
+
+.cv-card-selected-red {
+  box-shadow: 0 0 0 2px #e11d48 !important;
+  border-color: #e11d48 !important;
+}
+
+.cv-card-selected-purple {
+  box-shadow: 0 0 0 2px #7c3aed !important;
+  border-color: #7c3aed !important;
+}

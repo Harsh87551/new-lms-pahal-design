@@ -455,7 +455,7 @@
 
 .batch-btn {
   padding: 2px 8px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   border-radius: 2px;
   cursor: pointer;
@@ -619,7 +619,7 @@
 }
 
 .record-count-text {
-  font-size: 13px;
+  font-size: 14px;
   font-family: Verdana, Arial, Helvetica, sans-serif;
   color: #666666;
   text-align: right;
@@ -701,7 +701,7 @@
 }
 
 .exact-form-group label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #334155;
 }
@@ -711,7 +711,7 @@
   padding: 6px 10px;
   border: 1px solid #ccc;
   border-radius: 3px;
-  font-size: 13px;
+  font-size: 14px;
   height: 34px;
   box-sizing: border-box;
 }
@@ -825,7 +825,7 @@
 }
 
 .console-header-title {
-  font-size: 24px;
+  font-size: 14px;
   font-weight: 800;
   color: #0f172a;
   letter-spacing: -0.025em;
@@ -1334,7 +1334,7 @@
 }
 
 .console-floating-text {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   display: flex;
   align-items: center;
@@ -1730,7 +1730,7 @@
 }
 
 .console-main-menu-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #0f172a;
   margin: 0;
@@ -1924,7 +1924,7 @@
 }
 
 .console-floating-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #0f172a;
   margin: 0;

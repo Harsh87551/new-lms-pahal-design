@@ -53,7 +53,7 @@
 
 .hic-subtitle {
   margin: 4px 0 0 0;
-  font-size: 13px;
+  font-size: 14px;
   color: #64748b;
   line-height: 1.4;
 }
@@ -69,7 +69,7 @@
   align-items: center;
   gap: 7px;
   padding: 8px 14px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   border-radius: 8px;
   border: 1px solid #cbd5e1;
@@ -106,6 +106,82 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
+.hic-card-blue {
+  background: url("/assets/card-bg-blue.png") center / 100% 100% no-repeat,
+    linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0284c7 100%) !important;
+  border: 1px solid rgba(125, 211, 252, 0.5) !important;
+  color: #fff !important;
+}
+
+.hic-card-purple {
+  background: url("/assets/card-bg-purple.png") center / 100% 100% no-repeat,
+    linear-gradient(135deg, #4c1d95 0%, #6d28d9 55%, #8b5cf6 100%) !important;
+  border: 1px solid rgba(196, 181, 253, 0.5) !important;
+  color: #fff !important;
+}
+
+.hic-card-pink {
+  background: url("/assets/card-bg-pink.jpg") center / 100% 100% no-repeat,
+    linear-gradient(135deg, #be185d 0%, #db2777 55%, #ec4899 100%) !important;
+  border: 1px solid rgba(251, 207, 232, 0.5) !important;
+  color: #fff !important;
+}
+
+.hic-card-orange {
+  background: url("/assets/card-bg-orange.jpg") center / 100% 100% no-repeat,
+    linear-gradient(135deg, #c2410c 0%, #ea580c 55%, #f97316 100%) !important;
+  border: 1px solid rgba(254, 215, 170, 0.5) !important;
+  color: #fff !important;
+}
+
+.hic-card-blue .hic-kpi-label,
+.hic-card-purple .hic-kpi-label,
+.hic-card-pink .hic-kpi-label,
+.hic-card-orange .hic-kpi-label {
+  color: rgba(255, 255, 255, 0.95) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.hic-card-blue .hic-kpi-value,
+.hic-card-purple .hic-kpi-value,
+.hic-card-pink .hic-kpi-value,
+.hic-card-orange .hic-kpi-value {
+  color: #ffffff !important;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.hic-card-blue .hic-kpi-badge,
+.hic-card-purple .hic-kpi-badge,
+.hic-card-pink .hic-kpi-badge,
+.hic-card-orange .hic-kpi-badge {
+  background: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.hic-card-blue .hic-kpi-icon-box,
+.hic-card-purple .hic-kpi-icon-box,
+.hic-card-pink .hic-kpi-icon-box,
+.hic-card-orange .hic-kpi-icon-box {
+  background: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+}
+
+.hic-card-blue.active,
+.hic-card-purple.active,
+.hic-card-pink.active,
+.hic-card-orange.active {
+  outline: 2.5px solid #ffffff !important;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 14px 32px rgba(0, 0, 0, 0.4) !important;
+}
+
 .hic-kpi-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.07);
@@ -126,7 +202,7 @@
 }
 
 .hic-kpi-value {
-  font-size: 24px;
+  font-size: 14px;
   font-weight: 800;
   color: #0f172a;
   margin-top: 4px;
@@ -267,7 +343,7 @@
 .hic-search-box input {
   border: none;
   outline: none;
-  font-size: 13px;
+  font-size: 14px;
   width: 100%;
   color: #1e293b;
 }
@@ -343,7 +419,7 @@
 .hic-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
 }
 
@@ -490,10 +566,9 @@
 }
 
 .hic-empty-desc {
-  font-size: 13px;
+  font-size: 14px;
   color: #64748b;
   max-width: 440px;
   margin: 0 auto;
   line-height: 1.5;
 }
-

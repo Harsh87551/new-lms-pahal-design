@@ -30,6 +30,7 @@ import {
   KeyRound,
   Download,
   Upload,
+  RotateCw,
 } from "lucide-react";
 
 const routeTitleMap = {
@@ -54,12 +55,13 @@ const routeTitleMap = {
   "/mock-tests": "Online Test Series Management",
   "/scholarship-test": "Scholarship Exam Leads",
   "/scholarship_test": "Scholarship Exam Leads",
-  "/students": "Student Directory",
-  "/student-directory": "Student Directory",
+  "/students": "Student Details",
+  "/student-directory": "Student Details",
   "/add-student": "Add New Student",
   "/addstudent": "Add New Student",
-  "/admissions": "General Admission",
-  "/admission": "General Admission",
+  "/admissions": "Admission Details",
+  "/admission": "Admission Details",
+  "/admission-details": "Admission Details",
   "/attendance": "Daily Student Attendance Tracker",
   "/received-fee": "Received Fees Collection",
   "/fees": "Received Fees Collection",
@@ -116,7 +118,7 @@ const routeSubtitleMap = {
   "/online-classes":
     "Manage online live classes, Zoom meeting credentials, YouTube links, and class schedules.",
   "/lessons":
-    "Organize design masterclasses, 2D/3D studio demos, and recorded entrance tutorials.",
+    "Organize design masterclasses, and recorded entrance tutorials.",
   "/materials":
     "Course syllabus handouts, design eBooks, previous year question papers, and solutions.",
   "/assignments":
@@ -142,9 +144,11 @@ const routeSubtitleMap = {
   "/add-student":
     "Register and enroll a new student into the academy LMS database.",
   "/admissions":
-    "Fast, dynamic student enrollment, course registration, and fee calculation management.",
+    "Unified Detailsof all new & historical course admissions, enrolment dates, academic years, and fee status.",
   "/admission":
-    "Fast, dynamic student enrollment, course registration, and fee calculation management.",
+    "Unified Detailsof all new & historical course admissions, enrolment dates, academic years, and fee status.",
+  "/admission-details":
+    "Unified Detailsof all new & historical course admissions, enrolment dates, academic years, and fee status.",
   "/attendance":
     "Record daily lecture, classroom studio, and mock examination attendance for enrolled batches.",
   "/received-fee":
@@ -318,25 +322,66 @@ export const BreadcrumbsHeader = ({
     icon ||
     routeIconMap[currentPath] ||
     (currentPath.includes("course") ? BookOpen :
-     currentPath.includes("batch") ? Layers :
-     currentPath.includes("class") ? Video :
-     currentPath.includes("lesson") ? Video :
-     currentPath.includes("material") ? FolderOpen :
-     currentPath.includes("assignment") ? CheckSquare :
-     currentPath.includes("quiz") ? HelpCircle :
-     currentPath.includes("test") ? Trophy :
-     currentPath.includes("student") ? Users :
-     currentPath.includes("admission") ? UserCheck :
-     currentPath.includes("fee") ? CreditCard :
-     currentPath.includes("attendance") ? CalendarCheck :
-     currentPath.includes("announcement") ? Megaphone :
-     currentPath.includes("setting") ? Settings :
-     currentPath.includes("profile") ? User :
-     LayoutDashboard);
+      currentPath.includes("batch") ? Layers :
+        currentPath.includes("class") ? Video :
+          currentPath.includes("lesson") ? Video :
+            currentPath.includes("material") ? FolderOpen :
+              currentPath.includes("assignment") ? CheckSquare :
+                currentPath.includes("quiz") ? HelpCircle :
+                  currentPath.includes("test") ? Trophy :
+                    currentPath.includes("student") ? Users :
+                      currentPath.includes("admission") ? UserCheck :
+                        currentPath.includes("fee") ? CreditCard :
+                          currentPath.includes("attendance") ? CalendarCheck :
+                            currentPath.includes("announcement") ? Megaphone :
+                              currentPath.includes("setting") ? Settings :
+                                currentPath.includes("profile") ? User :
+                                  LayoutDashboard);
+
+  // Modern action buttons to render in place of the old breadcrumb trail
+  const actionContent = actions || (
+    (onEmptyTable || onImportData || onExportData) ? (
+      <div className="lead-header-actions">
+        {onEmptyTable && (
+          <button
+            type="button"
+            className="btn-dash-refresh"
+            onClick={onEmptyTable}
+            title="Refresh table records"
+          >
+            <RotateCw size={14} style={{ color: "#059669" }} />
+            <span>Refresh Table</span>
+          </button>
+        )}
+        {onImportData && (
+          <button
+            type="button"
+            className="btn-dash-refresh"
+            onClick={onImportData}
+            title="Import dataset"
+          >
+            <Upload size={14} style={{ color: "#2563eb" }} />
+            <span>Import Data</span>
+          </button>
+        )}
+        {onExportData && (
+          <button
+            type="button"
+            className="btn-dash-create"
+            onClick={onExportData}
+            title="Export records"
+          >
+            <Download size={15} />
+            <span>Export Data</span>
+          </button>
+        )}
+      </div>
+    ) : null
+  );
 
   return (
     <section className="lead-top-header">
-      {/* Top Row: Title/Subtitle on Left, Breadcrumbs on Right */}
+      {/* Top Row: Title/Subtitle on Left, Action Buttons on Right (replacing legacy breadcrumb trail) */}
       <div className="lead-header-top-row">
         <div className="lead-header-text-col">
           <h1 className="lead-page-title">
@@ -354,76 +399,12 @@ export const BreadcrumbsHeader = ({
           <p className="lead-page-subtitle">{activeSubtitle}</p>
         </div>
 
-        {hideBreadcrumbTrail ? (
-          actions && <div className="lead-header-top-actions">{actions}</div>
-        ) : (
-          <ol className="breadcrumb lead-breadcrumb-list">
-            <li>
-              <Link to="/dashboard" className="lead-bc-brand">
-                Pahal Design
-              </Link>
-            </li>
-
-            {customLinks &&
-              customLinks.map((item, idx) => (
-                <li key={idx}>
-                  {item.onClick ? (
-                    <a onClick={item.onClick} className="lead-bc-link">
-                      {item.label}
-                    </a>
-                  ) : item.url ? (
-                    <Link to={item.url} className="lead-bc-link">
-                      {item.label}
-                    </Link>
-                  ) : (
-                    <span className="lead-bc-link">{item.label}</span>
-                  )}
-                </li>
-              ))}
-
-            {onEmptyTable && (
-              <li>
-                <a onClick={onEmptyTable} className="lead-bc-link">
-                  Empty Table
-                </a>
-              </li>
-            )}
-
-            {onImportData && (
-              <li>
-                <a
-                  onClick={onImportData}
-                  className="lead-bc-export-btn"
-                  style={{ backgroundColor: "#00a65a" }}
-                >
-                  <Upload size={11} /> Import
-                </a>
-              </li>
-            )}
-
-            {onExportData && (
-              <li>
-                <a
-                  onClick={onExportData}
-                  className="lead-bc-export-btn"
-                  style={{ backgroundColor: "#00a65a" }}
-                >
-                  <Download size={11} /> Export Data
-                </a>
-              </li>
-            )}
-
-            <li>
-              <span className="lead-bc-active">{activeTitle}</span>
-            </li>
-          </ol>
+        {actionContent && (
+          <div className="lead-header-top-actions">
+            {actionContent}
+          </div>
         )}
       </div>
-
-      {/* Row 2: Structured Actions Bar */}
-      {!hideBreadcrumbTrail && actions && (
-        <div className="lead-header-actions-row">{actions}</div>
-      )}
     </section>
   );
 };

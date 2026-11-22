@@ -654,6 +654,36 @@ export default function LmsAttendancePage() {
 
         {/* Compact Attendance Roster Table */}
         <div className="att-compact-table-card">
+          <div className="global-table-topbar">
+            <div className="global-topbar-left">
+              <button
+                type="button"
+                className="global-topbar-close"
+                onClick={() => {
+                  setSearch("");
+                  setSelectedCourse("all");
+                  setSelectedBatch("all");
+                  setSelectedBranch("all");
+                }}
+                title="Reset filters"
+              >
+                ✕
+              </button>
+              <button
+                type="button"
+                className="global-dot-active"
+                title="Active Students"
+              />
+              <button
+                type="button"
+                className="global-dot-inactive"
+                title="Inactive / Absent"
+              />
+              <span className="global-record-count">
+                Record = <b>{filteredStudents.length}</b>
+              </span>
+            </div>
+          </div>
           <div className="att-table-responsive">
             <table className="att-compact-table">
               <thead>

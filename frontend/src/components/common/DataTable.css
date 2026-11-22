@@ -119,15 +119,25 @@
 }
 
 .datatable-table thead th {
-  background-color: #CCCCCC;
+  background-color: #ccc;
   color: #333333;
   font-weight: 700;
-  padding: 6px 10px;
-  height: 33px;
+  font-style: normal;
+  padding: 4px 10px;
+  line-height: 1.428571;
+  text-align: left;
   border: 1px solid #b8bfc6;
+  box-shadow: none;
   white-space: nowrap;
   user-select: none;
   font-size: 14px;
+  height: 33px;
+  font-family: var(--crm-font-family, 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif);
+}
+
+.datatable-table thead th.center,
+.datatable-table thead th.text-center {
+  text-align: center;
 }
 
 .datatable-table thead th.sortable {

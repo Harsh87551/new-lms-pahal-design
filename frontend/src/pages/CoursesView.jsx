@@ -67,6 +67,7 @@ import {
   toolbarFilterSelectStyles,
   paginationSelectStyles,
 } from "../components/common/ReactSelectStyles";
+import { formatDateTime, formatDateDisplay } from "../utils/dateUtils";
 import "./CoursesView.css";
 
 // Diverse, harmonious color palettes for course avatar badges
@@ -547,22 +548,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   const formatCurrency = (val) => {
     const num = Number(val) || 0;
     return num.toLocaleString("en-IN");
-  };
-
-  // Format real timestamp or date
-  const formatDateTime = (val) => {
-    if (!val) return "—";
-    try {
-      const d = new Date(val);
-      if (isNaN(d.getTime())) return String(val);
-      return d.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
-    } catch (e) {
-      return String(val);
-    }
   };
 
   // Build client-side fallback course report if endpoint is missing/empty
@@ -1253,9 +1238,12 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         {/* Card 1: TOTAL COURSES */}
         <div
           className={`cv-kpi-card cv-card-blue ${statusFilter === "all" && pricingFilter === "all"
-              ? "cv-card-selected"
-              : ""
+            ? "cv-card-selected"
+            : ""
             }`}
+          style={{
+            background: "linear-gradient(135deg, #ffffff 0%, rgba(239, 246, 255, 0.7) 50%, rgba(224, 231, 255, 0.65) 100%)",
+          }}
           onClick={() => handleCardFilterClick("all")}
           role="button"
           tabIndex={0}
@@ -1263,7 +1251,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">TOTAL COURSES</span>
-
           </div>
           <div className="cv-kpi-bottom-row">
             <div className="cv-kpi-value">{totalCount}</div>
@@ -1277,6 +1264,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         <div
           className={`cv-kpi-card cv-card-green ${statusFilter === "active" ? "cv-card-selected-green" : ""
             }`}
+          style={{
+            background: "linear-gradient(135deg, #ffffff 0%, rgba(236, 253, 245, 0.7) 50%, rgba(204, 251, 241, 0.65) 100%)",
+          }}
           onClick={() => handleCardFilterClick("active")}
           role="button"
           tabIndex={0}
@@ -1284,7 +1274,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         >
           <div className="cv-kpi-title-row">
             <span className="cv-kpi-label">ACTIVE COURSES</span>
-
           </div>
           <div className="cv-kpi-bottom-row">
             <div className="cv-kpi-value cv-val-green">{activeCount}</div>
@@ -1296,9 +1285,11 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
         {/* Card 3: INACTIVE COURSES */}
         <div
-          className={`cv-kpi-card cv-card-purple ${
-            statusFilter === "inactive" ? "cv-card-selected-purple" : ""
-          }`}
+          className={`cv-kpi-card cv-card-inactive cv-card-purple ${statusFilter === "inactive" ? "cv-card-selected-red" : ""
+            }`}
+          style={{
+            background: "linear-gradient(135deg, #ffffff 0%, rgba(255, 241, 242, 0.7) 50%, rgba(252, 231, 243, 0.65) 100%)",
+          }}
           onClick={() => handleCardFilterClick("inactive")}
           role="button"
           tabIndex={0}
@@ -1308,27 +1299,30 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
             <span className="cv-kpi-label">INACTIVE COURSES</span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-purple">{inactiveCount}</div>
-            <div className="cv-kpi-icon-box cv-box-purple">
+            <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
+            <div className="cv-kpi-icon-box cv-box-red">
               <XCircle size={20} />
             </div>
           </div>
         </div>
 
-        {/* Card 4: DELETED COURSES */}
+        {/* Card 4: ARCHIVE COURSES */}
         <div
-          className="cv-kpi-card cv-card-red"
+          className="cv-kpi-card cv-card-deleted cv-card-red"
+          style={{
+            background: "linear-gradient(135deg, #ffffff 0%, rgba(255, 241, 242, 0.75) 50%, rgba(254, 226, 226, 0.7) 100%)",
+          }}
           onClick={() => navigate("/hidden-items?tab=courses")}
           role="button"
           tabIndex={0}
           title="Click to view and restore deleted courses in Trash Console"
         >
           <div className="cv-kpi-title-row">
-            <span className="cv-kpi-label">DELETED COURSES</span>
+            <span className="cv-kpi-label">ARCHIVE COURSES</span>
           </div>
           <div className="cv-kpi-bottom-row">
-            <div className="cv-kpi-value cv-val-red">{deletedCount}</div>
-            <div className="cv-kpi-icon-box cv-box-red">
+            <div className="cv-kpi-value cv-val-deleted">{deletedCount}</div>
+            <div className="cv-kpi-icon-box cv-box-deleted">
               <Trash2 size={20} />
             </div>
           </div>
@@ -1338,7 +1332,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       {/* Filter & Search Toolbar with Icons */}
       <div className="cv-toolbar-card">
         {/* Left: Search box */}
-     
+
         <div className="cv-controls-group">
           {/* Status Dropdown */}
           <div className="cv-select-wrap">
@@ -1348,7 +1342,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
               menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
               isSearchable={false}
               options={[
-                { value: "all", label: "All Statuses" },
+                { value: "all", label: "All Status" },
                 { value: "active", label: "Active Only" },
                 { value: "inactive", label: "Inactive Only" },
               ]}
@@ -1359,7 +1353,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     ? "Active Only"
                     : statusFilter === "inactive"
                       ? "Inactive Only"
-                      : "All Statuses",
+                      : "All Status",
               }}
               onChange={(opt) => setStatusFilter(opt ? opt.value : "all")}
             />
@@ -1433,7 +1427,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         </div>
 
 
-           <div className="cv-search-container">
+        <div className="cv-search-container">
           <Search size={16} className="cv-search-magnifier" />
           <input
             type="text"
@@ -1501,22 +1495,150 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         </div>
       )}
 
-      {/* Main Table Card with Rich Colored Column Headers & Row Badges */}
+      {/* Main Table Card matching Master Student Table Design */}
       <div className="cv-table-card">
-        {/* Status Legend Bar (Green = Active, Red = Inactive) */}
-        <div className="cv-status-legend-bar">
-          <div className="cv-legend-container">
-            <span className="cv-legend-title">STATUS:</span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-active" /> Active
-            </span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
+        {/* Master Top Control Bar (Red X, Green Dot, Red Dot, Record Count, Top Pagination) */}
+        <div className="student-table-topbar">
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedIds.length > 0) {
+                  handleBulkAction("Hide");
+                } else {
+                  handleReset();
+                }
+              }}
+              title={selectedIds.length > 0 ? `Delete ${selectedIds.length} selected course(s)` : "Reset all filters"}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "#ef4444",
+                fontSize: "17px",
+                fontWeight: 900,
+                cursor: "pointer",
+                lineHeight: 1,
+                padding: "2px",
+              }}
+            >
+              ✕
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}
+              title={statusFilter === "active" ? "Active filter applied (click to show all)" : "Filter Active courses"}
+              style={{
+                width: "12px",
+                height: "12px",
+                borderRadius: "50%",
+                background: "#22c55e",
+                border: statusFilter === "active" ? "2px solid #15803d" : "none",
+                boxShadow: statusFilter === "active" ? "0 0 0 2px rgba(34, 197, 94, 0.4)" : "none",
+                cursor: "pointer",
+                padding: 0,
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))}
+              title={statusFilter === "inactive" ? "Inactive filter applied (click to show all)" : "Filter Inactive courses"}
+              style={{
+                width: "12px",
+                height: "12px",
+                borderRadius: "50%",
+                background: "#ef4444",
+                border: statusFilter === "inactive" ? "2px solid #b91c1c" : "none",
+                boxShadow: statusFilter === "inactive" ? "0 0 0 2px rgba(239, 68, 68, 0.4)" : "none",
+                cursor: "pointer",
+                padding: 0,
+              }}
+            />
+
+            <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#1e293b", marginLeft: "4px" }}>
+              Record = <b>{filteredCourses.length}</b>
             </span>
           </div>
-          <div className="cv-table-total-count">
-            Total: <b>{filteredCourses.length}</b> courses
-          </div>
+
+          {totalPages > 1 && pageSize !== "all" && (
+            <div className="student-top-pagination" style={{ display: "flex", alignItems: "center", gap: "3px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  background: currentPage === 1 ? "#f8fafc" : "#ffffff",
+                  color: currentPage === 1 ? "#94a3b8" : "#4338ca",
+                  padding: "3px 8px",
+                  fontSize: "12px",
+                  fontWeight: 500,
+                  borderRadius: "2px",
+                  cursor: currentPage === 1 ? "not-allowed" : "pointer",
+                }}
+              >
+                Previous
+              </button>
+
+              {(() => {
+                const pages = [];
+                if (totalPages <= 20) {
+                  for (let i = 1; i <= totalPages; i++) pages.push(i);
+                } else {
+                  for (let i = 1; i <= 15; i++) pages.push(i);
+                  pages.push("...");
+                  pages.push(totalPages - 1);
+                  pages.push(totalPages);
+                }
+                return pages.map((item, idx) =>
+                  item === "..." ? (
+                    <span key={`top-ell-${idx}`} style={{ padding: "0 4px", color: "#64748b", fontSize: "12px" }}>
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={`top-page-${item}`}
+                      type="button"
+                      onClick={() => setCurrentPage(item)}
+                      style={{
+                        border: "1px solid #cbd5e1",
+                        background: currentPage === item ? "#1e1b4b" : "#ffffff",
+                        color: currentPage === item ? "#ffffff" : "#4338ca",
+                        padding: "3px 7px",
+                        fontSize: "12px",
+                        fontWeight: currentPage === item ? 700 : 500,
+                        borderRadius: "2px",
+                        cursor: "pointer",
+                        minWidth: "24px",
+                        textAlign: "center",
+                      }}
+                    >
+                      {item}
+                    </button>
+                  )
+                );
+              })()}
+
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  background: currentPage >= totalPages ? "#f8fafc" : "#ffffff",
+                  color: currentPage >= totalPages ? "#94a3b8" : "#4338ca",
+                  padding: "3px 8px",
+                  fontSize: "12px",
+                  fontWeight: 500,
+                  borderRadius: "2px",
+                  cursor: currentPage >= totalPages ? "not-allowed" : "pointer",
+                }}
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="cv-table-responsive">
@@ -1540,9 +1662,13 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     SN
                   </span>
                 </th>
+                <th className="cv-th-status">
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                    Status
+                  </span>
+                </th>
                 <th className="cv-th-course-info">
                   <span className="cv-th-content">
-                    <BookOpen size={13} className="cv-th-icon cv-icon-blue" />
                     COURSE INFO
                   </span>
                 </th>
@@ -1551,22 +1677,20 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     className="cv-th-content"
                     style={{ justifyContent: "center" }}
                   >
-                    <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
                     ACTIONS
                   </span>
                 </th>
-               
+
                 <th className="cv-th-fees">
-                  <span className="cv-th-content">
-                    <Banknote size={13} className="cv-th-icon cv-icon-indigo" />
+                  <span className="cv-th-content"
+                   style={{ justifyContent: "center" }}>
                     COURSE FEE
                   </span>
                 </th>
 
                 <th className="cv-th-created">
                   <span className="cv-th-content">
-                    <Clock size={13} className="cv-th-icon cv-icon-indigo" />
-                    DATE & TIME 
+                    DATE & TIME
                   </span>
                 </th>
 
@@ -1575,7 +1699,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="cv-loading-cell">
+                  <td colSpan={10} className="cv-loading-cell">
                     <div className="cv-skeleton-loader">
                       <div className="cv-skeleton-row" />
                       <div className="cv-skeleton-row" />
@@ -1586,7 +1710,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 </tr>
               ) : filteredCourses.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="cv-empty-cell">
+                  <td colSpan={10} className="cv-empty-cell">
                     <div className="cv-empty-state">
                       <div className="cv-empty-icon-wrapper">
                         <BookOpen size={36} className="cv-empty-icon" />
@@ -1595,7 +1719,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       <p>
                         Try adjusting your search keywords or filter criteria.
                       </p>
-                        {(search ||
+                      {(search ||
                         statusFilter !== "all" ||
                         pricingFilter !== "all") && (
                           <button
@@ -1653,6 +1777,31 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                         <span className="cv-serial-no">{snNumber}</span>
                       </td>
 
+                      {/* Status Column */}
+                      <td className="cv-td-status" style={{ textAlign: "center" }}>
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "5px",
+                            fontWeight: 600,
+                            fontSize: "13px",
+                            color: isActive ? "rgb(22, 163, 74)" : "rgb(220, 38, 38)",
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: "7px",
+                              height: "7px",
+                              borderRadius: "50%",
+                              backgroundColor: isActive ? "rgb(22, 163, 74)" : "rgb(220, 38, 38)",
+                              display: "inline-block",
+                            }}
+                          />
+                          {isActive ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+
                       {/* Course Info */}
                       <td className="cv-td-course-info">
                         <div className="cv-course-info-wrap">
@@ -1663,9 +1812,21 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                             >
                               {item.coursename}
                               <sup
-                                className={`cv-status-sup ${isActive ? "cv-sup-active" : "cv-sup-inactive"}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditModal(item);
+                                }}
+                                title="Edit course"
+                                style={{
+                                  cursor: "pointer",
+                                  marginLeft: "5px",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  color: "#0284c7",
+                                  verticalAlign: "super",
+                                }}
                               >
-                                {isActive ? "Active" : "Inactive"}
+                                <Pencil size={12} style={{ display: "inline" }} />
                               </sup>
                             </span>
                             <div
@@ -1700,15 +1861,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       {/* Actions Buttons: Toggle, Report Modal, Edit, Delete */}
                       <td className="cv-td-actions">
                         <div className="cv-actions-row">
-   <button
-                            type="button"
-                            className="cv-action-btn cv-action-edit"
-                            onClick={() => openEditModal(item)}
-                            title="Edit course"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                           <button
+                          <button
                             type="button"
                             className="cv-action-btn cv-action-copy"
                             onClick={() => handleQuickCopyCourse(item)}
@@ -1726,24 +1879,24 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                           >
                             <FileBarChart2 size={15} />
                           </button>
-                         
-                       
+
+
                           <button
                             type="button"
                             className="cv-action-btn cv-action-hide"
                             onClick={() => handleHideSingle(item)}
                             title="Hide course (safely hides associated batches & students)"
-                            
+
                           >
                             <Trash size={15} />
                           </button>
                         </div>
                       </td>
 
-                    
+
 
                       {/* Fees & Collections */}
-                      <td className="cv-td-fees">
+                      <td className="cv-td-fees" style={{ justifyContent: "center" }}>
                         <div
                           className="cv-fee-badge"
                         >
@@ -1903,8 +2056,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         >
           <div
             className={`cv-modal-dialog ${createMode === "bulk" && !showEditModal
-                ? "cv-modal-dialog-compact"
-                : "cv-modal-dialog-curriculum"
+              ? "cv-modal-dialog-compact"
+              : "cv-modal-dialog-curriculum"
               }`}
             style={createMode === "bulk" && !showEditModal ? { maxWidth: 580 } : undefined}
             onClick={(e) => e.stopPropagation()}
@@ -2486,8 +2639,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 <div className="cv-footer-status-badge">
                   <span
                     className={`cv-footer-dot ${(createMode === "bulk" && !showEditModal ? 1 : Number(formStatus)) === 1
-                        ? "cv-dot-active"
-                        : "cv-dot-inactive"
+                      ? "cv-dot-active"
+                      : "cv-dot-inactive"
                       }`}
                   />
                   <span className="cv-footer-status-text">
@@ -2570,8 +2723,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     </span>
                     <span
                       className={`batch-report-status-badge ${Number(reportCourse?.status) === 1
-                          ? "status-active"
-                          : "status-disabled"
+                        ? "status-active"
+                        : "status-disabled"
                         }`}
                     >
                       {Number(reportCourse?.status) === 1
@@ -2682,8 +2835,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 {/* 1. Enrolled Students */}
                 <div
                   className={`batch-report-kpi-card ${reportTab === "students"
-                      ? "batch-report-kpi-card-active"
-                      : ""
+                    ? "batch-report-kpi-card-active"
+                    : ""
                     }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
@@ -2721,8 +2874,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 {/* 2. Active Batches Running */}
                 <div
                   className={`batch-report-kpi-card ${reportTab === "batches"
-                      ? "batch-report-kpi-card-active"
-                      : ""
+                    ? "batch-report-kpi-card-active"
+                    : ""
                     }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
@@ -2794,8 +2947,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 {/* 4. Total Fees Received */}
                 <div
                   className={`batch-report-kpi-card ${reportTab === "payments"
-                      ? "batch-report-kpi-card-active"
-                      : ""
+                    ? "batch-report-kpi-card-active"
+                    : ""
                     }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
@@ -2825,8 +2978,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 {/* 5. Total Outstanding Balance */}
                 <div
                   className={`batch-report-kpi-card ${reportTab === "fees" && reportFeeFilter !== "all"
-                      ? "batch-report-kpi-card-active"
-                      : ""
+                    ? "batch-report-kpi-card-active"
+                    : ""
                     }`}
                   style={{ cursor: "pointer" }}
                   onClick={() => {
@@ -3040,8 +3193,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <button
                     type="button"
                     className={`batch-filter-chip ${batchFilter === "disabled"
-                        ? "batch-filter-chip-active"
-                        : ""
+                      ? "batch-filter-chip-active"
+                      : ""
                       }`}
                     onClick={() => setBatchFilter("disabled")}
                   >
@@ -3065,8 +3218,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <button
                     type="button"
                     className={`batch-filter-chip ${reportFeeFilter === "all"
-                        ? "batch-filter-chip-active"
-                        : ""
+                      ? "batch-filter-chip-active"
+                      : ""
                       }`}
                     onClick={() => setReportFeeFilter("all")}
                   >
@@ -3075,8 +3228,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <button
                     type="button"
                     className={`batch-filter-chip ${reportFeeFilter === "paid"
-                        ? "batch-filter-chip-active"
-                        : ""
+                      ? "batch-filter-chip-active"
+                      : ""
                       }`}
                     onClick={() => setReportFeeFilter("paid")}
                   >
@@ -3085,8 +3238,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <button
                     type="button"
                     className={`batch-filter-chip ${reportFeeFilter === "partial"
-                        ? "batch-filter-chip-active"
-                        : ""
+                      ? "batch-filter-chip-active"
+                      : ""
                       }`}
                     onClick={() => setReportFeeFilter("partial")}
                   >
@@ -3095,8 +3248,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <button
                     type="button"
                     className={`batch-filter-chip ${reportFeeFilter === "unpaid"
-                        ? "batch-filter-chip-active"
-                        : ""
+                      ? "batch-filter-chip-active"
+                      : ""
                       }`}
                     onClick={() => setReportFeeFilter("unpaid")}
                   >
@@ -3127,8 +3280,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <div className="batch-classes-summary-bar">
                     <div
                       className={`batch-class-stat-item ${batchFilter === "all"
-                          ? "batch-class-stat-item-active"
-                          : ""
+                        ? "batch-class-stat-item-active"
+                        : ""
                         }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setBatchFilter("all")}
@@ -3149,8 +3302,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                     <div
                       className={`batch-class-stat-item ${batchFilter === "active"
-                          ? "batch-class-stat-item-active"
-                          : ""
+                        ? "batch-class-stat-item-active"
+                        : ""
                         }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setBatchFilter("active")}
@@ -3350,8 +3503,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   <div className="batch-classes-summary-bar">
                     <div
                       className={`batch-class-stat-item ${reportFeeFilter === "all"
-                          ? "batch-class-stat-item-active"
-                          : ""
+                        ? "batch-class-stat-item-active"
+                        : ""
                         }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("all")}
@@ -3384,8 +3537,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                     <div
                       className={`batch-class-stat-item ${reportFeeFilter === "paid"
-                          ? "batch-class-stat-item-active"
-                          : ""
+                        ? "batch-class-stat-item-active"
+                        : ""
                         }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("paid")}
@@ -3419,8 +3572,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                     <div
                       className={`batch-class-stat-item ${reportFeeFilter === "partial"
-                          ? "batch-class-stat-item-active"
-                          : ""
+                        ? "batch-class-stat-item-active"
+                        : ""
                         }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("partial")}
@@ -3456,8 +3609,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                     <div
                       className={`batch-class-stat-item ${reportFeeFilter === "unpaid"
-                          ? "batch-class-stat-item-active"
-                          : ""
+                        ? "batch-class-stat-item-active"
+                        : ""
                         }`}
                       style={{ cursor: "pointer" }}
                       onClick={() => setReportFeeFilter("unpaid")}

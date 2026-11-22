@@ -4,7 +4,7 @@
    ========================================================================== */
 
 .ws-modern-wrap {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   color: #1e293b;
   width: 100%;
   box-sizing: border-box;
@@ -124,7 +124,7 @@
   background: #ffffff;
   color: #334155;
   border: 1px solid #e2e8f0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   padding: 8px 14px;
   border-radius: 8px;
@@ -147,7 +147,7 @@
   background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   color: #ffffff;
   border: 1px solid #1d4ed8;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   padding: 8px 16px;
   border-radius: 8px;
@@ -469,7 +469,7 @@
   width: 100%;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #0f172a;
   padding: 9px 12px;
   box-sizing: border-box;
@@ -500,7 +500,7 @@
   min-height: 120px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #0f172a;
   padding: 10px 12px;
   box-sizing: border-box;
@@ -596,15 +596,15 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
-.ws-switch input:checked + .ws-slider {
+.ws-switch input:checked+.ws-slider {
   background-color: #2563eb;
 }
 
-.ws-switch input:checked + .ws-slider:before {
+.ws-switch input:checked+.ws-slider:before {
   transform: translateX(18px);
 }
 
-.ws-switch input:focus + .ws-slider {
+.ws-switch input:focus+.ws-slider {
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
 }
 
@@ -702,7 +702,7 @@
   border: 1px solid #cbd5e1;
   border-top-right-radius: 8px;
   border-bottom-right-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #0f172a;
   padding: 0 12px;
   outline: none;
@@ -751,7 +751,7 @@
 }
 
 .ws-asset-name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #1e293b;
   margin: 0 0 4px 0;
@@ -885,7 +885,7 @@
   justify-content: space-between;
   padding: 12px 18px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   margin-bottom: 20px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
@@ -897,6 +897,7 @@
     opacity: 0;
     transform: translateY(-8px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -984,8 +985,13 @@
 }
 
 @keyframes wsFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .ws-modal-box {
@@ -1003,6 +1009,7 @@
     opacity: 0;
     transform: translateY(12px) scale(0.98);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);

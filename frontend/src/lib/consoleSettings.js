@@ -336,7 +336,7 @@ export const SIDEBAR_ITEMS_META = {
     title: "COMMUNICATION & REPORTS",
     icon: Megaphone,
     isSection: true,
-    description: "Institutional announcements, campus directory and counselor reports",
+    description: "Institutional announcements, campus Detailsand counselor reports",
   },
   "/announcements": {
     path: "/announcements",
@@ -646,7 +646,7 @@ export const DEFAULT_LMS_HIERARCHY = [
     id: "section:communication",
     name: "COMMUNICATION & REPORTS",
     icon: Megaphone,
-    description: "Institutional announcements, campus directory and counselor reports",
+    description: "Institutional announcements, campus Detailsand counselor reports",
     mainMenus: [
       {
         id: "/announcements",

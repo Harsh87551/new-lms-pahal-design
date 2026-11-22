@@ -219,6 +219,7 @@
   width: 50px;
   text-align: center !important;
 }
+
 .lst-td-sn {
   text-align: center;
   font-weight: 600;
@@ -229,6 +230,7 @@
   width: 36px;
   text-align: center !important;
 }
+
 .lst-td-cb {
   text-align: center;
 }
@@ -237,6 +239,7 @@
   width: 110px;
   padding-left: 14px !important;
 }
+
 .lst-td-status {
   padding-left: 14px !important;
 }
@@ -245,6 +248,7 @@
   width: 75px;
   text-align: center !important;
 }
+
 .lst-td-order {
   text-align: center;
 }
@@ -252,6 +256,7 @@
 .lst-th-stage {
   padding-left: 14px !important;
 }
+
 .lst-td-stage {
   padding-left: 14px !important;
 }
@@ -260,6 +265,7 @@
   width: 250px;
   padding-left: 12px !important;
 }
+
 .lst-td-date {
   padding-left: 12px !important;
 }
@@ -386,6 +392,7 @@
   from {
     transform: translateX(100%);
   }
+
   to {
     transform: translateX(0);
   }
@@ -432,7 +439,7 @@
   padding: 18px;
   flex: 1;
   overflow-y: auto;
-  font-size: 13px;
+  font-size: 14px;
   color: #444444;
 }
 

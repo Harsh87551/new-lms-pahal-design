@@ -171,7 +171,7 @@
 }
 
 .cu-records-count {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #333333;
 }
@@ -477,6 +477,7 @@
   from {
     transform: translateX(100%);
   }
+
   to {
     transform: translateX(0);
   }

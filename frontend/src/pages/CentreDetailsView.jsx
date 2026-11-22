@@ -504,7 +504,7 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
-              <option value="all">All Statuses ({totalCount})</option>
+              <option value="all">All Status ({totalCount})</option>
               <option value="active">Active Only ({activeCount})</option>
               <option value="inactive">Inactive Only ({inactiveCount})</option>
             </select>
@@ -524,9 +524,9 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
                 counselorFilter === "all"
                   ? { value: "all", label: `All Counselors (${counselors.length})` }
                   : {
-                      value: String(counselorFilter),
-                      label: counselors.find((c) => String(c.ID) === String(counselorFilter))?.name || "Selected",
-                    }
+                    value: String(counselorFilter),
+                    label: counselors.find((c) => String(c.ID) === String(counselorFilter))?.name || "Selected",
+                  }
               }
               onChange={(opt) => setCounselorFilter(opt ? opt.value : "all")}
               styles={standard38SelectStyles}
@@ -607,22 +607,150 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
         </div>
       )}
 
-      {/* Table Card */}
+      {/* Table Card matching Master Student Table Design */}
       <div className="cv-table-card">
-        {/* Status Legend Bar (Green = Active, Red = Inactive) */}
-        <div className="cv-status-legend-bar">
-          <div className="cv-legend-container">
-            <span className="cv-legend-title">STATUS:</span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-active" /> Active
-            </span>
-            <span className="cv-legend-item">
-              <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
+        {/* Master Top Control Bar (Red X, Green Dot, Red Dot, Record Count, Top Pagination) */}
+        <div className="student-table-topbar">
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedIds.length > 0) {
+                  handleBulkDelete();
+                } else {
+                  handleReset();
+                }
+              }}
+              title={selectedIds.length > 0 ? `Delete ${selectedIds.length} selected centre(s)` : "Reset all filters"}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "#ef4444",
+                fontSize: "17px",
+                fontWeight: 900,
+                cursor: "pointer",
+                lineHeight: 1,
+                padding: "2px",
+              }}
+            >
+              ✕
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}
+              title={statusFilter === "active" ? "Active filter applied (click to show all)" : "Filter Active centres"}
+              style={{
+                width: "12px",
+                height: "12px",
+                borderRadius: "50%",
+                background: "#22c55e",
+                border: statusFilter === "active" ? "2px solid #15803d" : "none",
+                boxShadow: statusFilter === "active" ? "0 0 0 2px rgba(34, 197, 94, 0.4)" : "none",
+                cursor: "pointer",
+                padding: 0,
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))}
+              title={statusFilter === "inactive" ? "Inactive filter applied (click to show all)" : "Filter Inactive centres"}
+              style={{
+                width: "12px",
+                height: "12px",
+                borderRadius: "50%",
+                background: "#ef4444",
+                border: statusFilter === "inactive" ? "2px solid #b91c1c" : "none",
+                boxShadow: statusFilter === "inactive" ? "0 0 0 2px rgba(239, 68, 68, 0.4)" : "none",
+                cursor: "pointer",
+                padding: 0,
+              }}
+            />
+
+            <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#1e293b", marginLeft: "4px" }}>
+              Record = <b>{filteredBranches.length}</b>
             </span>
           </div>
-          <div className="cv-table-total-count">
-            Total: <b>{filteredBranches.length}</b> centres
-          </div>
+
+          {totalPages > 1 && pageSize !== "all" && (
+            <div className="student-top-pagination" style={{ display: "flex", alignItems: "center", gap: "3px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  background: currentPage === 1 ? "#f8fafc" : "#ffffff",
+                  color: currentPage === 1 ? "#94a3b8" : "#4338ca",
+                  padding: "3px 8px",
+                  fontSize: "12px",
+                  fontWeight: 500,
+                  borderRadius: "2px",
+                  cursor: currentPage === 1 ? "not-allowed" : "pointer",
+                }}
+              >
+                Previous
+              </button>
+
+              {(() => {
+                const pages = [];
+                if (totalPages <= 20) {
+                  for (let i = 1; i <= totalPages; i++) pages.push(i);
+                } else {
+                  for (let i = 1; i <= 15; i++) pages.push(i);
+                  pages.push("...");
+                  pages.push(totalPages - 1);
+                  pages.push(totalPages);
+                }
+                return pages.map((item, idx) =>
+                  item === "..." ? (
+                    <span key={`top-ell-${idx}`} style={{ padding: "0 4px", color: "#64748b", fontSize: "12px" }}>
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={`top-page-${item}`}
+                      type="button"
+                      onClick={() => setCurrentPage(item)}
+                      style={{
+                        border: "1px solid #cbd5e1",
+                        background: currentPage === item ? "#1e1b4b" : "#ffffff",
+                        color: currentPage === item ? "#ffffff" : "#4338ca",
+                        padding: "3px 7px",
+                        fontSize: "12px",
+                        fontWeight: currentPage === item ? 700 : 500,
+                        borderRadius: "2px",
+                        cursor: "pointer",
+                        minWidth: "24px",
+                        textAlign: "center",
+                      }}
+                    >
+                      {item}
+                    </button>
+                  )
+                );
+              })()}
+
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  background: currentPage >= totalPages ? "#f8fafc" : "#ffffff",
+                  color: currentPage >= totalPages ? "#94a3b8" : "#4338ca",
+                  padding: "3px 8px",
+                  fontSize: "12px",
+                  fontWeight: 500,
+                  borderRadius: "2px",
+                  cursor: currentPage >= totalPages ? "not-allowed" : "pointer",
+                }}
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="cv-table-responsive">
@@ -738,9 +866,8 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
                       {/* Counselor Cell */}
                       <td>
                         <span
-                          className={`cntr-counselor-badge ${
-                            item.assignid > 0 ? "cntr-counselor-badge-assigned" : ""
-                          }`}
+                          className={`cntr-counselor-badge ${item.assignid > 0 ? "cntr-counselor-badge-assigned" : ""
+                            }`}
                         >
                           <UserCheck size={13} style={{ color: item.assignid > 0 ? "#2563eb" : "#64748b" }} />
                           <span>{item.counselor_name}</span>
@@ -752,9 +879,8 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
                       <td style={{ textAlign: "center" }}>
                         <button
                           type="button"
-                          className={`cntr-batch-pill ${
-                            centreBatches.length > 0 ? "cntr-batch-pill-active" : "cntr-batch-pill-empty"
-                          }`}
+                          className={`cntr-batch-pill ${centreBatches.length > 0 ? "cntr-batch-pill-active" : "cntr-batch-pill-empty"
+                            }`}
                           onClick={() => openViewDetail(item)}
                           title="Click to view assigned batches"
                         >
@@ -768,9 +894,8 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
                       {/* Status */}
                       <td style={{ textAlign: "center" }}>
                         <span
-                          className={`cv-status-pill ${
-                            isActive ? "cv-status-pill-active" : "cv-status-pill-inactive"
-                          }`}
+                          className={`cv-status-pill ${isActive ? "cv-status-pill-active" : "cv-status-pill-inactive"
+                            }`}
                         >
                           <span
                             className={isActive ? "cv-status-dot-active" : "cv-status-dot-inactive"}
@@ -877,9 +1002,8 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
                       )}
                       <button
                         type="button"
-                        className={`cv-page-btn ${
-                          currentPage === p ? "cv-page-btn-active" : ""
-                        }`}
+                        className={`cv-page-btn ${currentPage === p ? "cv-page-btn-active" : ""
+                          }`}
                         onClick={() => setCurrentPage(p)}
                       >
                         {p}
@@ -971,12 +1095,12 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
                       formAssignId === 0
                         ? { value: 0, label: "-- Unassigned --" }
                         : {
-                            value: formAssignId,
-                            label:
-                              counselors.find((c) => c.ID === formAssignId)?.name
-                                ? `[#${formAssignId}] ${counselors.find((c) => c.ID === formAssignId)?.name}`
-                                : "Selected",
-                          }
+                          value: formAssignId,
+                          label:
+                            counselors.find((c) => c.ID === formAssignId)?.name
+                              ? `[#${formAssignId}] ${counselors.find((c) => c.ID === formAssignId)?.name}`
+                              : "Selected",
+                        }
                     }
                     onChange={(opt) => setFormAssignId(opt ? Number(opt.value) : 0)}
                     placeholder="Select Counselor..."

@@ -14,29 +14,45 @@ import {
   UploadCloud,
   Copy,
   CheckCircle2,
+  Pencil,
+  Users,
+  ChevronDown,
+  Globe,
+  Layers,
+  Check,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
-import { lmsAPI, API_BASE } from "../services/api";
+import { lmsAPI, crmAPI, API_BASE } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import "./CoursesView.css";
+import "./LmsMaterialsPage.css";
 
 export default function LmsMaterialsPage() {
   const [materials, setMaterials] = useState([]);
+  const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [typeFilter, setTypeFilter] = useState("all");
+  const [batchFilter, setBatchFilter] = useState("all");
 
-  // Drawer / Form state
+  // Drawer / Form state (Create or Edit)
   const [showDrawer, setShowDrawer] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
   const [formTitle, setFormTitle] = useState("");
   const [formType, setFormType] = useState("pdf");
   const [formFileUrl, setFormFileUrl] = useState("");
-  const [formFileSize, setFormFileSize] = useState("4.2 MB");
+  const [formFileSize, setFormFileSize] = useState("3.5 MB");
   const [formDesc, setFormDesc] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Multi-batch target selector state in modal
+  const [selectedBatchList, setSelectedBatchList] = useState([]);
+  const [batchDropdownOpen, setBatchDropdownOpen] = useState(false);
+  const [batchSearch, setBatchSearch] = useState("");
+  const batchDropdownRef = useRef(null);
 
   // Upload progress & file handling state
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -51,6 +67,22 @@ export default function LmsMaterialsPage() {
     return `${base}${url.startsWith("/") ? "" : "/"}${url}`;
   };
 
+  // Close batch dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (batchDropdownRef.current && !batchDropdownRef.current.contains(e.target)) {
+        setBatchDropdownOpen(false);
+      }
+    };
+    if (batchDropdownOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [batchDropdownOpen]);
+
+  // Fetch batches & materials on mount
   const fetchMaterials = async (isManual = false) => {
     if (isManual) setRefreshing(true);
     else setLoading(true);
@@ -69,38 +101,140 @@ export default function LmsMaterialsPage() {
     }
   };
 
+  const fetchBatches = async () => {
+    try {
+      const res = await crmAPI.getOperationalSettings();
+      if (res.data?.batches) {
+        setBatches(res.data.batches);
+      }
+    } catch (err) {
+      console.warn("Could not load batches:", err);
+    }
+  };
+
   useEffect(() => {
     fetchMaterials();
+    fetchBatches();
   }, []);
 
+  // Filtered batches for the multi-select dropdown
+  const filteredBatches = useMemo(() => {
+    if (!batchSearch.trim()) return batches;
+    const q = batchSearch.toLowerCase();
+    return batches.filter(
+      (b) =>
+        (b.batchname && b.batchname.toLowerCase().includes(q)) ||
+        (b.name && b.name.toLowerCase().includes(q)) ||
+        (b.ID && String(b.ID).includes(q))
+    );
+  }, [batches, batchSearch]);
+
+  const toggleBatch = (batchName) => {
+    if (!batchName) return;
+    const cleanName = batchName.trim();
+    const current = [...selectedBatchList];
+    const idx = current.findIndex(
+      (b) => b.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (idx > -1) {
+      current.splice(idx, 1);
+    } else {
+      current.push(cleanName);
+    }
+    setSelectedBatchList(current);
+  };
+
+  const selectAllBatches = () => {
+    const allNames = batches
+      .map((b) => (b.batchname || b.name || "").trim())
+      .filter(Boolean);
+    setSelectedBatchList([...new Set(allNames)]);
+  };
+
+  const clearAllBatches = () => {
+    setSelectedBatchList([]);
+  };
+
+  // Filtered materials for table display
   const filteredMaterials = useMemo(() => {
     return materials.filter((m) => {
       const matchesSearch =
         debouncedSearch === "" ||
         (m.title && m.title.toLowerCase().includes(debouncedSearch.toLowerCase())) ||
         (m.subject_name && m.subject_name.toLowerCase().includes(debouncedSearch.toLowerCase())) ||
+        (m.batch_name && m.batch_name.toLowerCase().includes(debouncedSearch.toLowerCase())) ||
         (m.file_type && m.file_type.toLowerCase().includes(debouncedSearch.toLowerCase()));
+
       const matchesType =
         typeFilter === "all" ||
         (m.file_type && m.file_type.toLowerCase() === typeFilter.toLowerCase());
-      return matchesSearch && matchesType;
+
+      const matchesBatch =
+        batchFilter === "all" ||
+        (batchFilter === "open" && (!m.batch_name || m.batch_name === "All" || m.batch_name === "Open to All")) ||
+        (m.batch_name && m.batch_name.toLowerCase().includes(batchFilter.toLowerCase()));
+
+      return matchesSearch && matchesType && matchesBatch;
     });
-  }, [materials, debouncedSearch, typeFilter]);
+  }, [materials, debouncedSearch, typeFilter, batchFilter]);
 
   const stats = useMemo(() => {
     const total = materials.length;
     const pdfs = materials.filter((m) => (m.file_type || "").toLowerCase().includes("pdf")).length;
-    const qbanks = materials.filter((m) => (m.title || "").toLowerCase().includes("question") || (m.title || "").toLowerCase().includes("paper")).length;
+    const qbanks = materials.filter(
+      (m) =>
+        (m.title || "").toLowerCase().includes("question") ||
+        (m.title || "").toLowerCase().includes("paper")
+    ).length;
     const notes = total - pdfs;
     return { total, pdfs, qbanks, notes };
   }, [materials]);
 
+  // Open drawer in Create Mode
   const handleOpenCreate = () => {
+    setEditingItem(null);
     setFormTitle("");
     setFormType("pdf");
     setFormFileUrl("");
     setFormFileSize("3.5 MB");
     setFormDesc("");
+    setSelectedBatchList([]);
+    setBatchSearch("");
+    setBatchDropdownOpen(false);
+    setUploadProgress(0);
+    setIsUploading(false);
+    setUploadFileName("");
+    setShowDrawer(true);
+  };
+
+  // Open drawer in Edit Mode
+  const handleOpenEdit = (item) => {
+    setEditingItem(item);
+    setFormTitle(item.title || "");
+    setFormType(item.file_type || "pdf");
+    setFormFileUrl(item.file_url || "");
+    setFormFileSize(item.file_size || "3.5 MB");
+    setFormDesc(item.description || "");
+
+    const rawBatch = item.batch_name || "";
+    let parsedBatches =
+      rawBatch && rawBatch !== "Open to All" && rawBatch !== "All"
+        ? rawBatch
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
+
+    if (parsedBatches.length === 0 && item.batch_id && batches.length > 0) {
+      const found = batches.find((b) => Number(b.ID) === Number(item.batch_id));
+      if (found && (found.batchname || found.name)) {
+        parsedBatches.push((found.batchname || found.name).trim());
+      }
+    }
+
+    setSelectedBatchList(parsedBatches);
+    setBatchSearch("");
+    setBatchDropdownOpen(false);
     setUploadProgress(0);
     setIsUploading(false);
     setUploadFileName("");
@@ -130,7 +264,13 @@ export default function LmsMaterialsPage() {
 
       if (res.data?.success) {
         setUploadProgress(100);
-        const genUrl = res.data.url || res.data.fileUrl || res.data.document_url || res.data.file_url || res.data.sharable_url || "";
+        const genUrl =
+          res.data.url ||
+          res.data.fileUrl ||
+          res.data.document_url ||
+          res.data.file_url ||
+          res.data.sharable_url ||
+          "";
         setFormFileUrl(genUrl);
         if (res.data.file_size) setFormFileSize(res.data.file_size);
         if (res.data.file_type) setFormType(res.data.file_type);
@@ -149,11 +289,8 @@ export default function LmsMaterialsPage() {
   const handleCopyLink = (url, title = "Material") => {
     if (!url) return;
     const fullUrl = resolveDocUrl(url);
-    if (false) { const _unused = url.startsWith("http")
-      ? url
-      : `${window.location.origin}${url.startsWith("/") ? "" : "/"}${url}`; }
     navigator.clipboard.writeText(fullUrl);
-    showSuccess(`Sharable link for "${title}" copied to clipboard! Ready to share across any site.`);
+    showSuccess(`Sharable link for "${title}" copied to clipboard! Ready to share.`);
   };
 
   const handleSave = async (e) => {
@@ -163,20 +300,53 @@ export default function LmsMaterialsPage() {
       return;
     }
     setSubmitting(true);
+
+    const targetBatchesStr =
+      selectedBatchList.length > 0 ? selectedBatchList.join(", ") : null;
+
+    let singleBatchId = null;
+    if (selectedBatchList.length === 1 && batches.length > 0) {
+      const match = batches.find(
+        (b) =>
+          (b.batchname || b.name || "").trim().toLowerCase() ===
+          selectedBatchList[0].trim().toLowerCase()
+      );
+      if (match) singleBatchId = match.ID || match.batch_id || null;
+    }
+
+    const payload = {
+      title: formTitle.trim(),
+      file_type: formType,
+      file_url: formFileUrl.trim(),
+      file_size: formFileSize,
+      description: formDesc,
+      batch_name: targetBatchesStr,
+      batch_id: singleBatchId,
+    };
+
     try {
-      await lmsAPI.createMaterial({
-        title: formTitle,
-        file_type: formType,
-        file_url: formFileUrl,
-        file_size: formFileSize,
-        description: formDesc,
-      });
-      showSuccess(`Material "${formTitle}" uploaded.`);
+      if (editingItem) {
+        const targetId = editingItem.id ?? editingItem.ID;
+        if (!targetId) {
+          showError("Material ID not found. Unable to update.");
+          setSubmitting(false);
+          return;
+        }
+        await lmsAPI.updateMaterial(targetId, payload);
+        showSuccess(`Study material "${formTitle}" updated successfully!`);
+      } else {
+        await lmsAPI.createMaterial(payload);
+        showSuccess(`Study material "${formTitle}" uploaded.`);
+      }
       setShowDrawer(false);
+      setEditingItem(null);
       fetchMaterials();
     } catch (err) {
       console.error("Save material error:", err);
-      showError("Failed to upload material.");
+      showError(
+        err.response?.data?.message ||
+          (editingItem ? "Failed to update material." : "Failed to upload material.")
+      );
     } finally {
       setSubmitting(false);
     }
@@ -277,37 +447,151 @@ export default function LmsMaterialsPage() {
             </div>
           </div>
 
-          {/* Filter Toolbar */}
-          <div className="cv-toolbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", background: "#fff", padding: "12px 16px", borderRadius: "8px", border: "1px solid #e2e8f0", marginBottom: "16px" }}>
-            <div style={{ position: "relative", flex: 1, maxWidth: "360px" }}>
-              <input
-                type="text"
-                placeholder="Search materials by title or subject..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ width: "100%", padding: "7px 32px 7px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
-              />
-              <Search size={14} style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+          {/* Filter Toolbar with Search and Batch Filter */}
+          <div
+            className="cv-toolbar"
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "12px",
+              background: "#fff",
+              padding: "12px 16px",
+              borderRadius: "8px",
+              border: "1px solid #e2e8f0",
+              marginBottom: "16px",
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flex: 1, flexWrap: "wrap" }}>
+              {/* Search Box */}
+              <div style={{ position: "relative", minWidth: "240px", maxWidth: "340px", flex: 1 }}>
+                <input
+                  type="text"
+                  placeholder="Search materials by title, batch, format..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "7px 32px 7px 12px",
+                    fontSize: "13px",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "6px",
+                    boxSizing: "border-box",
+                  }}
+                />
+                <Search
+                  size={14}
+                  style={{
+                    position: "absolute",
+                    right: "10px",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    color: "#94a3b8",
+                  }}
+                />
+              </div>
+
+              {/* Batch Filter Dropdown */}
+              <div style={{ minWidth: "170px" }}>
+                <select
+                  value={batchFilter}
+                  onChange={(e) => setBatchFilter(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "7px 12px",
+                    fontSize: "13px",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "6px",
+                    background: "#fff",
+                    color: "#334155",
+                    fontWeight: 500,
+                  }}
+                >
+                  <option value="all">All Target Batches</option>
+                  <option value="open">🌐 Open to All Batches</option>
+                  {batches.map((b) => (
+                    <option key={b.ID || b.batchname} value={b.batchname || b.name}>
+                      👥 {b.batchname || b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {(search || batchFilter !== "all" || typeFilter !== "all") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setBatchFilter("all");
+                    setTypeFilter("all");
+                  }}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: "#dc2626",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                  }}
+                >
+                  <X size={12} /> Clear Filters
+                </button>
+              )}
             </div>
 
             <div style={{ fontSize: "13px", color: "#64748b", fontWeight: "500" }}>
-              Showing <b>{filteredMaterials.length}</b> materials
+              Showing <b>{filteredMaterials.length}</b> of <b>{materials.length}</b> materials
             </div>
           </div>
 
-          {/* Data Table */}
-          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "13px" }}>
-              <thead>
-                <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", height: "40px", color: "#475569", fontWeight: "700" }}>
-                  <th style={{ padding: "8px 16px", width: "40px" }}>#</th>
-                  <th style={{ padding: "8px 16px" }}>Material Title</th>
-                  <th style={{ padding: "8px 16px" }}>Subject / Module</th>
-                  <th style={{ padding: "8px 16px" }}>Format</th>
-                  <th style={{ padding: "8px 16px" }}>Size</th>
-                  <th style={{ padding: "8px 16px", width: "130px", textAlign: "right" }}>Actions</th>
-                </tr>
-              </thead>
+          {/* Data Table matching Master LMS Table Standard */}
+          <div className="global-table-card" style={{ marginTop: "12px" }}>
+            <div className="global-table-topbar">
+              <div className="global-topbar-left">
+                <button
+                  type="button"
+                  className="global-topbar-close"
+                  onClick={() => {
+                    setSearch("");
+                    setSelectedBatchFilter("");
+                    setSelectedTypeFilter("");
+                  }}
+                  title="Reset Filters"
+                >
+                  ✕
+                </button>
+                <button
+                  type="button"
+                  className="global-dot-active"
+                  title="Active Study Materials"
+                />
+                <button
+                  type="button"
+                  className="global-dot-inactive"
+                  title="Inactive / Archived Materials"
+                />
+                <span className="global-record-count">
+                  Record = <b>{filteredMaterials.length}</b>
+                </span>
+              </div>
+            </div>
+
+            <div className="global-table-responsive">
+              <table className="global-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: "50px", textAlign: "center" }}>#</th>
+                    <th style={{ minWidth: "240px" }}>Material Details</th>
+                    <th style={{ minWidth: "190px" }}>Target Batches / Cohort</th>
+                    <th style={{ width: "110px" }}>Format</th>
+                    <th style={{ width: "90px" }}>Size</th>
+                    <th style={{ width: "165px", textAlign: "right" }}>Actions</th>
+                  </tr>
+                </thead>
               <tbody>
                 {loading ? (
                   <tr>
@@ -324,16 +608,34 @@ export default function LmsMaterialsPage() {
                 ) : (
                   filteredMaterials.map((m, idx) => {
                     const isPdf = (m.file_type || "").toLowerCase().includes("pdf");
+                    const batchNames = m.batch_name
+                      ? m.batch_name
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                      : [];
 
                     return (
-                      <tr key={m.id} style={{ borderBottom: "1px solid #f1f5f9", height: "52px" }}>
+                      <tr key={m.id} style={{ borderBottom: "1px solid #f1f5f9", height: "54px" }}>
                         <td style={{ padding: "8px 16px", color: "#94a3b8", fontWeight: "600" }}>
                           {idx + 1}
                         </td>
                         <td style={{ padding: "8px 16px" }}>
                           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                            <div style={{ width: "32px", height: "32px", borderRadius: "8px", background: isPdf ? "#fee2e2" : "#e0e7ff", color: isPdf ? "#dc2626" : "#4338ca", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                              <FileText size={16} />
+                            <div
+                              style={{
+                                width: "34px",
+                                height: "34px",
+                                borderRadius: "8px",
+                                background: isPdf ? "#fee2e2" : "#e0e7ff",
+                                color: isPdf ? "#dc2626" : "#4338ca",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                flexShrink: 0,
+                              }}
+                            >
+                              <FileText size={17} />
                             </div>
                             <div>
                               {m.file_url ? (
@@ -341,7 +643,14 @@ export default function LmsMaterialsPage() {
                                   href={resolveDocUrl(m.file_url)}
                                   target="_blank"
                                   rel="noreferrer"
-                                  style={{ fontWeight: "600", color: "#0f172a", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                                  style={{
+                                    fontWeight: "600",
+                                    color: "#0f172a",
+                                    textDecoration: "none",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                  }}
                                   title="Click to view / open document"
                                 >
                                   {m.title}
@@ -351,28 +660,84 @@ export default function LmsMaterialsPage() {
                                 <div style={{ fontWeight: "600", color: "#0f172a" }}>{m.title}</div>
                               )}
                               {m.description && (
-                                <div style={{ fontSize: "11.5px", color: "#64748b", maxWidth: "340px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                <div
+                                  style={{
+                                    fontSize: "11.5px",
+                                    color: "#64748b",
+                                    maxWidth: "340px",
+                                    whiteSpace: "nowrap",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                  }}
+                                >
                                   {m.description}
                                 </div>
                               )}
                             </div>
                           </div>
                         </td>
+
+                        {/* Target Batches / Cohort Column */}
                         <td style={{ padding: "8px 16px" }}>
-                          <span style={{ background: "#f1f5f9", color: "#334155", padding: "3px 8px", borderRadius: "12px", fontSize: "12px", fontWeight: "500" }}>
-                            {m.subject_name || "NID / NIFT Curriculum"}
-                          </span>
+                          {batchNames.length > 0 ? (
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", alignItems: "center" }}>
+                              {batchNames.slice(0, 2).map((bn, bIdx) => (
+                                <span key={bIdx} className="mat-batch-chip" title={`Target Batch: ${bn}`}>
+                                  <Users size={11} style={{ flexShrink: 0 }} />
+                                  <span>{bn}</span>
+                                </span>
+                              ))}
+                              {batchNames.length > 2 && (
+                                <span
+                                  className="mat-batch-chip"
+                                  style={{ background: "#f1f5f9", borderColor: "#cbd5e1", color: "#475569" }}
+                                  title={batchNames.slice(2).join(", ")}
+                                >
+                                  +{batchNames.length - 2} more
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="mat-batch-open" title="Accessible to all enrolled students">
+                              <Globe size={11} style={{ color: "#10b981" }} />
+                              <span>Open to All</span>
+                            </span>
+                          )}
                         </td>
+
                         <td style={{ padding: "8px 16px" }}>
-                          <span style={{ background: isPdf ? "#fef2f2" : "#f0fdf4", color: isPdf ? "#b91c1c" : "#15803d", padding: "2px 7px", borderRadius: "4px", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>
+                          <span
+                            style={{
+                              background: isPdf ? "#fef2f2" : "#f0fdf4",
+                              color: isPdf ? "#b91c1c" : "#15803d",
+                              padding: "2px 7px",
+                              borderRadius: "4px",
+                              fontSize: "11px",
+                              fontWeight: "700",
+                              textTransform: "uppercase",
+                            }}
+                          >
                             {m.file_type || "PDF"}
                           </span>
                         </td>
                         <td style={{ padding: "8px 16px", color: "#64748b", fontSize: "12px" }}>
                           {m.file_size || "3.5 MB"}
                         </td>
+
+                        {/* Actions Row */}
                         <td style={{ padding: "8px 16px", textAlign: "right" }}>
-                          <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                          <div style={{ display: "inline-flex", gap: "5px", alignItems: "center", justifyContent: "flex-end" }}>
+                            {/* Edit Action Button */}
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(m)}
+                              title="Edit Study Material & Target Batches"
+                              className="cv-action-edit"
+                            >
+                              <Pencil size={13} />
+                            </button>
+
+                            {/* View / Open External Link */}
                             {m.file_url && (
                               <>
                                 <a
@@ -380,15 +745,15 @@ export default function LmsMaterialsPage() {
                                   target="_blank"
                                   rel="noreferrer"
                                   title="Open & view document in new tab"
-                                  style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "4px", padding: "4px 8px", color: "#2563eb", display: "inline-flex", alignItems: "center", textDecoration: "none" }}
+                                  className="cv-action-view"
                                 >
                                   <ExternalLink size={13} />
                                 </a>
                                 <button
                                   type="button"
                                   onClick={() => handleCopyLink(m.file_url, m.title)}
-                                  title="Copy public link to share across WhatsApp, WhiteboardZone or other sites"
-                                  style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "4px", padding: "3px 7px", cursor: "pointer", color: "#16a34a", display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "11px", fontWeight: "600" }}
+                                  title="Copy public link to share"
+                                  className="cv-action-share"
                                 >
                                   <Copy size={11} /> Share
                                 </button>
@@ -398,17 +763,19 @@ export default function LmsMaterialsPage() {
                                   rel="noreferrer"
                                   download
                                   title="Download material"
-                                  style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: "4px", padding: "4px 8px", color: "#047857", display: "inline-flex", alignItems: "center" }}
+                                  className="cv-action-download"
                                 >
                                   <Download size={13} />
                                 </a>
                               </>
                             )}
+
+                            {/* Delete Action Button */}
                             <button
                               type="button"
                               onClick={() => handleDelete(m)}
                               title="Delete material"
-                              style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "4px", padding: "4px 8px", cursor: "pointer", color: "#dc2626" }}
+                              className="cv-action-delete"
                             >
                               <Trash2 size={13} />
                             </button>
@@ -423,20 +790,50 @@ export default function LmsMaterialsPage() {
           </div>
         </div>
 
-        {/* Side Drawer for Upload Material */}
+        {/* Side Drawer for Upload / Edit Material */}
         {showDrawer && (
           <div
-            style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.45)", zIndex: 1050, display: "flex", justifyContent: "flex-end" }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(0,0,0,0.45)",
+              zIndex: 1050,
+              display: "flex",
+              justifyContent: "flex-end",
+            }}
             onClick={() => setShowDrawer(false)}
           >
             <div
-              style={{ width: "420px", height: "100%", background: "#fff", boxShadow: "-4px 0 24px rgba(0,0,0,0.15)", display: "flex", flexDirection: "column" }}
+              style={{
+                width: "480px",
+                maxWidth: "100%",
+                height: "100%",
+                background: "#fff",
+                boxShadow: "-4px 0 24px rgba(0,0,0,0.15)",
+                display: "flex",
+                flexDirection: "column",
+              }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div style={{ padding: "16px 20px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <h3 style={{ margin: 0, fontSize: "16px", fontWeight: "700", color: "#0f172a" }}>
-                  Upload Study Material / PDF
-                </h3>
+              <div
+                style={{
+                  padding: "16px 20px",
+                  borderBottom: "1px solid #e2e8f0",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  {editingItem ? (
+                    <Pencil size={18} style={{ color: "#2563eb" }} />
+                  ) : (
+                    <UploadCloud size={18} style={{ color: "#059669" }} />
+                  )}
+                  <h3 style={{ margin: 0, fontSize: "16px", fontWeight: "700", color: "#0f172a" }}>
+                    {editingItem ? "Edit Study Material / Notes" : "Upload Study Material / PDF"}
+                  </h3>
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowDrawer(false)}
@@ -447,7 +844,17 @@ export default function LmsMaterialsPage() {
               </div>
 
               <form onSubmit={handleSave} style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-                <div style={{ flex: 1, overflowY: "auto", padding: "20px", display: "flex", flexDirection: "column", gap: "16px" }}>
+                <div
+                  style={{
+                    flex: 1,
+                    overflowY: "auto",
+                    padding: "20px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "16px",
+                  }}
+                >
+                  {/* Document Title */}
                   <div>
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       Document / Notes Title *
@@ -458,10 +865,209 @@ export default function LmsMaterialsPage() {
                       value={formTitle}
                       onChange={(e) => setFormTitle(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        fontSize: "13px",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: "6px",
+                        boxSizing: "border-box",
+                      }}
                     />
                   </div>
 
+                  {/* Target Cohort / Batches (Multi-Select Dropdown) */}
+                  <div>
+                    <label
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        fontSize: "12.5px",
+                        fontWeight: "600",
+                        color: "#334155",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      <span>Target Cohort / Batches (Click to select multiple)</span>
+                      {selectedBatchList.length > 0 ? (
+                        <span className="cv-batch-count-badge">
+                          {selectedBatchList.length} Selected
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 400 }}>
+                          Open to All
+                        </span>
+                      )}
+                    </label>
+
+                    <div className="cv-batch-dropdown-container" ref={batchDropdownRef}>
+                      {/* Clickable Trigger Field */}
+                      <div
+                        className={`cv-batch-dropdown-trigger ${batchDropdownOpen ? "open" : ""}`}
+                        onClick={() => setBatchDropdownOpen((prev) => !prev)}
+                        title="Click to expand/collapse batch list"
+                      >
+                        <div className="cv-batch-trigger-content">
+                          <Users size={14} style={{ color: "#2563eb", flexShrink: 0 }} />
+                          {selectedBatchList.length === 0 ? (
+                            <span className="cv-batch-trigger-placeholder">
+                              Select Batches (Click to open list)...
+                            </span>
+                          ) : (
+                            <>
+                              <span className="cv-batch-trigger-badge">
+                                {selectedBatchList.length} Selected
+                              </span>
+                              <span className="cv-batch-trigger-text" title={selectedBatchList.join(", ")}>
+                                {selectedBatchList.join(", ")}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          {selectedBatchList.length > 0 && (
+                            <span
+                              style={{ color: "#94a3b8", cursor: "pointer", display: "flex", alignItems: "center" }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                clearAllBatches();
+                              }}
+                              title="Clear all selected batches"
+                            >
+                              <X size={13} />
+                            </span>
+                          )}
+                          <ChevronDown
+                            size={15}
+                            className={`cv-batch-trigger-arrow ${batchDropdownOpen ? "open" : ""}`}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Floating Dropdown List Panel with Checkboxes */}
+                      {batchDropdownOpen && (
+                        <div className="cv-batch-dropdown-menu">
+                          <div className="cv-batch-box-header">
+                            <div className="cv-batch-box-title">
+                              <Users size={13} style={{ color: "#2563eb" }} />
+                              <span>Select Batches</span>
+                            </div>
+                            <div className="cv-batch-box-actions">
+                              <button
+                                type="button"
+                                className="cv-batch-action-btn"
+                                onClick={selectAllBatches}
+                              >
+                                Select All
+                              </button>
+                              <span style={{ color: "#cbd5e1" }}>|</span>
+                              <button
+                                type="button"
+                                className="cv-batch-action-btn"
+                                onClick={clearAllBatches}
+                              >
+                                Clear
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="cv-batch-search-wrap">
+                            <Search size={13} className="cv-batch-search-icon" />
+                            <input
+                              type="text"
+                              className="cv-batch-search-input"
+                              placeholder="Search batch name or ID..."
+                              value={batchSearch}
+                              onChange={(e) => setBatchSearch(e.target.value)}
+                              autoFocus
+                            />
+                          </div>
+
+                          <div className="cv-batch-list-scroll">
+                            {filteredBatches.length === 0 ? (
+                              <div className="cv-batch-empty">
+                                No batches match "{batchSearch}"
+                              </div>
+                            ) : (
+                              filteredBatches.map((b) => {
+                                const bName = (b.batchname || b.name || "").trim();
+                                const bId = b.ID || b.batch_id || "";
+                                const isChecked = selectedBatchList.some(
+                                  (sel) => sel.trim().toLowerCase() === bName.toLowerCase()
+                                );
+                                return (
+                                  <div
+                                    key={b.ID || bName}
+                                    className={`cv-batch-item-row ${isChecked ? "selected" : ""}`}
+                                    onClick={() => toggleBatch(bName)}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      className="cv-batch-checkbox"
+                                      checked={isChecked}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleBatch(bName);
+                                      }}
+                                      onChange={() => {}}
+                                    />
+                                    {bId && <span className="cv-batch-id-pill">#{bId}</span>}
+                                    <span className="cv-batch-item-name" title={bName}>
+                                      {bName}
+                                    </span>
+                                    {b.coursename && (
+                                      <span className="cv-batch-item-course">
+                                        {b.coursename}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+
+                          <div className="cv-batch-dropdown-footer">
+                            <span className="cv-batch-footer-count">
+                              {selectedBatchList.length} of {batches.length} selected
+                            </span>
+                            <button
+                              type="button"
+                              className="cv-btn-done"
+                              onClick={() => setBatchDropdownOpen(false)}
+                            >
+                              <Check size={12} /> Done
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Selected Summary Chips below the trigger */}
+                    {selectedBatchList.length > 0 ? (
+                      <div className="cv-batch-summary-chips">
+                        {selectedBatchList.map((bn, idx) => (
+                          <span key={idx} className="cv-batch-selected-chip">
+                            <Users size={11} />
+                            <span>{bn}</span>
+                            <span
+                              className="cv-batch-chip-remove"
+                              onClick={() => toggleBatch(bn)}
+                              title={`Remove ${bn}`}
+                            >
+                              <X size={11} />
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>
+                        Note: If no specific batches are checked, the material is accessible to all students.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* File Format */}
                   <div>
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       File Format
@@ -469,18 +1075,27 @@ export default function LmsMaterialsPage() {
                     <select
                       value={formType}
                       onChange={(e) => setFormType(e.target.value)}
-                      style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        fontSize: "13px",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: "6px",
+                        boxSizing: "border-box",
+                      }}
                     >
                       <option value="pdf">PDF Document (.pdf)</option>
                       <option value="doc">Word Document (.docx)</option>
+                      <option value="ppt">PowerPoint Presentation (.pptx)</option>
                       <option value="zip">Archive / Question Bundle (.zip)</option>
+                      <option value="image">Image / Graphic (.png, .jpg)</option>
                     </select>
                   </div>
 
                   {/* Upload from PC */}
                   <div>
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                      Upload File from PC (PDF, DOC, DOCX, PPT)
+                      Upload File from PC (PDF, DOC, DOCX, PPT, ZIP)
                     </label>
                     <div
                       onClick={() => fileInputRef.current?.click()}
@@ -525,6 +1140,7 @@ export default function LmsMaterialsPage() {
                     )}
                   </div>
 
+                  {/* Public Sharable URL / Drive Link */}
                   <div>
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       Public Sharable URL / Drive Link *
@@ -535,7 +1151,14 @@ export default function LmsMaterialsPage() {
                       value={formFileUrl}
                       onChange={(e) => setFormFileUrl(e.target.value)}
                       required
-                      style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        fontSize: "13px",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: "6px",
+                        boxSizing: "border-box",
+                      }}
                     />
                     {formFileUrl && (
                       <div style={{ marginTop: "6px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", fontSize: "11.5px" }}>
@@ -570,6 +1193,7 @@ export default function LmsMaterialsPage() {
                     )}
                   </div>
 
+                  {/* File Size */}
                   <div>
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       File Size
@@ -579,10 +1203,18 @@ export default function LmsMaterialsPage() {
                       placeholder="e.g. 5.2 MB"
                       value={formFileSize}
                       onChange={(e) => setFormFileSize(e.target.value)}
-                      style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        fontSize: "13px",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: "6px",
+                        boxSizing: "border-box",
+                      }}
                     />
                   </div>
 
+                  {/* Description & Content Summary */}
                   <div>
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       Description & Content Summary
@@ -592,31 +1224,73 @@ export default function LmsMaterialsPage() {
                       placeholder="Summary of questions, solutions, and chapter index..."
                       value={formDesc}
                       onChange={(e) => setFormDesc(e.target.value)}
-                      style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px", resize: "vertical" }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        fontSize: "13px",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: "6px",
+                        resize: "vertical",
+                        boxSizing: "border-box",
+                      }}
                     />
                   </div>
                 </div>
 
-                <div style={{ padding: "16px 20px", borderTop: "1px solid #e2e8f0", background: "#f8fafc", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+                <div
+                  style={{
+                    padding: "16px 20px",
+                    borderTop: "1px solid #e2e8f0",
+                    background: "#f8fafc",
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    gap: "10px",
+                  }}
+                >
                   <button
                     type="button"
                     onClick={() => setShowDrawer(false)}
-                    style={{ padding: "8px 16px", fontSize: "13px", fontWeight: "600", color: "#475569", background: "#fff", border: "1px solid #cbd5e1", borderRadius: "6px", cursor: "pointer" }}
+                    style={{
+                      padding: "8px 16px",
+                      fontSize: "13px",
+                      fontWeight: "600",
+                      color: "#475569",
+                      background: "#fff",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "6px",
+                      cursor: "pointer",
+                    }}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    style={{ padding: "8px 18px", fontSize: "13px", fontWeight: "600", color: "#fff", background: "#059669", border: "none", borderRadius: "6px", cursor: "pointer" }}
+                    style={{
+                      padding: "8px 18px",
+                      fontSize: "13px",
+                      fontWeight: "600",
+                      color: "#fff",
+                      background: editingItem ? "#2563eb" : "#059669",
+                      border: "none",
+                      borderRadius: "6px",
+                      cursor: "pointer",
+                    }}
                   >
-                    {submitting ? "Uploading..." : "Save Material"}
+                    {submitting
+                      ? editingItem
+                        ? "Updating..."
+                        : "Uploading..."
+                      : editingItem
+                      ? "Update Material"
+                      : "Save Material"}
                   </button>
                 </div>
               </form>
             </div>
           </div>
         )}
+      </div>
       </div>
     </AdminLayout>
   );

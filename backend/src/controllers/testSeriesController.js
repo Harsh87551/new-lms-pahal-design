@@ -91,7 +91,7 @@ export const ensureTestSeriesTables = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // Ensure columns batch_id, batch_name, test_url exist in lms_test_papers if table was created previously
+    // Ensure columns batch_id, batch_name, test_url, fee, coordinator, start_date, end_date exist in lms_test_papers if table was created previously
     try {
       await pool.query("ALTER TABLE lms_test_papers ADD COLUMN batch_id INT(11) DEFAULT NULL AFTER classification_id");
     } catch (_) {}
@@ -100,6 +100,29 @@ export const ensureTestSeriesTables = async () => {
     } catch (_) {}
     try {
       await pool.query("ALTER TABLE lms_test_papers ADD COLUMN test_url VARCHAR(500) DEFAULT NULL AFTER file_url");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_test_papers ADD COLUMN fee DECIMAL(10,2) DEFAULT 0.00 AFTER title");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_test_papers ADD COLUMN coordinator VARCHAR(150) DEFAULT NULL AFTER fee");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_test_papers ADD COLUMN start_date VARCHAR(50) DEFAULT NULL AFTER coordinator");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_test_papers ADD COLUMN end_date VARCHAR(50) DEFAULT NULL AFTER start_date");
+    } catch (_) {}
+
+    // Ensure lms_test_questions columns exist
+    try {
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN question_type VARCHAR(50) DEFAULT 'single'");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN difficulty VARCHAR(50) DEFAULT 'Medium'");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_test_questions MODIFY COLUMN correct_answer VARCHAR(100) NOT NULL DEFAULT 'B'");
     } catch (_) {}
 
     // Check if initial starter exams exist
@@ -206,14 +229,14 @@ export const ensureTestSeriesTables = async () => {
 
       await pool.query(`
         INSERT INTO lms_test_questions (test_id, question_number, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, marks, negative_marks, status) VALUES
-        (?, 100.0, 'With reference to the Indian Architecture and Cultural Heritage Portal 2.0, consider the following statements: 1. It is a digital initiative under the Ministry of Culture. 2. It provides 3D virtual photogrammetry access to UNESCO monuments. 3. It utilizes blockchain technology for cultural asset provenance verification. 4. It enables citizen crowdsourcing for documenting indigenous folk arts and crafts. Which of the statements given above are correct?', '1, 2 and 3 only', '1, 2 and 4 only', '2, 3 and 4 only', '1, 3 and 4 only', 'B', '• Statement 1 is correct: The portal is spearheaded by the Ministry of Culture, Government of India.\\n• Statement 2 is correct: High-fidelity LiDAR and 3D photogrammetry models of historical monuments are accessible.\\n• Statement 3 is incorrect: Blockchain verification is not part of the active public portal architecture.\\n• Statement 4 is correct: Citizens and regional crafts guilds can submit verified geo-tagged photo assets of dying art forms.', 2.00, 0.50, 'Active'),
-        (?, 99.0, 'In perspective drawing and spatial perception, what happens to parallel lines receding toward the horizon when viewed from an eye level above the ground plane?', 'They diverge outward as they approach the horizon', 'They converge at a single vanishing point located on the horizon line', 'They remain equidistant and perpendicular to the central viewing axis', 'They reflect symmetrically without vanishing point convergence', 'B', '• Statement 2 is correct: In linear perspective, all horizontal parallel lines receding from the viewer converge at a common vanishing point situated on the horizon (eye-level) line.\\n• If lines are parallel to the ground plane, their vanishing point lies precisely on the horizon.', 2.00, 0.50, 'Active'),
-        (?, 98.0, 'Consider the following color harmonies in visual design: 1. Triadic: Three colors evenly spaced around the color wheel. 2. Analogous: Colors located directly opposite each other on the color wheel. 3. Monochromatic: Variations in lightness and saturation of a single hue. 4. Split-Complementary: A base color plus the two colors adjacent to its complement. Which pairs are accurately defined?', '1, 3 and 4 only', '1 and 2 only', '2, 3 and 4 only', '1, 2, 3 and 4', 'A', '• Statement 2 is incorrect: Colors located directly opposite each other on the color wheel are Complementary, not Analogous. Analogous colors sit adjacent to each other on the wheel.\\n• Statements 1, 3, and 4 are textbook design definitions.', 2.00, 0.50, 'Active'),
-        (?, 97.0, 'Which printing process utilizes a stencil mesh fabric supported by a frame to transfer ink onto porous substrates like cotton fabric, handmade paper, and acrylic sheets?', 'Lithography', 'Rotogravure intaglio printing', 'Serigraphy (Screen Printing)', 'Letterpress relief printing', 'C', '• Serigraphy (Screen printing) forces ink through a stenciled mesh fabric onto the substrate below.\\n• Widely used in Indian textiles, poster design, and fine arts printmaking.', 2.00, 0.50, 'Active'),
-        (?, 96.0, 'The Golden Ratio (Phi ≈ 1.618) is frequently observed in classic architectural monuments and natural geometry. In which of the following structures is the golden proportion prominently utilized?', 'The Parthenon, Athens', 'Sydney Opera House', 'Burj Khalifa, Dubai', 'Guggenheim Museum, Bilbao', 'A', '• The facade of the Parthenon in Athens embodies the golden rectangle proportions in its column heights, pediment width, and frieze dimensions.\\n• Recognized since ancient Greece as the benchmark of aesthetic visual harmony.', 2.00, 0.50, 'Active'),
-        (?, 95.0, 'In human ergonomics and user-centered industrial design, what does the term \"Affordance\" (formulated by Donald Norman) signify?', 'The commercial production cost of manufacturing a component', 'The perceptual properties of an object that indicate how it should be operated or interacted with', 'The structural tensile strength of composite polymers under load', 'The ecological recyclability percentage of a consumer product', 'B', '• Affordance refers to the relationship between an object and a person that communicates how the object can be used (e.g., a flat plate on a door affords pushing; a handle affords pulling).', 2.00, 0.50, 'Active'),
-        (?, 94.0, 'Which design movement, established in Germany in 1919 by Walter Gropius, championed the philosophy that \"Form Follows Function\" and united arts with industrial crafts?', 'Art Nouveau', 'Bauhaus', 'De Stijl', 'Art Deco', 'B', '• The Bauhaus school of design was founded in Weimar by Walter Gropius.\\n• It pioneered modernism, clean geometric typography, steel-pipe furniture, and functionality over superficial ornamentation.', 2.00, 0.50, 'Active'),
-        (?, 93.0, 'In typography, the vertical distance measured from the baseline of one line of text to the baseline of the subsequent line of text is known as:', 'Kerning', 'Tracking', 'Leading (Line Spacing)', 'Cap Height', 'C', '• Leading (pronounced \"led-ing\") originated from strips of lead inserted between lines of metal type in traditional printing.\\n• Kerning adjusts the space between individual letter pairs, while Tracking adjusts letter-spacing across a whole word or paragraph.', 2.00, 0.50, 'Active');
+        (?, 1.0, 'With reference to the Indian Architecture and Cultural Heritage Portal 2.0, consider the following statements: 1. It is a digital initiative under the Ministry of Culture. 2. It provides 3D virtual photogrammetry access to UNESCO monuments. 3. It utilizes blockchain technology for cultural asset provenance verification. 4. It enables citizen crowdsourcing for documenting indigenous folk arts and crafts. Which of the statements given above are correct?', '1, 2 and 3 only', '1, 2 and 4 only', '2, 3 and 4 only', '1, 3 and 4 only', 'B', '• Statement 1 is correct: The portal is spearheaded by the Ministry of Culture, Government of India.\\n• Statement 2 is correct: High-fidelity LiDAR and 3D photogrammetry models of historical monuments are accessible.\\n• Statement 3 is incorrect: Blockchain verification is not part of the active public portal architecture.\\n• Statement 4 is correct: Citizens and regional crafts guilds can submit verified geo-tagged photo assets of dying art forms.', 2.00, 0.50, 'Active'),
+        (?, 2.0, 'In perspective drawing and spatial perception, what happens to parallel lines receding toward the horizon when viewed from an eye level above the ground plane?', 'They diverge outward as they approach the horizon', 'They converge at a single vanishing point located on the horizon line', 'They remain equidistant and perpendicular to the central viewing axis', 'They reflect symmetrically without vanishing point convergence', 'B', '• Statement 2 is correct: In linear perspective, all horizontal parallel lines receding from the viewer converge at a common vanishing point situated on the horizon (eye-level) line.\\n• If lines are parallel to the ground plane, their vanishing point lies precisely on the horizon.', 2.00, 0.50, 'Active'),
+        (?, 3.0, 'Consider the following color harmonies in visual design: 1. Triadic: Three colors evenly spaced around the color wheel. 2. Analogous: Colors located directly opposite each other on the color wheel. 3. Monochromatic: Variations in lightness and saturation of a single hue. 4. Split-Complementary: A base color plus the two colors adjacent to its complement. Which pairs are accurately defined?', '1, 3 and 4 only', '1 and 2 only', '2, 3 and 4 only', '1, 2, 3 and 4', 'A', '• Statement 2 is incorrect: Colors located directly opposite each other on the color wheel are Complementary, not Analogous. Analogous colors sit adjacent to each other on the wheel.\\n• Statements 1, 3, and 4 are textbook design definitions.', 2.00, 0.50, 'Active'),
+        (?, 4.0, 'Which printing process utilizes a stencil mesh fabric supported by a frame to transfer ink onto porous substrates like cotton fabric, handmade paper, and acrylic sheets?', 'Lithography', 'Rotogravure intaglio printing', 'Serigraphy (Screen Printing)', 'Letterpress relief printing', 'C', '• Serigraphy (Screen printing) forces ink through a stenciled mesh fabric onto the substrate below.\\n• Widely used in Indian textiles, poster design, and fine arts printmaking.', 2.00, 0.50, 'Active'),
+        (?, 1.0, 'The Golden Ratio (Phi ≈ 1.618) is frequently observed in classic architectural monuments and natural geometry. In which of the following structures is the golden proportion prominently utilized?', 'The Parthenon, Athens', 'Sydney Opera House', 'Burj Khalifa, Dubai', 'Guggenheim Museum, Bilbao', 'A', '• The facade of the Parthenon in Athens embodies the golden rectangle proportions in its column heights, pediment width, and frieze dimensions.\\n• Recognized since ancient Greece as the benchmark of aesthetic visual harmony.', 2.00, 0.50, 'Active'),
+        (?, 2.0, 'In human ergonomics and user-centered industrial design, what does the term \"Affordance\" (formulated by Donald Norman) signify?', 'The commercial production cost of manufacturing a component', 'The perceptual properties of an object that indicate how it should be operated or interacted with', 'The structural tensile strength of composite polymers under load', 'The ecological recyclability percentage of a consumer product', 'B', '• Affordance refers to the relationship between an object and a person that communicates how the object can be used (e.g., a flat plate on a door affords pushing; a handle affords pulling).', 2.00, 0.50, 'Active'),
+        (?, 3.0, 'Which design movement, established in Germany in 1919 by Walter Gropius, championed the philosophy that \"Form Follows Function\" and united arts with industrial crafts?', 'Art Nouveau', 'Bauhaus', 'De Stijl', 'Art Deco', 'B', '• The Bauhaus school of design was founded in Weimar by Walter Gropius.\\n• It pioneered modernism, clean geometric typography, steel-pipe furniture, and functionality over superficial ornamentation.', 2.00, 0.50, 'Active'),
+        (?, 4.0, 'In typography, the vertical distance measured from the baseline of one line of text to the baseline of the subsequent line of text is known as:', 'Kerning', 'Tracking', 'Leading (Line Spacing)', 'Cap Height', 'C', '• Leading (pronounced \"led-ing\") originated from strips of lead inserted between lines of metal type in traditional printing.\\n• Kerning adjusts the space between individual letter pairs, while Tracking adjusts letter-spacing across a whole word or paragraph.', 2.00, 0.50, 'Active');
       `, [primaryTestId, primaryTestId, primaryTestId, primaryTestId, secondTestId, secondTestId, secondTestId, secondTestId]);
     }
 
@@ -621,10 +644,14 @@ export const createTestPaper = async (req, res) => {
       classification_id,
       batch_id,
       batch_name,
+      fee = 0,
+      coordinator = null,
+      start_date = null,
+      end_date = null,
       paper_format = "MCQ",
       paper_scope = "Full",
       year = new Date().getFullYear(),
-      total_questions = 30,
+      total_questions = 0,
       duration_minutes = 60,
       total_marks = 100,
       passing_marks = 40,
@@ -674,36 +701,84 @@ export const createTestPaper = async (req, res) => {
     // Resolve classification_id
     let resolvedClassId = Number(classification_id) || 1;
 
-    const [result] = await pool.query(
-      `INSERT INTO lms_test_papers (
-        exam_id, subject_id, classification_id, batch_id, batch_name,
-        title, paper_format, paper_scope, year, total_questions,
-        duration_minutes, total_marks, passing_marks, negative_marking,
-        difficulty, file_url, test_url, description, status, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        resolvedExamId,
-        resolvedSubjectId,
-        resolvedClassId,
-        batch_id ? Number(batch_id) : null,
-        batch_name?.trim() || "All Batches",
-        title.trim(),
-        paper_format,
-        paper_scope,
-        Number(year) || 2026,
-        Number(total_questions) || 30,
-        Number(duration_minutes) || 60,
-        Number(total_marks) || 100,
-        Number(passing_marks) || 40,
-        Number(negative_marking) || 0,
-        difficulty,
-        file_url?.trim() || null,
-        test_url?.trim() || null,
-        description?.trim() || null,
-        status || "Published",
-        created_by || "Admin",
-      ]
-    );
+    let insertId;
+    try {
+      const [result] = await pool.query(
+        `INSERT INTO lms_test_papers (
+          exam_id, subject_id, classification_id, batch_id, batch_name,
+          title, fee, coordinator, start_date, end_date,
+          paper_format, paper_scope, year, total_questions,
+          duration_minutes, total_marks, passing_marks, negative_marking,
+          difficulty, file_url, test_url, description, status, created_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          resolvedExamId,
+          resolvedSubjectId,
+          resolvedClassId,
+          batch_id ? Number(batch_id) : null,
+          batch_name?.trim() || "All Batches",
+          title.trim(),
+          Number(fee) || 0,
+          coordinator?.trim() || null,
+          start_date?.trim() || null,
+          end_date?.trim() || null,
+          paper_format,
+          paper_scope,
+          Number(year) || 2026,
+          0,
+          Number(duration_minutes) || 60,
+          Number(total_marks) || 100,
+          Number(passing_marks) || 40,
+          Number(negative_marking) || 0,
+          difficulty,
+          file_url?.trim() || null,
+          test_url?.trim() || null,
+          description?.trim() || null,
+          status || "Published",
+          created_by || "Admin",
+        ]
+      );
+      insertId = result.insertId;
+    } catch (insertErr) {
+      if (insertErr.code === "ER_BAD_FIELD_ERROR" || insertErr.message?.includes("fee") || insertErr.message?.includes("coordinator")) {
+        const [fallbackResult] = await pool.query(
+          `INSERT INTO lms_test_papers (
+            exam_id, subject_id, classification_id, batch_id, batch_name,
+            title, paper_format, paper_scope, year, total_questions,
+            duration_minutes, total_marks, passing_marks, negative_marking,
+            difficulty, file_url, test_url, description, status, created_by
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            resolvedExamId,
+            resolvedSubjectId,
+            resolvedClassId,
+            batch_id ? Number(batch_id) : null,
+            batch_name?.trim() || "All Batches",
+            title.trim(),
+            paper_format,
+            paper_scope,
+            Number(year) || 2026,
+            0,
+            Number(duration_minutes) || 60,
+            Number(total_marks) || 100,
+            Number(passing_marks) || 40,
+            Number(negative_marking) || 0,
+            difficulty,
+            file_url?.trim() || null,
+            test_url?.trim() || null,
+            description?.trim() || null,
+            status || "Published",
+            created_by || "Admin",
+          ]
+        );
+        insertId = fallbackResult.insertId;
+      } else {
+        throw insertErr;
+      }
+    }
+
+    // Explicitly guarantee no questions are associated with this new test ID
+    await pool.query("DELETE FROM lms_test_questions WHERE test_id = ?", [insertId]);
 
     const [newTest] = await pool.query(
       `SELECT p.*, e.name as exam_name, s.name as subject_name, c.name as classification_name,
@@ -714,13 +789,15 @@ export const createTestPaper = async (req, res) => {
        LEFT JOIN lms_test_classifications c ON p.classification_id = c.id
        LEFT JOIN batches b ON p.batch_id = b.ID
        WHERE p.id = ?`,
-      [result.insertId]
+      [insertId]
     );
 
     return res.json({
       success: true,
+      id: insertId,
+      test_id: insertId,
       message: `Test "${title.trim()}" created successfully and ${status === "Published" ? "is now visible on test website" : "saved as draft"}.`,
-      test: newTest[0],
+      test: newTest[0] || { id: insertId, title: title.trim(), total_questions: 0 },
     });
   } catch (error) {
     console.error("Error in createTestPaper:", error);
@@ -742,6 +819,10 @@ export const updateTestPaper = async (req, res) => {
       classification_id,
       batch_id,
       batch_name,
+      fee,
+      coordinator,
+      start_date,
+      end_date,
       paper_format,
       paper_scope,
       year,
@@ -775,51 +856,111 @@ export const updateTestPaper = async (req, res) => {
       if (subRows.length > 0) resolvedSubjectId = subRows[0].id;
     }
 
-    await pool.query(
-      `UPDATE lms_test_papers SET
-        title = ?,
-        exam_id = COALESCE(?, exam_id),
-        subject_id = COALESCE(?, subject_id),
-        classification_id = COALESCE(?, classification_id),
-        batch_id = ?,
-        batch_name = ?,
-        paper_format = COALESCE(?, paper_format),
-        paper_scope = COALESCE(?, paper_scope),
-        year = COALESCE(?, year),
-        total_questions = COALESCE(?, total_questions),
-        duration_minutes = COALESCE(?, duration_minutes),
-        total_marks = COALESCE(?, total_marks),
-        passing_marks = COALESCE(?, passing_marks),
-        negative_marking = COALESCE(?, negative_marking),
-        difficulty = COALESCE(?, difficulty),
-        file_url = ?,
-        test_url = ?,
-        description = ?,
-        status = COALESCE(?, status)
-      WHERE id = ?`,
-      [
-        title.trim(),
-        resolvedExamId,
-        resolvedSubjectId,
-        classification_id ? Number(classification_id) : null,
-        batch_id ? Number(batch_id) : null,
-        batch_name?.trim() || "All Batches",
-        paper_format,
-        paper_scope,
-        year ? Number(year) : null,
-        total_questions ? Number(total_questions) : null,
-        duration_minutes ? Number(duration_minutes) : null,
-        total_marks ? Number(total_marks) : null,
-        passing_marks ? Number(passing_marks) : null,
-        negative_marking !== undefined ? Number(negative_marking) : null,
-        difficulty,
-        file_url?.trim() || null,
-        test_url?.trim() || null,
-        description?.trim() || null,
-        status,
-        id,
-      ]
-    );
+    try {
+      await pool.query(
+        `UPDATE lms_test_papers SET
+          title = ?,
+          fee = COALESCE(?, fee),
+          coordinator = COALESCE(?, coordinator),
+          start_date = COALESCE(?, start_date),
+          end_date = COALESCE(?, end_date),
+          exam_id = COALESCE(?, exam_id),
+          subject_id = COALESCE(?, subject_id),
+          classification_id = COALESCE(?, classification_id),
+          batch_id = ?,
+          batch_name = ?,
+          paper_format = COALESCE(?, paper_format),
+          paper_scope = COALESCE(?, paper_scope),
+          year = COALESCE(?, year),
+          total_questions = COALESCE(?, total_questions),
+          duration_minutes = COALESCE(?, duration_minutes),
+          total_marks = COALESCE(?, total_marks),
+          passing_marks = COALESCE(?, passing_marks),
+          negative_marking = COALESCE(?, negative_marking),
+          difficulty = COALESCE(?, difficulty),
+          file_url = ?,
+          test_url = ?,
+          description = ?,
+          status = COALESCE(?, status)
+        WHERE id = ?`,
+        [
+          title.trim(),
+          fee !== undefined ? Number(fee) : null,
+          coordinator || null,
+          start_date || null,
+          end_date || null,
+          resolvedExamId,
+          resolvedSubjectId,
+          classification_id ? Number(classification_id) : null,
+          batch_id ? Number(batch_id) : null,
+          batch_name?.trim() || "All Batches",
+          paper_format,
+          paper_scope,
+          year ? Number(year) : null,
+          total_questions ? Number(total_questions) : null,
+          duration_minutes ? Number(duration_minutes) : null,
+          total_marks ? Number(total_marks) : null,
+          passing_marks ? Number(passing_marks) : null,
+          negative_marking !== undefined ? Number(negative_marking) : null,
+          difficulty,
+          file_url?.trim() || null,
+          test_url?.trim() || null,
+          description?.trim() || null,
+          status,
+          id,
+        ]
+      );
+    } catch (updateErr) {
+      if (updateErr.code === "ER_BAD_FIELD_ERROR" || updateErr.message?.includes("fee") || updateErr.message?.includes("coordinator")) {
+        await pool.query(
+          `UPDATE lms_test_papers SET
+            title = ?,
+            exam_id = COALESCE(?, exam_id),
+            subject_id = COALESCE(?, subject_id),
+            classification_id = COALESCE(?, classification_id),
+            batch_id = ?,
+            batch_name = ?,
+            paper_format = COALESCE(?, paper_format),
+            paper_scope = COALESCE(?, paper_scope),
+            year = COALESCE(?, year),
+            total_questions = COALESCE(?, total_questions),
+            duration_minutes = COALESCE(?, duration_minutes),
+            total_marks = COALESCE(?, total_marks),
+            passing_marks = COALESCE(?, passing_marks),
+            negative_marking = COALESCE(?, negative_marking),
+            difficulty = COALESCE(?, difficulty),
+            file_url = ?,
+            test_url = ?,
+            description = ?,
+            status = COALESCE(?, status)
+          WHERE id = ?`,
+          [
+            title.trim(),
+            resolvedExamId,
+            resolvedSubjectId,
+            classification_id ? Number(classification_id) : null,
+            batch_id ? Number(batch_id) : null,
+            batch_name?.trim() || "All Batches",
+            paper_format,
+            paper_scope,
+            year ? Number(year) : null,
+            total_questions ? Number(total_questions) : null,
+            duration_minutes ? Number(duration_minutes) : null,
+            total_marks ? Number(total_marks) : null,
+            passing_marks ? Number(passing_marks) : null,
+            negative_marking !== undefined ? Number(negative_marking) : null,
+            difficulty,
+            file_url?.trim() || null,
+            test_url?.trim() || null,
+            description?.trim() || null,
+            status,
+            id,
+          ]
+        );
+      } else {
+        throw updateErr;
+      }
+    }
 
     const [updated] = await pool.query(
       `SELECT p.*, e.name as exam_name, s.name as subject_name, c.name as classification_name,
@@ -918,19 +1059,37 @@ export const batchTestPaperActions = async (req, res) => {
 // 9. TEST SERIES: QUESTION BANK & STUDENT REPORTS
 // ==========================================
 
+// Resequence questions for a specific test sequentially (1, 2, 3...)
+export const resequenceTestQuestions = async (testId) => {
+  if (!testId) return;
+  const [rows] = await pool.query(
+    "SELECT id FROM lms_test_questions WHERE test_id = ? ORDER BY question_number ASC, id ASC",
+    [testId]
+  );
+  for (let i = 0; i < rows.length; i++) {
+    await pool.query(
+      "UPDATE lms_test_questions SET question_number = ? WHERE id = ?",
+      [i + 1.0, rows[i].id]
+    );
+  }
+  await pool.query(
+    "UPDATE lms_test_papers SET total_questions = ? WHERE id = ?",
+    [rows.length, testId]
+  );
+};
+
 // GET /api/test-series/tests/:id/questions (Fetch Question Bank for a specific test)
 export const getTestQuestions = async (req, res) => {
   try {
     await ensureTestSeriesTables();
-    let testId = req.params.id || req.query.test_id;
-
-    // If no testId specified, pick the first published or available test
-    if (!testId || testId === "all") {
-      const [first] = await pool.query("SELECT id FROM lms_test_papers ORDER BY id ASC LIMIT 1");
-      if (first.length > 0) testId = first[0].id;
+    let rawId = req.params.id || req.query.test_id;
+    if (rawId === "undefined" || rawId === "null" || rawId === "all") {
+      rawId = null;
     }
+    const testId = Number(rawId);
 
-    if (!testId) {
+    // If no valid testId is specified, do NOT fall back to any other test series! Return empty state immediately.
+    if (!rawId || isNaN(testId) || testId <= 0) {
       return res.json({
         success: true,
         test: null,
@@ -968,36 +1127,31 @@ export const getTestQuestions = async (req, res) => {
       params.push(term, term);
     }
 
-    let [questions] = await pool.query(
-      `SELECT id, test_id, question_number, question_text, option_a, option_b, option_c, option_d,
-              correct_answer, explanation, marks, negative_marks, status, created_at, updated_at
-       FROM lms_test_questions
-       WHERE ${whereClauses.join(" AND ")}
-       ORDER BY question_number DESC, id DESC`,
-      params
-    );
-
-    // If test has no questions yet, seed starter questions matching design & aptitude syllabus
-    if (questions.length === 0 && (!search || search.trim() === "") && (!status || status === "all")) {
-      await pool.query(`
-        INSERT INTO lms_test_questions (test_id, question_number, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, marks, negative_marks, status) VALUES
-        (?, 100.0, 'With reference to the Indian Architecture and Cultural Heritage Portal 2.0, consider the following statements:\n1. It is a digital initiative under the Ministry of Culture.\n2. It provides 3D virtual photogrammetry access to UNESCO monuments.\n3. It utilizes blockchain technology for cultural asset provenance verification.\n4. It enables citizen crowdsourcing for documenting indigenous folk arts and crafts.\nWhich of the statements given above are correct?', '1, 2 and 3 only', '1, 2 and 4 only', '2, 3 and 4 only', '1, 3 and 4 only', 'B', '• Statement 1 is correct: The portal is spearheaded by the Ministry of Culture, Government of India.\n• Statement 2 is correct: High-fidelity LiDAR and 3D photogrammetry models of historical monuments are accessible.\n• Statement 3 is incorrect: Blockchain verification is not part of the active public portal architecture.\n• Statement 4 is correct: Citizens and regional crafts guilds can submit verified geo-tagged photo assets of dying art forms.', 2.00, 0.50, 'Active'),
-        (?, 99.0, 'In perspective drawing and spatial perception, what happens to parallel lines receding toward the horizon when viewed from an eye level above the ground plane?', 'They diverge outward as they approach the horizon', 'They converge at a single vanishing point located on the horizon line', 'They remain equidistant and perpendicular to the central viewing axis', 'They reflect symmetrically without vanishing point convergence', 'B', '• Statement 2 is correct: In linear perspective, all horizontal parallel lines receding from the viewer converge at a common vanishing point situated on the horizon (eye-level) line.\n• If lines are parallel to the ground plane, their vanishing point lies precisely on the horizon.', 2.00, 0.50, 'Active'),
-        (?, 98.0, 'Consider the following color harmonies in visual design:\n1. Triadic: Three colors evenly spaced around the color wheel.\n2. Analogous: Colors located directly opposite each other on the color wheel.\n3. Monochromatic: Variations in lightness and saturation of a single hue.\n4. Split-Complementary: A base color plus the two colors adjacent to its complement.\nWhich pairs are accurately defined?', '1, 3 and 4 only', '1 and 2 only', '2, 3 and 4 only', '1, 2, 3 and 4', 'A', '• Statement 2 is incorrect: Colors located directly opposite each other on the color wheel are Complementary, not Analogous. Analogous colors sit adjacent to each other on the wheel.\n• Statements 1, 3, and 4 are textbook design definitions.', 2.00, 0.50, 'Active'),
-        (?, 97.0, 'Which printing process utilizes a stencil mesh fabric supported by a frame to transfer ink onto porous substrates like cotton fabric, handmade paper, and acrylic sheets?', 'Lithography', 'Rotogravure intaglio printing', 'Serigraphy (Screen Printing)', 'Letterpress relief printing', 'C', '• Serigraphy (Screen printing) forces ink through a stenciled mesh fabric onto the substrate below.\n• Widely used in Indian textiles, poster design, and fine arts printmaking.', 2.00, 0.50, 'Active'),
-        (?, 96.0, 'The Golden Ratio (Phi ≈ 1.618) is frequently observed in classic architectural monuments and natural geometry. In which of the following structures is the golden proportion prominently utilized?', 'The Parthenon, Athens', 'Sydney Opera House', 'Burj Khalifa, Dubai', 'Guggenheim Museum, Bilbao', 'A', '• The facade of the Parthenon in Athens embodies the golden rectangle proportions in its column heights, pediment width, and frieze dimensions.\n• Recognized since ancient Greece as the benchmark of aesthetic visual harmony.', 2.00, 0.50, 'Active'),
-        (?, 95.0, 'In human ergonomics and user-centered industrial design, what does the term \"Affordance\" (formulated by Donald Norman) signify?', 'The commercial production cost of manufacturing a component', 'The perceptual properties of an object that indicate how it should be operated or interacted with', 'The structural tensile strength of composite polymers under load', 'The ecological recyclability percentage of a consumer product', 'B', '• Affordance refers to the relationship between an object and a person that communicates how the object can be used (e.g., a flat plate on a door affords pushing; a handle affords pulling).', 2.00, 0.50, 'Active');
-      `, [testId, testId, testId, testId, testId, testId]);
-
-      const [freshQuestions] = await pool.query(
+    let questions = [];
+    try {
+      const [rows] = await pool.query(
         `SELECT id, test_id, question_number, question_text, option_a, option_b, option_c, option_d,
-                correct_answer, explanation, marks, negative_marks, status, created_at, updated_at
+                correct_answer, explanation, marks, negative_marks, status,
+                COALESCE(question_type, 'single') AS question_type,
+                COALESCE(difficulty, 'Medium') AS difficulty,
+                created_at, updated_at
          FROM lms_test_questions
          WHERE ${whereClauses.join(" AND ")}
-         ORDER BY question_number DESC, id DESC`,
+         ORDER BY question_number ASC, id ASC`,
         params
       );
-      questions = freshQuestions;
+      questions = rows;
+    } catch (e) {
+      const [rows] = await pool.query(
+        `SELECT id, test_id, question_number, question_text, option_a, option_b, option_c, option_d,
+                correct_answer, explanation, marks, negative_marks, status,
+                'single' AS question_type, 'Medium' AS difficulty, created_at, updated_at
+         FROM lms_test_questions
+         WHERE ${whereClauses.join(" AND ")}
+         ORDER BY question_number ASC, id ASC`,
+        params
+      );
+      questions = rows;
     }
 
     // 3. Compute stats matching Screenshot 2
@@ -1012,13 +1166,20 @@ export const getTestQuestions = async (req, res) => {
       [testId]
     );
 
+    // Enrich questions with dynamic serial_number and numeric question_number
+    const enrichedQuestions = questions.map((q, idx) => ({
+      ...q,
+      serial_number: idx + 1,
+      question_number: Number(q.question_number || (idx + 1)),
+    }));
+
     return res.json({
       success: true,
       test,
-      questions,
+      questions: enrichedQuestions,
       stats: {
-        totalQuestions: Number(statsRow?.totalQuestions || questions.length),
-        activeQuestions: Number(statsRow?.activeQuestions || questions.length),
+        totalQuestions: Number(statsRow?.totalQuestions || enrichedQuestions.length),
+        activeQuestions: Number(statsRow?.activeQuestions || enrichedQuestions.length),
         inactiveQuestions: Number(statsRow?.inactiveQuestions || 0),
         archiveQuestions: Number(statsRow?.archiveQuestions || 0),
       },
@@ -1050,44 +1211,74 @@ export const createTestQuestion = async (req, res) => {
       marks,
       negative_marks,
       status,
+      question_type,
+      difficulty,
     } = req.body || {};
 
     if (!question_text || !question_text.trim()) {
-      return res.status(400).json({ success: false, message: "Question text is required" });
+      return res.status(400).json({ success: false, message: "Question statement is required" });
     }
 
     // Auto-calculate question number if omitted
     let qNum = question_number !== undefined && question_number !== "" ? Number(question_number) : null;
     if (qNum === null || isNaN(qNum)) {
-      const [[maxQ]] = await pool.query("SELECT MAX(question_number) as max_num FROM lms_test_questions WHERE test_id = ?", [testId]);
-      qNum = Number(maxQ?.max_num || 0) + 1.0;
+      const [[cnt]] = await pool.query("SELECT COUNT(*) as count FROM lms_test_questions WHERE test_id = ?", [testId]);
+      qNum = Number(cnt?.count || 0) + 1.0;
     }
 
-    const [result] = await pool.query(
-      `INSERT INTO lms_test_questions
-       (test_id, question_number, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, marks, negative_marks, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        testId,
-        qNum,
-        question_text.trim(),
-        option_a ? option_a.trim() : null,
-        option_b ? option_b.trim() : null,
-        option_c ? option_c.trim() : null,
-        option_d ? option_d.trim() : null,
-        (correct_answer || "B").toUpperCase().trim(),
-        explanation ? explanation.trim() : null,
-        marks !== undefined ? Number(marks) : 2.00,
-        negative_marks !== undefined ? Number(negative_marks) : 0.50,
-        status || "Active",
-      ]
-    );
+    const qType = question_type || "single";
+    const qDiff = difficulty || "Medium";
+    const ansVal = correct_answer !== undefined && correct_answer !== null ? String(correct_answer).trim() : (qType === "true_false" ? "True" : "A");
 
-    // Update total_questions in parent test paper
-    await pool.query(
-      "UPDATE lms_test_papers SET total_questions = (SELECT COUNT(*) FROM lms_test_questions WHERE test_id = ?) WHERE id = ?",
-      [testId, testId]
-    );
+    let result;
+    try {
+      const [resIns] = await pool.query(
+        `INSERT INTO lms_test_questions
+         (test_id, question_number, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, marks, negative_marks, status, question_type, difficulty)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          testId,
+          qNum,
+          question_text.trim(),
+          option_a ? option_a.trim() : null,
+          option_b ? option_b.trim() : null,
+          option_c ? option_c.trim() : null,
+          option_d ? option_d.trim() : null,
+          ansVal,
+          explanation ? explanation.trim() : null,
+          marks !== undefined ? Number(marks) : 2.00,
+          negative_marks !== undefined ? Number(negative_marks) : 0.50,
+          status || "Active",
+          qType,
+          qDiff,
+        ]
+      );
+      result = resIns;
+    } catch (e) {
+      const [resIns] = await pool.query(
+        `INSERT INTO lms_test_questions
+         (test_id, question_number, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, marks, negative_marks, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          testId,
+          qNum,
+          question_text.trim(),
+          option_a ? option_a.trim() : null,
+          option_b ? option_b.trim() : null,
+          option_c ? option_c.trim() : null,
+          option_d ? option_d.trim() : null,
+          ansVal,
+          explanation ? explanation.trim() : null,
+          marks !== undefined ? Number(marks) : 2.00,
+          negative_marks !== undefined ? Number(negative_marks) : 0.50,
+          status || "Active",
+        ]
+      );
+      result = resIns;
+    }
+
+    // Resequence questions sequentially to guarantee 1..N order without gaps
+    await resequenceTestQuestions(testId);
 
     return res.status(201).json({
       success: true,
@@ -1117,6 +1308,8 @@ export const updateTestQuestion = async (req, res) => {
       marks,
       negative_marks,
       status,
+      question_type,
+      difficulty,
     } = req.body || {};
 
     const [existing] = await pool.query("SELECT id, test_id FROM lms_test_questions WHERE id = ?", [id]);
@@ -1124,39 +1317,301 @@ export const updateTestQuestion = async (req, res) => {
       return res.status(404).json({ success: false, message: "Question not found" });
     }
 
-    await pool.query(
-      `UPDATE lms_test_questions
-       SET question_number = COALESCE(?, question_number),
-           question_text = COALESCE(?, question_text),
-           option_a = ?,
-           option_b = ?,
-           option_c = ?,
-           option_d = ?,
-           correct_answer = COALESCE(?, correct_answer),
-           explanation = ?,
-           marks = COALESCE(?, marks),
-           negative_marks = COALESCE(?, negative_marks),
-           status = COALESCE(?, status)
-       WHERE id = ?`,
-      [
-        question_number !== undefined ? Number(question_number) : null,
-        question_text ? question_text.trim() : null,
-        option_a !== undefined ? option_a : null,
-        option_b !== undefined ? option_b : null,
-        option_c !== undefined ? option_c : null,
-        option_d !== undefined ? option_d : null,
-        correct_answer ? correct_answer.toUpperCase().trim() : null,
-        explanation !== undefined ? explanation : null,
-        marks !== undefined ? Number(marks) : null,
-        negative_marks !== undefined ? Number(negative_marks) : null,
-        status || null,
-        id,
-      ]
-    );
+    const ansVal = correct_answer !== undefined && correct_answer !== null ? String(correct_answer).trim() : null;
+
+    try {
+      await pool.query(
+        `UPDATE lms_test_questions
+         SET question_number = COALESCE(?, question_number),
+             question_text = COALESCE(?, question_text),
+             option_a = ?,
+             option_b = ?,
+             option_c = ?,
+             option_d = ?,
+             correct_answer = COALESCE(?, correct_answer),
+             explanation = ?,
+             marks = COALESCE(?, marks),
+             negative_marks = COALESCE(?, negative_marks),
+             status = COALESCE(?, status),
+             question_type = COALESCE(?, question_type),
+             difficulty = COALESCE(?, difficulty)
+         WHERE id = ?`,
+        [
+          question_number !== undefined ? Number(question_number) : null,
+          question_text ? question_text.trim() : null,
+          option_a !== undefined ? option_a : null,
+          option_b !== undefined ? option_b : null,
+          option_c !== undefined ? option_c : null,
+          option_d !== undefined ? option_d : null,
+          ansVal,
+          explanation !== undefined ? explanation : null,
+          marks !== undefined ? Number(marks) : null,
+          negative_marks !== undefined ? Number(negative_marks) : null,
+          status || null,
+          question_type || null,
+          difficulty || null,
+          id,
+        ]
+      );
+    } catch (e) {
+      await pool.query(
+        `UPDATE lms_test_questions
+         SET question_number = COALESCE(?, question_number),
+             question_text = COALESCE(?, question_text),
+             option_a = ?,
+             option_b = ?,
+             option_c = ?,
+             option_d = ?,
+             correct_answer = COALESCE(?, correct_answer),
+             explanation = ?,
+             marks = COALESCE(?, marks),
+             negative_marks = COALESCE(?, negative_marks),
+             status = COALESCE(?, status)
+         WHERE id = ?`,
+        [
+          question_number !== undefined ? Number(question_number) : null,
+          question_text ? question_text.trim() : null,
+          option_a !== undefined ? option_a : null,
+          option_b !== undefined ? option_b : null,
+          option_c !== undefined ? option_c : null,
+          option_d !== undefined ? option_d : null,
+          ansVal,
+          explanation !== undefined ? explanation : null,
+          marks !== undefined ? Number(marks) : null,
+          negative_marks !== undefined ? Number(negative_marks) : null,
+          status || null,
+          id,
+        ]
+      );
+    }
 
     return res.json({ success: true, message: "Question updated successfully!" });
   } catch (error) {
     console.error("Error in updateTestQuestion:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// GET /api/test-series/question-bank/available (Fetch Available Questions from All Tests)
+export const getAvailableQuestionBank = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const currentTestId = req.query.current_test_id ? Number(req.query.current_test_id) : null;
+    const search = req.query.search ? req.query.search.trim() : "";
+    const question_type = req.query.question_type || "all";
+    const difficulty = req.query.difficulty || "all";
+
+    // Fetch questions from bank
+    let whereClauses = [];
+    let params = [];
+
+    if (search) {
+      whereClauses.push("(q.question_text LIKE ? OR q.explanation LIKE ?)");
+      params.push(`%${search}%`, `%${search}%`);
+    }
+
+    if (question_type && question_type !== "all") {
+      whereClauses.push("COALESCE(q.question_type, 'single') = ?");
+      params.push(question_type);
+    }
+
+    if (difficulty && difficulty !== "all") {
+      whereClauses.push("COALESCE(q.difficulty, 'Medium') = ?");
+      params.push(difficulty);
+    }
+
+    let query = `
+      SELECT q.id, q.test_id, q.question_number, q.question_text, q.option_a, q.option_b, q.option_c, q.option_d,
+             q.correct_answer, q.explanation, q.marks, q.negative_marks, q.status,
+             COALESCE(q.question_type, 'single') AS question_type,
+             COALESCE(q.difficulty, 'Medium') AS difficulty,
+             p.title AS source_test_title
+      FROM lms_test_questions q
+      LEFT JOIN lms_test_papers p ON p.id = q.test_id
+    `;
+
+    if (whereClauses.length > 0) {
+      query += ` WHERE ${whereClauses.join(" AND ")}`;
+    }
+    query += ` ORDER BY q.id DESC LIMIT 300`;
+
+    let rows = [];
+    try {
+      const [resRows] = await pool.query(query, params);
+      rows = resRows;
+    } catch (qErr) {
+      const [resRows] = await pool.query(`
+        SELECT q.id, q.test_id, q.question_number, q.question_text, q.option_a, q.option_b, q.option_c, q.option_d,
+               q.correct_answer, q.explanation, q.marks, q.negative_marks, q.status,
+               'single' AS question_type, 'Medium' AS difficulty,
+               p.title AS source_test_title
+        FROM lms_test_questions q
+        LEFT JOIN lms_test_papers p ON p.id = q.test_id
+        ORDER BY q.id DESC LIMIT 300
+      `);
+      rows = resRows;
+    }
+
+    // Only mark as already_in_test if the question is actually linked to the currently selected test series
+    const enriched = rows.map((q) => {
+      const isLinkedToCurrentTest = Boolean(currentTestId && Number(q.test_id) === Number(currentTestId));
+      return {
+        ...q,
+        already_in_test: isLinkedToCurrentTest,
+      };
+    });
+
+    return res.json({
+      success: true,
+      questions: enriched,
+    });
+  } catch (error) {
+    console.error("Error in getAvailableQuestionBank:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/test-series/tests/:id/questions/import (Batch Import Questions into Current Test)
+export const importTestQuestions = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const testId = Number(req.params.id);
+    if (!testId) {
+      return res.status(400).json({ success: false, message: "Valid Test ID is required" });
+    }
+
+    const { question_ids } = req.body || {};
+    if (!Array.isArray(question_ids) || question_ids.length === 0) {
+      return res.status(400).json({ success: false, message: "Please select at least one question to import" });
+    }
+
+    // 1. Fetch current question IDs and existing text fingerprints for this test
+    const [currentQuestions] = await pool.query(
+      "SELECT id, LOWER(TRIM(question_text)) as qtext FROM lms_test_questions WHERE test_id = ?",
+      [testId]
+    );
+    const existingIds = new Set(currentQuestions.map((r) => Number(r.id)));
+
+    // 2. Fetch selected questions to copy
+    const placeholders = question_ids.map(() => "?").join(",");
+    let sourceRows = [];
+    try {
+      const [rows] = await pool.query(
+        `SELECT id, test_id, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, marks, negative_marks,
+                COALESCE(question_type, 'single') AS question_type,
+                COALESCE(difficulty, 'Medium') AS difficulty
+         FROM lms_test_questions
+         WHERE id IN (${placeholders})`,
+        question_ids
+      );
+      sourceRows = rows;
+    } catch (e) {
+      const [rows] = await pool.query(
+        `SELECT id, test_id, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, marks, negative_marks,
+                'single' AS question_type, 'Medium' AS difficulty
+         FROM lms_test_questions
+         WHERE id IN (${placeholders})`,
+        question_ids
+      );
+      sourceRows = rows;
+    }
+
+    // 3. Find current question count
+    const [[cnt]] = await pool.query(
+      "SELECT COUNT(*) as count FROM lms_test_questions WHERE test_id = ?",
+      [testId]
+    );
+    let nextNum = Number(cnt?.count || 0);
+
+    let insertedCount = 0;
+    for (const q of sourceRows) {
+      // Do not re-import questions that already belong to this test series
+      if (Number(q.test_id) === Number(testId) || existingIds.has(Number(q.id))) {
+        continue;
+      }
+      nextNum += 1.0;
+
+      try {
+        await pool.query(
+          `INSERT INTO lms_test_questions
+           (test_id, question_number, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, marks, negative_marks, status, question_type, difficulty)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', ?, ?)`,
+          [
+            testId,
+            nextNum,
+            q.question_text,
+            q.option_a,
+            q.option_b,
+            q.option_c,
+            q.option_d,
+            q.correct_answer,
+            q.explanation,
+            q.marks || 2.00,
+            q.negative_marks || 0.50,
+            q.question_type || "single",
+            q.difficulty || "Medium",
+          ]
+        );
+      } catch (insErr) {
+        await pool.query(
+          `INSERT INTO lms_test_questions
+           (test_id, question_number, question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, marks, negative_marks, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')`,
+          [
+            testId,
+            nextNum,
+            q.question_text,
+            q.option_a,
+            q.option_b,
+            q.option_c,
+            q.option_d,
+            q.correct_answer,
+            q.explanation,
+            q.marks || 2.00,
+            q.negative_marks || 0.50,
+          ]
+        );
+      }
+      insertedCount++;
+    }
+
+    // Resequence questions sequentially and update total_questions on parent test
+    await resequenceTestQuestions(testId);
+
+    return res.json({
+      success: true,
+      count: insertedCount,
+      message: `Successfully added ${insertedCount} question(s) to this test series.`,
+    });
+  } catch (error) {
+    console.error("Error in importTestQuestions:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/test-series/tests/:id/questions/reorder (Reorder Questions within Test)
+export const reorderTestQuestions = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const testId = Number(req.params.id);
+    const { ordered_ids } = req.body || {};
+
+    if (!Array.isArray(ordered_ids) || ordered_ids.length === 0) {
+      return res.status(400).json({ success: false, message: "Invalid ordered IDs array" });
+    }
+
+    for (let i = 0; i < ordered_ids.length; i++) {
+      const qId = Number(ordered_ids[i]);
+      const newNum = i + 1.0;
+      await pool.query(
+        "UPDATE lms_test_questions SET question_number = ? WHERE id = ? AND test_id = ?",
+        [newNum, qId, testId]
+      );
+    }
+
+    return res.json({ success: true, message: "Questions reordered successfully" });
+  } catch (error) {
+    console.error("Error in reorderTestQuestions:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -1174,11 +1629,8 @@ export const deleteTestQuestion = async (req, res) => {
     const testId = existing[0].test_id;
     await pool.query("DELETE FROM lms_test_questions WHERE id = ?", [id]);
 
-    // Recalculate count on parent test paper
-    await pool.query(
-      "UPDATE lms_test_papers SET total_questions = (SELECT COUNT(*) FROM lms_test_questions WHERE test_id = ?) WHERE id = ?",
-      [testId, testId]
-    );
+    // Resequence remaining questions sequentially to 1..N and update parent total_questions
+    await resequenceTestQuestions(testId);
 
     return res.json({ success: true, message: "Question deleted from Question Bank." });
   } catch (error) {
@@ -1243,7 +1695,7 @@ export const getTestReports = async (req, res) => {
 
     // 2. Fetch attempts
     const { search, status } = req.query || {};
-    let whereClauses = ["test_id = ?"];
+    let whereClauses = ["test_id = ?", "(is_hidden = 0 OR is_hidden IS NULL)"];
     let params = [testId];
 
     if (status && status !== "all") {

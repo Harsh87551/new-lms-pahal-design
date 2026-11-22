@@ -158,17 +158,33 @@ export const ScholarshipTestPage = () => {
   };
 
   // 1. Fetch Applicants
-  const fetchApplicants = useCallback(async (isManual = false) => {
+  const fetchApplicants = useCallback(async (isManual = false, overrideFilters = null) => {
     if (isManual) setRefreshing(true);
     else setLoading(true);
 
     try {
+      const searchVal = overrideFilters && overrideFilters.search !== undefined
+        ? overrideFilters.search
+        : (debouncedSearch.trim() || undefined);
+      const statusVal = overrideFilters && overrideFilters.status !== undefined
+        ? overrideFilters.status
+        : (statusFilter !== "all" ? statusFilter : undefined);
+      const slabVal = overrideFilters && overrideFilters.slab !== undefined
+        ? overrideFilters.slab
+        : (slabFilter !== "all" ? slabFilter : undefined);
+      const courseVal = overrideFilters && overrideFilters.course !== undefined
+        ? overrideFilters.course
+        : (courseFilter !== "all" ? courseFilter : undefined);
+      const examVal = overrideFilters && overrideFilters.exam_id !== undefined
+        ? overrideFilters.exam_id
+        : (examFilter !== "all" ? examFilter : undefined);
+
       const res = await lmsAPI.getScholarshipApplicants({
-        search: debouncedSearch.trim() || undefined,
-        status: statusFilter !== "all" ? statusFilter : undefined,
-        slab: slabFilter !== "all" ? slabFilter : undefined,
-        course: courseFilter !== "all" ? courseFilter : undefined,
-        exam_id: examFilter !== "all" ? examFilter : undefined,
+        search: searchVal,
+        status: statusVal,
+        slab: slabVal,
+        course: courseVal,
+        exam_id: examVal,
       });
 
       if (res.data?.success && Array.isArray(res.data.applicants)) {
@@ -188,6 +204,24 @@ export const ScholarshipTestPage = () => {
       setRefreshing(false);
     }
   }, [debouncedSearch, statusFilter, slabFilter, courseFilter, examFilter]);
+
+  const handleResetFilters = async () => {
+    setSearch("");
+    setStatusFilter("all");
+    setSlabFilter("all");
+    setCourseFilter("all");
+    setExamFilter("all");
+    setSortBy("id-desc");
+    setSelectedIds([]);
+    setCurrentPage(1);
+    await fetchApplicants(true, {
+      search: undefined,
+      status: undefined,
+      slab: undefined,
+      course: undefined,
+      exam_id: undefined,
+    });
+  };
 
   // 2. Fetch Exams & Slabs
   const fetchMetadata = useCallback(async () => {
@@ -935,8 +969,8 @@ export const ScholarshipTestPage = () => {
                 <button
                   type="button"
                   className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
-                  onClick={() => fetchApplicants(true)}
-                  title="Refresh applicants"
+                  onClick={handleResetFilters}
+                  title="Refresh applicants & reset all filters"
                 >
                   <RotateCw size={16} />
                 </button>
@@ -1063,13 +1097,7 @@ export const ScholarshipTestPage = () => {
                               <button
                                 type="button"
                                 className="cv-btn-reset-filters"
-                                onClick={() => {
-                                  setSearch("");
-                                  setStatusFilter("all");
-                                  setSlabFilter("all");
-                                  setCourseFilter("all");
-                                  setExamFilter("all");
-                                }}
+                                onClick={handleResetFilters}
                               >
                                 <RotateCw size={13} />
                                 <span>Reset All Filters</span>

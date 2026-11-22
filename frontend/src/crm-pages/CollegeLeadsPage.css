@@ -3,7 +3,7 @@
 .college-lead-container {
   padding: 15px 20px;
   background: #ffffff;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
 /* Date Range Filter Box matching Screenshot */
@@ -47,7 +47,7 @@
   border-radius: 4px;
   outline: none;
   background: #ffffff;
-  box-shadow: inset 0 1px 1px rgba(0,0,0,0.075);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.075);
   transition: border-color 0.15s ease-in-out;
 }
 
@@ -63,13 +63,13 @@
   border-radius: 4px;
   padding: 0 16px;
   height: 34px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.15), 0 1px 1px rgba(0,0,0,0.075);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 1px rgba(0, 0, 0, 0.075);
   transition: all 0.15s ease;
 }
 
@@ -77,6 +77,28 @@
   background-color: #3071a9;
   background-image: linear-gradient(to bottom, #3276b1 0%, #285e8e 100%);
   border-color: #1d4568;
+}
+
+.btn-college-reset {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 0 14px;
+  height: 34px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.btn-college-reset:hover {
+  background-color: #e2e8f0;
+  color: #1e293b;
+  border-color: #94a3b8;
 }
 
 /* Top Count & Pagination Bar matching screenshot */
@@ -89,7 +111,7 @@
 }
 
 .college-all-records {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #222222;
   white-space: nowrap;
@@ -126,7 +148,8 @@
 }
 
 .college-page-btn.active {
-  background-color: #000080; /* Dark Navy Blue active box matching screenshot */
+  background-color: #000080;
+  /* Dark Navy Blue active box matching screenshot */
   color: #ffffff;
   border-color: #000080;
   font-weight: 700;
@@ -193,7 +216,7 @@
   color: #222222;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
   margin-left: 10px;
 }
 
@@ -211,7 +234,8 @@
 }
 
 .exact-college-table thead tr {
-  background-color: #bebebe; /* Solid grey header matching screenshot */
+  background-color: #bebebe;
+  /* Solid grey header matching screenshot */
   height: 36px;
 }
 
@@ -265,7 +289,8 @@
 .btn-edit-college-id {
   background: transparent;
   border: none;
-  color: #17a2b8; /* Cyan/Teal pencil icon matching screenshot */
+  color: #17a2b8;
+  /* Cyan/Teal pencil icon matching screenshot */
   cursor: pointer;
   padding: 2px 4px;
   display: inline-flex;
@@ -355,7 +380,7 @@
 .college-modal-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
   color: #000000;
 }
 
@@ -430,11 +455,11 @@
   border: 1px solid #002244;
   border-radius: 2px;
   padding: 5px 18px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 
 .btn-update-college-submit:hover {

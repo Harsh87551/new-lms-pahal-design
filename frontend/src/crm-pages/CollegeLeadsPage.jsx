@@ -92,13 +92,17 @@ const CollegeLeadsPage = () => {
         loadMetadata();
     }, []);
     // Fetch dynamic leads from API / Database
-    const fetchLeads = async () => {
+    const fetchLeads = async (overrideParams = null) => {
         setLoading(true);
         try {
+            const startVal = overrideParams && overrideParams.startDate !== undefined ? overrideParams.startDate : startDate;
+            const endVal = overrideParams && overrideParams.endDate !== undefined ? overrideParams.endDate : endDate;
+            const pageVal = overrideParams && overrideParams.page !== undefined ? overrideParams.page : page;
+
             const res = await crmAPI.getCollegeLeads({
-                startDate,
-                endDate,
-                page,
+                startDate: startVal,
+                endDate: endVal,
+                page: pageVal,
                 limit: pageSize,
             });
             if (res.data && res.data.success) {
@@ -136,6 +140,14 @@ const CollegeLeadsPage = () => {
     const handleApplyFilter = () => {
         setPage(1);
         fetchLeads();
+    };
+    const handleResetFilter = () => {
+        const todayStr = getTodayFormatted();
+        setStartDate("01-01-2025");
+        setEndDate(todayStr);
+        setSelectedIds([]);
+        setPage(1);
+        fetchLeads({ startDate: "01-01-2025", endDate: todayStr, page: 1 });
     };
     // Handle select all checkbox in main table
     const toggleSelectAll = (e) => {
@@ -346,6 +358,9 @@ const CollegeLeadsPage = () => {
             </div>
             <button type="button" className="btn-college-apply" onClick={handleApplyFilter}>
               Apply
+            </button>
+            <button type="button" className="btn-college-reset" onClick={handleResetFilter}>
+              Reset
             </button>
           </div>
         </div>

@@ -365,15 +365,31 @@ export const deleteLesson = async (req, res) => {
 // ==========================================
 // 4. LMS STUDY MATERIALS & NOTES
 // ==========================================
+let materialsColumnChecked = false;
+export const ensureMaterialsBatchColumn = async () => {
+  if (materialsColumnChecked) return;
+  try {
+    const [cols] = await pool.query("DESCRIBE lms_materials");
+    const hasBatch = cols.some((c) => c.Field.toLowerCase() === "batch_name");
+    if (!hasBatch) {
+      await pool.query("ALTER TABLE lms_materials ADD COLUMN batch_name VARCHAR(500) NULL DEFAULT NULL AFTER batch_id");
+    }
+    materialsColumnChecked = true;
+  } catch (err) {
+    console.warn("Could not alter lms_materials batch_name column:", err.message);
+  }
+};
+
 export const getMaterials = async (req, res) => {
   try {
-    const { course_id, subject_id, category } = req.query;
+    await ensureMaterialsBatchColumn();
+    const { course_id, subject_id, category, batch_name, batch_id } = req.query;
     let query = `
       SELECT m.*, s.subject_name, c.coursename 
       FROM lms_materials m
       LEFT JOIN lms_subjects s ON m.subject_id = s.id
       LEFT JOIN course c ON m.course_id = c.ID
-      WHERE m.status = 'Published'
+      WHERE (m.status = 'Published' OR m.status IS NULL)
     `;
     const params = [];
     if (course_id) {
@@ -388,10 +404,46 @@ export const getMaterials = async (req, res) => {
       query += " AND m.category = ?";
       params.push(category);
     }
+    if (batch_name && batch_name !== "all" && batch_name !== "All") {
+      query += " AND (m.batch_name LIKE ? OR m.batch_name IS NULL OR m.batch_name = '' OR m.batch_name = 'Open to All' OR m.batch_name = 'All')";
+      params.push(`%${batch_name}%`);
+    } else if (batch_id && batch_id !== "all") {
+      query += " AND (m.batch_id = ? OR m.batch_name LIKE ? OR m.batch_name IS NULL OR m.batch_name = '')";
+      params.push(batch_id, `%${batch_id}%`);
+    }
     query += " ORDER BY m.id DESC";
 
-    const [rows] = await pool.query(query, params);
-    res.json({ success: true, materials: rows });
+    try {
+      const [rows] = await pool.query(query, params);
+      return res.json({ success: true, materials: rows });
+    } catch (queryErr) {
+      if (queryErr.code === "ER_BAD_FIELD_ERROR" || queryErr.message?.includes("batch_name")) {
+        let simpleQuery = `
+          SELECT m.*, s.subject_name, c.coursename 
+          FROM lms_materials m
+          LEFT JOIN lms_subjects s ON m.subject_id = s.id
+          LEFT JOIN course c ON m.course_id = c.ID
+          WHERE (m.status = 'Published' OR m.status IS NULL)
+        `;
+        const simpleParams = [];
+        if (course_id) {
+          simpleQuery += " AND m.course_id = ?";
+          simpleParams.push(course_id);
+        }
+        if (subject_id) {
+          simpleQuery += " AND m.subject_id = ?";
+          simpleParams.push(subject_id);
+        }
+        if (category) {
+          simpleQuery += " AND m.category = ?";
+          simpleParams.push(category);
+        }
+        simpleQuery += " ORDER BY m.id DESC";
+        const [fallbackRows] = await pool.query(simpleQuery, simpleParams);
+        return res.json({ success: true, materials: fallbackRows });
+      }
+      throw queryErr;
+    }
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -399,19 +451,164 @@ export const getMaterials = async (req, res) => {
 
 export const createMaterial = async (req, res) => {
   try {
-    const { title, course_id, subject_id, batch_id, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by } = req.body;
+    await ensureMaterialsBatchColumn();
+    const { title, course_id, subject_id, batch_id, batch_name, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by } = req.body;
     if (!title || !file_url) {
       return res.status(400).json({ success: false, message: "Title and file URL are required." });
     }
 
-    const [result] = await pool.query(
-      `INSERT INTO lms_materials (title, course_id, subject_id, batch_id, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [title, course_id || null, subject_id || null, batch_id || null, category || 'Notes', file_url, file_name || null, file_size || null, file_type || 'pdf', description || null, is_downloadable !== undefined ? is_downloadable : 1, created_by || 'Admin']
-    );
-
-    res.status(201).json({ success: true, message: "Study material added", id: result.insertId });
+    try {
+      const [result] = await pool.query(
+        `INSERT INTO lms_materials (title, course_id, subject_id, batch_id, batch_name, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          title.trim(),
+          course_id || null,
+          subject_id || null,
+          batch_id || null,
+          batch_name || null,
+          category || 'Notes',
+          file_url,
+          file_name || null,
+          file_size || null,
+          file_type || 'pdf',
+          description || null,
+          is_downloadable !== undefined ? is_downloadable : 1,
+          created_by || 'Admin'
+        ]
+      );
+      return res.status(201).json({ success: true, message: "Study material added", id: result.insertId });
+    } catch (insertErr) {
+      if (insertErr.code === "ER_BAD_FIELD_ERROR" || insertErr.message?.includes("batch_name")) {
+        // Fallback without batch_name column if database does not have it
+        const [fallbackResult] = await pool.query(
+          `INSERT INTO lms_materials (title, course_id, subject_id, batch_id, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            title.trim(),
+            course_id || null,
+            subject_id || null,
+            batch_id || null,
+            category || 'Notes',
+            file_url,
+            file_name || null,
+            file_size || null,
+            file_type || 'pdf',
+            description || null,
+            is_downloadable !== undefined ? is_downloadable : 1,
+            created_by || 'Admin'
+          ]
+        );
+        return res.status(201).json({ success: true, message: "Study material added", id: fallbackResult.insertId });
+      }
+      throw insertErr;
+    }
   } catch (error) {
+    console.error("createMaterial error:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateMaterial = async (req, res) => {
+  try {
+    await ensureMaterialsBatchColumn();
+    const { id } = req.params;
+    const {
+      title,
+      course_id,
+      subject_id,
+      batch_id,
+      batch_name,
+      category,
+      file_url,
+      file_name,
+      file_size,
+      file_type,
+      description,
+      is_downloadable,
+      status
+    } = req.body;
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({ success: false, message: "Title is required." });
+    }
+
+    const cleanFileUrl = file_url && file_url.trim() ? file_url.trim() : null;
+
+    try {
+      await pool.query(
+        `UPDATE lms_materials 
+         SET title = ?, 
+             course_id = ?, 
+             subject_id = ?, 
+             batch_id = ?, 
+             batch_name = ?, 
+             category = COALESCE(?, category), 
+             file_url = COALESCE(?, file_url), 
+             file_name = COALESCE(?, file_name), 
+             file_size = COALESCE(?, file_size), 
+             file_type = COALESCE(?, file_type), 
+             description = ?, 
+             is_downloadable = COALESCE(?, is_downloadable),
+             status = COALESCE(?, status)
+         WHERE id = ?`,
+        [
+          title.trim(),
+          course_id || null,
+          subject_id || null,
+          batch_id || null,
+          batch_name !== undefined ? batch_name : null,
+          category || null,
+          cleanFileUrl,
+          file_name || null,
+          file_size || null,
+          file_type || null,
+          description !== undefined ? description : null,
+          is_downloadable !== undefined ? is_downloadable : 1,
+          status || 'Published',
+          id
+        ]
+      );
+      return res.json({ success: true, message: "Study material updated successfully" });
+    } catch (updateErr) {
+      if (updateErr.code === "ER_BAD_FIELD_ERROR" || updateErr.message?.includes("batch_name")) {
+        await pool.query(
+          `UPDATE lms_materials 
+           SET title = ?, 
+               course_id = ?, 
+               subject_id = ?, 
+               batch_id = ?, 
+               category = COALESCE(?, category), 
+               file_url = COALESCE(?, file_url), 
+               file_name = COALESCE(?, file_name), 
+               file_size = COALESCE(?, file_size), 
+               file_type = COALESCE(?, file_type), 
+               description = ?, 
+               is_downloadable = COALESCE(?, is_downloadable),
+               status = COALESCE(?, status)
+           WHERE id = ?`,
+          [
+            title.trim(),
+            course_id || null,
+            subject_id || null,
+            batch_id || null,
+            category || null,
+            cleanFileUrl,
+            file_name || null,
+            file_size || null,
+            file_type || null,
+            description !== undefined ? description : null,
+            is_downloadable !== undefined ? is_downloadable : 1,
+            status || 'Published',
+            id
+          ]
+        );
+        return res.json({ success: true, message: "Study material updated successfully" });
+      }
+      throw updateErr;
+    }
+  } catch (error) {
+    console.error("updateMaterial error:", error);
     res.status(500).json({ success: false, message: error.message });
   }
 };

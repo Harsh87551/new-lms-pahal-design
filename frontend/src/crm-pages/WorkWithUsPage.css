@@ -67,7 +67,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
   transition: background 0.15s ease;
 }
 
@@ -171,7 +171,7 @@
 }
 
 .wwu-records-count {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #333333;
 }
@@ -297,7 +297,7 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .btn-wwu-assign:hover {
@@ -459,7 +459,7 @@
   background: #ffffff;
   border: 1px solid #d2d6de;
   border-radius: 3px;
-  box-shadow: 0 3px 10px rgba(0,0,0,0.15);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
   min-width: 160px;
   z-index: 1000;
   display: flex;
@@ -519,6 +519,7 @@
   from {
     transform: translateX(100%);
   }
+
   to {
     transform: translateX(0);
   }
@@ -600,7 +601,7 @@
 .lead-form-input:focus,
 .lead-form-select:focus {
   border-color: #337ab7;
-  box-shadow: inset 0 1px 1px rgba(0,0,0,.075), 0 0 4px rgba(51,122,183,.5);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .075), 0 0 4px rgba(51, 122, 183, .5);
 }
 
 .lead-form-textarea {
@@ -620,7 +621,7 @@
 
 .lead-form-textarea:focus {
   border-color: #337ab7;
-  box-shadow: inset 0 1px 1px rgba(0,0,0,.075), 0 0 4px rgba(51,122,183,.5);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .075), 0 0 4px rgba(51, 122, 183, .5);
 }
 
 .btn-drawer-save {
@@ -674,4 +675,3 @@
   font-weight: 400;
   margin-top: 2px;
 }
-

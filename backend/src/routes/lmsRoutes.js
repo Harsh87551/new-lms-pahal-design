@@ -11,6 +11,7 @@ import {
   deleteLesson,
   getMaterials,
   createMaterial,
+  updateMaterial,
   deleteMaterial,
   getAssignments,
   createAssignment,
@@ -54,6 +55,9 @@ import {
   updateTestQuestion,
   deleteTestQuestion,
   toggleTestQuestionStatus,
+  getAvailableQuestionBank,
+  importTestQuestions,
+  reorderTestQuestions,
   getTestReports,
   createTestReport,
   deleteTestReport,
@@ -96,6 +100,7 @@ router.delete("/lms/lessons/:id", deleteLesson);
 // Materials & Resources
 router.get("/lms/materials", getMaterials);
 router.post("/lms/materials", createMaterial);
+router.put("/lms/materials/:id", updateMaterial);
 router.delete("/lms/materials/:id", deleteMaterial);
 
 // Assignments & Homework
@@ -132,6 +137,9 @@ router.patch("/test-series/tests/:id/status", toggleTestPaperStatus);
 router.post("/test-series/tests/bulk", batchTestPaperActions);
 
 // Test Series Question Bank
+router.get("/test-series/question-bank/available", getAvailableQuestionBank);
+router.post("/test-series/tests/:id/questions/import", importTestQuestions);
+router.post("/test-series/tests/:id/questions/reorder", reorderTestQuestions);
 router.get("/test-series/tests/:id/questions", getTestQuestions);
 router.post("/test-series/tests/:id/questions", createTestQuestion);
 router.get("/test-series/questions", getTestQuestions);
@@ -157,6 +165,9 @@ router.put("/lms/test-series/tests/:id", updateTestPaper);
 router.delete("/lms/test-series/tests/:id", deleteTestPaper);
 router.patch("/lms/test-series/tests/:id/status", toggleTestPaperStatus);
 router.post("/lms/test-series/tests/bulk", batchTestPaperActions);
+router.get("/lms/test-series/question-bank/available", getAvailableQuestionBank);
+router.post("/lms/test-series/tests/:id/questions/import", importTestQuestions);
+router.post("/lms/test-series/tests/:id/questions/reorder", reorderTestQuestions);
 router.get("/lms/test-series/tests/:id/questions", getTestQuestions);
 router.post("/lms/test-series/tests/:id/questions", createTestQuestion);
 router.get("/lms/test-series/questions", getTestQuestions);

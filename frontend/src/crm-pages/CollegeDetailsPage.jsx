@@ -52,7 +52,7 @@ const CollegeDetailsPage = () => {
     const [formStatus, setFormStatus] = useState("1");
     // React Select Options
     const statusFilterOptions = [
-        { value: "", label: "-- All Statuses --" },
+        { value: "", label: "-- All Status --" },
         { value: "active", label: "Active" },
         { value: "inactive", label: "Inactive" },
     ];
@@ -86,13 +86,23 @@ const CollegeDetailsPage = () => {
             alert("Failed to access college panel: " + (err?.message || "Error"));
         }
     };
-    const fetchColleges = async () => {
+    const fetchColleges = async (overrideParams = null) => {
         setLoading(true);
         try {
+            const searchVal = overrideParams && overrideParams.search !== undefined
+                ? overrideParams.search
+                : debouncedSearchQuery.trim();
+            const statusVal = overrideParams && overrideParams.status !== undefined
+                ? overrideParams.status
+                : statusFilter;
+            const pageVal = overrideParams && overrideParams.page !== undefined
+                ? overrideParams.page
+                : page;
+
             const res = await crmAPI.getCollegeDetails({
-                search: debouncedSearchQuery.trim() || undefined,
-                status: statusFilter || undefined,
-                page,
+                search: searchVal ? searchVal : undefined,
+                status: statusVal ? statusVal : undefined,
+                page: pageVal,
                 limit: pageSize,
             });
             if (res.data?.success) {
@@ -122,8 +132,9 @@ const CollegeDetailsPage = () => {
     const handleReset = () => {
         setSearchQuery("");
         setStatusFilter("");
+        setSelectedIds([]);
         setPage(1);
-        fetchColleges();
+        fetchColleges({ search: "", status: "", page: 1 });
     };
     const toggleSelectAll = (e) => {
         if (e.target.checked) {

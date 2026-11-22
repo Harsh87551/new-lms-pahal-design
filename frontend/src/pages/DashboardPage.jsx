@@ -315,9 +315,7 @@ export const DashboardPage = () => {
           >
             <div className="cv-kpi-title-row">
               <span className="cv-kpi-label">TOTAL STUDENTS</span>
-              <span className="cv-kpi-chip cv-chip-blue">
-                <TrendingUp size={11} /> ↑ {stats?.studentsGrowthPct || 12.8}%
-              </span>
+             
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value">
@@ -341,9 +339,7 @@ export const DashboardPage = () => {
           >
             <div className="cv-kpi-title-row">
               <span className="cv-kpi-label">ACTIVE COURSES</span>
-              <span className="cv-kpi-chip cv-chip-green">
-                <BookOpen size={11} /> ↑ 8.3% Active
-              </span>
+         
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-green">
@@ -365,9 +361,7 @@ export const DashboardPage = () => {
           >
             <div className="cv-kpi-title-row">
               <span className="cv-kpi-label">LIVE CLASSES TODAY</span>
-              <span className="cv-kpi-chip cv-chip-purple">
-                <Video size={11} /> ● Live Now
-              </span>
+       
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-purple">
@@ -391,9 +385,7 @@ export const DashboardPage = () => {
           >
             <div className="cv-kpi-title-row">
               <span className="cv-kpi-label">PENDING ASSIGNMENTS</span>
-              <span className="cv-kpi-chip cv-chip-red">
-                <FileText size={11} /> Awaiting Review
-              </span>
+              
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-red">

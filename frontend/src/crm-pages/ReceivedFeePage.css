@@ -25,7 +25,7 @@
 
 .received-hero-title {
   margin: 0;
-  font-size: 24px;
+  font-size: 14px;
   font-weight: 800;
   letter-spacing: -0.5px;
   display: flex;
@@ -47,7 +47,7 @@
   padding: 10px 20px;
   border-radius: 10px;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 14px;
   text-decoration: none;
   backdrop-filter: blur(8px);
   transition: all 0.25s ease;
@@ -86,35 +86,222 @@
 }
 
 .received-metric-card {
-  background: #ffffff;
-  border-radius: 14px;
-  padding: 20px 24px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.05);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  border-radius: 12px;
+  padding: 16px 20px;
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 104px;
+  box-sizing: border-box;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .received-metric-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+  filter: none;
 }
 
-.received-metric-lbl {
-  font-size: 12px;
-  font-weight: 700;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 6px;
+/* Card 1: Green / Emerald (Total Received Revenue) */
+.received-metric-card.cv-card-green {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(236, 253, 245, 0.75) 50%, rgba(209, 250, 229, 0.7) 100%) !important;
+  border: 1px solid rgba(167, 243, 208, 0.8) !important;
+  box-shadow: 0 1px 3px rgba(16, 185, 129, 0.06) !important;
+}
+
+.received-metric-card.cv-card-green:hover {
+  border-color: #6ee7b7 !important;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.12) !important;
+}
+
+/* Card 2: Blue (Collections Count) */
+.received-metric-card.cv-card-blue {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(239, 246, 255, 0.75) 50%, rgba(224, 231, 255, 0.7) 100%) !important;
+  border: 1px solid rgba(191, 219, 254, 0.8) !important;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.06) !important;
+}
+
+.received-metric-card.cv-card-blue:hover {
+  border-color: #93c5fd !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.12) !important;
+}
+
+/* Card 3: Purple (Total Net Fees) */
+.received-metric-card.cv-card-purple {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(245, 243, 255, 0.75) 50%, rgba(237, 233, 254, 0.7) 100%) !important;
+  border: 1px solid rgba(221, 214, 254, 0.8) !important;
+  box-shadow: 0 1px 3px rgba(124, 58, 237, 0.06) !important;
+}
+
+.received-metric-card.cv-card-purple:hover {
+  border-color: #c4b5fd !important;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.12) !important;
+}
+
+/* Card 4: Orange / Amber (Remaining Dues) */
+.received-metric-card.cv-card-orange,
+.received-metric-card.cv-card-amber {
+  background: linear-gradient(135deg, #ffffff 0%, rgba(255, 247, 237, 0.75) 50%, rgba(254, 237, 213, 0.7) 100%) !important;
+  border: 1px solid rgba(254, 215, 170, 0.8) !important;
+  box-shadow: 0 1px 3px rgba(234, 88, 12, 0.06) !important;
+}
+
+.received-metric-card.cv-card-orange:hover,
+.received-metric-card.cv-card-amber:hover {
+  border-color: #fdba74 !important;
+  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.12) !important;
+}
+
+/* Internal Layout: Title Row & Bottom Row */
+.received-metric-card .cv-kpi-title-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  margin-bottom: 12px;
 }
 
-.received-metric-val {
-  font-size: 24px;
+.received-metric-card .cv-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.received-metric-card .cv-kpi-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+.received-metric-card .cv-chip-green {
+  background: rgba(16, 185, 129, 0.1);
+  color: #047857;
+  border: 1px solid rgba(167, 243, 208, 0.8);
+}
+
+.received-metric-card .cv-chip-blue {
+  background: rgba(37, 99, 235, 0.08);
+  color: #1d4ed8;
+  border: 1px solid rgba(191, 219, 254, 0.8);
+}
+
+.received-metric-card .cv-chip-purple {
+  background: rgba(124, 58, 237, 0.08);
+  color: #6d28d9;
+  border: 1px solid rgba(221, 214, 254, 0.8);
+}
+
+.received-metric-card .cv-chip-orange,
+.received-metric-card .cv-chip-amber {
+  background: rgba(234, 88, 12, 0.08);
+  color: #c2410c;
+  border: 1px solid rgba(254, 215, 170, 0.8);
+}
+
+.received-metric-card .cv-kpi-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.received-metric-card .cv-kpi-value {
+  font-size: 14px;
   font-weight: 800;
-  color: #0f172a;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.received-metric-card.cv-card-green .cv-kpi-value {
+  color: #047857;
+}
+
+.received-metric-card.cv-card-blue .cv-kpi-value {
+  color: #1d4ed8;
+}
+
+.received-metric-card.cv-card-purple .cv-kpi-value {
+  color: #6d28d9;
+}
+
+.received-metric-card.cv-card-orange .cv-kpi-value,
+.received-metric-card.cv-card-amber .cv-kpi-value {
+  color: #c2410c;
+}
+
+.received-metric-card .cv-kpi-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  flex-shrink: 0;
+}
+
+.received-metric-card .cv-box-green {
+  color: #059669;
+  border: 1px solid rgba(167, 243, 208, 0.8);
+}
+
+.received-metric-card .cv-box-blue {
+  color: #2563eb;
+  border: 1px solid rgba(191, 219, 254, 0.8);
+}
+
+.received-metric-card .cv-box-purple {
+  color: #7c3aed;
+  border: 1px solid rgba(221, 214, 254, 0.8);
+}
+
+.received-metric-card .cv-box-orange,
+.received-metric-card .cv-box-amber {
+  color: #ea580c;
+  border: 1px solid rgba(254, 215, 170, 0.8);
+}
+
+/* Fallback styling for legacy label/value markup */
+.received-metric-card .received-metric-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-shadow: none !important;
+}
+
+.received-metric-card .received-metric-val {
+  font-size: 14px;
+  font-weight: 800;
+  text-shadow: none !important;
+}
+
+.received-metric-card.cv-card-green .received-metric-val {
+  color: #047857 !important;
+}
+
+.received-metric-card.cv-card-blue .received-metric-val {
+  color: #1d4ed8 !important;
+}
+
+.received-metric-card.cv-card-purple .received-metric-val {
+  color: #6d28d9 !important;
+}
+
+.received-metric-card.cv-card-orange .received-metric-val {
+  color: #c2410c !important;
 }
 
 /* Filter Panel */
@@ -153,7 +340,7 @@
   border-radius: 10px;
   height: 42px;
   padding: 8px 14px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #0f172a;
   transition: all 0.2s ease;
@@ -174,7 +361,7 @@
   padding: 0 20px;
   border-radius: 10px;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -195,7 +382,7 @@
   padding: 0 16px;
   border-radius: 10px;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -270,6 +457,20 @@
 }
 
 /* Action Buttons */
+.cv-action-whatsapp {
+  background: #f0fdf4;
+  color: #16a34a;
+  border: 1px solid #bbf7d0;
+}
+
+.cv-action-whatsapp:hover {
+  background: #25d366 !important;
+  color: #ffffff !important;
+  border-color: #25d366 !important;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(37, 211, 102, 0.28);
+}
+
 .btn-received-edit {
   background: #0288d1;
   color: #ffffff;
@@ -410,7 +611,7 @@
   border: 1px solid #cbd5e1;
   color: #475569;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 14px;
   text-decoration: none;
   cursor: pointer;
 }

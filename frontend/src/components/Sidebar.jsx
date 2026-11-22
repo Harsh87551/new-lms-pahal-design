@@ -168,14 +168,21 @@ export const resolveRoute = (url, name) => {
     clean === "addstudents" ||
     clean === "addstudent" ||
     clean === "new-student" ||
-    clean === "general-admission" ||
-    clean === "coursewise-admission" ||
     clean === "new-admission"
   ) {
     return "/add-student";
   }
   if (clean === "students" || clean === "student-directory") return "/students";
-  if (clean === "admissions" || clean === "admission") return "/students";
+  if (
+    clean === "admissions" ||
+    clean === "admission" ||
+    clean === "admission-details" ||
+    clean === "course-admissions" ||
+    clean === "general-admission" ||
+    clean === "coursewise-admission"
+  ) {
+    return "/admissions";
+  }
   if (clean === "attendance") return "/attendance";
   if (clean === "courses" || clean === "course" || clean === "course-details") return "/courses";
   if (clean === "subjects") return "/subjects";
@@ -239,7 +246,7 @@ export const resolveRoute = (url, name) => {
   ) {
     return "/add-student";
   }
-  if (lowerName.includes("admission")) return "/students";
+  if (lowerName.includes("admission")) return "/admissions";
   if (lowerName.includes("attendance")) return "/attendance";
   if (lowerName.includes("student")) return "/students";
 
@@ -390,7 +397,8 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
     category: 1,
     isSection: false,
     submenus: [
-      { id: 411, name: "Student Directory", url: "/students", icon: "fa fa-circle-o", sort: "1.981" },
+      { id: 411, name: "Student Details", url: "/students", icon: "fa fa-circle-o", sort: "1.981" },
+      { id: 413, name: "Admission Details", url: "/admissions", icon: "fa fa-id-card-o", sort: "1.9815" },
       { id: 412, name: "New Student Enrolment", url: "/add-student", icon: "fa fa-circle-o", sort: "1.982" },
       { id: 414, name: "Daily Attendance", url: "/attendance", icon: "fa fa-circle-o", sort: "1.983" },
     ],
@@ -656,10 +664,10 @@ const Sidebar = ({
               submenus: m.submenus.filter((sub) => {
                 const lowerName = (sub.name || "").toLowerCase();
                 const lowerUrl = (sub.url || "").toLowerCase();
-                return (
-                  !lowerName.includes("admission") &&
-                  !lowerUrl.includes("admission")
-                );
+                if (lowerUrl.includes("admission") || lowerName.includes("admission")) {
+                  return true;
+                }
+                return true;
               }),
             };
           });
@@ -929,18 +937,6 @@ const Sidebar = ({
             const lowerUrl = (sub.url || "").toLowerCase();
             const lowerId = (sub.id || "").toLowerCase();
             const lowerSubName = (sub.name || "").toLowerCase();
-            if (
-              lowerRoute === "/admissions" ||
-              lowerRoute === "/admission" ||
-              lowerUrl === "/admissions" ||
-              lowerUrl === "/admission" ||
-              lowerId === "/admissions" ||
-              lowerId === "/admission" ||
-              lowerSubName.includes("course admission") ||
-              lowerSubName.includes("general admission")
-            ) {
-              return false;
-            }
             if (
               inactiveSet.has(subRoute) ||
               inactiveSet.has(sub.url) ||

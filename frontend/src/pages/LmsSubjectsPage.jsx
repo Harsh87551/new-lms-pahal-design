@@ -282,18 +282,19 @@ export default function LmsSubjectsPage() {
           </div>
 
           {/* Data Table */}
-          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "13px" }}>
-              <thead>
-                <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", height: "40px", color: "#475569", fontWeight: "700" }}>
-                  <th style={{ padding: "8px 16px", width: "70px" }}>Code</th>
-                  <th style={{ padding: "8px 16px" }}>Subject / Module</th>
-                  <th style={{ padding: "8px 16px" }}>Course Category</th>
-                  <th style={{ padding: "8px 16px" }}>Description</th>
-                  <th style={{ padding: "8px 16px", width: "110px" }}>Status</th>
-                  <th style={{ padding: "8px 16px", width: "110px", textAlign: "right" }}>Actions</th>
-                </tr>
-              </thead>
+          <div className="global-table-card">
+            <div className="global-table-responsive">
+              <table className="global-table">
+                <thead>
+                  <tr>
+                    <th style={{ padding: "8px 16px", width: "70px" }}>Code</th>
+                    <th style={{ padding: "8px 16px" }}>Subject / Module</th>
+                    <th style={{ padding: "8px 16px" }}>Course Category</th>
+                    <th style={{ padding: "8px 16px" }}>Description</th>
+                    <th style={{ padding: "8px 16px", width: "110px" }}>Status</th>
+                    <th style={{ padding: "8px 16px", width: "110px", textAlign: "right" }}>Actions</th>
+                  </tr>
+                </thead>
               <tbody>
                 {loading ? (
                   <tr>
@@ -372,6 +373,7 @@ export default function LmsSubjectsPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
 

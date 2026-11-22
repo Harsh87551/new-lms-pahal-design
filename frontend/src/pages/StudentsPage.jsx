@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
+
 import {
   Users,
   PlusCircle,
@@ -40,12 +41,22 @@ import {
   User,
   Receipt,
   Download,
+  Upload,
+  Filter,
+  ArrowUpDown,
+  Pencil,
+  Play,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI, dashboardAPI } from "../services/api";
-import CustomDatePicker from "../components/common/CustomDatePicker";
+import CustomDatePicker, { getTodayFormatted } from "../components/common/CustomDatePicker";
 import Select from "react-select";
-import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
+import {
+  standard38SelectStyles,
+  toolbarFilterSelectStyles,
+  paginationSelectStyles,
+} from "../components/common/ReactSelectStyles";
 import useDebounce from "../hooks/useDebounce";
 import {
   showConfirm,
@@ -56,6 +67,7 @@ import {
   showHideConfirm,
   showUnhideConfirm,
 } from "../utils/sweetalert";
+import { formatDateDisplay, formatDateTime } from "../utils/dateUtils";
 import "./CoursesView.css";
 import "./StudentsPage.css";
 
@@ -93,39 +105,9 @@ const getInitials = (name) => {
   return name.slice(0, 2).toUpperCase();
 };
 
-const formatDateDisplay = (dateStr) => {
-  if (!dateStr) return "";
-  try {
-    if (/^\d{4}-\d{2}-\d{2}/.test(dateStr)) {
-      const parts = dateStr.slice(0, 10).split("-");
-      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-      if (!isNaN(d.getTime())) {
-        return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-      }
-    }
-    if (/^\d{2}\/\d{2}\/\d{4}/.test(dateStr)) {
-      const [day, month, rest] = dateStr.split("/");
-      const year = rest.split(",")[0].trim();
-      const monthNames = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-      ];
-      const mIdx = parseInt(month, 10) - 1;
-      return `${day} ${monthNames[mIdx] || "Sep"} ${year}`;
-    }
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-    }
-  } catch {
-    // fallback
-  }
-  return dateStr;
-};
-
 // Helper to shorten long batch names for a clean, non-congested display
 const getShortBatchName = (name) => {
-  if (!name) return "General";
+  if (!name || name === "0" || name === 0 || name.toLowerCase() === "general") return "";
   let clean = name.replace(/\s+Batch$/i, "").trim();
 
   // Standard exams & cohorts
@@ -173,12 +155,69 @@ const getShortBatchName = (name) => {
   return clean;
 };
 
+// Global Academic Validation Helpers: prevent "0" / sentinel placeholders from displaying anywhere
+export const isRealBatchName = (name) => {
+  if (!name) return false;
+  const s = String(name).trim().toLowerCase();
+  return s !== "" && s !== "0" && s !== "none" && s !== "null" && s !== "undefined" && s !== "general";
+};
+
+export const isRealBatchId = (id) => {
+  if (!id && id !== 0) return false;
+  const s = String(id).trim();
+  return s !== "" && s !== "0" && s !== "null" && s !== "undefined";
+};
+
+export const isRealCourseName = (name) => {
+  if (!name) return false;
+  const s = String(name).trim().toLowerCase();
+  return s !== "" && s !== "0" && s !== "none" && s !== "null" && s !== "undefined" && s !== "general design";
+};
+
+// Normalize any date string (DD-MM-YYYY, YYYY-MM-DD, DD/MM/YYYY) to standard ISO YYYY-MM-DD
+const toIsoDate = (val) => {
+  if (!val) return "";
+  const s = String(val).trim();
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  }
+  const ymd = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (ymd) {
+    return `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`;
+  }
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+};
+
+// Numeric Date Formatter (DD/MM/YYYY) matching classic design
+const formatNumericDate = (val) => {
+  if (!val) return "—";
+  if (typeof val === "string") {
+    const match = val.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (match) {
+      return `${match[1].padStart(2, "0")}/${match[2].padStart(2, "0")}/${match[3]}`;
+    }
+    const ymd = val.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (ymd) {
+      return `${ymd[3]}/${ymd[2]}/${ymd[1]}`;
+    }
+  }
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return "—";
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const year = d.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
 const StudentsPage = () => {
   const navigate = useNavigate();
 
   // Main Data States
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hiddenCount, setHiddenCount] = useState(0);
 
   // Dynamic Operational Settings
   const [branches, setBranches] = useState([]);
@@ -186,8 +225,8 @@ const StudentsPage = () => {
   const [batchesList, setBatchesList] = useState([]);
 
   // Filter Bar States
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [startDate, setStartDate] = useState("11-11-2026");
+  const [endDate, setEndDate] = useState(getTodayFormatted);
   const [selectedBranch, setSelectedBranch] = useState("");
   const [selectedCourse, setSelectedCourse] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("");
@@ -200,11 +239,12 @@ const StudentsPage = () => {
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+  const [sortBy, setSortBy] = useState("id-desc");
 
   // React Select Options
   const branchOptions = useMemo(
     () => [
-      { value: "", label: "All branches" },
+      { value: "", label: "All Branches" },
       ...branches.map((b) => ({ value: String(b.ID), label: b.branchname })),
     ],
     [branches]
@@ -220,12 +260,19 @@ const StudentsPage = () => {
 
   const statusOptions = useMemo(
     () => [
-      { value: "", label: "All Students" },
-      { value: "1", label: "Active" },
-      { value: "0", label: "Inactive" },
+      { value: "", label: "All Status" },
+      { value: "1", label: "Active Only" },
+      { value: "0", label: "Inactive Only" },
     ],
     []
   );
+
+  const sortOptions = [
+    { value: "id-desc", label: "Latest First (ID)" },
+    { value: "name-asc", label: "Name (A-Z)" },
+    { value: "course-asc", label: "Course (A-Z)" },
+    { value: "fee-desc", label: "Fee (High to Low)" },
+  ];
 
   const paymentModeOptions = [
     { value: "Cash", label: "Cash" },
@@ -238,8 +285,20 @@ const StudentsPage = () => {
   // Modal: Fee Details
   const [feeModalOpen, setFeeModalOpen] = useState(false);
   const [feeStudent, setFeeStudent] = useState(null);
+  const [selectedFeeCourseId, setSelectedFeeCourseId] = useState("");
+  const [feeLoadingHistory, setFeeLoadingHistory] = useState(false);
+  const [studentPaymentHistory, setStudentPaymentHistory] = useState([]);
+  const [isSubmittingFeePayment, setIsSubmittingFeePayment] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentModeInput, setPaymentModeInput] = useState("Cash");
+  const [paymentRemarksInput, setPaymentRemarksInput] = useState("");
+
+  // Modal: Import Students Preview
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importFileName, setImportFileName] = useState("");
+  const [importRecords, setImportRecords] = useState([]);
+  const [importStats, setImportStats] = useState({ total: 0, valid: 0, duplicates: 0, invalid: 0 });
+  const [isImporting, setIsImporting] = useState(false);
 
   // Modal: + Course Enrollment
   const [courseModalOpen, setCourseModalOpen] = useState(false);
@@ -248,6 +307,30 @@ const StudentsPage = () => {
   const [newBatchName, setNewBatchName] = useState("");
   const [newCourseFee, setNewCourseFee] = useState("0");
   const [newPaidAmount, setNewPaidAmount] = useState("0");
+  const [newCourseRemarks, setNewCourseRemarks] = useState("");
+
+  // Modal: Edit Student
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [editFormData, setEditFormData] = useState({
+    name: "",
+    student_id: "",
+    contact: "",
+    email: "",
+    branchid: "",
+    course: "",
+    batchid: "",
+    batchname: "",
+    status: 1,
+    father_name: "",
+    mother_name: "",
+    dob: "",
+    city: "",
+    state: "",
+    pincode: "",
+    total_fee: "0",
+  });
+  const [editSaving, setEditSaving] = useState(false);
 
   // Modal: Comprehensive 360° Student Report
   const [showReportModal, setShowReportModal] = useState(false);
@@ -300,30 +383,42 @@ const StudentsPage = () => {
     }
   }, []);
 
-  // Fetch student directory records from API
-  const fetchStudents = useCallback(async () => {
+  // Fetch student Detailsrecords from API
+  const fetchStudents = useCallback(async (overrideParams = null) => {
     setLoading(true);
     try {
       const params = { limit: 300 };
-      if (debouncedSearchKeyword.trim()) params.search = debouncedSearchKeyword.trim();
-      if (selectedBranch && selectedBranch !== "all") params.branchid = selectedBranch;
-      if (selectedStatus !== "") params.status = selectedStatus;
-      if (selectedCourse && selectedCourse !== "all") params.course = selectedCourse;
-      if (startDate) params.startdate = startDate;
-      if (endDate) params.enddate = endDate;
+      const kw = overrideParams && overrideParams.search !== undefined ? overrideParams.search : debouncedSearchKeyword;
+      const br = overrideParams && overrideParams.branchid !== undefined ? overrideParams.branchid : selectedBranch;
+      const st = overrideParams && overrideParams.status !== undefined ? overrideParams.status : selectedStatus;
+      const cr = overrideParams && overrideParams.course !== undefined ? overrideParams.course : selectedCourse;
+      const sd = overrideParams && overrideParams.startdate !== undefined ? overrideParams.startdate : startDate;
+      const ed = overrideParams && overrideParams.enddate !== undefined ? overrideParams.enddate : endDate;
+
+      if (kw && kw.trim()) params.search = kw.trim();
+      if (br && br !== "all") params.branchid = br;
+      if (cr && cr !== "all") params.course = cr;
+      if (sd) params.startdate = sd;
+      if (ed) params.enddate = ed;
       const res = await crmAPI.getStudents(params);
       if (res.data?.success) {
         setStudents(res.data.students || []);
       } else {
         setStudents([]);
       }
+      crmAPI.getHiddenItems().then((hRes) => {
+        const count = hRes.data?.stats?.hiddenStudents ?? hRes.data?.hiddenStudents?.length;
+        if (count !== undefined) {
+          setHiddenCount(Number(count) || 0);
+        }
+      }).catch((err) => console.error("Error fetching hidden students count:", err));
     } catch (e) {
       console.error("Error fetching students:", e);
       setStudents([]);
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearchKeyword, selectedBranch, selectedStatus, selectedCourse, startDate, endDate]);
+  }, [debouncedSearchKeyword, selectedBranch, selectedCourse, startDate, endDate]);
 
   useEffect(() => {
     loadOperationalSettings();
@@ -363,24 +458,90 @@ const StudentsPage = () => {
   const alreadyTakenCourses = useMemo(() => {
     if (!courseStudent) return [];
     const sid = getCanonicalStudentId(courseStudent);
-    return students.filter(
-      (s) =>
-        (sid && getCanonicalStudentId(s) === sid) ||
-        (s.contact && courseStudent.contact && s.contact === courseStudent.contact) ||
-        (s.name && courseStudent.name && s.name.toLowerCase() === courseStudent.name.toLowerCase())
-    );
+    return students
+      .filter(
+        (s) =>
+          (sid && getCanonicalStudentId(s) === sid) ||
+          (s.contact && courseStudent.contact && s.contact === courseStudent.contact) ||
+          (s.name && courseStudent.name && s.name.toLowerCase() === courseStudent.name.toLowerCase())
+      )
+      .filter((s) => isRealCourseName(s.course) || isRealBatchName(s.batchname));
   }, [students, courseStudent, getCanonicalStudentId]);
 
   const feeStudentCourses = useMemo(() => {
     if (!feeStudent) return [];
     const sid = getCanonicalStudentId(feeStudent);
-    return students.filter(
-      (s) =>
-        (sid && getCanonicalStudentId(s) === sid) ||
-        (s.contact && feeStudent.contact && s.contact === feeStudent.contact) ||
-        (s.name && feeStudent.name && s.name.toLowerCase() === feeStudent.name.toLowerCase())
-    );
+    return students
+      .filter(
+        (s) =>
+          (sid && getCanonicalStudentId(s) === sid) ||
+          (s.contact && feeStudent.contact && s.contact === feeStudent.contact) ||
+          (s.name && feeStudent.name && s.name.toLowerCase() === feeStudent.name.toLowerCase())
+      )
+      .filter((s) => isRealCourseName(s.course) || isRealBatchName(s.batchname) || (parseFloat(s.total_fee) || 0) > 0);
   }, [students, feeStudent, getCanonicalStudentId]);
+
+  // Batch-Wise Fee Calculation & Active Selection Hooks
+  const availableFeeCourses = useMemo(() => {
+    if (feeStudentCourses && feeStudentCourses.length > 0) return feeStudentCourses;
+    return feeStudent ? [feeStudent] : [];
+  }, [feeStudentCourses, feeStudent]);
+
+  const selectedFeeCourseRecord = useMemo(() => {
+    if (!feeStudent) return null;
+    const found = availableFeeCourses.find((c) => String(c.ID) === String(selectedFeeCourseId));
+    return found || availableFeeCourses[0] || feeStudent;
+  }, [feeStudent, availableFeeCourses, selectedFeeCourseId]);
+
+  const selectedCourseTotalFee = useMemo(() => {
+    if (!selectedFeeCourseRecord) return 0;
+    return Number(selectedFeeCourseRecord.total_fee || selectedFeeCourseRecord.net_fee || 0);
+  }, [selectedFeeCourseRecord]);
+
+  const selectedCourseAlreadyPaid = useMemo(() => {
+    if (!selectedFeeCourseRecord) return 0;
+    return Number(selectedFeeCourseRecord.paid_amount || 0);
+  }, [selectedFeeCourseRecord]);
+
+  const selectedCourseRemainingFee = useMemo(() => {
+    return Math.max(0, selectedCourseTotalFee - selectedCourseAlreadyPaid);
+  }, [selectedCourseTotalFee, selectedCourseAlreadyPaid]);
+
+  const payingNowAmount = useMemo(() => {
+    const val = Number(paymentAmount);
+    return isNaN(val) || val < 0 ? 0 : val;
+  }, [paymentAmount]);
+
+  const balanceAfterPayment = useMemo(() => {
+    return Math.max(0, selectedCourseRemainingFee - payingNowAmount);
+  }, [selectedCourseRemainingFee, payingNowAmount]);
+
+  const isCourseFullyPaid = selectedCourseRemainingFee === 0;
+
+  const selectedBatchPaymentHistory = useMemo(() => {
+    if (!studentPaymentHistory || studentPaymentHistory.length === 0) return [];
+    if (!selectedFeeCourseRecord) return studentPaymentHistory;
+
+    const targetId = String(selectedFeeCourseRecord.ID);
+    const targetCourse = (selectedFeeCourseRecord.course || "").trim().toLowerCase();
+    const targetBatch = (selectedFeeCourseRecord.batchname || "").trim().toLowerCase();
+
+    const matches = studentPaymentHistory.filter((p) => {
+      const pStuId = String(p.student_id || "");
+      const pRem = (p.remarks || "").toLowerCase();
+      const pCourse = (p.course || "").toLowerCase();
+      const pBatch = (p.batchname || "").toLowerCase();
+
+      if (pStuId === targetId) return true;
+      if (targetCourse && (pCourse.includes(targetCourse) || pRem.includes(targetCourse))) return true;
+      if (targetBatch && isRealBatchName(targetBatch) && (pBatch.includes(targetBatch) || pRem.includes(targetBatch))) return true;
+      return false;
+    });
+
+    if (matches.length > 0) return matches;
+    if (availableFeeCourses.length <= 1) return studentPaymentHistory;
+    return [];
+  }, [studentPaymentHistory, selectedFeeCourseRecord, availableFeeCourses]);
 
   // Group raw student enrollment records by student entity so that a student enrolled in multiple courses appears in exactly ONE row
   const groupedStudents = useMemo(() => {
@@ -453,12 +614,12 @@ const StudentsPage = () => {
       enrollments.forEach((e) => {
         if (e.ID) allIds.push(e.ID);
         const c = (e.course || "").trim();
-        if (c && !courseSet.has(c.toLowerCase())) {
+        if (c && c !== "0" && c.toLowerCase() !== "general design" && !courseSet.has(c.toLowerCase())) {
           courseSet.add(c.toLowerCase());
           courseList.push(c);
         }
         const b = (e.batchname || "").trim();
-        if (b && !batchSet.has(b.toLowerCase())) {
+        if (b && b !== "0" && b.toLowerCase() !== "general" && !batchSet.has(b.toLowerCase())) {
           batchSet.add(b.toLowerCase());
           batchList.push(b);
         }
@@ -494,14 +655,17 @@ const StudentsPage = () => {
       const coursesString = courseList.join(", ");
       const batchesString = batchList.join(", ");
 
+      const resolvedCourse = courseList.length > 0 ? coursesString : (primary.course && isRealCourseName(primary.course) ? primary.course : "");
+      const resolvedBatch = batchList.length > 0 ? batchesString : (primary.batchname && isRealBatchName(primary.batchname) ? primary.batchname : "");
+
       return {
         ...primary,
         allIds,
         enrollments,
         courses: courseList,
-        course: coursesString || primary.course || "General Design",
+        course: resolvedCourse,
         batches: batchList,
-        batchname: batchesString || primary.batchname || "General",
+        batchname: resolvedBatch,
         total_fee: String(totalFee),
         discount: String(totalDiscount),
         net_fee: String(totalNetFee),
@@ -575,42 +739,64 @@ const StudentsPage = () => {
       }
       if (startDate) {
         const recDate = item.date || item.register_date || item.admission_date || item.createdon || "";
-        if (recDate && recDate < startDate) return false;
+        const sNorm = toIsoDate(startDate);
+        const rNorm = toIsoDate(recDate);
+        if (rNorm && sNorm && rNorm < sNorm) return false;
       }
       if (endDate) {
         const recDate = item.date || item.register_date || item.admission_date || item.createdon || "";
-        if (recDate && recDate > endDate) return false;
+        const eNorm = toIsoDate(endDate);
+        const rNorm = toIsoDate(recDate);
+        if (rNorm && eNorm && rNorm > eNorm) return false;
       }
       return true;
     });
   }, [groupedStudents, debouncedSearchKeyword, selectedStatus, selectedBranch, selectedCourse, startDate, endDate]);
 
+  // Sort filtered students
+  const sortedStudents = useMemo(() => {
+    const list = [...filteredStudents];
+    if (sortBy === "name-asc") {
+      list.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    } else if (sortBy === "course-asc") {
+      const getCourse = (s) => (Array.isArray(s.courses) ? s.courses[0] : s.course) || "";
+      list.sort((a, b) => getCourse(a).localeCompare(getCourse(b)));
+    } else if (sortBy === "fee-desc") {
+      list.sort((a, b) => Number(b.total_fee || 0) - Number(a.total_fee || 0));
+    } else {
+      list.sort((a, b) => Number(b.student_id || b.ID || 0) - Number(a.student_id || a.ID || 0));
+    }
+    return list;
+  }, [filteredStudents, sortBy]);
+
   // Reset pagination when filter criteria change
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearchKeyword, selectedStatus, selectedBranch, selectedCourse, startDate, endDate]);
+  }, [debouncedSearchKeyword, selectedStatus, selectedBranch, selectedCourse, startDate, endDate, sortBy]);
 
   // Pagination calculations
   const totalPages = Math.max(
     1,
     Math.ceil(
-      filteredStudents.length /
-        (pageSize === "all" ? filteredStudents.length || 1 : pageSize)
+      sortedStudents.length /
+      (pageSize === "all" ? sortedStudents.length || 1 : pageSize)
     )
   );
 
   const paginatedStudents = useMemo(() => {
-    if (pageSize === "all") return filteredStudents;
+    if (pageSize === "all") return sortedStudents;
     const start = (currentPage - 1) * pageSize;
-    return filteredStudents.slice(start, start + pageSize);
-  }, [filteredStudents, currentPage, pageSize]);
+    return sortedStudents.slice(start, start + pageSize);
+  }, [sortedStudents, currentPage, pageSize]);
 
   // Checkbox Selection
   const isAllSelected =
     paginatedStudents.length > 0 &&
     paginatedStudents.every((s) => {
       const ids = s.allIds || [s.ID];
-      return ids.some((id) => selectedIds.includes(id));
+      return ids.some((id) =>
+        selectedIds.some((sId) => String(sId) === String(id))
+      );
     });
 
   const handleSelectAll = (e) => {
@@ -618,23 +804,31 @@ const StudentsPage = () => {
       const pageIds = paginatedStudents.flatMap((s) => s.allIds || [s.ID]);
       setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
     } else {
-      const pageIds = new Set(paginatedStudents.flatMap((s) => s.allIds || [s.ID]));
-      setSelectedIds((prev) => prev.filter((id) => !pageIds.has(id)));
+      const pageIds = new Set(
+        paginatedStudents.flatMap((s) => s.allIds || [s.ID]).map(String)
+      );
+      setSelectedIds((prev) => prev.filter((id) => !pageIds.has(String(id))));
     }
   };
 
-  const handleToggleSelect = (rowOrId) => {
+  const handleSelectRow = (rowOrId) => {
     const targetIds =
       typeof rowOrId === "object" && rowOrId !== null
         ? rowOrId.allIds || [rowOrId.ID]
         : [rowOrId];
-    const isSelected = targetIds.some((id) => selectedIds.includes(id));
+    const isSelected = targetIds.some((id) =>
+      selectedIds.some((sId) => String(sId) === String(id))
+    );
     if (isSelected) {
-      setSelectedIds((prev) => prev.filter((id) => !targetIds.includes(id)));
+      setSelectedIds((prev) =>
+        prev.filter((id) => !targetIds.some((tId) => String(tId) === String(id)))
+      );
     } else {
       setSelectedIds((prev) => Array.from(new Set([...prev, ...targetIds])));
     }
   };
+
+  const handleToggleSelect = handleSelectRow;
 
   // Card filter click handler
   const handleCardFilterClick = (filterType) => {
@@ -646,6 +840,8 @@ const StudentsPage = () => {
       setSelectedStatus((prev) => (prev === "0" ? "" : "0"));
     } else if (filterType === "courses") {
       setSelectedCourse("");
+    } else if (filterType === "hidden-students" || filterType === "deleted") {
+      navigate("/hidden-items?tab=students");
     }
   };
 
@@ -681,20 +877,20 @@ const StudentsPage = () => {
       action === "Delete"
         ? "delete selected student(s)"
         : action === "ON"
-        ? "set selected student(s) to Active"
-        : "set selected student(s) to Inactive";
+          ? "set selected student(s) to Active"
+          : "set selected student(s) to Inactive";
     const title =
       action === "Delete"
         ? "Confirm Delete"
         : action === "ON"
-        ? "Confirm Activation"
-        : "Confirm Deactivation";
+          ? "Confirm Activation"
+          : "Confirm Deactivation";
     const confirmButtonText =
       action === "Delete"
         ? "Yes, Delete"
         : action === "ON"
-        ? "Yes, Set Active"
-        : "Yes, Set Inactive";
+          ? "Yes, Set Active"
+          : "Yes, Set Inactive";
 
     const confirmed = await showConfirm(
       `Are you sure you want to ${actionText} (${selectedIds.length} record(s))?`,
@@ -713,8 +909,8 @@ const StudentsPage = () => {
         action === "Delete"
           ? "deleted"
           : action === "ON"
-          ? "set to Active"
-          : "set to Inactive";
+            ? "set to Active"
+            : "set to Inactive";
       showSuccess(`Selected student(s) ${pastTense} successfully.`);
     } catch (err) {
       console.error("Bulk action error:", err);
@@ -726,15 +922,23 @@ const StudentsPage = () => {
 
   // Reset Filters
   const handleReset = () => {
-    setStartDate("");
-    setEndDate("");
+    setStartDate("11-11-2026");
+    setEndDate(getTodayFormatted());
     setSelectedBranch("");
     setSelectedCourse("");
     setSelectedStatus("");
     setSearchKeyword("");
+    setSortBy("id-desc");
     setSelectedIds([]);
     setCurrentPage(1);
-    fetchStudents();
+    fetchStudents({
+      search: "",
+      branchid: "",
+      status: "",
+      course: "",
+      startdate: "",
+      enddate: "",
+    });
   };
 
   const handleSearch = () => {
@@ -742,46 +946,189 @@ const StudentsPage = () => {
     fetchStudents();
   };
 
+  // Edit Student Modal Handlers
+  const openEditModal = (student) => {
+    setEditingStudent(student);
+    setEditFormData({
+      name: student.name || "",
+      student_id: student.student_id ? String(student.student_id) : "",
+      contact: student.contact || "",
+      email: student.email || "",
+      branchid: String(student.branchid || ""),
+      course: student.course || (Array.isArray(student.courses) && student.courses[0]) || "",
+      batchid: String(student.batchid || ""),
+      batchname: student.batchname || (Array.isArray(student.batches) && student.batches[0]) || "",
+      status: student.status !== undefined && student.status !== null ? Number(student.status) : 1,
+      father_name: student.father_name || "",
+      mother_name: student.mother_name || "",
+      dob: student.dob ? String(student.dob).slice(0, 10) : "",
+      city: student.city || "",
+      state: student.state || "",
+      pincode: student.pincode || "",
+      total_fee: String(student.net_fee || student.total_fee || "0"),
+    });
+    setEditModalOpen(true);
+  };
+
+  const handleSaveStudentEdit = async (e) => {
+    e.preventDefault();
+    if (!editingStudent) return;
+    if (!editFormData.name.trim()) {
+      showError("Student name is required.");
+      return;
+    }
+    setEditSaving(true);
+    try {
+      const payload = {
+        name: editFormData.name.trim(),
+        student_id: editFormData.student_id.trim() || undefined,
+        contact: editFormData.contact.trim() || undefined,
+        email: editFormData.email.trim() || undefined,
+        branchid: editFormData.branchid || undefined,
+        course: editFormData.course || undefined,
+        batchid: editFormData.batchid || undefined,
+        batchname: editFormData.batchname || undefined,
+        status: Number(editFormData.status),
+        father_name: editFormData.father_name.trim() || undefined,
+        mother_name: editFormData.mother_name.trim() || undefined,
+        dob: editFormData.dob || undefined,
+        city: editFormData.city.trim() || undefined,
+        state: editFormData.state.trim() || undefined,
+        pincode: editFormData.pincode.trim() || undefined,
+        total_fee: editFormData.total_fee || "0",
+      };
+      const res = await crmAPI.updateStudent(editingStudent.ID, payload);
+      if (res.data?.success || res.status === 200) {
+        showSuccess(`Student "${editFormData.name.trim()}" updated successfully.`);
+        setEditModalOpen(false);
+        fetchStudents();
+      } else {
+        showError(res.data?.message || "Failed to update student record.");
+      }
+    } catch (err) {
+      console.error("Error updating student:", err);
+      showError(err.response?.data?.message || err.message || "Failed to update student record.");
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   // Fee Details Modal
-  const openFeeModal = (student) => {
+  const openFeeModal = async (student) => {
     setFeeStudent(student);
+    const initialId = String(student.ID || "");
+    setSelectedFeeCourseId(initialId);
     setPaymentAmount("");
     setPaymentModeInput("Cash");
+    setPaymentRemarksInput("");
     setFeeModalOpen(true);
+    setFeeLoadingHistory(true);
+    try {
+      const res = await crmAPI.getStudentReport(student.ID || student.student_id);
+      if (res?.data?.payments) {
+        setStudentPaymentHistory(res.data.payments);
+      } else {
+        setStudentPaymentHistory([]);
+      }
+    } catch (err) {
+      console.warn("Failed to fetch payment history:", err);
+      setStudentPaymentHistory([]);
+    } finally {
+      setFeeLoadingHistory(false);
+    }
   };
 
   const handleRecordPayment = async (e) => {
     e.preventDefault();
-    if (!feeStudent || !paymentAmount || Number(paymentAmount) <= 0) {
+    if (!feeStudent || !selectedFeeCourseRecord) {
+      showWarning("Please select a valid course/batch.");
+      return;
+    }
+
+    const payAmount = Number(paymentAmount);
+    if (!payAmount || isNaN(payAmount) || payAmount <= 0) {
       showWarning("Please enter a valid payment amount.");
       return;
     }
-    const currentPaid = Number(feeStudent.paid_amount || 0);
-    const updatedPaid = currentPaid + Number(paymentAmount);
-    const newPaymentStatus =
-      updatedPaid >= Number(feeStudent.total_fee || 0) ? "Paid" : "Partial";
+
+    if (selectedCourseRemainingFee <= 0) {
+      showWarning("This course/batch is already fully paid. No further payments can be collected.");
+      return;
+    }
+
+    if (payAmount > selectedCourseRemainingFee) {
+      showWarning(
+        `Payment amount (₹${payAmount.toLocaleString()}) cannot exceed the remaining balance of ₹${selectedCourseRemainingFee.toLocaleString()}.`
+      );
+      return;
+    }
+
+    const targetEnrollmentId = selectedFeeCourseRecord.ID;
+    const currentPaid = Number(selectedFeeCourseRecord.paid_amount || 0);
+    const updatedPaid = currentPaid + payAmount;
+    const newPaymentStatus = updatedPaid >= selectedCourseTotalFee ? "Paid" : "Partial";
+
+    setIsSubmittingFeePayment(true);
     try {
-      await crmAPI.recordFeeReceipt({
-        student_id: feeStudent.student_id || feeStudent.ID,
-        amount: paymentAmount,
+      const finalRemarks = paymentRemarksInput.trim()
+        ? paymentRemarksInput.trim()
+        : `Fee payment for ${selectedFeeCourseRecord.course || "Course"}${
+            isRealBatchName(selectedFeeCourseRecord.batchname) ? ` (${selectedFeeCourseRecord.batchname})` : ""
+          }`;
+
+      const payload = {
+        student_id: selectedFeeCourseRecord.student_id || String(targetEnrollmentId),
+        student_pk_id: targetEnrollmentId,
+        amount: payAmount,
         payment_mode: paymentModeInput,
-        name: feeStudent.name,
-        contact: feeStudent.contact,
-        course: feeStudent.course,
-      });
-    } catch {
+        name: selectedFeeCourseRecord.name || feeStudent.name,
+        contact: selectedFeeCourseRecord.contact || feeStudent.contact,
+        course: selectedFeeCourseRecord.course,
+        batchname: selectedFeeCourseRecord.batchname,
+        transaction_date: new Date().toISOString().slice(0, 10),
+        remarks: finalRemarks,
+      };
+
+      await crmAPI.recordFeeReceipt(payload);
+
+      showSuccess(
+        `Payment of ₹${payAmount.toLocaleString()} recorded successfully for ${
+          selectedFeeCourseRecord.course || "course"
+        }.`
+      );
+      setPaymentAmount("");
+      setPaymentRemarksInput("");
+
+      // Refresh student records across the entire app
+      await fetchStudents();
+
+      // Refresh payment history inside the open ledger modal
       try {
-        await crmAPI.updateStudent(feeStudent.ID, {
+        const repRes = await crmAPI.getStudentReport(targetEnrollmentId || feeStudent.ID);
+        if (repRes?.data?.payments) {
+          setStudentPaymentHistory(repRes.data.payments);
+        }
+      } catch (_) {}
+    } catch (err) {
+      console.error("Payment submission failed:", err);
+      // Fallback: update student table record directly
+      try {
+        await crmAPI.updateStudent(targetEnrollmentId, {
           paid_amount: String(updatedPaid),
           paymentstatus: newPaymentStatus,
+          payment_mode: paymentModeInput,
+          remarks: paymentRemarksInput.trim() || undefined,
         });
-      } catch (err) {
-        console.error("Error recording fee payment:", err);
+        showSuccess(`Payment of ₹${payAmount.toLocaleString()} updated successfully.`);
+        setPaymentAmount("");
+        setPaymentRemarksInput("");
+        await fetchStudents();
+      } catch (subErr) {
+        showError(err.response?.data?.message || subErr.message || "Failed to record fee payment.");
       }
+    } finally {
+      setIsSubmittingFeePayment(false);
     }
-    showSuccess(`Payment of ₹${Number(paymentAmount).toLocaleString()} recorded successfully for ${feeStudent.name}.`);
-    fetchStudents();
-    setFeeModalOpen(false);
   };
 
   // Filter batches matching currently selected course in enrollment modal
@@ -896,6 +1243,8 @@ const StudentsPage = () => {
       setNewCourseFee(String(candidateCourse?.fee || 0));
     }
     setNewPaidAmount("0");
+    setNewCourseRemarks("");
+    setPaymentModeInput("Cash");
   };
 
   const handleEnrollCourse = async (e) => {
@@ -908,6 +1257,7 @@ const StudentsPage = () => {
     const chosenBatch = batchesList.find((b) => b.name === newBatchName);
     const payload = {
       student_id: canonicalId,
+      student_pk_id: courseStudent.ID,
       name: courseStudent.name,
       contact: courseStudent.contact || "",
       email: courseStudent.email || "",
@@ -920,14 +1270,16 @@ const StudentsPage = () => {
       total_fee: newCourseFee,
       paid_amount: newPaidAmount,
       net_fee: newCourseFee,
-      payment_mode: "Cash",
+      payment_mode: paymentModeInput || "Cash",
+      remarks: newCourseRemarks.trim() || undefined,
       admission_date: new Date().toISOString().slice(0, 10),
       register_date: new Date().toISOString().slice(0, 10),
       status: 1,
     };
     try {
-      await crmAPI.createStudent(payload);
+      await crmAPI.createAdmission(payload);
       showSuccess(`Student ${courseStudent.name} (ID: ${canonicalId}) enrolled in ${newCourseName} successfully!`);
+      setNewCourseRemarks("");
     } catch (err) {
       console.error("Error enrolling course:", err);
       showError("Failed to enroll student in new course.");
@@ -995,8 +1347,22 @@ const StudentsPage = () => {
     const studentDbId = student.ID || 1;
     const studentCode = getCanonicalStudentId(student) || student.student_id || `STU-${studentDbId}`;
     const studentName = student.name || "Student";
-    const courseTitle = student.course || (coursesList[0]?.name || "Design Masterclass");
-    const batchTitle = student.batchname || (batchesList[0]?.name || "Regular Batch");
+
+    const isRealBatch = (bName, bId) => {
+      const nameStr = String(bName || "").trim().toLowerCase();
+      const idStr = String(bId || "").trim();
+      const isInvalidName = !nameStr || nameStr === "0" || nameStr === "none" || nameStr === "null" || nameStr === "undefined" || nameStr === "general";
+      const isInvalidId = !idStr || idStr === "0" || idStr === "null" || idStr === "undefined";
+      return !(isInvalidName && isInvalidId);
+    };
+
+    const isRealCourse = (cName) => {
+      const nameStr = String(cName || "").trim().toLowerCase();
+      return nameStr !== "" && nameStr !== "0" && nameStr !== "none" && nameStr !== "null" && nameStr !== "undefined" && nameStr !== "general design";
+    };
+
+    const courseTitle = isRealCourse(student.course) ? student.course : "";
+    const batchTitle = isRealBatch(student.batchname, student.batchid) ? student.batchname : "";
     const branchTitle = branches.find((b) => String(b.ID) === String(student.branchid))?.branchname || "Main Campus";
 
     let totalFee = parseFloat(student.total_fee) || 0;
@@ -1009,63 +1375,73 @@ const StudentsPage = () => {
     let courseBreakdown = [];
 
     if (Array.isArray(student.enrollments) && student.enrollments.length > 0) {
-      totalFee = 0;
-      discount = 0;
-      netFee = 0;
-      paidAmount = 0;
+      const validEnrollments = student.enrollments.filter(
+        (e) => isRealBatch(e.batchname, e.batchid) || isRealCourse(e.course)
+      );
 
-      student.enrollments.forEach((e, idx) => {
-        const fee = parseFloat(e.total_fee) || 0;
-        const disc = parseFloat(e.discount) || 0;
-        const net = Math.max(0, fee - disc);
-        const paid = parseFloat(e.paid_amount) || 0;
-        const due = Math.max(0, net - paid);
+      if (validEnrollments.length > 0) {
+        totalFee = 0;
+        discount = 0;
+        netFee = 0;
+        paidAmount = 0;
 
-        totalFee += fee;
-        discount += disc;
-        netFee += net;
-        paidAmount += paid;
+        validEnrollments.forEach((e, idx) => {
+          const fee = parseFloat(e.total_fee) || 0;
+          const disc = parseFloat(e.discount) || 0;
+          const net = Math.max(0, fee - disc);
+          const paid = parseFloat(e.paid_amount) || 0;
+          const due = Math.max(0, net - paid);
 
-        enrolledBatches.push({
-          ID: e.batchid || 100 + idx,
-          batchname: e.batchname || `Batch #${idx + 1}`,
-          coursename: e.course || "Design Program",
-          faculty: "Faculty Mentor",
-          center_name: e.branchname || branchTitle,
-          batch_type: "Regular Program Batch",
-          year: "2026-27",
-          timings: "10:00 AM - 01:00 PM",
-          status: e.status ?? 1,
-          total_fee: fee,
-          discount: disc,
-          net_fee: net,
-          paid_amount: paid,
-          outstanding: due,
-          paymentstatus: due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid",
+          totalFee += fee;
+          discount += disc;
+          netFee += net;
+          paidAmount += paid;
+
+          if (isRealBatch(e.batchname, e.batchid)) {
+            enrolledBatches.push({
+              ID: e.batchid || 100 + idx,
+              batchname: e.batchname || `Batch #${idx + 1}`,
+              coursename: isRealCourse(e.course) ? e.course : "Design Program",
+              faculty: "Faculty Mentor",
+              center_name: e.branchname || branchTitle,
+              batch_type: "Regular Program Batch",
+              year: "2026-27",
+              timings: "10:00 AM - 01:00 PM",
+              status: e.status ?? 1,
+              total_fee: fee,
+              discount: disc,
+              net_fee: net,
+              paid_amount: paid,
+              outstanding: due,
+              paymentstatus: due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid",
+            });
+          }
+
+          if (isRealCourse(e.course)) {
+            courseBreakdown.push({
+              id: e.ID || idx + 1,
+              course: e.course,
+              batchname: e.batchname || "Main Batch",
+              total_fee: fee,
+              discount: disc,
+              net_fee: net,
+              paid_amount: paid,
+              outstanding: due,
+              status: e.status ?? 1,
+              admission_date: e.admission_date || e.createdon || "",
+              paymentstatus: due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid",
+            });
+          }
         });
 
-        courseBreakdown.push({
-          id: e.ID || idx + 1,
-          course: e.course || "Design Program",
-          batchname: e.batchname || "Main Batch",
-          total_fee: fee,
-          discount: disc,
-          net_fee: net,
-          paid_amount: paid,
-          outstanding: due,
-          status: e.status ?? 1,
-          admission_date: e.admission_date || e.createdon || "",
-          paymentstatus: due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid",
-        });
-      });
-
-      outstanding = Math.max(0, totalNetFee - totalPaid);
-    } else {
+        outstanding = Math.max(0, netFee - paidAmount);
+      }
+    } else if (batchTitle) {
       enrolledBatches = [
         {
-          ID: 101,
+          ID: student.batchid && String(student.batchid) !== "0" ? student.batchid : 101,
           batchname: batchTitle,
-          coursename: courseTitle,
+          coursename: courseTitle || "Design Program",
           faculty: "Faculty Mentor",
           center_name: branchTitle,
           batch_type: "Regular Weekday Batch",
@@ -1080,21 +1456,23 @@ const StudentsPage = () => {
           paymentstatus: paidAmount >= netFee && netFee > 0 ? "Paid" : paidAmount > 0 ? "Partial" : "Unpaid",
         },
       ];
-      courseBreakdown = [
-        {
-          id: studentDbId,
-          course: courseTitle,
-          batchname: batchTitle,
-          total_fee: totalFee,
-          discount: discount,
-          net_fee: netFee,
-          paid_amount: paidAmount,
-          outstanding: outstanding,
-          status: 1,
-          admission_date: student.admission_date || student.createdon || "",
-          paymentstatus: paidAmount >= netFee && netFee > 0 ? "Paid" : paidAmount > 0 ? "Partial" : "Unpaid",
-        },
-      ];
+      if (courseTitle) {
+        courseBreakdown = [
+          {
+            id: studentDbId,
+            course: courseTitle,
+            batchname: batchTitle,
+            total_fee: totalFee,
+            discount: discount,
+            net_fee: netFee,
+            paid_amount: paidAmount,
+            outstanding: outstanding,
+            status: 1,
+            admission_date: student.admission_date || student.createdon || "",
+            paymentstatus: paidAmount >= netFee && netFee > 0 ? "Paid" : paidAmount > 0 ? "Partial" : "Unpaid",
+          },
+        ];
+      }
     }
 
     const collectionRate = netFee > 0 ? Math.min(100, Math.round((paidAmount / netFee) * 100)) : 100;
@@ -1102,8 +1480,8 @@ const StudentsPage = () => {
       paidAmount >= netFee && netFee > 0
         ? "Paid"
         : paidAmount > 0 && outstanding > 0
-        ? "Partial"
-        : "Unpaid";
+          ? "Partial"
+          : "Unpaid";
 
     // Fallback payment receipts (from actual student paid amount)
     const recentPayments = [];
@@ -1210,10 +1588,15 @@ const StudentsPage = () => {
     return list;
   }, [reportData, reportAttFilter, reportSearch]);
 
-  // Modal Filtered Batches
+  // Modal Valid & Filtered Batches
+  const validBatches = useMemo(() => {
+    return (reportData?.batches || []).filter(
+      (b) => isRealBatchName(b.batchname) || isRealBatchId(b.ID)
+    );
+  }, [reportData?.batches]);
+
   const modalFilteredBatches = useMemo(() => {
-    if (!reportData?.batches) return [];
-    let list = reportData.batches;
+    let list = validBatches;
     if (reportBatchFilter === "active") {
       list = list.filter((b) => Number(b.status) === 1);
     } else if (reportBatchFilter === "completed") {
@@ -1230,7 +1613,7 @@ const StudentsPage = () => {
       );
     }
     return list;
-  }, [reportData, reportBatchFilter, reportSearch]);
+  }, [validBatches, reportBatchFilter, reportSearch]);
 
   // Modal Filtered Payments
   const modalFilteredPayments = useMemo(() => {
@@ -1249,52 +1632,64 @@ const StudentsPage = () => {
   // Modal Course & Batch Fee Breakdown List
   const breakdownList = useMemo(() => {
     if (Array.isArray(reportData?.courseBreakdown) && reportData.courseBreakdown.length > 0) {
-      return reportData.courseBreakdown.map((item, idx) => {
-        const fee = parseFloat(item.total_fee) || 0;
-        const disc = parseFloat(item.discount) || 0;
-        const net = Math.max(0, fee - disc);
-        const paid = parseFloat(item.paid_amount) || 0;
-        const due = Math.max(0, net - paid);
-        let ps = "Unpaid";
-        if (net > 0 && paid >= net) ps = "Paid";
-        else if (paid > 0 && due > 0) ps = "Partial";
-        else if (net === 0 && paid === 0) ps = "Complimentary";
-        return {
-          ...item,
-          id: item.id || idx + 1,
-          total_fee: fee,
-          discount: disc,
-          net_fee: net,
-          paid_amount: paid,
-          outstanding: due,
-          paymentstatus: ps,
-        };
-      });
+      const validItems = reportData.courseBreakdown.filter(
+        (item) => isRealCourseName(item.course) || isRealBatchName(item.batchname) || (parseFloat(item.total_fee) || 0) > 0
+      );
+      if (validItems.length > 0) {
+        return validItems.map((item, idx) => {
+          const fee = parseFloat(item.total_fee) || 0;
+          const disc = parseFloat(item.discount) || 0;
+          const net = Math.max(0, fee - disc);
+          const paid = parseFloat(item.paid_amount) || 0;
+          const due = Math.max(0, net - paid);
+          let ps = "Unpaid";
+          if (net > 0 && paid >= net) ps = "Paid";
+          else if (paid > 0 && due > 0) ps = "Partial";
+          else if (net === 0 && paid === 0) ps = "Complimentary";
+          return {
+            ...item,
+            id: item.id || idx + 1,
+            course: isRealCourseName(item.course) ? item.course : "—",
+            batchname: isRealBatchName(item.batchname) ? item.batchname : "—",
+            total_fee: fee,
+            discount: disc,
+            net_fee: net,
+            paid_amount: paid,
+            outstanding: due,
+            paymentstatus: ps,
+          };
+        });
+      }
     }
     if (Array.isArray(reportStudent?.enrollments) && reportStudent.enrollments.length > 0) {
-      return reportStudent.enrollments.map((e, idx) => {
-        const fee = parseFloat(e.total_fee) || 0;
-        const disc = parseFloat(e.discount) || 0;
-        const net = Math.max(0, fee - disc);
-        const paid = parseFloat(e.paid_amount) || 0;
-        const due = Math.max(0, net - paid);
-        let ps = "Unpaid";
-        if (net > 0 && paid >= net) ps = "Paid";
-        else if (paid > 0 && due > 0) ps = "Partial";
-        else if (net === 0 && paid === 0) ps = "Complimentary";
-        return {
-          id: e.ID || idx + 1,
-          course: e.course || reportStudent.course || "Main Program",
-          batchname: e.batchname || "Main Batch",
-          total_fee: fee,
-          discount: disc,
-          net_fee: net,
-          paid_amount: paid,
-          outstanding: due,
-          paymentstatus: ps,
-          admission_date: e.admission_date || e.createdon || "",
-        };
-      });
+      const validEnrollments = reportStudent.enrollments.filter(
+        (e) => isRealCourseName(e.course) || isRealBatchName(e.batchname) || (parseFloat(e.total_fee) || 0) > 0
+      );
+      if (validEnrollments.length > 0) {
+        return validEnrollments.map((e, idx) => {
+          const fee = parseFloat(e.total_fee) || 0;
+          const disc = parseFloat(e.discount) || 0;
+          const net = Math.max(0, fee - disc);
+          const paid = parseFloat(e.paid_amount) || 0;
+          const due = Math.max(0, net - paid);
+          let ps = "Unpaid";
+          if (net > 0 && paid >= net) ps = "Paid";
+          else if (paid > 0 && due > 0) ps = "Partial";
+          else if (net === 0 && paid === 0) ps = "Complimentary";
+          return {
+            id: e.ID || idx + 1,
+            course: isRealCourseName(e.course) ? e.course : (isRealCourseName(reportStudent?.course) ? reportStudent.course : "—"),
+            batchname: isRealBatchName(e.batchname) ? e.batchname : (isRealBatchName(reportStudent?.batchname) ? reportStudent.batchname : "—"),
+            total_fee: fee,
+            discount: disc,
+            net_fee: net,
+            paid_amount: paid,
+            outstanding: due,
+            paymentstatus: ps,
+            admission_date: e.admission_date || e.createdon || "",
+          };
+        });
+      }
     }
     const fallbackFee = parseFloat(reportData?.stats?.totalFee ?? reportStudent?.total_fee ?? 0);
     const fallbackDisc = parseFloat(reportData?.stats?.discount ?? reportStudent?.discount ?? 0);
@@ -1306,18 +1701,25 @@ const StudentsPage = () => {
     else if (fallbackPaid > 0 && fallbackDue > 0) fallbackPs = "Partial";
     else if (fallbackNet === 0 && fallbackPaid === 0) fallbackPs = "Complimentary";
 
+    const resolvedCourse = isRealCourseName(reportStudent?.course) ? reportStudent.course : "";
+    const resolvedBatch = isRealBatchName(reportStudent?.batchname) ? reportStudent.batchname : "";
+
+    if (!resolvedCourse && !resolvedBatch && fallbackFee === 0 && fallbackPaid === 0) {
+      return [];
+    }
+
     return [
       {
         id: 1,
-        course: reportStudent?.course || "Main Course",
-        batchname: reportStudent?.batchname || "Main Batch",
+        course: resolvedCourse || "—",
+        batchname: resolvedBatch || "—",
         total_fee: fallbackFee,
         discount: fallbackDisc,
         net_fee: fallbackNet,
         paid_amount: fallbackPaid,
         outstanding: fallbackDue,
-        paymentstatus: reportData?.stats?.computedPaymentStatus || fallbackPs,
-        admission_date: reportStudent?.admission_date || "",
+        paymentstatus: fallbackPs,
+        admission_date: reportStudent?.admission_date || reportStudent?.createdon || "",
       },
     ];
   }, [reportData, reportStudent]);
@@ -1373,7 +1775,7 @@ const StudentsPage = () => {
     window.print();
   };
 
-  // Export Students Directory List as CSV spreadsheet
+  // Export Students DetailsList as CSV spreadsheet
   const handleExportStudentsList = () => {
     const list =
       selectedIds.length > 0
@@ -1444,8 +1846,185 @@ const StudentsPage = () => {
     showSuccess(`Exported ${list.length} student record${list.length === 1 ? "" : "s"} successfully!`);
   };
 
+  // Map imported CSV / Excel row to student database fields
+  const mapStudentImportRow = (row) => {
+    const mapped = {
+      student_id: "",
+      name: "",
+      contact: "",
+      email: "",
+      course: "",
+      batchname: "",
+      branchid: "",
+      father_name: "",
+      mother_name: "",
+      dob: "",
+      address: "",
+      city: "",
+      state: "",
+      pincode: "",
+      total_fee: "0",
+      paid_amount: "0",
+      discount: "0",
+      payment_mode: "Cash",
+      admission_date: "",
+      status: 1,
+    };
+
+    Object.entries(row).forEach(([key, val]) => {
+      const k = String(key || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+      const v = String(val !== undefined && val !== null ? val : "").trim();
+
+      if (k.includes("loginid") || k.includes("studentid") || k === "id" || k.includes("rollno") || k.includes("regno")) {
+        mapped.student_id = v;
+      } else if (k.includes("studentname") || k === "name" || k.includes("fullname") || k.includes("candidatename")) {
+        mapped.name = v;
+      } else if (k.includes("contact") || k.includes("mobile") || k.includes("phone")) {
+        mapped.contact = v;
+      } else if (k.includes("email") || k.includes("mail")) {
+        mapped.email = v;
+      } else if (k.includes("course") || k.includes("program") || k.includes("package")) {
+        mapped.course = v;
+      } else if (k.includes("batch")) {
+        mapped.batchname = v;
+      } else if (k.includes("branch") || k.includes("centre") || k.includes("center") || k.includes("campus")) {
+        mapped.branchid = v;
+      } else if (k.includes("father")) {
+        mapped.father_name = v;
+      } else if (k.includes("mother")) {
+        mapped.mother_name = v;
+      } else if (k === "dob" || k.includes("birth")) {
+        mapped.dob = v;
+      } else if (k.includes("address")) {
+        mapped.address = v;
+      } else if (k.includes("city")) {
+        mapped.city = v;
+      } else if (k.includes("state")) {
+        mapped.state = v;
+      } else if (k.includes("pin") || k.includes("zip")) {
+        mapped.pincode = v;
+      } else if (k.includes("totalfee") || k === "fee" || k === "fees" || k.includes("coursefee")) {
+        mapped.total_fee = v.replace(/[^0-9.]/g, "") || "0";
+      } else if (k.includes("paidamount") || k.includes("paidfee") || k === "paid") {
+        mapped.paid_amount = v.replace(/[^0-9.]/g, "") || "0";
+      } else if (k.includes("discount")) {
+        mapped.discount = v.replace(/[^0-9.]/g, "") || "0";
+      } else if (k.includes("paymentmode") || k === "mode") {
+        mapped.payment_mode = v;
+      } else if (k.includes("admissiondate") || k.includes("registerdate") || k.includes("registrationdate") || k === "date") {
+        mapped.admission_date = v;
+      } else if (k.includes("status")) {
+        mapped.status = v.toLowerCase().includes("inact") || v === "0" ? 0 : 1;
+      }
+    });
+
+    return mapped;
+  };
+
+  // Import students from CSV and Excel (.xlsx, .xls) files
+  const handleImportStudentsList = () => {
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = ".csv, .xlsx, .xls";
+    fileInput.onchange = (e) => {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const workbook = XLSX.read(data, { type: "array" });
+          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+            showError("Uploaded spreadsheet contains no sheets.");
+            return;
+          }
+          const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+          if (!rawRows || rawRows.length === 0) {
+            showWarning("Uploaded file contains no data rows.");
+            return;
+          }
+
+          // Build existing student contacts map for duplicate detection
+          const existingContacts = new Set(
+            (students || [])
+              .map((s) => (s.contact ? String(s.contact).trim() : ""))
+              .filter(Boolean)
+          );
+
+          let validCount = 0;
+          let dupCount = 0;
+          let invalidCount = 0;
+
+          const parsedList = rawRows.map((rawRow, idx) => {
+            const mapped = mapStudentImportRow(rawRow);
+            const hasEssential = Boolean(mapped.name || mapped.contact || mapped.email);
+            const isDup = Boolean(mapped.contact && existingContacts.has(mapped.contact));
+            const isValid = hasEssential && !isDup;
+
+            if (!hasEssential) invalidCount++;
+            else if (isDup) dupCount++;
+            else validCount++;
+
+            return {
+              ...mapped,
+              _rowId: idx + 1,
+              _isValid: isValid,
+              _isDup: isDup,
+              _isInvalid: !hasEssential,
+            };
+          });
+
+          setImportFileName(file.name);
+          setImportRecords(parsedList);
+          setImportStats({
+            total: rawRows.length,
+            valid: validCount,
+            duplicates: dupCount,
+            invalid: invalidCount,
+          });
+          setShowImportModal(true);
+        } catch (err) {
+          console.error("Error parsing student spreadsheet:", err);
+          showError("Failed to parse file. Please upload a valid CSV or Excel (.xlsx, .xls) file.");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    };
+    fileInput.click();
+  };
+
+  const handleConfirmImport = async () => {
+    const validToImport = importRecords.filter((r) => r._isValid);
+    if (validToImport.length === 0) {
+      showWarning("No valid records found to import.");
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      const res = await crmAPI.importStudents(validToImport);
+      if (res?.data?.success) {
+        showSuccess(res.data.message || `Successfully imported ${validToImport.length} student records!`);
+        setShowImportModal(false);
+        setImportRecords([]);
+        fetchStudents();
+      } else {
+        showError(res?.data?.message || "Failed to import student records.");
+      }
+    } catch (err) {
+      console.error("Error importing students:", err);
+      showError(err.response?.data?.message || err.message || "Failed to import student records.");
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   const studentActions = (
     <div className="lead-header-actions">
+
       <button
         type="button"
         className="btn-dash-refresh"
@@ -1453,29 +2032,19 @@ const StudentsPage = () => {
         title="Export students list as CSV spreadsheet"
       >
         <Download size={14} style={{ color: "#059669" }} />
-        <span>Export Students List</span>
+        <span>Export</span>
       </button>
-      <button
+
+     <button
         type="button"
         className="btn-dash-refresh"
-        onClick={() => fetchStudents()}
-        title="Refresh student directory"
+        onClick={handleImportStudentsList}
+        title="Import students list as CSV spreadsheet"
       >
-        <RotateCw size={14} className={loading ? "cv-spinning" : ""} style={{ color: "#2563eb" }} />
-        <span>Refresh</span>
+        <Upload size={14} style={{ color: "#059669" }} />
+        <span>Import</span>
       </button>
-      <Link
-        to="/hidden-items"
-        className="btn-dash-refresh"
-        title="View and restore hidden courses, batches, and students"
-        style={{ color: "#475569", borderColor: "#cbd5e1", textDecoration: "none" }}
-      >
-        <Trash2 size={14} style={{ color: "#dc2626" }} />
-        <span>Hidden Items</span>
-      </Link>
-      <button style={{ display: "none" }}>
-
-      </button>
+    
       <button
         type="button"
         className="btn-dash-create"
@@ -1485,19 +2054,28 @@ const StudentsPage = () => {
         <UserPlus size={15} strokeWidth={2.5} />
         <span>Add Student</span>
       </button>
+      {/* Refresh Button */}
+      <button
+        type="button"
+        className={`cv-btn-icon-refresh ${loading ? "cv-spinning" : ""}`}
+        onClick={handleReset}
+        title="Refresh students & reset all filters"
+      >
+        <RotateCw size={16} />
+      </button>
     </div>
   );
 
   return (
-    <AdminLayout actions={studentActions} onExportData={handleExportStudentsList}>
+    <AdminLayout title="Student Details" actions={studentActions} hideBreadcrumbTrail={true}>
+
       <div className="cv-modern-container students-page-container">
         {/* 4 KPI Summary Cards Grid with Vibrant Gradients & Micro-Badges */}
         <div className="cv-kpi-grid">
           {/* Card 1: TOTAL STUDENTS */}
           <div
-            className={`cv-kpi-card cv-card-blue ${
-              selectedStatus === "" && !selectedCourse ? "cv-card-selected" : ""
-            }`}
+            className={`cv-kpi-card cv-card-blue ${selectedStatus === "" && !selectedCourse ? "cv-card-selected" : ""
+              }`}
             onClick={() => handleCardFilterClick("all")}
             role="button"
             tabIndex={0}
@@ -1505,9 +2083,6 @@ const StudentsPage = () => {
           >
             <div className="cv-kpi-title-row">
               <span className="cv-kpi-label">TOTAL STUDENTS</span>
-              <span className="cv-kpi-chip cv-chip-blue">
-                <Users size={11} /> All Enrolled
-              </span>
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value">{totalCount}</div>
@@ -1519,9 +2094,8 @@ const StudentsPage = () => {
 
           {/* Card 2: ACTIVE STUDENTS */}
           <div
-            className={`cv-kpi-card cv-card-green ${
-              selectedStatus === "1" ? "cv-card-selected-green" : ""
-            }`}
+            className={`cv-kpi-card cv-card-green ${selectedStatus === "1" ? "cv-card-selected-green" : ""
+              }`}
             onClick={() => handleCardFilterClick("active")}
             role="button"
             tabIndex={0}
@@ -1529,9 +2103,6 @@ const StudentsPage = () => {
           >
             <div className="cv-kpi-title-row">
               <span className="cv-kpi-label">ACTIVE STUDENTS</span>
-              <span className="cv-kpi-chip cv-chip-green">
-                <TrendingUp size={11} /> {pctActive}% Active
-              </span>
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-green">{activeCount}</div>
@@ -1543,9 +2114,8 @@ const StudentsPage = () => {
 
           {/* Card 3: INACTIVE STUDENTS */}
           <div
-            className={`cv-kpi-card cv-card-red ${
-              selectedStatus === "0" ? "cv-card-selected-red" : ""
-            }`}
+            className={`cv-kpi-card cv-card-inactive cv-card-red ${selectedStatus === "0" ? "cv-card-selected-red" : ""
+              }`}
             onClick={() => handleCardFilterClick("inactive")}
             role="button"
             tabIndex={0}
@@ -1553,9 +2123,6 @@ const StudentsPage = () => {
           >
             <div className="cv-kpi-title-row">
               <span className="cv-kpi-label">INACTIVE STUDENTS</span>
-              <span className="cv-kpi-chip cv-chip-red">
-                <AlertCircle size={11} /> {inactiveCount} Inactive
-              </span>
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-red">{inactiveCount}</div>
@@ -1565,157 +2132,85 @@ const StudentsPage = () => {
             </div>
           </div>
 
-          {/* Card 4: ENROLLED COURSES */}
+          {/* Card 4: Deleted Students */}
           <div
-            className="cv-kpi-card cv-card-purple"
-            onClick={() => handleCardFilterClick("courses")}
+            className="cv-kpi-card cv-card-deleted cv-card-red"
+            onClick={() => handleCardFilterClick("hidden-students")}
             role="button"
             tabIndex={0}
-            title="Click to reset course filter"
+            title="Click to view and restore deleted students in Trash Console"
           >
             <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">ENROLLED COURSES</span>
-              <span className="cv-kpi-chip cv-chip-purple">
-                <Sparkles size={11} /> {uniqueCoursesCount} Streams
-              </span>
+              <span className="cv-kpi-label">DELETED STUDENTS</span>
             </div>
             <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-purple">{uniqueCoursesCount}</div>
-              <div className="cv-kpi-icon-box cv-box-purple">
-                <GraduationCap size={20} />
+              <div className="cv-kpi-value cv-val-deleted">{hiddenCount}</div>
+              <div className="cv-kpi-icon-box cv-box-deleted">
+                <Trash2 size={20} />
               </div>
             </div>
           </div>
         </div>
 
-        {/* Multi-Criteria Filter Card */}
-        <div className="students-filter-card-modern">
-          <div className="students-filter-grid-row1">
-            <div className="students-filter-group">
-              <label className="students-filter-label">
-                <Calendar size={13} color="#2563eb" /> START DATE
-              </label>
+        {/* Filter & Search Toolbar matching CoursesView */}
+        <div className="cv-toolbar-card">
+          <div className="cv-controls-group">
+            {/* Start Date */}
+            <div className="cv-select-wrap cv-date-wrap" title="Filter by Start Date">
+              <Calendar size={13} className="cv-select-lead-icon cv-lead-teal" />
               <CustomDatePicker
                 value={startDate}
                 onChange={(val) => setStartDate(val)}
-                placeholder="DD-MM-YYYY"
+                placeholder="Start Date"
               />
             </div>
 
-            <div className="students-filter-group">
-              <label className="students-filter-label">
-                <Calendar size={13} color="#2563eb" /> END DATE
-              </label>
+            {/* End Date */}
+            <div className="cv-select-wrap cv-date-wrap" title="Filter by End Date">
+              <Calendar size={13} className="cv-select-lead-icon cv-lead-teal" />
               <CustomDatePicker
                 value={endDate}
                 onChange={(val) => setEndDate(val)}
-                placeholder="DD-MM-YYYY"
+                placeholder="End Date"
               />
             </div>
-
-            <div className="students-filter-group">
-              <label className="students-filter-label">
-                <Building2 size={13} color="#7c3aed" /> BRANCH / CENTER
-              </label>
+            {/* Status Dropdown */}
+            <div className="cv-select-wrap">
+              <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
               <Select
-                options={branchOptions}
-                value={
-                  branchOptions.find((opt) => opt.value === String(selectedBranch)) ||
-                  branchOptions[0]
-                }
-                onChange={(opt) => setSelectedBranch(opt ? opt.value : "")}
-                isSearchable
-                styles={standard38SelectStyles}
+                styles={toolbarFilterSelectStyles}
                 menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-              />
-            </div>
-
-            <div className="students-filter-group">
-              <label className="students-filter-label">
-                <BookOpen size={13} color="#d97706" /> COURSE
-              </label>
-              <Select
-                options={courseOptions}
-                value={
-                  courseOptions.find((opt) => opt.value === selectedCourse) ||
-                  courseOptions[0]
-                }
-                onChange={(opt) => setSelectedCourse(opt ? opt.value : "")}
-                isSearchable
-                styles={standard38SelectStyles}
-                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-              />
-            </div>
-
-            <div className="students-filter-group">
-              <label className="students-filter-label">
-                <ToggleRight size={13} color="#059669" /> STUDENT STATUS
-              </label>
-              <Select
+                isSearchable={false}
                 options={statusOptions}
-                value={
-                  statusOptions.find((opt) => opt.value === selectedStatus) ||
-                  statusOptions[0]
-                }
+                value={statusOptions.find((opt) => opt.value === selectedStatus) || statusOptions[0]}
                 onChange={(opt) => setSelectedStatus(opt ? opt.value : "")}
-                isSearchable
-                styles={standard38SelectStyles}
-                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
               />
             </div>
+
           </div>
 
-          <div className="students-filter-grid-row2">
-            <div className="students-filter-group">
-              <label className="students-filter-label">
-                <Search size={13} color="#2563eb" /> SEARCH KEYWORD
-              </label>
-              <div className="students-search-wrap">
-                <Search size={16} className="students-search-icon" />
-                <input
-                  type="text"
-                  className="students-filter-control students-search-input"
-                  placeholder="Search by student name, contact mobile, login ID, course, batch..."
-                  value={searchKeyword}
-                  onChange={(e) => setSearchKeyword(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleSearch();
-                  }}
-                />
-                {searchKeyword && (
-                  <button
-                    type="button"
-                    className="students-search-clear"
-                    onClick={() => {
-                      setSearchKeyword("");
-                      fetchStudents();
-                    }}
-                    title="Clear search keyword"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="students-filter-btn-group">
+          {/* Right: Search box matching Courses */}
+          <div className="cv-search-container">
+            <Search size={16} className="cv-search-magnifier" />
+            <input
+              type="text"
+              className="cv-search-control"
+              placeholder="Search by student name, contact, login ID, course, batch..."
+              value={searchKeyword}
+              onChange={(e) => setSearchKeyword(e.target.value)}
+            />
+            {searchKeyword ? (
               <button
                 type="button"
-                className="cv-btn-primary"
-                onClick={handleSearch}
-                style={{ height: "38px" }}
+                className="cv-search-clear"
+                onClick={() => setSearchKeyword("")}
+                title="Clear search"
               >
-                <Search size={14} /> Search Records
+                <X size={14} />
               </button>
-              <button
-                type="button"
-                className="cv-btn-secondary"
-                onClick={handleReset}
-                style={{ height: "38px" }}
-              >
-                <RotateCcw size={14} /> Reset Filters
-              </button>
-            </div>
+            ) : (
+              <span className="cv-search-badge">Search</span>
+            )}
           </div>
         </div>
 
@@ -1748,7 +2243,7 @@ const StudentsPage = () => {
                 style={{ background: "#475569", color: "#fff", borderColor: "#334155" }}
                 title="Delete selected student(s)"
               >
-                <Trash2 size={14} /> Delete Selected
+                <Trash2 size={14} /> Delete
               </button>
               <button
                 type="button"
@@ -1763,27 +2258,176 @@ const StudentsPage = () => {
 
         {/* Main Table Card with Rich Colored Column Headers & Row Badges */}
         <div className="cv-table-card">
-          {/* Status Legend Bar (Green = Active, Red = Disabled) */}
-          <div className="cv-status-legend-bar">
-            <div className="cv-legend-container">
-              <span className="cv-legend-title">STATUS:</span>
-              <span className="cv-legend-item">
-                <span className="cv-legend-dot cv-legend-dot-active" /> Active
-              </span>
-              <span className="cv-legend-item">
-                <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
+          {/* Top Bar matching screenshot: Red X, Green Dot, Red Dot, Record Count, and Compact Pagination */}
+          <div
+            className="student-table-topbar"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "10px 16px",
+              background: "#ffffff",
+              borderBottom: "1px solid #e2e8f0",
+              flexWrap: "wrap",
+              gap: "10px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+              {/* Red X Button (Reset or Delete selected) */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedIds.length > 0) {
+                    handleBulkAction("Hide");
+                  } else {
+                    handleReset();
+                  }
+                }}
+                title={selectedIds.length > 0 ? `Delete ${selectedIds.length} selected student(s)` : "Reset all filters"}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "#ef4444",
+                  fontSize: "17px",
+                  fontWeight: 900,
+                  cursor: "pointer",
+                  lineHeight: 1,
+                  padding: "2px",
+                }}
+              >
+                ✕
+              </button>
+
+              {/* Green Dot (Filter Active) */}
+              <button
+                type="button"
+                onClick={() => setSelectedStatus((prev) => (prev === "1" ? "" : "1"))}
+                title={selectedStatus === "1" ? "Active filter applied (click to show all)" : "Filter Active students"}
+                style={{
+                  width: "12px",
+                  height: "12px",
+                  borderRadius: "50%",
+                  background: "#22c55e",
+                  border: selectedStatus === "1" ? "2px solid #15803d" : "none",
+                  boxShadow: selectedStatus === "1" ? "0 0 0 2px rgba(34, 197, 94, 0.4)" : "none",
+                  cursor: "pointer",
+                  padding: 0,
+                }}
+              />
+
+              {/* Red Dot (Filter Inactive) */}
+              <button
+                type="button"
+                onClick={() => setSelectedStatus((prev) => (prev === "0" ? "" : "0"))}
+                title={selectedStatus === "0" ? "Inactive filter applied (click to show all)" : "Filter Inactive students"}
+                style={{
+                  width: "12px",
+                  height: "12px",
+                  borderRadius: "50%",
+                  background: "#ef4444",
+                  border: selectedStatus === "0" ? "2px solid #b91c1c" : "none",
+                  boxShadow: selectedStatus === "0" ? "0 0 0 2px rgba(239, 68, 68, 0.4)" : "none",
+                  cursor: "pointer",
+                  padding: 0,
+                }}
+              />
+
+              {/* Record Count */}
+              <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#1e293b", marginLeft: "4px" }}>
+                Record = <b>{filteredStudents.length}</b>
               </span>
             </div>
-            <div className="cv-table-total-count">
-              Total: <b>{filteredStudents.length}</b> students
-            </div>
+
+            {/* Top Pagination */}
+            {totalPages > 1 && pageSize !== "all" && (
+              <div
+                className="student-top-pagination"
+                style={{ display: "flex", alignItems: "center", gap: "3px", flexWrap: "wrap" }}
+              >
+                <button
+                  type="button"
+                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  style={{
+                    border: "1px solid #cbd5e1",
+                    background: currentPage === 1 ? "#f8fafc" : "#ffffff",
+                    color: currentPage === 1 ? "#94a3b8" : "#4338ca",
+                    padding: "3px 8px",
+                    fontSize: "12px",
+                    fontWeight: 500,
+                    borderRadius: "2px",
+                    cursor: currentPage === 1 ? "not-allowed" : "pointer",
+                  }}
+                >
+                  Previous
+                </button>
+
+                {(() => {
+                  const pages = [];
+                  if (totalPages <= 20) {
+                    for (let i = 1; i <= totalPages; i++) pages.push(i);
+                  } else {
+                    for (let i = 1; i <= 15; i++) pages.push(i);
+                    pages.push("...");
+                    pages.push(totalPages - 1);
+                    pages.push(totalPages);
+                  }
+                  return pages.map((item, idx) =>
+                    item === "..." ? (
+                      <span key={`top-ell-${idx}`} style={{ padding: "0 4px", color: "#64748b", fontSize: "12px" }}>
+                        ...
+                      </span>
+                    ) : (
+                      <button
+                        key={`top-page-${item}`}
+                        type="button"
+                        onClick={() => setCurrentPage(item)}
+                        style={{
+                          border: "1px solid #cbd5e1",
+                          background: currentPage === item ? "#1e1b4b" : "#ffffff",
+                          color: currentPage === item ? "#ffffff" : "#4338ca",
+                          padding: "3px 7px",
+                          fontSize: "12px",
+                          fontWeight: currentPage === item ? 700 : 500,
+                          borderRadius: "2px",
+                          cursor: "pointer",
+                          minWidth: "24px",
+                          textAlign: "center",
+                        }}
+                      >
+                        {item}
+                      </button>
+                    )
+                  );
+                })()}
+
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  style={{
+                    border: "1px solid #cbd5e1",
+                    background: currentPage >= totalPages ? "#f8fafc" : "#ffffff",
+                    color: currentPage >= totalPages ? "#94a3b8" : "#4338ca",
+                    padding: "3px 8px",
+                    fontSize: "12px",
+                    fontWeight: 500,
+                    borderRadius: "2px",
+                    cursor: currentPage >= totalPages ? "not-allowed" : "pointer",
+                  }}
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="cv-table-responsive" style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-            <table className="cv-modern-table compact-students-table">
+            <table className="cv-modern-table students-clean-table">
               <thead>
                 <tr>
-                  <th className="cv-th-select">
+
+                  <th style={{ width: "45px", textAlign: "center" }}>
                     <input
                       type="checkbox"
                       className="cv-checkbox"
@@ -1791,38 +2435,36 @@ const StudentsPage = () => {
                       onChange={handleSelectAll}
                       aria-label="Select all students on current page"
                       title="Select all on this page"
+                      style={{ cursor: "pointer" }}
                     />
                   </th>
-                  <th>
-                    <span className="cv-th-content">
-                      <Users size={13} className="cv-th-icon cv-icon-indigo" />
-                      STUDENT PROFILE &amp; CONTACT
-                    </span>
+                  <th style={{ width: "70px", textAlign: "center" }}>
+                    SN
                   </th>
-                  <th style={{ width: "210px" }}>
-                    <span className="cv-th-content">
-                      <Layers size={13} className="cv-th-icon cv-icon-purple" />
-                      ENROLLED BATCH &amp; COURSE
-                    </span>
+                  <th style={{ width: "95px", textAlign: "left" }}>
+                    Status
                   </th>
-                  <th style={{ width: "175px" }}>
-                    <span className="cv-th-content">
-                      <Banknote size={13} className="cv-th-icon cv-icon-teal" />
-                      FEES &amp; STATUS
-                    </span>
+                  <th style={{ minWidth: "300px", textAlign: "left" }}>
+                    Student Name
                   </th>
-                  <th style={{ width: "165px", textAlign: "center" }}>
-                    <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                      <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
-                      ACTIONS
-                    </span>
+                  <th style={{ width: "130px", textAlign: "center" }}>
+                    Mobile
+                  </th>
+                  <th style={{ width: "130px", textAlign: "center" }}>
+                    Login Id
+                  </th>
+                  <th style={{ width: "110px", textAlign: "center" }}>
+                    Date
+                  </th>
+                  <th style={{ width: "60px", textAlign: "center" }}>
+                    #
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="cv-loading-cell">
+                    <td colSpan={8} className="cv-loading-cell">
                       <div className="cv-skeleton-loader">
                         <div className="cv-skeleton-row" />
                         <div className="cv-skeleton-row" />
@@ -1833,7 +2475,7 @@ const StudentsPage = () => {
                   </tr>
                 ) : filteredStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="cv-empty-cell">
+                    <td colSpan={8} className="cv-empty-cell">
                       <div className="cv-empty-state">
                         <div className="cv-empty-icon-wrapper">
                           <Users size={36} className="cv-empty-icon" />
@@ -1856,204 +2498,193 @@ const StudentsPage = () => {
                 ) : (
                   paginatedStudents.map((row, idx) => {
                     const rowIds = row.allIds || [row.ID];
-                    const isSelected = rowIds.some((id) => selectedIds.includes(id));
+                    const isSelected = rowIds.some((id) =>
+                      selectedIds.some((sId) => String(sId) === String(id))
+                    );
                     const hasValidCategory = row.category && !row.category.toLowerCase().includes("website");
-                    const sourceTag = hasValidCategory ? row.category.toUpperCase() : null;
+                    const sourceTag = hasValidCategory ? row.category.toUpperCase() : (row.category || null);
                     const loginId = getCanonicalStudentId(row) || row.student_id || row.contact || "-";
                     const courseTitle = row.course || "";
                     const batchTitle = row.batchname || "";
                     const mobileNo = row.contact || "-";
                     const isActive = row.status === 1 || row.status === "1" || row.status === undefined;
-                    const avatarStyle = getAvatarStyle(row.name, row.ID || row.student_id);
-                    const initials = getInitials(row.name);
+                    const snNumber = filteredStudents.length - ((currentPage - 1) * (pageSize === "all" ? filteredStudents.length : pageSize) + idx);
+                    const enrollmentsCount = Array.isArray(row.admissions) ? row.admissions.length : (Array.isArray(row.courses) ? row.courses.length : 0);
 
                     return (
                       <tr
                         key={row.student_id || row.ID || idx}
-                        className={`cv-table-row compact-student-row ${isSelected ? "cv-row-selected" : ""}`}
+                        className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
                       >
-                        {/* Checkbox with Left Edge Status Color Strip */}
-                        <td className="cv-td-select" style={{ position: "relative" }}>
+                        {/* 1. Checkbox in First Column */}
+                        <td
+                          className="cv-td-select"
+                          style={{ width: "45px", textAlign: "center", cursor: "pointer" }}
+                          onClick={(e) => {
+                            if (e.target.tagName !== "INPUT") {
+                              handleSelectRow(row);
+                            }
+                          }}
+                        >
                           <span
                             className="cv-row-status-strip"
                             style={{
                               backgroundColor: isActive ? "#10b981" : "#ef4444",
                             }}
-                            title={isActive ? "Status: Active" : "Status: Inactive"}
                           />
                           <input
                             type="checkbox"
                             className="cv-checkbox"
                             checked={isSelected}
-                            onChange={() => handleToggleSelect(row)}
-                            aria-label={`Select ${row.name}`}
+                            onChange={() => handleSelectRow(row)}
+                            aria-label={`Select student ${row.name || row.ID}`}
+                            style={{ cursor: "pointer" }}
                           />
                         </td>
 
-                        {/* Student Profile & Contact (Consolidating Name, Login ID, Campus, WhatsApp & Email) */}
+                        {/* 2. SN (Decreasing sequence matching screenshot) */}
+                        <td style={{ width: "70px", textAlign: "center", fontWeight: 700, color: "#1e293b", fontSize: "14px" }}>
+                          {snNumber}
+                        </td>
+                        {/* 3. Status (● Active / ● Inactive) */}
                         <td>
-                          <div className="cv-student-info-wrap">
-                            <div
-                              className="cv-avatar-badge"
-                              style={{
-                                backgroundColor: avatarStyle.bg,
-                                color: avatarStyle.color,
-                                borderColor: avatarStyle.border,
-                              }}
-                              title={row.name}
-                            >
-                              {initials}
-                            </div>
-                            <div className="cv-student-details">
-                              <div className="cv-student-name-row" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                          <span
+                            style={{
+                              color: isActive ? "rgb(22, 163, 74)" : "rgb(220, 38, 38)",
+                              fontWeight: 400,
+                              fontSize: "12.5px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                            }}
+                          >
+                            <span style={{ fontSize: "14px", lineHeight: 1 }}>●</span> {isActive ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+
+                        {/* 4. Student Name & Actions ([count] Name Website ✏️ ... Fee Admission + Intact Batch Chip) */}
+                        <td style={{ textAlign: "left", paddingLeft: "10px" }}>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                <span style={{ color: "#475569", fontWeight: 700, fontSize: "12.5px" }}>
+                                  [{enrollmentsCount}]
+                                </span>
                                 <span
                                   className="cv-student-name"
-                                  title="Click to view full 360° Academic & Attendance Report"
+                                  style={{ fontWeight: 700, color: "#1e293b", fontSize: "14px", cursor: "pointer" }}
                                   onClick={() => handleOpenStudentReport(row, "attendance")}
-                                  style={{ cursor: "pointer" }}
+                                  title="Click to view 360° Academic & Attendance Report"
                                 >
                                   {row.name}
                                 </span>
-                                <span className="student-login-id-pill" title="Student Unique Login ID">
-                                  <Hash size={10} style={{ opacity: 0.7 }} />
-                                  {loginId}
-                                </span>
-                                {row.branchname && (
-                                  <span className="student-campus-badge" title={`Center Campus: ${row.branchname}`}>
-                                    <Building2 size={10} style={{ display: "inline", marginRight: "3px" }} />
-                                    {row.branchname}
-                                  </span>
-                                )}
-                                {sourceTag && (
-                                  <span className="student-source-badge" title="Lead Source">
-                                    {sourceTag}
-                                  </span>
-                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(row)}
+                                  title="Edit Student Details"
+                                  style={{
+                                    background: "transparent",
+                                    border: "none",
+                                    cursor: "pointer",
+                                    color: "#0ea5e9",
+                                    padding: "0 2px",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                  }}
+                                >
+                                  <Pencil size={12} />
+                                </button>
                               </div>
-                              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "3px", fontSize: "11.5px" }}>
-                                {mobileNo !== "-" && (
-                                  <a
-                                    href={`https://wa.me/${mobileNo.replace(/\D/g, "")}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="student-mobile-text"
-                                    style={{ color: "#16a34a", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "3px", fontWeight: 600 }}
-                                    title={`Chat with ${row.name} on WhatsApp`}
-                                  >
-                                    <Phone size={11} className="student-mobile-icon" />
-                                    {mobileNo}
-                                  </a>
-                                )}
-                                {row.email && (
-                                  <span className="student-email-sub" title={row.email}>
-                                    {row.email}
-                                  </span>
-                                )}
+
+                              {/* Fee & Admission Pills */}
+                              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  className="btn-pill-fee"
+                                  onClick={() => openFeeModal(row)}
+                                  title="View Fee Ledger & Record Payment"
+                                >
+                                  Fee
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-pill-admission"
+                                  onClick={() => openCourseModal(row)}
+                                  title="Enroll in New Course / Assign Batch"
+                                >
+                                  Admission
+                                </button>
                               </div>
                             </div>
+
+
                           </div>
                         </td>
 
-                        {/* Batch & Course */}
-                        <td>
-                          {batchTitle || courseTitle ? (
-                            <div className="student-batch-wrap">
-                              <span
-                                className="student-batch-chip"
-                                title={`Batch: ${batchTitle || "General Batch"}\nCourse: ${courseTitle || "General Course"}`}
-                              >
-                                <Layers size={12} className="student-batch-chip-icon" />
-                                <span className="student-batch-chip-text">
-                                  {getShortBatchName(batchTitle || courseTitle)}
-                                </span>
-                              </span>
-                              {courseTitle && courseTitle !== batchTitle && (
-                                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "190px" }} title={courseTitle}>
-                                  {courseTitle}
-                                </div>
-                              )}
-                            </div>
+                        {/* 5. Mobile */}
+                        <td style={{ textAlign: "center" }}>
+                          {mobileNo !== "-" ? (
+                            <a
+                              href={`https://wa.me/${mobileNo.replace(/\D/g, "")}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: "#334155", textDecoration: "none", fontWeight: 500, fontSize: "14px" }}
+                              title={`Chat with ${row.name} on WhatsApp`}
+                            >
+                              {mobileNo}
+                            </a>
                           ) : (
-                            <span className="student-no-batch" title="No batch assigned">
-                              <AlertCircle size={11} /> Unassigned
-                            </span>
+                            <span style={{ color: "#94a3b8" }}>—</span>
                           )}
                         </td>
 
-                        {/* Fees & Payment Status */}
-                        <td>
-                          <div className="student-fee-stack">
-                            <div className="student-fee-badge-row">
-                              <span
-                                className={`student-fee-badge student-fee-${(row.computed_payment_status || "unpaid").toLowerCase()}`}
-                                onClick={() => openFeeModal(row)}
-                                title="Click to view fee breakdown or record payment"
-                              >
-                                {row.computed_payment_status === "Paid" ? (
-                                  <><Check size={11} /> Paid</>
-                                ) : row.computed_payment_status === "Partial" ? (
-                                  <><Clock size={11} /> Partial</>
-                                ) : (
-                                  <><AlertCircle size={11} /> Unpaid</>
-                                )}
-                              </span>
-                              {Number(row.outstanding) > 0 && (
-                                <span
-                                  className="student-fee-due-badge"
-                                  title={`Remaining Due: ₹${Number(row.outstanding).toLocaleString("en-IN")}`}
-                                >
-                                  Due ₹{Number(row.outstanding).toLocaleString("en-IN")}
-                                </span>
-                              )}
-                            </div>
-                            <div className="student-fee-numbers">
-                              <span className="student-fee-cleared-text" title="Amount cleared">
-                                ₹{Number(row.paid_amount || 0).toLocaleString("en-IN")}
-                              </span>
-                              <span className="student-fee-divider">/</span>
-                              <span className="student-fee-total" title="Total net fee">
-                                ₹{Number(row.net_fee || row.total_fee || 0).toLocaleString("en-IN")}
-                              </span>
-                            </div>
-                          </div>
+                        {/* 6. Login Id */}
+                        <td style={{ textAlign: "center" }}>
+                          <span
+                            style={{ color: "#1d4ed8", fontWeight: 600, fontSize: "14px", cursor: "pointer" }}
+                            onClick={() => handleOpenStudentReport(row, "attendance")}
+                            title="Click to view 360° Academic & Attendance Report"
+                          >
+                            {loginId}
+                          </span>
                         </td>
 
-                        {/* Actions: Direct Report Button + Quick Actions */}
-                        <td className="center" style={{ width: "165px", whiteSpace: "nowrap" }}>
-                          <div className="cv-actions-row" style={{ justifyContent: "center", display: "inline-flex", gap: "5px", alignItems: "center" }}>
+                        {/* 7. Date (DD/MM/YYYY) */}
+                        <td style={{ textAlign: "center" }}>
+                          <span style={{ color: "#475569", fontSize: "14px", whiteSpace: "nowrap" }}>
+                            {formatNumericDate(row.admission_date || row.register_date || row.date || row.createdon)}
+                          </span>
+                        </td>
+
+                        {/* 8. # Action Column (Play arrow ▶ to open report + delete) */}
+                        <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                          <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "4px" }}>
                             <button
                               type="button"
-                              className="btn-student-report-action"
+                              className="btn-student-play"
                               onClick={() => handleOpenStudentReport(row, "attendance")}
                               title="Comprehensive Student 360° Academic & Attendance Report"
                             >
-                              <FileBarChart2 size={12} />
-                              <span>Report</span>
+                              <Play size={11} fill="#0f172a" color="#0f172a" />
                             </button>
                             <button
                               type="button"
-                              className="cv-action-btn cv-action-fee"
-                              onClick={() => openFeeModal(row)}
-                              title="View Fee Ledger & Record Payment"
-                            >
-                              <CreditCard size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="cv-action-btn cv-action-addcourse"
-                              onClick={() => openCourseModal(row)}
-                              title="Assign Course or Batch to Student"
-                            >
-                              <PlusCircle size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="cv-action-btn cv-action-hide"
                               onClick={() => handleDeleteSingleStudent(row)}
-                              title="Delete Student Record (safely preserved in database)"
-                              style={{ color: "#dc2626" }}
+                              title="Delete student record (safely preserved in database)"
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                cursor: "pointer",
+                                padding: "4px",
+                                color: "#dc2626",
+                                opacity: 0.5,
+                                display: "inline-flex",
+                                alignItems: "center",
+                              }}
+                              className="student-row-delete-icon"
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={12} />
                             </button>
                           </div>
                         </td>
@@ -2065,71 +2696,82 @@ const StudentsPage = () => {
             </table>
           </div>
 
-          {/* Universal Table Pagination Footer */}
-          {!loading && filteredStudents.length > 0 && (
+          {/* Universal Table Pagination Footer matching CoursesView */}
+          {!loading && sortedStudents.length > 0 && (
             <div className="cv-table-footer">
               <div className="cv-footer-left">
                 <span>
-                  Showing <b>{(currentPage - 1) * (pageSize === "all" ? filteredStudents.length : pageSize) + 1}</b> to{" "}
-                  <b>{pageSize === "all" ? filteredStudents.length : Math.min(currentPage * pageSize, filteredStudents.length)}</b> of{" "}
-                  <b>{filteredStudents.length}</b> students
+                  Showing <b>{(currentPage - 1) * (pageSize === "all" ? sortedStudents.length : pageSize) + 1}</b> to{" "}
+                  <b>{pageSize === "all" ? sortedStudents.length : Math.min(currentPage * pageSize, sortedStudents.length)}</b> of{" "}
+                  <b>{sortedStudents.length}</b> students
                 </span>
                 <div className="cv-page-size-selector">
                   <span>Per page:</span>
-                  <select
-                    value={pageSize}
-                    onChange={(e) => {
-                      const val = e.target.value === "all" ? "all" : Number(e.target.value);
-                      setPageSize(val);
-                      setCurrentPage(1);
+                  <Select
+                    styles={paginationSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                    isSearchable={false}
+                    options={[
+                      { value: 10, label: "10" },
+                      { value: 15, label: "15" },
+                      { value: 25, label: "25" },
+                      { value: 50, label: "50" },
+                      { value: 100, label: "100" },
+                    ]}
+                    value={{ value: pageSize, label: String(pageSize) }}
+                    onChange={(opt) => {
+                      if (opt) {
+                        const val = opt.value === "all" ? "all" : Number(opt.value);
+                        setPageSize(val);
+                        setCurrentPage(1);
+                      }
                     }}
-                    className="cv-page-select"
-                  >
-                    <option value={15}>15</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                    <option value="all">All</option>
-                  </select>
+                  />
                 </div>
               </div>
 
               {pageSize !== "all" && totalPages > 1 && (
-                <div className="cv-pagination-nav">
+                <div className="cv-pagination">
                   <button
                     type="button"
-                    className="cv-page-btn"
+                    className="cv-page-btn cv-page-prev"
                     disabled={currentPage === 1}
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                     title="Previous page"
                   >
-                    <ChevronLeft size={16} />
+                    <ChevronLeft size={15} /> Prev
                   </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1)
-                    .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 2)
-                    .map((p, idx, arr) => {
-                      const prev = arr[idx - 1];
-                      return (
-                        <React.Fragment key={p}>
-                          {prev && p - prev > 1 && <span className="cv-page-ellipsis">...</span>}
+                  <div className="cv-page-numbers">
+                    {Array.from({ length: totalPages }, (_, i) => i + 1)
+                      .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                      .reduce((acc, p, i, arr) => {
+                        if (i > 0 && p - arr[i - 1] > 1) acc.push("...");
+                        acc.push(p);
+                        return acc;
+                      }, [])
+                      .map((item, idx) =>
+                        item === "..." ? (
+                          <span key={`ellipsis-${idx}`} className="cv-page-ellipsis">…</span>
+                        ) : (
                           <button
+                            key={item}
                             type="button"
-                            className={`cv-page-btn ${currentPage === p ? "cv-page-btn-active" : ""}`}
-                            onClick={() => setCurrentPage(p)}
+                            className={`cv-page-btn ${currentPage === item ? "cv-page-active" : ""}`}
+                            onClick={() => setCurrentPage(item)}
                           >
-                            {p}
+                            {item}
                           </button>
-                        </React.Fragment>
-                      );
-                    })}
+                        )
+                      )}
+                  </div>
                   <button
                     type="button"
-                    className="cv-page-btn"
-                    disabled={currentPage === totalPages}
+                    className="cv-page-btn cv-page-next"
+                    disabled={currentPage >= totalPages}
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                     title="Next page"
                   >
-                    <ChevronRight size={16} />
+                    Next <ChevronRight size={15} />
                   </button>
                 </div>
               )}
@@ -2143,7 +2785,7 @@ const StudentsPage = () => {
             <div className="students-drawer-panel" style={{ maxWidth: "560px" }} onClick={(e) => e.stopPropagation()}>
               <div className="students-drawer-header students-drawer-header-fee">
                 <span className="students-drawer-title">
-                  <CreditCard size={18} /> Fee Ledger - {feeStudent.name}
+                  <CreditCard size={18} /> Fee Records - {feeStudent.name}
                 </span>
                 <button type="button" className="students-drawer-close" onClick={() => setFeeModalOpen(false)}>
                   &times;
@@ -2154,24 +2796,24 @@ const StudentsPage = () => {
                 {/* Fee Statistics Grid */}
                 <div className="fee-stats-grid">
                   <div className="fee-stat-box fee-stat-box-blue">
-                    <span className="fee-stat-label">Total Net Fee</span>
+                    <span className="fee-stat-label">Total Fee</span>
                     <span className="fee-stat-val">
                       ₹{feeStudentCourses.reduce((sum, c) => sum + Number(c.total_fee || 0), 0).toLocaleString()}
                     </span>
                   </div>
                   <div className="fee-stat-box fee-stat-box-green">
-                    <span className="fee-stat-label">Paid Revenue</span>
+                    <span className="fee-stat-label">Paid Fee</span>
                     <span className="fee-stat-val" style={{ color: "#16a34a" }}>
                       ₹{feeStudentCourses.reduce((sum, c) => sum + Number(c.paid_amount || 0), 0).toLocaleString()}
                     </span>
                   </div>
                   <div className="fee-stat-box fee-stat-box-red">
-                    <span className="fee-stat-label">Remaining Dues</span>
+                    <span className="fee-stat-label">Remaining Fee</span>
                     <span className="fee-stat-val" style={{ color: "#dc2626" }}>
                       ₹{Math.max(
                         0,
                         feeStudentCourses.reduce((sum, c) => sum + Number(c.total_fee || 0), 0) -
-                          feeStudentCourses.reduce((sum, c) => sum + Number(c.paid_amount || 0), 0)
+                        feeStudentCourses.reduce((sum, c) => sum + Number(c.paid_amount || 0), 0)
                       ).toLocaleString()}
                     </span>
                   </div>
@@ -2179,7 +2821,7 @@ const StudentsPage = () => {
 
                 <div className="drawer-section-card">
                   <div className="drawer-section-title">
-                    <BookOpen size={13} /> Fee Breakdown per Course ({feeStudentCourses.length})
+                    <BookOpen size={13} /> Fee Breakdown as per Admission ({feeStudentCourses.length})
                   </div>
                   {feeStudentCourses.map((c, idx) => {
                     const cNet = Number(c.total_fee || 0);
@@ -2214,7 +2856,7 @@ const StudentsPage = () => {
                           </span>
                         </div>
                         <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "5px" }}>
-                          Batch: <b>{c.batchname || "General"}</b> | Net Fee: ₹{cNet.toLocaleString()} | Paid: ₹{cPaid.toLocaleString()}
+                          Batch: <b>{isRealBatchName(c.batchname) ? c.batchname : "Unassigned"}</b> | Net Fee: ₹{cNet.toLocaleString()} | Paid: ₹{cPaid.toLocaleString()}
                         </div>
                       </div>
                     );
@@ -2231,7 +2873,7 @@ const StudentsPage = () => {
                     }}
                   >
                     <CreditCard size={14} style={{ color: "#2563eb" }} />
-                    <span>Open Received Fees Collection Ledger</span>
+                    <span>View Received Fee Ledger</span>
                   </button>
                 </div>
 
@@ -2240,17 +2882,236 @@ const StudentsPage = () => {
                     <div className="drawer-section-title">
                       <CreditCard size={13} /> Collect / Add Fee Payment
                     </div>
+
+                    {/* 1. Course / Batch Dropdown */}
                     <div className="drawer-form-group">
-                      <label className="drawer-form-label">Payment Amount (₹) *</label>
+                      <label className="drawer-form-label">
+                        Course / Batch <span style={{ color: "#ef4444" }}>*</span>
+                      </label>
+                      <Select
+                        options={availableFeeCourses.map((c) => {
+                          const cTotal = Number(c.total_fee || c.net_fee || 0);
+                          const cPaid = Number(c.paid_amount || 0);
+                          const cRem = Math.max(0, cTotal - cPaid);
+                          const bName = isRealBatchName(c.batchname) ? c.batchname : "Unassigned Batch";
+                          const cName = c.course || "Course Record";
+                          return {
+                            value: String(c.ID),
+                            label: `${cName} (${bName}) — Due: ₹${cRem.toLocaleString()}`,
+                            courseName: cName,
+                            batchName: bName,
+                          };
+                        })}
+                        value={{
+                          value: String(selectedFeeCourseRecord?.ID || ""),
+                          label: `${selectedFeeCourseRecord?.course || "Course Record"} (${
+                            isRealBatchName(selectedFeeCourseRecord?.batchname)
+                              ? selectedFeeCourseRecord.batchname
+                              : "Unassigned Batch"
+                          }) — Due: ₹${selectedCourseRemainingFee.toLocaleString()}`,
+                        }}
+                        onChange={(opt) => {
+                          if (opt) {
+                            setSelectedFeeCourseId(opt.value);
+                            setPaymentAmount("");
+                          }
+                        }}
+                        styles={standard38SelectStyles}
+                        isSearchable={false}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      />
+                    </div>
+
+                    {/* 2. Automatic Batch-Wise Fee Calculation Details */}
+                    <div
+                      style={{
+                        background: "#f8fafc",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "8px",
+                        padding: "12px",
+                        marginBottom: "12px",
+                        display: "grid",
+                        gridTemplateColumns: "repeat(2, 1fr)",
+                        gap: "10px",
+                      }}
+                    >
+                      <div style={{ background: "#ffffff", padding: "8px 10px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
+                        <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Total Course Fee</div>
+                        <div style={{ fontSize: "15px", fontWeight: 700, color: "#1e293b", marginTop: "2px" }}>
+                          ₹{selectedCourseTotalFee.toLocaleString()}
+                        </div>
+                      </div>
+                      <div style={{ background: "#ffffff", padding: "8px 10px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
+                        <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Already Paid</div>
+                        <div style={{ fontSize: "15px", fontWeight: 700, color: "#16a34a", marginTop: "2px" }}>
+                          ₹{selectedCourseAlreadyPaid.toLocaleString()}
+                        </div>
+                      </div>
+                      <div style={{ background: "#ffffff", padding: "8px 10px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
+                        <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Remaining Fee</div>
+                        <div
+                          style={{
+                            fontSize: "15px",
+                            fontWeight: 700,
+                            color: selectedCourseRemainingFee > 0 ? "#dc2626" : "#16a34a",
+                            marginTop: "2px",
+                          }}
+                        >
+                          ₹{selectedCourseRemainingFee.toLocaleString()}
+                        </div>
+                      </div>
+                      <div style={{ background: "#ffffff", padding: "8px 10px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
+                        <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Balance After Payment</div>
+                        <div
+                          style={{
+                            fontSize: "15px",
+                            fontWeight: 700,
+                            color: balanceAfterPayment === 0 ? "#16a34a" : "#2563eb",
+                            marginTop: "2px",
+                          }}
+                        >
+                          ₹{balanceAfterPayment.toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 3. Selected Batch Payment History */}
+                    <div style={{ marginBottom: "14px" }}>
+                      <div
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: "#475569",
+                          marginBottom: "6px",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                          <Clock size={12} style={{ color: "#2563eb" }} />
+                          Batch Payment History ({isRealBatchName(selectedFeeCourseRecord?.batchname) ? selectedFeeCourseRecord.batchname : selectedFeeCourseRecord?.course || "Selected"})
+                        </span>
+                        <span style={{ fontSize: "11px", fontWeight: 600, color: "#16a34a" }}>
+                          Received: ₹{selectedCourseAlreadyPaid.toLocaleString()}
+                        </span>
+                      </div>
+
+                      {feeLoadingHistory ? (
+                        <div style={{ fontSize: "11.5px", color: "#64748b", padding: "8px", textAlign: "center" }}>
+                          Loading payment history from database...
+                        </div>
+                      ) : selectedBatchPaymentHistory.length > 0 ? (
+                        <div
+                          style={{
+                            background: "#ffffff",
+                            border: "1px solid #e2e8f0",
+                            borderRadius: "6px",
+                            overflow: "hidden",
+                            maxHeight: "120px",
+                            overflowY: "auto",
+                          }}
+                        >
+                          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11.5px" }}>
+                            <thead>
+                              <tr style={{ background: "#f1f5f9", color: "#475569", textAlign: "left" }}>
+                                <th style={{ padding: "5px 8px", fontWeight: 600 }}>Date</th>
+                                <th style={{ padding: "5px 8px", fontWeight: 600 }}>Receipt #</th>
+                                <th style={{ padding: "5px 8px", fontWeight: 600 }}>Mode</th>
+                                <th style={{ padding: "5px 8px", fontWeight: 600 }}>Remarks</th>
+                                <th style={{ padding: "5px 8px", fontWeight: 600, textAlign: "right" }}>Amount</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {selectedBatchPaymentHistory.map((p, pIdx) => (
+                                <tr key={p.id || pIdx} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                                  <td style={{ padding: "5px 8px", color: "#334155" }}>
+                                    {p.payment_date || p.transaction_date || "-"}
+                                  </td>
+                                  <td style={{ padding: "5px 8px", color: "#64748b" }}>
+                                    {p.receipt_no || p.transaction_id || `REC-${pIdx + 1}`}
+                                  </td>
+                                  <td style={{ padding: "5px 8px", color: "#334155" }}>
+                                    {p.payment_mode || "Online"}
+                                  </td>
+                                  <td style={{ padding: "5px 8px", color: "#475569", maxWidth: "150px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={p.remarks || ""}>
+                                    {p.remarks || "-"}
+                                  </td>
+                                  <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 700, color: "#16a34a" }}>
+                                    ₹{Number(p.amount || p.payment_amount || 0).toLocaleString()}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : selectedCourseAlreadyPaid > 0 ? (
+                        <div
+                          style={{
+                            background: "#f0fdf4",
+                            border: "1px solid #bbf7d0",
+                            borderRadius: "6px",
+                            padding: "8px 10px",
+                            fontSize: "11.5px",
+                            color: "#166534",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                          }}
+                        >
+                          <span>Verified Registration / Admission Payment</span>
+                          <span style={{ fontWeight: 700 }}>₹{selectedCourseAlreadyPaid.toLocaleString()}</span>
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            background: "#f8fafc",
+                            border: "1px dashed #cbd5e1",
+                            borderRadius: "6px",
+                            padding: "8px 10px",
+                            fontSize: "11.5px",
+                            color: "#64748b",
+                            textAlign: "center",
+                          }}
+                        >
+                          No payments received yet for this batch (Already Paid: ₹0).
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 4. Paying Now Input */}
+                    <div className="drawer-form-group">
+                      <label className="drawer-form-label">
+                        Amount (₹) <span style={{ color: "#ef4444" }}>*</span>
+                      </label>
                       <input
                         type="number"
                         className="drawer-form-control"
-                        placeholder="Enter amount to receive"
+                        placeholder={
+                          isCourseFullyPaid
+                            ? "Course is fully paid (₹0 due)"
+                            : `Enter payment amount (Max: ₹${selectedCourseRemainingFee.toLocaleString()})`
+                        }
                         value={paymentAmount}
                         onChange={(e) => setPaymentAmount(e.target.value)}
-                        required
+                        disabled={isCourseFullyPaid || isSubmittingFeePayment}
+                        min="1"
+                        max={selectedCourseRemainingFee}
+                        required={!isCourseFullyPaid}
                       />
+                      {isCourseFullyPaid && (
+                        <div style={{ fontSize: "11.5px", color: "#16a34a", marginTop: "4px", fontWeight: 600 }}>
+                          ✓ This course/batch is fully paid. No additional collection required.
+                        </div>
+                      )}
+                      {!isCourseFullyPaid && payingNowAmount > selectedCourseRemainingFee && (
+                        <div style={{ fontSize: "11.5px", color: "#dc2626", marginTop: "4px", fontWeight: 600 }}>
+                          ⚠ Payment cannot exceed the remaining fee of ₹${selectedCourseRemainingFee.toLocaleString()}.
+                        </div>
+                      )}
                     </div>
+
+                    {/* 5. Payment Mode */}
                     <div className="drawer-form-group">
                       <label className="drawer-form-label">Payment Mode</label>
                       <Select
@@ -2262,13 +3123,42 @@ const StudentsPage = () => {
                         menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
                       />
                     </div>
+
+                    {/* 6. Payment Remarks / Cheque Details */}
+                    <div className="drawer-form-group">
+                      <label className="drawer-form-label">
+                        Payment Remarks <span style={{ fontSize: "12px", fontWeight: 400, color: "#64748b" }}>(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="drawer-form-control"
+                        placeholder="e.g., Cheque #123456 HDFC, UTR #987654, Cash counter ref..."
+                        value={paymentRemarksInput}
+                        onChange={(e) => setPaymentRemarksInput(e.target.value)}
+                      />
+                    </div>
+
                     <button
                       type="submit"
                       className="cv-btn-primary"
-                      style={{ width: "100%", justifyContent: "center", marginTop: "12px", height: "40px" }}
+                      disabled={isCourseFullyPaid || isSubmittingFeePayment || payingNowAmount > selectedCourseRemainingFee}
+                      style={{
+                        width: "100%",
+                        justifyContent: "center",
+                        marginTop: "12px",
+                        height: "40px",
+                        opacity: isCourseFullyPaid || isSubmittingFeePayment || payingNowAmount > selectedCourseRemainingFee ? 0.6 : 1,
+                        cursor: isCourseFullyPaid || isSubmittingFeePayment || payingNowAmount > selectedCourseRemainingFee ? "not-allowed" : "pointer",
+                      }}
                     >
                       <CreditCard size={15} />
-                      <span>Record Fee Receipt</span>
+                      <span>
+                        {isSubmittingFeePayment
+                          ? "Recording Payment..."
+                          : isCourseFullyPaid
+                          ? "Update Payment"
+                          : "Record Fee Receipt"}
+                      </span>
                     </button>
                   </div>
                 </form>
@@ -2277,6 +3167,149 @@ const StudentsPage = () => {
               <div className="students-drawer-footer">
                 <button type="button" className="cv-btn-secondary" onClick={() => setFeeModalOpen(false)}>
                   Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Import Students Preview */}
+        {showImportModal && (
+          <div className="students-drawer-overlay" onClick={() => !isImporting && setShowImportModal(false)}>
+            <div className="students-drawer-panel" style={{ maxWidth: "840px" }} onClick={(e) => e.stopPropagation()}>
+              <div className="students-drawer-header students-drawer-header-course">
+                <span className="students-drawer-title">
+                  <Upload size={18} /> Import Students Preview — {importFileName}
+                </span>
+                <button
+                  type="button"
+                  className="students-drawer-close"
+                  onClick={() => !isImporting && setShowImportModal(false)}
+                >
+                  &times;
+                </button>
+              </div>
+
+              <div className="students-drawer-body">
+                {/* Statistics Badges */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "10px", marginBottom: "16px" }}>
+                  <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "10px", textAlign: "center" }}>
+                    <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Total in File</div>
+                    <div style={{ fontSize: "18px", fontWeight: 700, color: "#1e293b", marginTop: "2px" }}>
+                      {importStats.total}
+                    </div>
+                  </div>
+                  <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "8px", padding: "10px", textAlign: "center" }}>
+                    <div style={{ fontSize: "11px", color: "#166534", fontWeight: 600 }}>Valid to Import</div>
+                    <div style={{ fontSize: "18px", fontWeight: 700, color: "#15803d", marginTop: "2px" }}>
+                      {importStats.valid}
+                    </div>
+                  </div>
+                  <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px", padding: "10px", textAlign: "center" }}>
+                    <div style={{ fontSize: "11px", color: "#92400e", fontWeight: 600 }}>Duplicates (Skipped)</div>
+                    <div style={{ fontSize: "18px", fontWeight: 700, color: "#b45309", marginTop: "2px" }}>
+                      {importStats.duplicates}
+                    </div>
+                  </div>
+                  <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", padding: "10px", textAlign: "center" }}>
+                    <div style={{ fontSize: "11px", color: "#991b1b", fontWeight: 600 }}>Invalid Rows</div>
+                    <div style={{ fontSize: "18px", fontWeight: 700, color: "#dc2626", marginTop: "2px" }}>
+                      {importStats.invalid}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Preview Table */}
+                <div className="drawer-section-card" style={{ padding: "0px", overflow: "hidden" }}>
+                  <div style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0", background: "#f8fafc", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#1e293b" }}>
+                      Detected Records Preview ({importRecords.length})
+                    </span>
+                    <span style={{ fontSize: "11.5px", color: "#64748b" }}>
+                      Showing preview of parsed spreadsheet records
+                    </span>
+                  </div>
+
+                  <div style={{ maxHeight: "300px", overflowY: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                      <thead>
+                        <tr style={{ background: "#f1f5f9", color: "#475569", textAlign: "left", position: "sticky", top: 0, zIndex: 1 }}>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>#</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Name</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Contact</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Email</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600, textAlign: "right" }}>Total Fee</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600, textAlign: "center" }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {importRecords.map((r) => (
+                          <tr
+                            key={r._rowId}
+                            style={{
+                              borderBottom: "1px solid #f1f5f9",
+                              background: r._isDup ? "#fffbeb" : r._isInvalid ? "#fef2f2" : "#ffffff",
+                            }}
+                          >
+                            <td style={{ padding: "7px 10px", color: "#64748b" }}>{r._rowId}</td>
+                            <td style={{ padding: "7px 10px", fontWeight: 600, color: "#1e293b" }}>
+                              {r.name || <span style={{ color: "#dc2626" }}>Missing</span>}
+                            </td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>
+                              {r.contact || <span style={{ color: "#94a3b8" }}>-</span>}
+                            </td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>
+                              {r.email || <span style={{ color: "#94a3b8" }}>-</span>}
+                            </td>
+                            <td style={{ padding: "7px 10px", textAlign: "right", fontWeight: 600 }}>
+                              ₹{Number(r.total_fee || 0).toLocaleString()}
+                            </td>
+                            <td style={{ padding: "7px 10px", textAlign: "center" }}>
+                              {r._isValid ? (
+                                <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "10px", background: "#dcfce7", color: "#15803d" }}>
+                                  Ready
+                                </span>
+                              ) : r._isDup ? (
+                                <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "10px", background: "#fef3c7", color: "#b45309" }}>
+                                  Duplicate
+                                </span>
+                              ) : (
+                                <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "10px", background: "#fee2e2", color: "#b91c1c" }}>
+                                  Invalid
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div className="students-drawer-footer" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <button
+                  type="button"
+                  className="cv-btn-secondary"
+                  onClick={() => !isImporting && setShowImportModal(false)}
+                  disabled={isImporting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="cv-btn-primary"
+                  onClick={handleConfirmImport}
+                  disabled={importStats.valid === 0 || isImporting}
+                  style={{
+                    opacity: importStats.valid === 0 || isImporting ? 0.6 : 1,
+                    cursor: importStats.valid === 0 || isImporting ? "not-allowed" : "pointer",
+                  }}
+                >
+                  <Upload size={14} />
+                  <span>
+                    {isImporting ? "Importing..." : `Confirm & Import (${importStats.valid} Student${importStats.valid === 1 ? "" : "s"})`}
+                  </span>
                 </button>
               </div>
             </div>
@@ -2299,10 +3332,10 @@ const StudentsPage = () => {
               <div className="students-drawer-body">
                 <div className="drawer-section-card">
                   <div className="drawer-section-title">
-                    <BookOpen size={13} /> Already Taken Courses ({alreadyTakenCourses.length})
+                    <BookOpen size={13} /> Enrolled Admission({alreadyTakenCourses.length})
                   </div>
                   {alreadyTakenCourses.length === 0 ? (
-                    <div style={{ fontSize: "12px", color: "#64748b" }}>No courses registered yet.</div>
+                    <div style={{ fontSize: "12px", color: "#64748b" }}>No Admission Found .</div>
                   ) : (
                     alreadyTakenCourses.map((c, idx) => (
                       <div
@@ -2319,7 +3352,7 @@ const StudentsPage = () => {
                           🎓 {c.course || "Course Record"}
                         </div>
                         <div style={{ fontSize: "11px", color: "#64748b", marginTop: "3px" }}>
-                          Batch: <b>{c.batchname || "General"}</b> | Net Fee: ₹{Number(c.total_fee || 0).toLocaleString()} | Paid: ₹{Number(c.paid_amount || 0).toLocaleString()}
+                          Batch: <b>{isRealBatchName(c.batchname) ? c.batchname : "Unassigned"}</b> | Net Fee: ₹{Number(c.total_fee || 0).toLocaleString()} | Paid: ₹{Number(c.paid_amount || 0).toLocaleString()}
                         </div>
                       </div>
                     ))
@@ -2329,7 +3362,7 @@ const StudentsPage = () => {
                 <form onSubmit={handleEnrollCourse}>
                   <div className="drawer-section-card">
                     <div className="drawer-section-title">
-                      <PlusCircle size={13} /> Take Admission in New Course
+                      <PlusCircle size={13} />  New Admission
                     </div>
 
                     <div
@@ -2353,10 +3386,10 @@ const StudentsPage = () => {
                     </div>
 
                     <div className="drawer-form-group">
-                      <label className="drawer-form-label">Select New Course *</label>
+                      <label className="drawer-form-label">Select Course *</label>
                       <Select
                         options={[
-                          { value: "", label: "Select New Course *" },
+                          { value: "", label: "Select Course *" },
                           ...coursesList.map((c) => {
                             const isEnrolled = alreadyTakenCourses.some(
                               (atc) => (atc.course || "").trim().toLowerCase() === (c.name || "").trim().toLowerCase()
@@ -2370,14 +3403,14 @@ const StudentsPage = () => {
                         value={
                           newCourseName
                             ? {
-                                value: newCourseName,
-                                label: alreadyTakenCourses.some(
-                                  (atc) => (atc.course || "").trim().toLowerCase() === newCourseName.trim().toLowerCase()
-                                )
-                                  ? `${newCourseName} (Already Enrolled)`
-                                  : newCourseName,
-                              }
-                            : { value: "", label: "Select New Course *" }
+                              value: newCourseName,
+                              label: alreadyTakenCourses.some(
+                                (atc) => (atc.course || "").trim().toLowerCase() === newCourseName.trim().toLowerCase()
+                              )
+                                ? `${newCourseName} (Already Enrolled)`
+                                : newCourseName,
+                            }
+                            : { value: "", label: "Select Course *" }
                         }
                         onChange={(opt) => {
                           const chosen = opt ? opt.value : "";
@@ -2414,7 +3447,7 @@ const StudentsPage = () => {
 
                     <div className="drawer-form-group">
                       <label className="drawer-form-label">
-                        Batch Name
+                        Select Batch
                         {newCourseName && (
                           <span
                             style={{
@@ -2434,24 +3467,24 @@ const StudentsPage = () => {
                         options={
                           availableBatchesForCourse.length > 0
                             ? [
-                                { value: "", label: "Select Batch" },
-                                ...availableBatchesForCourse.map((b) => ({ value: b.name, label: b.name })),
-                              ]
+                              { value: "", label: "Select Batch" },
+                              ...availableBatchesForCourse.map((b) => ({ value: b.name, label: b.name })),
+                            ]
                             : [
-                                {
-                                  value: "",
-                                  label: newCourseName
-                                    ? "No batches available for this course"
-                                    : "Select a course first",
-                                },
-                              ]
+                              {
+                                value: "",
+                                label: newCourseName
+                                  ? "No batches available for this course"
+                                  : "Select a course first",
+                              },
+                            ]
                         }
                         value={
                           newBatchName
                             ? { value: newBatchName, label: newBatchName }
                             : availableBatchesForCourse.length > 0
-                            ? { value: "", label: "Select Batch" }
-                            : {
+                              ? { value: "", label: "Select Batch" }
+                              : {
                                 value: "",
                                 label: newCourseName
                                   ? "No batches available for this course"
@@ -2523,7 +3556,7 @@ const StudentsPage = () => {
                     </div>
 
                     <div className="drawer-form-group">
-                      <label className="drawer-form-label">Initial Paid Amount (₹)</label>
+                      <label className="drawer-form-label">Paid Amount (₹)</label>
                       <input
                         type="number"
                         className="drawer-form-control"
@@ -2532,6 +3565,34 @@ const StudentsPage = () => {
                         required
                       />
                     </div>
+                         {/* 5. Payment Mode */}
+                    <div className="drawer-form-group">
+                      <label className="drawer-form-label">Payment Mode</label>
+                      <Select
+                        options={paymentModeOptions}
+                        value={paymentModeOptions.find((opt) => opt.value === paymentModeInput) || paymentModeOptions[0]}
+                        onChange={(opt) => setPaymentModeInput(opt ? opt.value : "Cash")}
+                        isSearchable
+                        styles={standard38SelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      />
+                    </div>
+
+                    {/* 6. Payment Remarks / Cheque Details */}
+                    <div className="drawer-form-group">
+                      <label className="drawer-form-label">
+                        Payment Remarks<span style={{ fontSize: "11px", fontWeight: 400, color: "#64748b" }}>(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="drawer-form-control"
+                        placeholder="e.g., Cheque #123456 HDFC, UTR #987654, Cash counter ref..."
+                        value={newCourseRemarks}
+                        onChange={(e) => setNewCourseRemarks(e.target.value)}
+                      />
+                    </div>
+
+                    
 
                     <button
                       type="submit"
@@ -2539,7 +3600,7 @@ const StudentsPage = () => {
                       style={{ width: "100%", justifyContent: "center", marginTop: "12px", height: "40px" }}
                     >
                       <PlusCircle size={15} />
-                      <span>Complete Enrollment in New Course</span>
+                      <span>Create Admission</span>
                     </button>
                   </div>
                 </form>
@@ -2550,6 +3611,197 @@ const StudentsPage = () => {
                   Cancel
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            EDIT STUDENT MODAL (Matching CoursesView Standard)
+            ========================================================================= */}
+        {editModalOpen && editingStudent && (
+          <div
+            className="students-drawer-overlay"
+            onClick={() => setEditModalOpen(false)}
+            role="presentation"
+          >
+            <div
+              className="students-drawer-panel"
+              style={{ maxWidth: "680px", borderRadius: "14px" }}
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+            >
+              <div className="students-drawer-header">
+                <span className="students-drawer-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <Pencil size={18} style={{ color: "#2563eb" }} /> Edit Student Profile - {editingStudent.name}
+                </span>
+                <button
+                  type="button"
+                  className="students-drawer-close"
+                  onClick={() => setEditModalOpen(false)}
+                >
+                  &times;
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveStudentEdit}>
+                <div className="students-drawer-body" style={{ maxHeight: "72vh", overflowY: "auto", padding: "18px 24px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                    {/* Full Name */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        STUDENT FULL NAME <span style={{ color: "#ef4444" }}>*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="students-filter-control"
+                        required
+                        value={editFormData.name}
+                        onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                        placeholder="e.g. Rahul Sharma"
+                      />
+                    </div>
+
+                    {/* Student Login ID */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        STUDENT LOGIN ID
+                      </label>
+                      <input
+                        type="text"
+                        className="students-filter-control"
+                        value={editFormData.student_id}
+                        onChange={(e) => setEditFormData({ ...editFormData, student_id: e.target.value })}
+                        placeholder="Unique Student ID"
+                      />
+                    </div>
+
+                    {/* Contact / Mobile */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        CONTACT MOBILE / WHATSAPP
+                      </label>
+                      <input
+                        type="text"
+                        className="students-filter-control"
+                        value={editFormData.contact}
+                        onChange={(e) => setEditFormData({ ...editFormData, contact: e.target.value })}
+                        placeholder="10-digit mobile number"
+                      />
+                    </div>
+
+                    {/* Email */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        EMAIL ADDRESS
+                      </label>
+                      <input
+                        type="email"
+                        className="students-filter-control"
+                        value={editFormData.email}
+                        onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                        placeholder="student@example.com"
+                      />
+                    </div>
+
+                    {/* Center / Campus */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        CAMPUS / BRANCH
+                      </label>
+                      <Select
+                        options={branchOptions}
+                        value={branchOptions.find((opt) => opt.value === String(editFormData.branchid)) || branchOptions[0]}
+                        onChange={(opt) => setEditFormData({ ...editFormData, branchid: opt ? opt.value : "" })}
+                        styles={standard38SelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      />
+                    </div>
+
+                    {/* Status */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        ENROLLMENT STATUS
+                      </label>
+                      <Select
+                        options={[
+                          { value: 1, label: "Active" },
+                          { value: 0, label: "Inactive" },
+                        ]}
+                        value={{
+                          value: Number(editFormData.status),
+                          label: Number(editFormData.status) === 1 ? "Active" : "Inactive",
+                        }}
+                        onChange={(opt) => setEditFormData({ ...editFormData, status: opt ? opt.value : 1 })}
+                        styles={standard38SelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                      />
+                    </div>
+
+
+
+                    {/* Father's Name */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        FATHER'S NAME
+                      </label>
+                      <input
+                        type="text"
+                        className="students-filter-control"
+                        value={editFormData.father_name}
+                        onChange={(e) => setEditFormData({ ...editFormData, father_name: e.target.value })}
+                        placeholder="Father's full name"
+                      />
+                    </div>
+
+                    {/* Mother's Name */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        MOTHER'S NAME
+                      </label>
+                      <input
+                        type="text"
+                        className="students-filter-control"
+                        value={editFormData.mother_name}
+                        onChange={(e) => setEditFormData({ ...editFormData, mother_name: e.target.value })}
+                        placeholder="Mother's full name"
+                      />
+                    </div>
+
+                    {/* Date of Birth */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        DATE OF BIRTH
+                      </label>
+                      <input
+                        type="date"
+                        className="students-filter-control"
+                        value={editFormData.dob}
+                        onChange={(e) => setEditFormData({ ...editFormData, dob: e.target.value })}
+                      />
+                    </div>
+
+                  </div>
+                </div>
+
+                <div className="students-drawer-footer" style={{ display: "flex", justifyContent: "flex-end", gap: "10px", padding: "14px 24px", borderTop: "1px solid #e2e8f0" }}>
+                  <button
+                    type="button"
+                    className="cv-btn-secondary"
+                    onClick={() => setEditModalOpen(false)}
+                    disabled={editSaving}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="cv-btn-primary"
+                    disabled={editSaving}
+                  >
+                    {editSaving ? "Saving Changes..." : "Save Student Changes"}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
@@ -2609,15 +3861,27 @@ const StudentsPage = () => {
                         {reportStudent?.contact || "No Contact"}
                       </span>
                       <span>•</span>
-                      <span title={(reportData?.student?.courses || reportStudent?.courses || [reportStudent?.course]).filter(Boolean).join(", ")}>
-                        <BookOpen size={11} style={{ display: "inline", verticalAlign: "middle", marginRight: "3px" }} />
-                        Courses ({reportData?.enrolledCoursesCount || breakdownList.length}): {(reportData?.student?.courses || reportStudent?.courses || [reportStudent?.course]).filter(Boolean).join(", ") || "General Course"}
-                      </span>
+                      {(() => {
+                        const cList = (reportData?.student?.courses || reportStudent?.courses || [reportStudent?.course])
+                          .filter(isRealCourseName);
+                        return (
+                          <span title={cList.join(", ") || "No courses enrolled"}>
+                            <BookOpen size={11} style={{ display: "inline", verticalAlign: "middle", marginRight: "3px" }} />
+                            {cList.length > 0 ? `Courses (${cList.length}): ${cList.join(", ")}` : "No Courses"}
+                          </span>
+                        );
+                      })()}
                       <span>•</span>
-                      <span title={(reportData?.student?.batches || reportStudent?.batches || [reportStudent?.batchname]).filter(Boolean).join(", ")}>
-                        <Users size={11} style={{ display: "inline", verticalAlign: "middle", marginRight: "3px" }} />
-                        Batches: {(reportData?.student?.batches || reportStudent?.batches || [reportStudent?.batchname]).filter(Boolean).join(", ") || "Main Batch"}
-                      </span>
+                      {(() => {
+                        const bList = (reportData?.student?.batches || reportStudent?.batches || [reportStudent?.batchname])
+                          .filter(isRealBatchName);
+                        return (
+                          <span title={bList.join(", ") || "No batches enrolled"}>
+                            <Users size={11} style={{ display: "inline", verticalAlign: "middle", marginRight: "3px" }} />
+                            {bList.length > 0 ? `Batches (${bList.length}): ${bList.join(", ")}` : "No Batches"}
+                          </span>
+                        );
+                      })()}
                       <span>•</span>
                       <span className="batch-report-header-tag" style={{ background: "rgba(16, 185, 129, 0.15)", color: "#34d399", borderColor: "rgba(16, 185, 129, 0.3)" }}>
                         {reportStudent?.status === 1 || reportStudent?.status === "1" || reportStudent?.status === undefined
@@ -2653,9 +3917,8 @@ const StudentsPage = () => {
                     <div className="batch-report-kpi-grid">
                       {/* 1. Attendance Rate */}
                       <div
-                        className={`batch-report-kpi-card ${
-                          reportTab === "attendance" ? "batch-report-kpi-card-active" : ""
-                        }`}
+                        className={`batch-report-kpi-card ${reportTab === "attendance" ? "batch-report-kpi-card-active" : ""
+                          }`}
                         onClick={() => {
                           setReportTab("attendance");
                           setReportAttFilter("all");
@@ -2675,9 +3938,13 @@ const StudentsPage = () => {
                         </div>
                         <div className="batch-kpi-sub">
                           {reportData?.stats ? (
-                            <span>
-                              <b>{reportData.stats.classesAttended}</b> attended of <b>{reportData.stats.classesTaken}</b> conducted
-                            </span>
+                            reportData.stats.classesTaken > 0 ? (
+                              <span>
+                                <b>{reportData.stats.classesAttended}</b> attended of <b>{reportData.stats.classesTaken}</b> conducted
+                              </span>
+                            ) : (
+                              <span>0 attended of 0 conducted</span>
+                            )
                           ) : (
                             "Live lecture attendance"
                           )}
@@ -2686,9 +3953,8 @@ const StudentsPage = () => {
 
                       {/* 2. Enrolled Batches */}
                       <div
-                        className={`batch-report-kpi-card ${
-                          reportTab === "batches" ? "batch-report-kpi-card-active" : ""
-                        }`}
+                        className={`batch-report-kpi-card ${reportTab === "batches" ? "batch-report-kpi-card-active" : ""
+                          }`}
                         onClick={() => {
                           setReportTab("batches");
                           setReportBatchFilter("all");
@@ -2704,21 +3970,29 @@ const StudentsPage = () => {
                           </div>
                         </div>
                         <div className="batch-kpi-value" style={{ color: "#7e22ce" }}>
-                          {reportData?.stats?.totalBatches ?? (reportData?.batches?.length || 1)}
+                          {validBatches.length}
                           <span style={{ fontSize: "14px", fontWeight: 500, color: "#64748b", marginLeft: "4px" }}>
                             Cohort(s)
                           </span>
                         </div>
                         <div className="batch-kpi-sub">
-                          {reportStudent?.courses && reportStudent.courses.length > 0 ? reportStudent.courses.join(", ") : reportStudent?.course || "Active Course Stream"}
+                          {(() => {
+                            const bNames = validBatches
+                              .map((b) => b.batchname)
+                              .filter(isRealBatchName);
+                            if (bNames.length > 0) return bNames.join(", ");
+                            const validCourses = (reportStudent?.courses || [reportStudent?.course])
+                              .filter(isRealCourseName);
+                            if (validCourses.length > 0) return validCourses.join(", ");
+                            return "No Enrolled Batches";
+                          })()}
                         </div>
                       </div>
 
                       {/* 3. Total Billed (Net Fee) */}
                       <div
-                        className={`batch-report-kpi-card ${
-                          reportTab === "fees" ? "batch-report-kpi-card-active" : ""
-                        }`}
+                        className={`batch-report-kpi-card ${reportTab === "fees" ? "batch-report-kpi-card-active" : ""
+                          }`}
                         onClick={() => setReportTab("fees")}
                         role="button"
                         tabIndex={0}
@@ -2745,9 +4019,8 @@ const StudentsPage = () => {
 
                       {/* 4. Total Paid Amount (Fees Received) */}
                       <div
-                        className={`batch-report-kpi-card ${
-                          reportTab === "payments" ? "batch-report-kpi-card-active" : ""
-                        }`}
+                        className={`batch-report-kpi-card ${reportTab === "payments" ? "batch-report-kpi-card-active" : ""
+                          }`}
                         onClick={() => setReportTab("payments")}
                         role="button"
                         tabIndex={0}
@@ -2771,9 +4044,8 @@ const StudentsPage = () => {
 
                       {/* 5. Outstanding Fees */}
                       <div
-                        className={`batch-report-kpi-card ${
-                          reportTab === "fees" ? "batch-report-kpi-card-active" : ""
-                        }`}
+                        className={`batch-report-kpi-card ${reportTab === "fees" ? "batch-report-kpi-card-active" : ""
+                          }`}
                         onClick={() => setReportTab("fees")}
                         role="button"
                         tabIndex={0}
@@ -2868,11 +4140,10 @@ const StudentsPage = () => {
                         <div
                           className="batch-progress-fill"
                           style={{
-                            width: `${
-                              Number(reportData?.stats?.netFee || 0) === 0 && Number(reportData?.stats?.paidAmount || 0) === 0
-                                ? 100
-                                : Math.min(100, reportData?.stats?.collectionRate ?? 0)
-                            }%`,
+                            width: `${Number(reportData?.stats?.netFee || 0) === 0 && Number(reportData?.stats?.paidAmount || 0) === 0
+                              ? 100
+                              : Math.min(100, reportData?.stats?.collectionRate ?? 0)
+                              }%`,
                           }}
                         />
                       </div>
@@ -2883,9 +4154,8 @@ const StudentsPage = () => {
                       <div className="batch-report-tabs">
                         <button
                           type="button"
-                          className={`batch-tab-btn ${
-                            reportTab === "attendance" ? "batch-tab-btn-active" : ""
-                          }`}
+                          className={`batch-tab-btn ${reportTab === "attendance" ? "batch-tab-btn-active" : ""
+                            }`}
                           onClick={() => {
                             setReportTab("attendance");
                             setReportAttFilter("all");
@@ -2900,9 +4170,8 @@ const StudentsPage = () => {
 
                         <button
                           type="button"
-                          className={`batch-tab-btn ${
-                            reportTab === "batches" ? "batch-tab-btn-active" : ""
-                          }`}
+                          className={`batch-tab-btn ${reportTab === "batches" ? "batch-tab-btn-active" : ""
+                            }`}
                           onClick={() => {
                             setReportTab("batches");
                             setReportBatchFilter("all");
@@ -2911,15 +4180,14 @@ const StudentsPage = () => {
                           <Layers size={14} />
                           <span>Enrolled Batches</span>
                           <span className="batch-tab-count-badge">
-                            {reportData?.batches?.length ?? 0}
+                            {validBatches.length}
                           </span>
                         </button>
 
                         <button
                           type="button"
-                          className={`batch-tab-btn ${
-                            reportTab === "fees" ? "batch-tab-btn-active" : ""
-                          }`}
+                          className={`batch-tab-btn ${reportTab === "fees" ? "batch-tab-btn-active" : ""
+                            }`}
                           onClick={() => setReportTab("fees")}
                         >
                           <Wallet size={14} />
@@ -2928,9 +4196,8 @@ const StudentsPage = () => {
 
                         <button
                           type="button"
-                          className={`batch-tab-btn ${
-                            reportTab === "payments" ? "batch-tab-btn-active" : ""
-                          }`}
+                          className={`batch-tab-btn ${reportTab === "payments" ? "batch-tab-btn-active" : ""
+                            }`}
                           onClick={() => setReportTab("payments")}
                         >
                           <Receipt size={14} />
@@ -2942,9 +4209,8 @@ const StudentsPage = () => {
 
                         <button
                           type="button"
-                          className={`batch-tab-btn ${
-                            reportTab === "profile" ? "batch-tab-btn-active" : ""
-                          }`}
+                          className={`batch-tab-btn ${reportTab === "profile" ? "batch-tab-btn-active" : ""
+                            }`}
                           onClick={() => setReportTab("profile")}
                         >
                           <User size={14} />
@@ -2990,18 +4256,16 @@ const StudentsPage = () => {
                       <div className="batch-status-filters">
                         <button
                           type="button"
-                          className={`batch-filter-chip ${
-                            reportAttFilter === "all" ? "batch-filter-chip-active" : ""
-                          }`}
+                          className={`batch-filter-chip ${reportAttFilter === "all" ? "batch-filter-chip-active" : ""
+                            }`}
                           onClick={() => setReportAttFilter("all")}
                         >
                           All Sessions ({reportData?.classes?.length ?? 0})
                         </button>
                         <button
                           type="button"
-                          className={`batch-filter-chip ${
-                            reportAttFilter === "present" ? "batch-filter-chip-active" : ""
-                          }`}
+                          className={`batch-filter-chip ${reportAttFilter === "present" ? "batch-filter-chip-active" : ""
+                            }`}
                           onClick={() => setReportAttFilter("present")}
                         >
                           ● Present (
@@ -3010,9 +4274,8 @@ const StudentsPage = () => {
                         </button>
                         <button
                           type="button"
-                          className={`batch-filter-chip ${
-                            reportAttFilter === "absent" ? "batch-filter-chip-active" : ""
-                          }`}
+                          className={`batch-filter-chip ${reportAttFilter === "absent" ? "batch-filter-chip-active" : ""
+                            }`}
                           onClick={() => setReportAttFilter("absent")}
                         >
                           ● Absent (
@@ -3021,9 +4284,8 @@ const StudentsPage = () => {
                         </button>
                         <button
                           type="button"
-                          className={`batch-filter-chip ${
-                            reportAttFilter === "late" ? "batch-filter-chip-active" : ""
-                          }`}
+                          className={`batch-filter-chip ${reportAttFilter === "late" ? "batch-filter-chip-active" : ""
+                            }`}
                           onClick={() => setReportAttFilter("late")}
                         >
                           ● Late (
@@ -3032,9 +4294,8 @@ const StudentsPage = () => {
                         </button>
                         <button
                           type="button"
-                          className={`batch-filter-chip ${
-                            reportAttFilter === "pending" ? "batch-filter-chip-active" : ""
-                          }`}
+                          className={`batch-filter-chip ${reportAttFilter === "pending" ? "batch-filter-chip-active" : ""
+                            }`}
                           onClick={() => setReportAttFilter("pending")}
                         >
                           ● Pending (
@@ -3043,9 +4304,8 @@ const StudentsPage = () => {
                         </button>
                         <button
                           type="button"
-                          className={`batch-filter-chip ${
-                            reportAttFilter === "upcoming" ? "batch-filter-chip-active" : ""
-                          }`}
+                          className={`batch-filter-chip ${reportAttFilter === "upcoming" ? "batch-filter-chip-active" : ""
+                            }`}
                           onClick={() => setReportAttFilter("upcoming")}
                         >
                           ● Upcoming (
@@ -3059,33 +4319,30 @@ const StudentsPage = () => {
                       <div className="batch-status-filters">
                         <button
                           type="button"
-                          className={`batch-filter-chip ${
-                            reportBatchFilter === "all" ? "batch-filter-chip-active" : ""
-                          }`}
+                          className={`batch-filter-chip ${reportBatchFilter === "all" ? "batch-filter-chip-active" : ""
+                            }`}
                           onClick={() => setReportBatchFilter("all")}
                         >
-                          All Batches ({reportData?.batches?.length ?? 0})
+                          All Batches ({validBatches.length})
                         </button>
                         <button
                           type="button"
-                          className={`batch-filter-chip ${
-                            reportBatchFilter === "active" ? "batch-filter-chip-active" : ""
-                          }`}
+                          className={`batch-filter-chip ${reportBatchFilter === "active" ? "batch-filter-chip-active" : ""
+                            }`}
                           onClick={() => setReportBatchFilter("active")}
                         >
                           ● Active (
-                          {reportData?.batches?.filter((b) => Number(b.status) === 1).length ?? 0}
+                          {validBatches.filter((b) => Number(b.status) === 1).length}
                           )
                         </button>
                         <button
                           type="button"
-                          className={`batch-filter-chip ${
-                            reportBatchFilter === "completed" ? "batch-filter-chip-active" : ""
-                          }`}
+                          className={`batch-filter-chip ${reportBatchFilter === "completed" ? "batch-filter-chip-active" : ""
+                            }`}
                           onClick={() => setReportBatchFilter("completed")}
                         >
                           ● Completed (
-                          {reportData?.batches?.filter((b) => Number(b.status) !== 1).length ?? 0}
+                          {validBatches.filter((b) => Number(b.status) !== 1).length}
                           )
                         </button>
                       </div>
@@ -3310,11 +4567,13 @@ const StudentsPage = () => {
                                     </td>
                                     <td>
                                       <div style={{ fontWeight: 700, color: "#1e293b", fontSize: "13px" }}>
-                                        {b.batchname}
+                                        {isRealBatchName(b.batchname) ? b.batchname : `Batch #${b.ID || i + 1}`}
                                       </div>
-                                      <div style={{ fontSize: "11px", color: "#64748b" }}>
-                                        Batch ID #{b.ID}
-                                      </div>
+                                      {isRealBatchId(b.ID) && (
+                                        <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                          Batch ID #{b.ID}
+                                        </div>
+                                      )}
                                     </td>
                                     <td>
                                       <span
@@ -3327,7 +4586,7 @@ const StudentsPage = () => {
                                           fontWeight: 600,
                                         }}
                                       >
-                                        {b.coursename || reportStudent?.course || "Design Program"}
+                                        {isRealCourseName(b.coursename) ? b.coursename : (isRealCourseName(reportStudent?.course) ? reportStudent.course : "Design Program")}
                                       </span>
                                     </td>
                                     <td>
@@ -3534,58 +4793,66 @@ const StudentsPage = () => {
                                 </tr>
                               </thead>
                               <tbody>
-                                {breakdownList.map((item, idx) => {
-                                  const fee = parseFloat(item.total_fee) || 0;
-                                  const disc = parseFloat(item.discount) || 0;
-                                  const net = Math.max(0, fee - disc);
-                                  const paid = parseFloat(item.paid_amount) || 0;
-                                  const due = Math.max(0, net - paid);
-                                  const ps = item.paymentstatus || (due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid");
+                                {breakdownList.length === 0 ? (
+                                  <tr>
+                                    <td colSpan={9} className="batch-empty-table-cell">
+                                      No enrolled courses or fee records found.
+                                    </td>
+                                  </tr>
+                                ) : (
+                                  breakdownList.map((item, idx) => {
+                                    const fee = parseFloat(item.total_fee) || 0;
+                                    const disc = parseFloat(item.discount) || 0;
+                                    const net = Math.max(0, fee - disc);
+                                    const paid = parseFloat(item.paid_amount) || 0;
+                                    const due = Math.max(0, net - paid);
+                                    const ps = item.paymentstatus || (due === 0 && paid > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid");
 
-                                  return (
-                                    <tr key={item.id || idx}>
-                                      <td style={{ textAlign: "center", fontWeight: 700, color: "#64748b" }}>
-                                        #{idx + 1}
-                                      </td>
-                                      <td>
-                                        <div style={{ fontWeight: 700, color: "#1e293b", fontSize: "13px" }}>
-                                          {item.course}
-                                        </div>
-                                        {item.admission_date && (
-                                          <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
-                                            Enrolled: {formatDateDisplay(item.admission_date)}
+                                    return (
+                                      <tr key={item.id || idx}>
+                                        <td style={{ textAlign: "center", fontWeight: 700, color: "#64748b" }}>
+                                          #{idx + 1}
+                                        </td>
+                                        <td>
+                                          <div style={{ fontWeight: 700, color: "#1e293b", fontSize: "13px" }}>
+                                            {item.course}
                                           </div>
-                                        )}
-                                      </td>
-                                      <td>
-                                        <span className="student-batch-pill" style={{ whiteSpace: "normal" }}>
-                                          <Users size={10} style={{ flexShrink: 0 }} /> {item.batchname || "Main Batch"}
-                                        </span>
-                                      </td>
-                                      <td style={{ textAlign: "right", fontWeight: 600 }}>{formatCurrency(fee)}</td>
-                                      <td style={{ textAlign: "right", color: "#64748b" }}>{formatCurrency(disc)}</td>
-                                      <td style={{ textAlign: "right", fontWeight: 700, color: "#2563eb" }}>{formatCurrency(net)}</td>
-                                      <td style={{ textAlign: "right", fontWeight: 700, color: "#059669", background: "rgba(236, 253, 245, 0.6)" }}>
-                                        {formatCurrency(paid)}
-                                      </td>
-                                      <td
-                                        style={{
-                                          textAlign: "right",
-                                          fontWeight: 700,
-                                          color: due > 0 ? "#dc2626" : "#059669",
-                                          background: due > 0 ? "rgba(254, 242, 242, 0.6)" : "transparent",
-                                        }}
-                                      >
-                                        {formatCurrency(due)}
-                                      </td>
-                                      <td style={{ textAlign: "center" }}>
-                                        <span className={`student-status-badge student-status-${ps.toLowerCase()}`}>
-                                          {ps === "Paid" ? "● Paid" : ps === "Partial" ? "● Partial" : "● Unpaid"}
-                                        </span>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
+                                          {item.admission_date && (
+                                            <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
+                                              Enrolled: {formatDateDisplay(item.admission_date)}
+                                            </div>
+                                          )}
+                                        </td>
+                                        <td>
+                                          <span className="student-batch-pill" style={{ whiteSpace: "normal" }}>
+                                            <Users size={10} style={{ flexShrink: 0 }} /> {item.batchname || "Main Batch"}
+                                          </span>
+                                        </td>
+                                        <td style={{ textAlign: "right", fontWeight: 600 }}>{formatCurrency(fee)}</td>
+                                        <td style={{ textAlign: "right", color: "#64748b" }}>{formatCurrency(disc)}</td>
+                                        <td style={{ textAlign: "right", fontWeight: 700, color: "#2563eb" }}>{formatCurrency(net)}</td>
+                                        <td style={{ textAlign: "right", fontWeight: 700, color: "#059669", background: "rgba(236, 253, 245, 0.6)" }}>
+                                          {formatCurrency(paid)}
+                                        </td>
+                                        <td
+                                          style={{
+                                            textAlign: "right",
+                                            fontWeight: 700,
+                                            color: due > 0 ? "#dc2626" : "#059669",
+                                            background: due > 0 ? "rgba(254, 242, 242, 0.6)" : "transparent",
+                                          }}
+                                        >
+                                          {formatCurrency(due)}
+                                        </td>
+                                        <td style={{ textAlign: "center" }}>
+                                          <span className={`student-status-badge student-status-${ps.toLowerCase()}`}>
+                                            {ps === "Paid" ? "● Paid" : ps === "Partial" ? "● Partial" : "● Unpaid"}
+                                          </span>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })
+                                )}
                               </tbody>
                               <tfoot>
                                 {(() => {
@@ -3711,6 +4978,11 @@ const StudentsPage = () => {
                                       <div style={{ fontSize: "11px", color: "#64748b" }}>
                                         Ref: {p.student_code || reportStudent?.student_id || `ID #${reportStudent?.ID}`}
                                       </div>
+                                      {p.remarks && (
+                                        <div style={{ fontSize: "11px", color: "#2563eb", marginTop: "2px", fontWeight: 500 }}>
+                                          Note: {p.remarks}
+                                        </div>
+                                      )}
                                     </td>
                                     <td>
                                       <span style={{ fontSize: "12.5px", color: "#334155", fontWeight: 600 }}>

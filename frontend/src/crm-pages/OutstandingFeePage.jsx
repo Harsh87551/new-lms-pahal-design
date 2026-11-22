@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, PlusCircle, CheckCircle, Users, Search, Filter, RefreshCw, CreditCard, Phone, MessageCircle, X, DollarSign } from "lucide-react";
+import { AlertTriangle, PlusCircle, CheckCircle, Users, Search, Filter, RefreshCw, CreditCard, Phone, MessageCircle, X, DollarSign, ChevronLeft, ChevronRight, Hash, Building2, RotateCw, BookOpen, Layers, Clock, PiggyBank, Eye, Calendar } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
 import CustomDatePicker from "../components/common/CustomDatePicker";
 import Select from "react-select";
-import { standard38SelectStyles, } from "../components/common/ReactSelectStyles";
+import { standard38SelectStyles, toolbarFilterSelectStyles } from "../components/common/ReactSelectStyles";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweetalert";
+import "../pages/CoursesView.css";
+import "../pages/ReceivedFeePage.css";
 import "./OutstandingFeePage.css";
 const OutstandingFeePage = () => {
     const [students, setStudents] = useState([]);
@@ -81,14 +83,19 @@ const OutstandingFeePage = () => {
         loadSettings();
     }, []);
     // Fetch outstanding fees data
-    const fetchOutstandingFees = useCallback(async () => {
+    const fetchOutstandingFees = useCallback(async (overrideParams = null) => {
         setLoading(true);
         try {
+            const searchVal = overrideParams && overrideParams.search !== undefined ? overrideParams.search : search;
+            const courseVal = overrideParams && overrideParams.course !== undefined ? overrideParams.course : selectedCourse;
+            const branchVal = overrideParams && overrideParams.branchid !== undefined ? overrideParams.branchid : selectedBranch;
+            const pageVal = overrideParams && overrideParams.page !== undefined ? overrideParams.page : page;
+
             const res = await crmAPI.getOutstandingFees({
-                search,
-                course: selectedCourse,
-                branchid: selectedBranch,
-                page,
+                search: searchVal,
+                course: courseVal,
+                branchid: branchVal,
+                page: pageVal,
                 limit,
             });
             if (res.data?.success) {
@@ -130,7 +137,9 @@ const OutstandingFeePage = () => {
         setSearch("");
         setSelectedCourse("");
         setSelectedBranch("");
+        setSelectedIds([]);
         setPage(1);
+        fetchOutstandingFees({ search: "", course: "", branchid: "", page: 1 });
     };
     // Checkbox selection
     const handleSelectAll = (e) => {
@@ -273,251 +282,513 @@ const OutstandingFeePage = () => {
           </div>
         </div>
 
-        {/* Dynamic KPI Metric Summary Cards */}
-        <div className="metrics-row">
-          <div className="metric-card" style={{ borderTop: "4px solid #dc2626" }}>
-            <div className="metric-lbl">
-              <AlertTriangle size={14} style={{ color: "#dc2626" }}/> Total Outstanding Due
+        {/* Dynamic KPI Metric Summary Cards matching Received Fees */}
+        <div className="cv-kpi-grid">
+          {/* Card 1: Total Outstanding Dues */}
+          <div className="cv-kpi-card cv-card-orange">
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">TOTAL OUTSTANDING DUES</span>
             </div>
-            <div className="metric-val" style={{ color: "#dc2626" }}>
-              ₹ {stats.totalOutstandingDue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-
-          <div className="metric-card" style={{ borderTop: "4px solid #d97706" }}>
-            <div className="metric-lbl">
-              <Users size={14} style={{ color: "#d97706" }}/> Pending Students
-            </div>
-            <div className="metric-val" style={{ color: "#d97706" }}>
-              {stats.pendingStudents.toLocaleString("en-IN")}
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-orange">
+                ₹ {stats.totalOutstandingDue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="cv-kpi-icon-box cv-box-orange">
+                <Clock size={20} />
+              </div>
             </div>
           </div>
 
-          <div className="metric-card" style={{ borderTop: "4px solid #4f46e5" }}>
-            <div className="metric-lbl">
-              <DollarSign size={14} style={{ color: "#4f46e5" }}/> Total Net Fees
+          {/* Card 2: Pending Students */}
+          <div className="cv-kpi-card cv-card-blue">
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">PENDING STUDENTS</span>
             </div>
-            <div className="metric-val" style={{ color: "#4f46e5" }}>
-              ₹ {stats.totalNetFees.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value">
+                {stats.pendingStudents.toLocaleString("en-IN")}
+              </div>
+              <div className="cv-kpi-icon-box cv-box-blue">
+                <Users size={20} />
+              </div>
             </div>
           </div>
 
-          <div className="metric-card" style={{ borderTop: "4px solid #16a34a" }}>
-            <div className="metric-lbl">
-              <CheckCircle size={14} style={{ color: "#16a34a" }}/> Amount Collected
+          {/* Card 3: Total Net Fees */}
+          <div className="cv-kpi-card cv-card-purple">
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">TOTAL NET FEES</span>
             </div>
-            <div className="metric-val" style={{ color: "#16a34a" }}>
-              ₹ {stats.amountCollected.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-purple">
+                ₹ {stats.totalNetFees.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="cv-kpi-icon-box cv-box-purple">
+                <DollarSign size={20} />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 4: Amount Collected */}
+          <div className="cv-kpi-card cv-card-green">
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">AMOUNT COLLECTED</span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-green">
+                ₹ {stats.amountCollected.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="cv-kpi-icon-box cv-box-green">
+                <PiggyBank size={20} />
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Filter Panel */}
-        <div className="filter-card">
-          <form onSubmit={handleApplyFilter}>
-            <div className="filter-row">
-              <div>
-                <label style={{ fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "4px", display: "block" }}>
-                  Search Student
-                </label>
-                <div style={{ position: "relative" }}>
-                  <input type="text" className="custom-form-control" placeholder="Student Name, ID, Mobile..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)}/>
-                  <Search size={15} style={{ position: "absolute", right: "14px", top: "13px", color: "#94a3b8" }}/>
+        {/* Filter & Search Toolbar matching Received Fees & Courses */}
+        <div className="cv-toolbar-card">
+          <div className="cv-controls-group">
+            {/* Course Filter */}
+            <div className="cv-select-wrap">
+              <BookOpen size={13} className="cv-select-lead-icon cv-lead-amber" />
+              <Select
+                styles={toolbarFilterSelectStyles}
+                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                isSearchable={true}
+                options={courseFilterOptions}
+                value={courseFilterOptions.find((opt) => opt.value === selectedCourse) || courseFilterOptions[0]}
+                onChange={(opt) => {
+                  setSelectedCourse(opt ? opt.value : "");
+                  setPage(1);
+                }}
+              />
+            </div>
+
+            {/* Branch / Campus Filter */}
+            <div className="cv-select-wrap">
+              <Building2 size={13} className="cv-select-lead-icon cv-lead-purple" />
+              <Select
+                styles={toolbarFilterSelectStyles}
+                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                isSearchable={true}
+                options={branchFilterOptions}
+                value={branchFilterOptions.find((opt) => opt.value === selectedBranch) || branchFilterOptions[0]}
+                onChange={(opt) => {
+                  setSelectedBranch(opt ? opt.value : "");
+                  setPage(1);
+                }}
+              />
+            </div>
+
+            {/* Refresh & Reset Button */}
+            <button
+              type="button"
+              className={`cv-btn-icon-refresh ${loading ? "cv-spinning" : ""}`}
+              onClick={handleResetFilter}
+              title="Refresh outstanding fees & reset all filters"
+            >
+              <RotateCw size={16} />
+            </button>
+          </div>
+
+          {/* Right: Search Box matching CoursesView */}
+          <div className="cv-search-container">
+            <Search size={16} className="cv-search-magnifier" />
+            <input
+              type="text"
+              className="cv-search-control"
+              placeholder="Search by student name, contact, login ID, course..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            {searchInput ? (
+              <button
+                type="button"
+                className="cv-search-clear"
+                onClick={() => {
+                  setSearchInput("");
+                  setSearch("");
+                }}
+                title="Clear search"
+              >
+                <X size={14} />
+              </button>
+            ) : (
+              <span className="cv-search-badge">Search</span>
+            )}
+          </div>
+        </div>
+
+        {/* Main Table Card with Rich Courses-style Modern Design */}
+        <div className="cv-table-card">
+          {/* Status Legend Bar & Action Bar */}
+          <div className="cv-status-legend-bar">
+            <div className="cv-legend-container" style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <span className="cv-legend-title">STATUS:</span>
+              <span className="cv-legend-item">
+                <span className="cv-legend-dot cv-legend-dot-active" /> Active
+              </span>
+              <span className="cv-legend-item">
+                <span className="cv-legend-dot cv-legend-dot-disabled" /> Inactive
+              </span>
+
+              {selectedIds.length > 0 && (
+                <div className="cv-bulk-buttons" style={{ display: "inline-flex", alignItems: "center", gap: "6px", marginLeft: "12px" }}>
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "#1e40af" }}>
+                    {selectedIds.length} selected:
+                  </span>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-active"
+                    onClick={() => handleBulkAction("ON")}
+                    title="Mark Active"
+                  >
+                    ● Active
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-inactive"
+                    onClick={() => handleBulkAction("OFF")}
+                    title="Mark Inactive"
+                  >
+                    ● Inactive
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-delete"
+                    onClick={() => handleBulkAction("Delete")}
+                    title="Delete Selected"
+                  >
+                    ✕ Delete
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk-clear"
+                    onClick={() => setSelectedIds([])}
+                    title="Clear Selection"
+                  >
+                    Clear
+                  </button>
                 </div>
-              </div>
-
-              <div style={{ minWidth: "180px" }}>
-                <label style={{ fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "4px", display: "block" }}>
-                  Filter by Course
-                </label>
-                <Select options={courseFilterOptions} value={courseFilterOptions.find((opt) => opt.value === selectedCourse) || courseFilterOptions[0]} onChange={(opt) => {
-            setSelectedCourse(opt ? opt.value : "");
-            setPage(1);
-        }} isSearchable styles={standard38SelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-              </div>
-
-              <div style={{ minWidth: "180px" }}>
-                <label style={{ fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "4px", display: "block" }}>
-                  Filter by Branch
-                </label>
-                <Select options={branchFilterOptions} value={branchFilterOptions.find((opt) => opt.value === selectedBranch) || branchFilterOptions[0]} onChange={(opt) => {
-            setSelectedBranch(opt ? opt.value : "");
-            setPage(1);
-        }} isSearchable styles={standard38SelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-              </div>
-
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button type="submit" className="btn-filter-danger">
-                  <Filter size={14}/> Filter
-                </button>
-                <button type="button" className="btn-filter-default" onClick={handleResetFilter}>
-                  <RefreshCw size={14}/> Reset
-                </button>
-              </div>
+              )}
             </div>
-          </form>
-        </div>
-
-        {/* Action Bar Header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "10px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: 1 }}>
-            {selectedIds.length > 0 && (<div className="bulk-actions-container">
-                <button type="button" className="bulk-btn-del" title="Delete Selected" onClick={() => handleBulkAction("Delete")}>
-                  ✕ Delete
-                </button>
-                <span style={{ color: "#cbd5e1" }}>|</span>
-                <button type="button" className="bulk-btn-act" title="Mark Active" onClick={() => handleBulkAction("ON")}>
-                  ● Active
-                </button>
-                <span style={{ color: "#cbd5e1" }}>|</span>
-                <button type="button" className="bulk-btn-inact" title="Mark Inactive" onClick={() => handleBulkAction("OFF")}>
-                  ● Inactive
-                </button>
-              </div>)}
-            <div style={{ fontWeight: "bold", fontSize: "14px", textAlign: selectedIds.length > 0 ? "center" : "left", flex: selectedIds.length > 0 ? 1 : "none" }}>
-              Record = {total.toLocaleString()}
+            <div className="cv-table-total-count">
+              Total: <b>{total.toLocaleString()}</b> pending accounts
             </div>
           </div>
 
-          <div style={{ textAlign: "right" }}>
-            {totalPages > 1 && (<div className="pagination">
-                <span onClick={() => page > 1 && setPage(page - 1)} style={{ opacity: page <= 1 ? 0.5 : 1, cursor: page <= 1 ? "default" : "pointer" }}>
-                  &laquo; Prev
-                </span>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (<span key={p} className={page === p ? "current" : ""} onClick={() => setPage(p)}>
-                    {p}
-                  </span>))}
-                <span onClick={() => page < totalPages && setPage(page + 1)} style={{ opacity: page >= totalPages ? 0.5 : 1, cursor: page >= totalPages ? "default" : "pointer" }}>
-                  Next &raquo;
-                </span>
-              </div>)}
-          </div>
-        </div>
-
-        {/* Data Table Container */}
-        <div className="php-table-wrap">
-          <table className="exact-php-tbl">
-            <thead>
-              <tr className="theader">
-                <th style={{ width: "45px", textAlign: "center" }}>ID</th>
-                <th style={{ width: "35px", textAlign: "center" }}>
-                  <input type="checkbox" title="Select All" checked={students.length > 0 && selectedIds.length === students.length} onChange={handleSelectAll} style={{ cursor: "pointer" }}/>
-                </th>
-                <th style={{ textAlign: "left" }}>Student Details</th>
-                <th style={{ width: "200px", textAlign: "left" }}>Course &amp; Batch</th>
-                <th style={{ width: "110px", textAlign: "right" }}>Net Fee</th>
-                <th style={{ width: "100px", textAlign: "right" }}>Paid Amount</th>
-                <th style={{ width: "125px", textAlign: "right" }}>Balance Due</th>
-                <th style={{ width: "110px", textAlign: "center" }}>Reg / Adm Date</th>
-                <th style={{ width: "145px", textAlign: "center" }}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (<tr>
-                  <td colSpan={9} style={{ textAlign: "center", padding: "30px", color: "#64748b" }}>
-                    Loading outstanding fees from database...
-                  </td>
-                </tr>) : students.length === 0 ? (<tr>
-                  <td colSpan={9} style={{ textAlign: "center", padding: "30px", color: "#64748b", fontSize: "13px", fontWeight: "bold" }}>
-                    <CheckCircle size={22} style={{ color: "#16a34a", marginBottom: "8px" }}/>
-                    <br />
-                    No outstanding fees pending! All student fees are fully cleared.
-                  </td>
-                </tr>) : (students.map((row) => {
-            const netNum = Number(row.calc_net_fee || 0);
-            const paidNum = Number(row.calc_paid_amount || 0);
-            const dueNum = Number(row.calc_due_amount || 0);
-            const stuName = row.name || "Unknown Student";
-            const stuId = row.student_id || "-";
-            const stuContact = row.contact || "-";
-            const crsName = row.course || "General Course";
-            const btchName = row.batchname || "-";
-            const admDateFmt = formatDateDisplay(row);
-            // Clean contact no for WhatsApp
-            const cleanMobile = (stuContact || "").replace(/[^0-9]/g, "");
-            const fullMobile = cleanMobile.length === 10 ? `91${cleanMobile}` : cleanMobile;
-            const waMsg = encodeURIComponent(`Dear ${stuName},\nReminder regarding your course fee (${crsName}). Your outstanding balance due is ₹ ${dueNum.toLocaleString("en-IN", { minimumFractionDigits: 2 })}. Kindly clear the payment at your earliest convenience. Thank you!`);
-            return (<tr key={row.ID} className="tcontent">
-                      {/* ID */}
-                      <td style={{ textAlign: "center", fontWeight: "bold", whiteSpace: "nowrap" }}>
-                        {row.ID}
-                      </td>
-
-                      {/* Checkbox */}
-                      <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                        <input type="checkbox" checked={selectedIds.includes(row.ID)} onChange={() => handleToggleSelect(row.ID)} style={{ cursor: "pointer" }}/>
-                      </td>
-
-                      {/* Student Details */}
-                      <td style={{ whiteSpace: "nowrap" }}>
-                        <span style={{ fontWeight: 600, color: "#1e293b" }}>{stuName}</span>
-                        <div style={{ fontSize: "11px", color: "#64748b", display: "flex", alignItems: "center", gap: "4px" }}>
-                          <CreditCard size={11}/> ID: <b>{stuId}</b> | <Phone size={11}/> {stuContact}
+          <div className="cv-table-responsive" style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <table className="cv-modern-table">
+              <thead>
+                <tr>
+                  <th className="cv-th-select" style={{ width: "44px" }}>
+                    <input
+                      type="checkbox"
+                      className="cv-checkbox"
+                      title="Select all on this page"
+                      checked={students.length > 0 && selectedIds.length === students.length}
+                      onChange={handleSelectAll}
+                      aria-label="Select all transactions"
+                    />
+                  </th>
+                  <th className="cv-th-sn" style={{ width: "65px", textAlign: "center" }}>
+                    <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                      SN
+                    </span>
+                  </th>
+                  <th className="cv-th-course-info" style={{ minWidth: "240px" }}>
+                    <span className="cv-th-content">
+                      STUDENT DETAILS
+                    </span>
+                  </th>
+                  <th style={{ width: "210px", minWidth: "185px" }}>
+                    <span className="cv-th-content">
+                      COURSE &amp; BATCH
+                    </span>
+                  </th>
+                  <th style={{ width: "190px", minWidth: "170px" }}>
+                    <span className="cv-th-content" style={{ justifyContent: "flex-end" }}>
+                      OUTSTANDING DUE
+                    </span>
+                  </th>
+                  <th style={{ width: "160px", minWidth: "140px" }}>
+                    <span className="cv-th-content">
+                      REG DATE
+                    </span>
+                  </th>
+                  <th className="cv-th-actions" style={{ width: "155px", textAlign: "center" }}>
+                    <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                      ACTIONS
+                    </span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="cv-loading-cell">
+                      <div className="cv-skeleton-loader">
+                        <div className="cv-skeleton-row" />
+                        <div className="cv-skeleton-row" />
+                        <div className="cv-skeleton-row" />
+                        <div className="cv-skeleton-row" />
+                      </div>
+                    </td>
+                  </tr>
+                ) : students.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="cv-empty-cell">
+                      <div className="cv-empty-state">
+                        <div className="cv-empty-icon-wrapper">
+                          <CheckCircle size={36} className="cv-empty-icon" style={{ color: "#16a34a" }} />
                         </div>
-                      </td>
-
-                      {/* Course & Batch */}
-                      <td style={{ fontWeight: "bold", color: "#0073b7", whiteSpace: "nowrap", maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {crsName}
-                        <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "normal", display: "flex", alignItems: "center", gap: "4px" }}>
-                          <Users size={11}/> Batch: {btchName}
-                        </div>
-                      </td>
-
-                      {/* Net Fee */}
-                      <td style={{ textAlign: "right", fontWeight: "bold", color: "#475569", whiteSpace: "nowrap" }}>
-                        ₹ {netNum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
-
-                      {/* Paid Amount */}
-                      <td style={{ textAlign: "right", fontWeight: "bold", color: "#5cb85c", whiteSpace: "nowrap" }}>
-                        ₹ {paidNum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
-
-                      {/* Balance Due */}
-                      <td style={{ textAlign: "right", fontWeight: "bold", color: "#d9534f", whiteSpace: "nowrap" }}>
-                        ₹ {dueNum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
-
-                      {/* Reg / Adm Date */}
-                      <td style={{ textAlign: "center", fontSize: "11px", color: "#555", whiteSpace: "nowrap" }}>
-                        {admDateFmt}
-                      </td>
-
-                      {/* Action */}
-                      <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                        <div style={{ display: "inline-flex", gap: "4px" }}>
-                          <button type="button" className="btn-xs-pay" onClick={() => handleOpenPayModal(row)} title="Record Fee Payment">
-                            <CreditCard size={11}/> Pay Fee
+                        <h4>No Outstanding Fees Pending</h4>
+                        <p>All student fee accounts are fully cleared or match your filter criteria.</p>
+                        {(search || selectedCourse || selectedBranch) && (
+                          <button
+                            type="button"
+                            className="cv-btn-reset-filters"
+                            onClick={handleResetFilter}
+                          >
+                            <RotateCw size={13} />
+                            <span>Reset All Filters</span>
                           </button>
-                          {cleanMobile && (<a href={`https://wa.me/${fullMobile}?text=${waMsg}`} target="_blank" rel="noreferrer" className="btn-xs-remind" title="Send WhatsApp Fee Reminder">
-                              <MessageCircle size={11}/> Remind
-                            </a>)}
-                        </div>
-                      </td>
-                    </tr>);
-        }))}
-            </tbody>
-          </table>
-        </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  students.map((row, idx) => {
+                    const isSelected = selectedIds.includes(row.ID);
+                    const isActive = Number(row.status) === 1 || row.status === "1" || row.status === undefined;
+                    const netNum = Number(row.calc_net_fee || 0);
+                    const paidNum = Number(row.calc_paid_amount || 0);
+                    const dueNum = Number(row.calc_due_amount || 0);
+                    const stuName = row.name || "Unknown Student";
+                    const stuId = row.student_id || `#${row.ID}`;
+                    const stuContact = row.contact || "-";
+                    const crsName = row.course || "General Course";
+                    const btchName = row.batchname || "-";
+                    const admDateFmt = formatDateDisplay(row);
+                    const snNumber = total - ((page - 1) * limit + idx);
 
-        {/* Table Footer Pagination */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "12px", flexWrap: "wrap", gap: "10px" }}>
-          <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600 }}>
-            Showing page {page} of {Math.max(1, totalPages)}
+                    // Clean contact no for WhatsApp
+                    const cleanMobile = (stuContact || "").replace(/[^0-9]/g, "");
+                    const fullMobile = cleanMobile.length === 10 ? `91${cleanMobile}` : cleanMobile;
+                    const waMsg = encodeURIComponent(
+                      `FEE PAYMENT REMINDER\nDear ${stuName},\nThis is a friendly reminder regarding your outstanding balance for '${crsName}'.\nTotal Net Fee: ₹ ${netNum.toLocaleString(
+                        "en-IN"
+                      )}\nAmount Paid: ₹ ${paidNum.toLocaleString(
+                        "en-IN"
+                      )}\nBalance Due: ₹ ${dueNum.toLocaleString(
+                        "en-IN"
+                      )}\nKindly clear the remaining fee at your earliest convenience. Thank you!`
+                    );
+
+                    return (
+                      <tr
+                        key={row.ID}
+                        className={`cv-table-row ${isSelected ? "cv-row-selected" : ""}`}
+                      >
+                        {/* Checkbox with Status Color Strip */}
+                        <td className="cv-td-select" style={{ position: "relative" }}>
+                          <span
+                            className="cv-row-status-strip"
+                            style={{
+                              backgroundColor: isActive ? "#10b981" : "#ef4444",
+                            }}
+                            title={isActive ? "Status: Active" : "Status: Inactive"}
+                          />
+                          <input
+                            type="checkbox"
+                            className="cv-checkbox"
+                            checked={isSelected}
+                            onChange={() => handleToggleSelect(row.ID)}
+                            aria-label={`Select student ${row.ID}`}
+                          />
+                        </td>
+
+                        {/* SN Column */}
+                        <td className="cv-td-sn">
+                          <span className="cv-serial-no">{snNumber}</span>
+                        </td>
+
+                        {/* Student Details */}
+                        <td className="cv-td-course-info">
+                          <div className="cv-student-info-wrap" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                            <div className="cv-student-details" style={{ minWidth: 0 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                <span
+                                  className="cv-course-name"
+                                  style={{ fontWeight: 700, fontSize: "13px", color: "#0f172a" }}
+                                >
+                                  {stuName}
+                                  <sup className={`cv-status-sup ${isActive ? "cv-sup-active" : "cv-sup-inactive"}`}>
+                                    {isActive ? "Active" : "Inactive"}
+                                  </sup>
+                                </span>
+                                <span className="student-login-id-pill" title="Student Unique ID" style={{ display: "inline-flex", alignItems: "center", gap: "3px", background: "#f1f5f9", padding: "1px 6px", borderRadius: "4px", fontSize: "11px", fontWeight: 600, color: "#475569" }}>
+                                  <Hash size={10} style={{ opacity: 0.7 }} />
+                                  {stuId}
+                                </span>
+                                {row.branchname && (
+                                  <span className="student-campus-badge" title={`Center Campus: ${row.branchname}`} style={{ display: "inline-flex", alignItems: "center", gap: "3px", background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#15803d", padding: "1px 6px", borderRadius: "4px", fontSize: "10.5px", fontWeight: 600 }}>
+                                    <Building2 size={10} />
+                                    {row.branchname}
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "3px", fontSize: "11.5px" }}>
+                                {stuContact !== "-" && (
+                                  <a
+                                    href={`https://wa.me/${fullMobile}?text=${waMsg}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{ color: "#16a34a", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "3px", fontWeight: 600 }}
+                                    title={`WhatsApp ${stuName}`}
+                                  >
+                                    <Phone size={11} />
+                                    {stuContact}
+                                  </a>
+                                )}
+                                {row.email && (
+                                  <span style={{ color: "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "160px" }} title={row.email}>
+                                    {row.email}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Course & Batch */}
+                        <td>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                              <BookOpen size={12} style={{ color: "#4f46e5", flexShrink: 0 }} />
+                              <span style={{ fontWeight: 600, fontSize: "12.5px", color: "#1e293b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "180px" }} title={crsName}>
+                                {crsName}
+                              </span>
+                            </div>
+                            <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                              <span className="student-batch-chip" style={{ display: "inline-flex", alignItems: "center", gap: "4px", background: "#f5f3ff", color: "#4f46e5", border: "1px solid #e0e7ff", padding: "2px 7px", borderRadius: "5px", fontSize: "11px", fontWeight: 600, maxWidth: "160px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={`Batch: ${btchName}`}>
+                                <Layers size={10} />
+                                {btchName && btchName !== "-" ? btchName : "General Batch"}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Outstanding Due */}
+                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px" }}>
+                            <span style={{ fontSize: "14px", fontWeight: 800, color: "#dc2626", letterSpacing: "-0.01em" }}>
+                              ₹ {dueNum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                            <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "11px", color: "#64748b" }}>
+                              <span>Net: ₹{netNum.toLocaleString("en-IN")}</span>
+                              <span>•</span>
+                              <span style={{ color: "#16a34a", fontWeight: 600 }}>Paid: ₹{paidNum.toLocaleString("en-IN")}</span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Registration Date */}
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          <div style={{ fontSize: "12px", color: "#475569", display: "flex", alignItems: "center", gap: "5px" }}>
+                            <Calendar size={12} style={{ opacity: 0.7 }} />
+                            <span>{admDateFmt}</span>
+                          </div>
+                        </td>
+
+                        {/* Actions */}
+                        <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                          <div className="cv-actions-row" style={{ justifyContent: "center", display: "inline-flex", gap: "5px", alignItems: "center" }}>
+                            <button
+                              type="button"
+                              className="cv-action-btn cv-action-pay"
+                              onClick={() => handleOpenPayModal(row)}
+                              title="Record Fee Payment"
+                              style={{ background: "#ecfdf5", borderColor: "#a7f3d0", color: "#059669" }}
+                            >
+                              <CreditCard size={13} />
+                            </button>
+                            {cleanMobile && (
+                              <a
+                                href={`https://wa.me/${fullMobile}?text=${waMsg}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="cv-action-btn cv-action-whatsapp"
+                                title="Send WhatsApp Fee Reminder"
+                                style={{ background: "#f0fdf4", borderColor: "#bbf7d0", color: "#16a34a", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+                              >
+                                <MessageCircle size={13} />
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
-          <div style={{ textAlign: "right" }}>
-            {totalPages > 1 && (<div className="pagination">
-                <span onClick={() => page > 1 && setPage(page - 1)} style={{ opacity: page <= 1 ? 0.5 : 1, cursor: page <= 1 ? "default" : "pointer" }}>
-                  &laquo; Prev
-                </span>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (<span key={p} className={page === p ? "current" : ""} onClick={() => setPage(p)}>
-                    {p}
-                  </span>))}
-                <span onClick={() => page < totalPages && setPage(page + 1)} style={{ opacity: page >= totalPages ? 0.5 : 1, cursor: page >= totalPages ? "default" : "pointer" }}>
-                  Next &raquo;
-                </span>
-              </div>)}
+
+          {/* Pagination Bar */}
+          <div className="cv-pagination-bar">
+            <div className="cv-pagination-info">
+              Showing <b>{students.length > 0 ? (page - 1) * limit + 1 : 0}</b> to{" "}
+              <b>{Math.min(page * limit, total)}</b> of <b>{total.toLocaleString()}</b> pending accounts
+            </div>
+
+            <div className="cv-pagination-nav">
+              <button
+                type="button"
+                className="cv-page-btn"
+                disabled={page === 1}
+                onClick={() => setPage((p) => Math.max(p - 1, 1))}
+                title="Previous Page"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter(
+                  (p) =>
+                    p === 1 ||
+                    p === totalPages ||
+                    Math.abs(p - page) <= 1,
+                )
+                .map((p, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  return (
+                    <div
+                      key={p}
+                      style={{ display: "inline-flex", alignItems: "center" }}
+                    >
+                      {prev && p - prev > 1 && (
+                        <span className="cv-page-ellipsis">...</span>
+                      )}
+                      <button
+                        type="button"
+                        className={`cv-page-btn ${page === p ? "cv-page-btn-active" : ""}`}
+                        onClick={() => setPage(p)}
+                      >
+                        {p}
+                      </button>
+                    </div>
+                  );
+                })}
+              <button
+                type="button"
+                className="cv-page-btn"
+                disabled={page === totalPages || totalPages === 0}
+                onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+                title="Next Page"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
         </div>
 

@@ -189,19 +189,20 @@ export default function LmsAnnouncementsPage() {
             </div>
           </div>
 
-          {/* Table */}
-          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "13px" }}>
-              <thead>
-                <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", height: "40px", color: "#475569", fontWeight: "700" }}>
-                  <th style={{ padding: "8px 16px", width: "40px" }}>#</th>
-                  <th style={{ padding: "8px 16px", width: "100px" }}>Priority</th>
-                  <th style={{ padding: "8px 16px" }}>Notice Subject</th>
-                  <th style={{ padding: "8px 16px" }}>Content Summary</th>
-                  <th style={{ padding: "8px 16px" }}>Target Audience</th>
-                  <th style={{ padding: "8px 16px", width: "130px" }}>Posted On</th>
-                </tr>
-              </thead>
+          {/* Table Container */}
+          <div className="global-table-card">
+            <div className="global-table-responsive">
+              <table className="global-table">
+                <thead>
+                  <tr>
+                    <th style={{ padding: "8px 16px", width: "40px" }}>#</th>
+                    <th style={{ padding: "8px 16px", width: "100px" }}>Priority</th>
+                    <th style={{ padding: "8px 16px" }}>Notice Subject</th>
+                    <th style={{ padding: "8px 16px" }}>Content Summary</th>
+                    <th style={{ padding: "8px 16px" }}>Target Audience</th>
+                    <th style={{ padding: "8px 16px", width: "130px" }}>Posted On</th>
+                  </tr>
+                </thead>
               <tbody>
                 {loading ? (
                   <tr>
@@ -251,6 +252,7 @@ export default function LmsAnnouncementsPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
 

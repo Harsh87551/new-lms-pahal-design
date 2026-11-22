@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { ShieldCheck, Trash2, Database, Clock, Users, Filter, FileText, Globe, } from "lucide-react";
+import { ShieldCheck, Trash2, Database, Clock, Users, Filter, FileText, Globe, RotateCw } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import CustomDatePicker from "../components/common/CustomDatePicker";
 import { crmAPI } from "../services/api";
@@ -42,15 +42,31 @@ const UserLogFilePage = ({ isEmbedded = false, embedded = false }) => {
         })),
     ];
     // Fetch dynamic logs & stats from backend
-    const fetchLogs = async () => {
+    const fetchLogs = async (overrideParams = null) => {
         setLoading(true);
         try {
+            const searchVal = overrideParams && overrideParams.search !== undefined
+                ? overrideParams.search
+                : (debouncedSearch.trim() || undefined);
+            const startVal = overrideParams && overrideParams.startDate !== undefined
+                ? overrideParams.startDate
+                : startDate;
+            const endVal = overrideParams && overrideParams.endDate !== undefined
+                ? overrideParams.endDate
+                : endDate;
+            const userVal = overrideParams && overrideParams.userId !== undefined
+                ? overrideParams.userId
+                : selectedStaff;
+            const pageVal = overrideParams && overrideParams.page !== undefined
+                ? overrideParams.page
+                : page;
+
             const res = await crmAPI.getLogFiles({
-                search: debouncedSearch.trim() || undefined,
-                startDate,
-                endDate,
-                userId: selectedStaff,
-                page,
+                search: searchVal,
+                startDate: startVal,
+                endDate: endVal,
+                userId: userVal,
+                page: pageVal,
                 limit: pageSize,
             });
             if (res.data && res.data.success) {
@@ -88,6 +104,21 @@ const UserLogFilePage = ({ isEmbedded = false, embedded = false }) => {
             e.preventDefault();
         setPage(1);
         fetchLogs();
+    };
+    const handleResetFilter = () => {
+        setStartDate("");
+        setEndDate("");
+        setSelectedStaff("");
+        setSearch("");
+        setSelectedIds([]);
+        setPage(1);
+        fetchLogs({
+            search: undefined,
+            startDate: "",
+            endDate: "",
+            userId: "",
+            page: 1,
+        });
     };
     const handleSearchChange = (e) => {
         setSearch(e.target.value);
@@ -209,6 +240,10 @@ const UserLogFilePage = ({ isEmbedded = false, embedded = false }) => {
           <button type="submit" className="btn-audit-apply">
             <Filter size={14}/>
             <span>Apply Filter</span>
+          </button>
+          <button type="button" className="btn-audit-reset" onClick={handleResetFilter}>
+            <RotateCw size={14}/>
+            <span>Reset</span>
           </button>
         </form>
       </div>

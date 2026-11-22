@@ -427,7 +427,7 @@ const LeadManagerPage = () => {
     const initialStart = searchParams.get("startDate") || searchParams.get("from");
     const initialEnd = searchParams.get("endDate") || searchParams.get("to");
     // Filter Bar state matching User Screenshot
-    const [startDate, setStartDate] = useState(initialStart || "2025-01-01");
+    const [startDate, setStartDate] = useState(initialStart || "11-11-2026");
     const [endDate, setEndDate] = useState(initialEnd || getTodayString());
     // Filter Dropdown selections (multi-select arrays)
     const [selectedLeadStatuses, setSelectedLeadStatuses] = useState([]);

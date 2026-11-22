@@ -45,7 +45,9 @@
   padding: 0;
 }
 
-html, body, #root {
+html,
+body,
+#root {
   width: 100%;
   max-width: 100%;
   min-height: 100%;
@@ -313,6 +315,7 @@ html, body, #root {
     opacity: 0;
     transform: translateY(-4px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -373,7 +376,7 @@ html, body, #root {
   align-items: center;
   gap: 10px;
   padding: 9px 16px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: #334155;
   text-decoration: none;
@@ -539,7 +542,7 @@ html, body, #root {
 
 .profile-name {
   color: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -611,10 +614,12 @@ html, body, #root {
 
 .sidebar-section-title {
   font-size: 8.5px;
-  font-weight: 400 !important; /* Non-bold, clean, legible label */
+  font-weight: 400 !important;
+  /* Non-bold, clean, legible label */
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #4e6470; /* Darker muted tone on dark sidebar */
+  color: #4e6470;
+  /* Darker muted tone on dark sidebar */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -707,10 +712,10 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 10px;
-  font-size: 12.5px;
+  padding: 6px 8px;
+  font-size: 14px;
   font-weight: 400;
-  line-height: 1.34;
+  line-height: 1.8;
   border-radius: 0 4px 4px 0;
   transition: background-color 0.15s ease, color 0.15s ease;
   text-align: left;
@@ -781,7 +786,7 @@ svg.menu-icon {
 
 .menu-label {
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .submenu-caret {
@@ -848,8 +853,8 @@ svg.menu-icon {
   border: none;
   color: #8aa4af;
   padding: 4.5px 10px 4.5px 24px;
-  font-size: 13px;
-  line-height: 1.32;
+  font-size: 13.5px;
+  line-height: 1.42;
   cursor: pointer;
   text-align: left;
   border-radius: 4px;
@@ -1039,7 +1044,7 @@ svg.menu-icon {
 }
 
 .admin-stat-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--theme-text-secondary);
   margin-bottom: 6px;
@@ -1156,7 +1161,7 @@ svg.menu-icon {
   background: transparent;
   border: none;
   color: #1681ff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: opacity 0.15s ease;
@@ -1189,7 +1194,7 @@ svg.menu-icon {
 }
 
 .tooltip-value {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #ffffff;
 }
@@ -1226,7 +1231,7 @@ svg.menu-icon {
 }
 
 .course-perf-pct {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--theme-text-primary);
 }
@@ -1307,7 +1312,7 @@ svg.menu-icon {
 }
 
 .schedule-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--theme-text-primary);
   margin: 0;
@@ -1516,7 +1521,7 @@ svg.menu-icon {
   border-radius: 50%;
   color: #ffffff;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1541,7 +1546,7 @@ svg.menu-icon {
 }
 
 .course-name-cell {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--theme-text-primary);
   font-weight: 500;
 }
@@ -1717,6 +1722,7 @@ svg.menu-icon {
     opacity: 0;
     transform: scale(0.95) translateY(10px);
   }
+
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
@@ -1758,7 +1764,7 @@ svg.menu-icon {
 }
 
 .admin-form-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--theme-text-primary);
 }
@@ -1819,8 +1825,8 @@ svg.menu-icon {
    ========================================================================== */
 
 .admin-stat-card,
-.admin-middle-tri-grid > .admin-panel-card,
-.admin-bottom-duo-grid > .admin-panel-card {
+.admin-middle-tri-grid>.admin-panel-card,
+.admin-bottom-duo-grid>.admin-panel-card {
   min-width: 0;
 }
 
@@ -1863,10 +1869,12 @@ svg.menu-icon {
     grid-template-columns: repeat(4, 1fr);
     gap: 20px;
   }
+
   .admin-middle-tri-grid {
     grid-template-columns: 1.4fr 1.25fr 1.2fr;
     gap: 20px;
   }
+
   .admin-bottom-duo-grid {
     grid-template-columns: 1.65fr 1fr;
     gap: 20px;
@@ -1879,24 +1887,30 @@ svg.menu-icon {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 16px;
   }
+
   .admin-stat-card {
     padding: 18px 18px;
   }
+
   .admin-stat-number {
-    font-size: 24px;
+    font-size: 14px;
   }
+
   .admin-middle-tri-grid {
     grid-template-columns: 1.35fr 1.15fr 1.2fr;
     gap: 16px;
   }
-  .admin-middle-tri-grid > .admin-panel-card {
+
+  .admin-middle-tri-grid>.admin-panel-card {
     padding: 20px 18px;
   }
+
   .admin-bottom-duo-grid {
     grid-template-columns: 1.6fr 1fr;
     gap: 16px;
   }
-  .admin-bottom-duo-grid > .admin-panel-card {
+
+  .admin-bottom-duo-grid>.admin-panel-card {
     padding: 20px 18px;
   }
 }
@@ -1907,39 +1921,50 @@ svg.menu-icon {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
   }
+
   .admin-stat-card {
     padding: 16px 14px;
   }
+
   .admin-stat-number {
     font-size: 22px;
   }
+
   .admin-stat-trend-pill {
     font-size: 10.5px;
     padding: 2px 5px;
   }
+
   .admin-middle-tri-grid {
     grid-template-columns: 1.3fr 1.05fr 1.1fr;
     gap: 14px;
   }
-  .admin-middle-tri-grid > .admin-panel-card {
+
+  .admin-middle-tri-grid>.admin-panel-card {
     padding: 18px 16px;
   }
+
   .admin-bottom-duo-grid {
     grid-template-columns: 1.55fr 1fr;
     gap: 14px;
   }
-  .admin-bottom-duo-grid > .admin-panel-card {
+
+  .admin-bottom-duo-grid>.admin-panel-card {
     padding: 18px 16px;
   }
+
   .course-perf-name {
     max-width: 130px;
   }
+
   .schedule-left-time {
     min-width: 60px;
   }
+
   .schedule-time-text {
     font-size: 11.5px;
   }
+
   .btn-schedule-action {
     padding: 5px 10px;
     font-size: 11.5px;
@@ -1952,21 +1977,26 @@ svg.menu-icon {
     grid-template-columns: repeat(2, 1fr);
     gap: 16px;
   }
+
   .admin-stat-card {
     padding: 18px 20px;
   }
+
   .admin-middle-tri-grid {
     grid-template-columns: 1fr 1fr;
     gap: 16px;
   }
-  .admin-middle-tri-grid > .admin-panel-card:first-child {
+
+  .admin-middle-tri-grid>.admin-panel-card:first-child {
     grid-column: span 2;
   }
+
   .admin-bottom-duo-grid {
     grid-template-columns: 1fr;
     gap: 20px;
   }
-  .admin-bottom-duo-grid > .admin-panel-card {
+
+  .admin-bottom-duo-grid>.admin-panel-card {
     padding: 20px 20px;
   }
 }
@@ -1976,92 +2006,116 @@ svg.menu-icon {
   .topbar {
     padding: 0 8px 0 0;
   }
+
   .topbar-logo-area.expanded {
     width: auto;
     max-width: 155px;
     padding: 0 8px;
   }
+
   .logo-main-text {
     font-size: 12.5px;
   }
+
   .logo-sub-text {
     display: none;
   }
+
   .topbar-right-user-box {
     padding: 0 4px;
     gap: 4px;
   }
+
   .topbar-menu-btn {
     padding: 6px 8px;
     margin-left: 2px;
   }
+
   .topbar-welcome {
     display: none !important;
   }
+
   .admin-dash-view {
     gap: 16px;
     padding-bottom: 24px;
   }
+
   .admin-dash-header-actions {
     display: flex;
     width: 100%;
     gap: 8px;
   }
+
   .admin-dash-header-actions button {
     flex: 1;
     justify-content: center;
   }
+
   .admin-stat-quad-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 10px;
   }
+
   .admin-stat-card {
     padding: 14px 14px;
   }
+
   .admin-stat-number {
     font-size: 20px;
   }
+
   .admin-stat-trend-pill {
     font-size: 10px;
     padding: 2px 5px;
   }
+
   .admin-stat-subtext {
     font-size: 11px;
   }
+
   .admin-middle-tri-grid {
     grid-template-columns: 1fr;
     gap: 16px;
   }
+
   .admin-panel-card {
     padding: 16px 16px;
   }
+
   .admin-chart-stage {
     height: 200px;
   }
+
   .admin-bottom-duo-grid {
     grid-template-columns: 1fr;
     gap: 16px;
   }
+
   .admin-table-filters {
     width: 100%;
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
   }
+
   .admin-table-search-wrap {
     width: 100%;
   }
+
   .admin-table-search-input {
     width: 100%;
   }
+
   .admin-panel-select {
     width: 100%;
     max-width: 100% !important;
   }
+
   .admin-table-container.enrollments-scroll-container {
     max-height: 290px;
     -webkit-overflow-scrolling: touch;
   }
+
   .admin-modern-table {
     min-width: 560px;
   }
@@ -2073,31 +2127,39 @@ svg.menu-icon {
     max-width: 125px;
     padding: 0 6px;
   }
+
   .logo-main-text {
     font-size: 11px;
     letter-spacing: 0.1px;
   }
+
   .main-content {
     padding: 10px 8px 0 8px !important;
   }
+
   .admin-stat-quad-grid {
     grid-template-columns: 1fr;
     gap: 10px;
   }
+
   .schedule-card-item {
     flex-wrap: wrap;
     gap: 8px;
   }
+
   .schedule-right-actions {
     width: 100%;
     justify-content: flex-end;
   }
+
   .admin-modal-row {
     grid-template-columns: 1fr;
   }
+
   .topbar-exit-circle-btn {
     display: none;
   }
+
   .admin-modern-table {
     min-width: 460px;
   }
@@ -2114,18 +2176,23 @@ svg.menu-icon {
     max-width: 180px;
     padding: 0 10px;
   }
+
   .logo-main-text {
     font-size: 13.5px;
   }
+
   .logo-sub-text {
     font-size: 8.5px;
   }
+
   .topbar-right {
     gap: 8px;
   }
+
   .topbar-right-user-box {
     padding: 0 8px;
   }
+
   .sidebar {
     top: 0 !important;
     bottom: 0 !important;
@@ -2158,8 +2225,13 @@ svg.menu-icon {
   }
 
   @keyframes fadeInOverlay {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
   }
 
   .sidebar-mobile-header {

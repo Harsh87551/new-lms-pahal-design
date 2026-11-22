@@ -44,11 +44,19 @@ import {
   Activity,
   Percent,
   Printer,
+  CreditCard,
+  UserCheck,
 } from "lucide-react";
-import { lmsAPI } from "../services/api";
+import { lmsAPI, crmAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
+import Select from "react-select";
+import {
+  toolbarFilterSelectStyles,
+  modalFormSelectStyles,
+} from "../components/common/ReactSelectStyles";
+import "./CoursesView.css";
 import "./TestSeriesPage.css";
 
 // Diverse, harmonious color palettes for avatar badges
@@ -74,6 +82,42 @@ const getAvatarStyle = (name, id) => {
   }
   const index = Math.abs(hash) % AVATAR_PALETTES.length;
   return AVATAR_PALETTES[index];
+};
+
+const testModalSelectStyles = {
+  ...modalFormSelectStyles,
+  control: (base, state) => ({
+    ...(modalFormSelectStyles.control ? modalFormSelectStyles.control(base, state) : base),
+    borderRadius: "10px",
+    borderColor: state.isFocused ? "#3b82f6" : "#cbd5e1",
+    boxShadow: state.isFocused ? "0 0 0 3px rgba(59, 130, 246, 0.15)" : "none",
+    minHeight: "40px",
+    height: "40px",
+    backgroundColor: "#ffffff",
+    "&:hover": {
+      borderColor: state.isFocused ? "#3b82f6" : "#94a3b8",
+    },
+  }),
+  valueContainer: (base) => ({
+    ...base,
+    height: "40px",
+    padding: "0 12px",
+  }),
+  singleValue: (base) => ({
+    ...base,
+    fontSize: "13.5px",
+    color: "#0f172a",
+    fontWeight: 500,
+  }),
+  placeholder: (base) => ({
+    ...base,
+    fontSize: "13px",
+    color: "#94a3b8",
+  }),
+  menuPortal: (base) => ({
+    ...base,
+    zIndex: 999999,
+  }),
 };
 
 export const TestSeriesPage = () => {
@@ -196,7 +240,7 @@ export const TestSeriesPage = () => {
   const [formFormat, setFormFormat] = useState("MCQ");
   const [formScope, setFormScope] = useState("Full");
   const [formYear, setFormYear] = useState(2026);
-  const [formTotalQuestions, setFormTotalQuestions] = useState(30);
+  const [formTotalQuestions, setFormTotalQuestions] = useState(0);
   const [formDuration, setFormDuration] = useState(60);
   const [formTotalMarks, setFormTotalMarks] = useState(100);
   const [formPassingMarks, setFormPassingMarks] = useState(40);
@@ -206,6 +250,85 @@ export const TestSeriesPage = () => {
   const [formTestUrl, setFormTestUrl] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formStatus, setFormStatus] = useState("Published");
+  const [formFee, setFormFee] = useState("0");
+  const [formCoordinator, setFormCoordinator] = useState("Prabhat Rajput (Manager)");
+  const [formStartDate, setFormStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [formEndDate, setFormEndDate] = useState("");
+  const [coordinatorsList, setCoordinatorsList] = useState([]);
+
+  // Fetch staff coordinators from CRM
+  useEffect(() => {
+    const loadStaff = async () => {
+      try {
+        const res = await crmAPI.getStaffInstructors();
+        if (res.data?.success && Array.isArray(res.data.instructors)) {
+          setCoordinatorsList(res.data.instructors);
+        }
+      } catch (e) {
+        console.warn("Could not load staff instructors:", e);
+      }
+    };
+    loadStaff();
+  }, []);
+
+  // React-Select Options for Target Batch in Modal
+  const batchSelectOptions = useMemo(() => {
+    const list = [
+      { value: "All Batches", label: "All Batches (Public / Everyone)", id: "" },
+    ];
+    if (Array.isArray(options.batches)) {
+      options.batches.forEach((b) => {
+        list.push({
+          value: b.name,
+          label: `${b.name} (${b.course || "General"})`,
+          id: b.id,
+        });
+      });
+    }
+    return list;
+  }, [options.batches]);
+
+  const selectedBatchOption = useMemo(() => {
+    return (
+      batchSelectOptions.find(
+        (opt) =>
+          opt.value === formBatchName ||
+          (formBatchId && String(opt.id) === String(formBatchId))
+      ) || {
+        value: formBatchName,
+        label: formBatchName === "All Batches" ? "All Batches (Public / Everyone)" : (formBatchName || "All Batches (Public / Everyone)"),
+      }
+    );
+  }, [batchSelectOptions, formBatchName, formBatchId]);
+
+  // React-Select Options for Assigned Staff Coordinator in Modal
+  const coordinatorSelectOptions = useMemo(() => {
+    const list = [
+      { value: "Prabhat Rajput (Manager)", label: "Prabhat Rajput (Manager)" },
+    ];
+    if (Array.isArray(coordinatorsList)) {
+      coordinatorsList.forEach((inst, idx) => {
+        const nameLabel = `${inst.name || inst.full_name}${inst.designation ? ` (${inst.designation})` : ""
+          }`;
+        if (nameLabel !== "Prabhat Rajput (Manager)" && inst.name !== "Prabhat Rajput") {
+          list.push({
+            value: nameLabel,
+            label: nameLabel,
+          });
+        }
+      });
+    }
+    return list;
+  }, [coordinatorsList]);
+
+  const selectedCoordinatorOption = useMemo(() => {
+    return (
+      coordinatorSelectOptions.find((opt) => opt.value === formCoordinator) || {
+        value: formCoordinator,
+        label: formCoordinator || "Prabhat Rajput (Manager)",
+      }
+    );
+  }, [coordinatorSelectOptions, formCoordinator]);
 
   // Toast Notification
   const [toast, setToast] = useState(null);
@@ -613,6 +736,19 @@ export const TestSeriesPage = () => {
     setCurrentPage(1);
   }, [debouncedSearch, statusFilter, examFilter, subjectFilter, batchFilter, formatFilter, sortBy]);
 
+  const handleResetFilters = async () => {
+    setSearch("");
+    setStatusFilter("all");
+    setExamFilter("all");
+    setSubjectFilter("all");
+    setBatchFilter("all");
+    setFormatFilter("all");
+    setSortBy("id-desc");
+    setSelectedIds([]);
+    setCurrentPage(1);
+    await fetchTests(true);
+  };
+
   // Card filter click handlers
   const handleCardFilterClick = (filterType) => {
     if (filterType === "all") {
@@ -698,10 +834,9 @@ export const TestSeriesPage = () => {
   const handleBulkStatus = async (targetStatus) => {
     if (selectedIds.length === 0) return;
     const confirmed = await showConfirm(
-      `Mark ${selectedIds.length} test paper(s) as ${targetStatus}? ${
-        targetStatus === "Published"
-          ? "They will immediately be visible to students on the test portal."
-          : "They will be hidden from students."
+      `Mark ${selectedIds.length} test paper(s) as ${targetStatus}? ${targetStatus === "Published"
+        ? "They will immediately be visible to students on the test portal."
+        : "They will be hidden from students."
       }`,
       {
         title: `Bulk ${targetStatus}`,
@@ -758,7 +893,7 @@ export const TestSeriesPage = () => {
     setFormFormat("MCQ");
     setFormScope("Full");
     setFormYear(new Date().getFullYear());
-    setFormTotalQuestions(30);
+    setFormTotalQuestions(0);
     setFormDuration(60);
     setFormTotalMarks(100);
     setFormPassingMarks(40);
@@ -766,6 +901,10 @@ export const TestSeriesPage = () => {
     setFormDifficulty("Moderate");
     setFormFileUrl("");
     setFormTestUrl("");
+    setFormFee("0");
+    setFormCoordinator("Prabhat Rajput (Manager)");
+    setFormStartDate(new Date().toISOString().slice(0, 10));
+    setFormEndDate("");
     setFormDescription("");
     setFormStatus("Published");
     setShowCreateModal(true);
@@ -793,6 +932,10 @@ export const TestSeriesPage = () => {
     setFormDifficulty(item.difficulty || "Moderate");
     setFormFileUrl(item.file_url || "");
     setFormTestUrl(item.test_url || "");
+    setFormFee(item.fee !== undefined && item.fee !== null ? String(item.fee) : "0");
+    setFormCoordinator(item.coordinator || "Prabhat Rajput (Manager)");
+    setFormStartDate(item.start_date || (item.created_at ? item.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10)));
+    setFormEndDate(item.end_date || "");
     setFormDescription(item.description || "");
     setFormStatus(item.status || "Published");
     setShowEditModal(true);
@@ -802,7 +945,7 @@ export const TestSeriesPage = () => {
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (!formTitle.trim()) {
-      showToast("error", "Test Title is required");
+      showToast("error", "Test Name is required");
       return;
     }
 
@@ -810,43 +953,47 @@ export const TestSeriesPage = () => {
     try {
       const payload = {
         title: formTitle.trim(),
-        exam_id: Number(formExamId) || null,
-        exam_name: formExamName,
-        subject_id: Number(formSubjectId) || null,
-        subject_name: formSubjectName,
+        exam_id: Number(formExamId) || 1,
+        exam_name: formExamName || "NID DAT (B.Des & M.Des)",
+        subject_id: Number(formSubjectId) || 1,
+        subject_name: formSubjectName || "Design Aptitude (DAT Prelims)",
         batch_id: formBatchId ? Number(formBatchId) : null,
         batch_name: formBatchName.trim() || "All Batches",
         classification_id: Number(formClassificationId) || 1,
-        paper_format: formFormat,
-        paper_scope: formScope,
-        year: Number(formYear) || 2026,
-        total_questions: Number(formTotalQuestions) || 30,
+        paper_format: formFormat || "MCQ",
+        paper_scope: formScope || "Full",
+        year: Number(formYear) || new Date().getFullYear(),
+        total_questions: 0,
         duration_minutes: Number(formDuration) || 60,
         total_marks: Number(formTotalMarks) || 100,
         passing_marks: Number(formPassingMarks) || 40,
-        negative_marking: Number(formNegativeMarking) || 0,
-        difficulty: formDifficulty,
+        negative_marking: Number(formNegativeMarking) || 0.25,
+        difficulty: formDifficulty || "Moderate",
         file_url: formFileUrl.trim(),
         test_url: formTestUrl.trim() || `/test-series/attempt/${Date.now()}`,
         description: formDescription.trim(),
         status: formStatus,
+        fee: Number(formFee) || 0,
+        coordinator: formCoordinator || "Prabhat Rajput (Manager)",
+        start_date: formStartDate || "",
+        end_date: formEndDate || "",
       };
 
       const res = await lmsAPI.createTestPaper(payload);
       if (res.data?.success) {
-        showSuccess(
-          `Test "${formTitle.trim()}" created successfully and ${
-            formStatus === "Published" ? "is now visible on student portal" : "saved as draft"
-          }.`
-        );
         setShowCreateModal(false);
-        await fetchTests();
+        const newTestId = res.data?.id || res.data?.test_id || res.data?.test?.id;
+        if (newTestId) {
+          navigate(`/question-bank?testId=${newTestId}`);
+        } else {
+          await fetchTests();
+        }
       } else {
-        showToast("error", res.data?.message || "Failed to create test paper");
+        showToast("error", res.data?.message || "Failed to create test series");
       }
     } catch (err) {
       console.error("Create test error:", err);
-      showToast("error", err.response?.data?.message || "Error creating test paper");
+      showToast("error", err.response?.data?.message || "Error creating test series");
     } finally {
       setSubmitting(false);
     }
@@ -857,7 +1004,7 @@ export const TestSeriesPage = () => {
     e.preventDefault();
     if (!editingItem) return;
     if (!formTitle.trim()) {
-      showToast("error", "Test Title is required");
+      showToast("error", "Test Name is required");
       return;
     }
 
@@ -865,26 +1012,30 @@ export const TestSeriesPage = () => {
     try {
       const payload = {
         title: formTitle.trim(),
-        exam_id: Number(formExamId) || null,
-        exam_name: formExamName,
-        subject_id: Number(formSubjectId) || null,
-        subject_name: formSubjectName,
+        exam_id: Number(formExamId) || editingItem.exam_id || 1,
+        exam_name: formExamName || editingItem.exam_name || "",
+        subject_id: Number(formSubjectId) || editingItem.subject_id || 1,
+        subject_name: formSubjectName || editingItem.subject_name || "",
         batch_id: formBatchId ? Number(formBatchId) : null,
         batch_name: formBatchName.trim() || "All Batches",
-        classification_id: Number(formClassificationId) || 1,
-        paper_format: formFormat,
-        paper_scope: formScope,
-        year: Number(formYear) || 2026,
-        total_questions: Number(formTotalQuestions) || 30,
-        duration_minutes: Number(formDuration) || 60,
-        total_marks: Number(formTotalMarks) || 100,
-        passing_marks: Number(formPassingMarks) || 40,
+        classification_id: Number(formClassificationId) || editingItem.classification_id || 1,
+        paper_format: formFormat || editingItem.paper_format || "MCQ",
+        paper_scope: formScope || editingItem.paper_scope || "Full",
+        year: Number(formYear) || editingItem.year || 2026,
+        total_questions: Number(formTotalQuestions) || editingItem.total_questions || 30,
+        duration_minutes: Number(formDuration) || editingItem.duration_minutes || 60,
+        total_marks: Number(formTotalMarks) || editingItem.total_marks || 100,
+        passing_marks: Number(formPassingMarks) || editingItem.passing_marks || 40,
         negative_marking: Number(formNegativeMarking) || 0,
-        difficulty: formDifficulty,
+        difficulty: formDifficulty || editingItem.difficulty || "Moderate",
         file_url: formFileUrl.trim(),
         test_url: formTestUrl.trim(),
         description: formDescription.trim(),
         status: formStatus,
+        fee: Number(formFee) || 0,
+        coordinator: formCoordinator || "Prabhat Rajput (Manager)",
+        start_date: formStartDate || "",
+        end_date: formEndDate || "",
       };
 
       const res = await lmsAPI.updateTestPaper(editingItem.id, payload);
@@ -893,11 +1044,11 @@ export const TestSeriesPage = () => {
         setShowEditModal(false);
         await fetchTests();
       } else {
-        showToast("error", res.data?.message || "Failed to update test paper");
+        showToast("error", res.data?.message || "Failed to update test series");
       }
     } catch (err) {
       console.error("Edit test error:", err);
-      showToast("error", err.response?.data?.message || "Error updating test paper");
+      showToast("error", err.response?.data?.message || "Error updating test series");
     } finally {
       setSubmitting(false);
     }
@@ -906,57 +1057,10 @@ export const TestSeriesPage = () => {
   // Header Actions - Structured two-sided layout: View Switcher (Left) & Action Buttons (Right)
   const headerActions = (
     <div className="ts-header-action-bar">
-      {/* Left: View Switcher (Admin Control Table vs Student Web Preview) */}
-      <div className="ts-view-switcher" title="Toggle between Admin Control Table and Live Student Portal preview">
-        <button
-          type="button"
-          className={`ts-view-tab ${viewMode === "table" ? "active" : ""}`}
-          onClick={() => setViewMode("table")}
-        >
-          <TableIcon size={14} />
-          <span>Admin Table</span>
-        </button>
-        <button
-          type="button"
-          className={`ts-view-tab ${viewMode === "preview" ? "active" : ""}`}
-          onClick={() => setViewMode("preview")}
-        >
-          <Globe size={14} />
-          <span>Student Web Portal</span>
-        </button>
-      </div>
+
 
       {/* Right: Quick Action Buttons */}
       <div className="ts-header-right-btns">
-        <button
-          type="button"
-          className="cv-btn-secondary"
-          onClick={() => navigate("/question-bank")}
-          title="Open dedicated Question Bank page"
-        >
-          <FileQuestion size={14} />
-          <span>Question Bank</span>
-        </button>
-
-        <button
-          type="button"
-          className="cv-btn-secondary"
-          onClick={() => navigate("/test-reports")}
-          title="Open dedicated Student Results & Reports page"
-        >
-          <BarChart2 size={14} />
-          <span>Test Reports</span>
-        </button>
-
-        <button
-          type="button"
-          className={`cv-btn-secondary ${refreshing ? "cv-spinning" : ""}`}
-          onClick={() => fetchTests(true)}
-          title="Refresh test series data"
-        >
-          <RotateCw size={15} className="cv-btn-icon-green" />
-          <span>Refresh</span>
-        </button>
 
         <button
           type="button"
@@ -1004,634 +1108,704 @@ export const TestSeriesPage = () => {
           <>
             {/* 4 KPI Summary Cards Grid matching CoursesView Design */}
             <div className="cv-kpi-grid">
-          {/* Card 1: TOTAL TESTS */}
-          <div
-            className={`cv-kpi-card cv-card-blue ${
-              statusFilter === "all" ? "cv-card-selected" : ""
-            }`}
-            onClick={() => handleCardFilterClick("all")}
-            role="button"
-            tabIndex={0}
-            title="Click to view all tests (clear status filters)"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">TOTAL TESTS</span>
-              <span className="cv-kpi-chip cv-chip-blue">
-                <Layers size={11} /> All Uploads
-              </span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value">{totalCount}</div>
-              <div className="cv-kpi-icon-box cv-box-blue">
-                <Award size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: PUBLISHED (LIVE ON WEB) */}
-          <div
-            className={`cv-kpi-card cv-card-green ${
-              statusFilter === "Published" ? "cv-card-selected-green" : ""
-            }`}
-            onClick={() => handleCardFilterClick("Published")}
-            role="button"
-            tabIndex={0}
-            title="Click to filter tests live on test-frontend-web"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">PUBLISHED (LIVE ON WEB)</span>
-              <span className="cv-kpi-chip cv-chip-green">
-                <Globe size={11} />{" "}
-                {totalCount > 0 ? Math.round((publishedCount / totalCount) * 100) : 100}% Live
-              </span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-green">{publishedCount}</div>
-              <div className="cv-kpi-icon-box cv-box-green">
-                <CheckCircle2 size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: DRAFT / HIDDEN */}
-          <div
-            className={`cv-kpi-card cv-card-red ${
-              statusFilter === "Draft" ? "cv-card-selected-red" : ""
-            }`}
-            onClick={() => handleCardFilterClick("Draft")}
-            role="button"
-            tabIndex={0}
-            title="Click to filter unpublished drafts"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">DRAFT / HIDDEN</span>
-              <span className="cv-kpi-chip cv-chip-red">
-                <AlertCircle size={11} /> {draftCount} Drafts
-              </span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-red">{draftCount}</div>
-              <div className="cv-kpi-icon-box cv-box-red">
-                <XCircle size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 4: SUBJECTS & BATCHES COVERED */}
-          <div
-            className="cv-kpi-card cv-card-purple"
-            role="button"
-            tabIndex={0}
-            title="Unique subjects and student batches configured"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">SUBJECTS & BATCHES</span>
-              <span className="cv-kpi-chip cv-chip-purple">
-                <Users size={11} /> {batchesCount} Batches
-              </span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-purple">
-                {subjectsCount} <span style={{ fontSize: "14px", fontWeight: 500, color: "#64748b" }}>Subs</span>
-              </div>
-              <div className="cv-kpi-icon-box cv-box-purple">
-                <GraduationCap size={20} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Filter & Search Toolbar */}
-        <div className="cv-toolbar-card">
-          {/* Left: Search box */}
-          <div className="cv-search-container">
-            <Search size={16} className="cv-search-magnifier" />
-            <input
-              type="text"
-              className="cv-search-control"
-              placeholder="Search by test title, subject, batch, exam..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search ? (
-              <button
-                type="button"
-                className="cv-search-clear"
-                onClick={() => setSearch("")}
-                title="Clear search"
+              {/* Card 1: TOTAL TESTS */}
+              <div
+                className={`cv-kpi-card cv-card-blue ${statusFilter === "all" ? "cv-card-selected" : ""
+                  }`}
+                onClick={() => handleCardFilterClick("all")}
+                role="button"
+                tabIndex={0}
+                title="Click to view all tests (clear status filters)"
               >
-                <X size={14} />
-              </button>
-            ) : (
-              <span className="cv-search-badge">Search</span>
-            )}
-          </div>
-
-          {/* Right: Comprehensive Dropdown Controls */}
-          <div className="cv-controls-group" style={{ flexWrap: "wrap" }}>
-            {/* Status Dropdown */}
-            <div className="cv-select-wrap">
-              <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
-              <select
-                className="cv-native-select cv-select-with-lead"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-              >
-                <option value="all">All Statuses</option>
-                <option value="Published">Published (Live on Web)</option>
-                <option value="Draft">Draft (Hidden)</option>
-              </select>
-            </div>
-
-            {/* Subject Dropdown */}
-            <div className="cv-select-wrap">
-              <BookOpen size={13} className="cv-select-lead-icon cv-lead-purple" />
-              <select
-                className="cv-native-select cv-select-with-lead"
-                value={subjectFilter}
-                onChange={(e) => setSubjectFilter(e.target.value)}
-              >
-                <option value="all">All Subjects</option>
-                {(options.subjects || []).map((sub) => (
-                  <option key={sub.id} value={sub.id}>
-                    {sub.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Batch Dropdown */}
-            <div className="cv-select-wrap">
-              <Users size={13} className="cv-select-lead-icon cv-lead-blue" />
-              <select
-                className="cv-native-select cv-select-with-lead"
-                value={batchFilter}
-                onChange={(e) => setBatchFilter(e.target.value)}
-              >
-                <option value="all">All Batches</option>
-                <option value="All Batches">Target: All Batches</option>
-                {(options.batches || []).map((b) => (
-                  <option key={b.id} value={b.name}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Exam Dropdown */}
-            <div className="cv-select-wrap">
-              <GraduationCap size={13} className="cv-select-lead-icon cv-lead-amber" />
-              <select
-                className="cv-native-select cv-select-with-lead"
-                value={examFilter}
-                onChange={(e) => setExamFilter(e.target.value)}
-              >
-                <option value="all">All Target Exams</option>
-                {(options.exams || []).map((ex) => (
-                  <option key={ex.id} value={ex.id}>
-                    {ex.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Format Dropdown */}
-            <div className="cv-select-wrap">
-              <Tag size={13} className="cv-select-lead-icon cv-lead-purple" />
-              <select
-                className="cv-native-select cv-select-with-lead"
-                value={formatFilter}
-                onChange={(e) => setFormatFilter(e.target.value)}
-              >
-                <option value="all">All Formats</option>
-                {(options.formats || []).map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Sort By Dropdown */}
-            <div className="cv-select-wrap">
-              <ArrowUpDown size={13} className="cv-select-lead-icon cv-lead-blue" />
-              <select
-                className="cv-native-select cv-select-with-lead"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-              >
-                <option value="id-desc">Latest First (ID)</option>
-                <option value="year-desc">Year (Newest)</option>
-                <option value="title-asc">Title (A-Z)</option>
-                <option value="marks-desc">Marks (High to Low)</option>
-              </select>
-            </div>
-
-            {/* Refresh Button */}
-            <button
-              type="button"
-              className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
-              onClick={() => fetchTests(true)}
-              title="Refresh test papers"
-            >
-              <RotateCw size={16} />
-            </button>
-          </div>
-        </div>
-
-        {/* Bulk Action Bar (Visible when tests are checked) */}
-        {selectedIds.length > 0 && (
-          <div className="cv-bulk-banner">
-            <div className="cv-bulk-info">
-              <span className="cv-bulk-pill">{selectedIds.length}</span>
-              <span>Test paper(s) selected</span>
-            </div>
-            <div className="cv-bulk-buttons">
-              <button
-                type="button"
-                className="cv-btn-bulk cv-btn-bulk-active"
-                onClick={() => handleBulkStatus("Published")}
-                title="Publish selected tests to live website"
-              >
-                <Globe size={14} /> Publish to Web
-              </button>
-              <button
-                type="button"
-                className="cv-btn-bulk cv-btn-bulk-inactive"
-                onClick={() => handleBulkStatus("Draft")}
-                title="Set selected tests to Draft"
-              >
-                <XCircle size={14} /> Set as Draft
-              </button>
-              <button
-                type="button"
-                className="cv-btn-bulk cv-btn-bulk-delete"
-                onClick={handleBulkDelete}
-                title="Delete selected tests"
-              >
-                <Trash2 size={14} /> Delete Selected
-              </button>
-              <button
-                type="button"
-                className="cv-btn-bulk-clear"
-                onClick={() => setSelectedIds([])}
-              >
-                Deselect All
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Table Card */}
-        <div className="cv-table-card">
-            <div className="cv-table-responsive" style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-              <table className="cv-modern-table compact-ts-table">
-                <thead>
-                  <tr>
-                    {/* Checkbox */}
-                    <th className="cv-th-select" style={{ width: "36px" }}>
-                      <input
-                        type="checkbox"
-                        className="cv-checkbox"
-                        checked={
-                          paginatedTests.length > 0 &&
-                          selectedIds.length === paginatedTests.length
-                        }
-                        onChange={handleSelectAll}
-                        aria-label="Select all tests on this page"
-                      />
-                    </th>
-
-                    {/* Test Title, Exam & Subject */}
-                    <th>
-                      <span className="cv-th-content">
-                        <Award size={13} className="cv-th-icon cv-icon-blue" />
-                        TEST PAPER &amp; CURRICULUM
-                      </span>
-                    </th>
-
-                    {/* Duration & Marks */}
-                    <th style={{ width: "170px" }}>
-                      <span className="cv-th-content">
-                        <Clock size={13} className="cv-th-icon cv-icon-amber" />
-                        SPECS &amp; MARKS
-                      </span>
-                    </th>
-
-                    {/* Web Status */}
-                    <th style={{ width: "125px", textAlign: "center" }}>
-                      <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                        <Globe size={13} className="cv-th-icon cv-icon-green" />
-                        WEB STATUS
-                      </span>
-                    </th>
-
-                    {/* Actions & Report */}
-                    <th style={{ width: "185px", textAlign: "center" }}>
-                      <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                        <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
-                        ACTIONS
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {loading ? (
-                    <tr>
-                      <td colSpan={5} className="cv-loading-cell">
-                        <div className="cv-skeleton-loader">
-                          <div className="cv-skeleton-row" />
-                          <div className="cv-skeleton-row" />
-                          <div className="cv-skeleton-row" />
-                          <div className="cv-skeleton-row" />
-                        </div>
-                      </td>
-                    </tr>
-                  ) : filteredTests.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="cv-empty-cell">
-                        <div className="cv-empty-state">
-                          <div className="cv-empty-icon-wrapper">
-                            <Award size={36} className="cv-empty-icon" />
-                          </div>
-                          <h4>No Test Papers Found</h4>
-                          <p>
-                            Try adjusting your filters or upload a new test for subjects and
-                            batches.
-                          </p>
-                          {(search ||
-                            statusFilter !== "all" ||
-                            examFilter !== "all" ||
-                            subjectFilter !== "all" ||
-                            batchFilter !== "all") && (
-                            <button
-                              type="button"
-                              className="cv-btn-reset-filters"
-                              onClick={() => {
-                                setSearch("");
-                                setStatusFilter("all");
-                                setExamFilter("all");
-                                setSubjectFilter("all");
-                                setBatchFilter("all");
-                                setFormatFilter("all");
-                              }}
-                            >
-                              <RotateCw size={13} />
-                              <span>Reset All Filters</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedTests.map((item) => {
-                      const isSelected = selectedIds.includes(item.id);
-                      const isPublished = item.status === "Published";
-                      const avatarStyle = getAvatarStyle(item.title, item.id);
-                      const batchName = item.assigned_batch_name || item.batch_name || "All Batches";
-
-                      return (
-                        <tr
-                          key={item.id}
-                          className={`cv-table-row compact-ts-row ${isSelected ? "cv-row-selected" : ""}`}
-                        >
-                          {/* Checkbox */}
-                          <td className="cv-td-select">
-                            <input
-                              type="checkbox"
-                              className="cv-checkbox"
-                              checked={isSelected}
-                              onChange={() => handleSelectOne(item.id)}
-                              aria-label={`Select ${item.title}`}
-                            />
-                          </td>
-
-                          {/* Test Paper & Curriculum */}
-                          <td>
-                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <div
-                                className="cv-avatar-badge"
-                                style={{
-                                  backgroundColor: avatarStyle.bg,
-                                  color: avatarStyle.color,
-                                  borderColor: avatarStyle.border,
-                                  width: "32px",
-                                  height: "32px",
-                                  fontSize: "11px",
-                                  flexShrink: 0,
-                                }}
-                                title={item.title}
-                              >
-                                {item.paper_format === "MCQ" ? "MCQ" : item.paper_format === "PYQ" ? "PYQ" : "TST"}
-                              </div>
-                              <div className="ts-course-details-compact">
-                                <span
-                                  className="ts-test-title"
-                                  onClick={() => handleOpenTestReport(item)}
-                                  title="Click to view full Test Performance & Analytics Statement"
-                                >
-                                  {item.title}
-                                </span>
-                                <div className="ts-meta-row-compact">
-                                  <span className="ts-exam-pill">
-                                    {item.exam_name || "General Exam"}
-                                  </span>
-                                  <span className="ts-format-pill">{item.paper_format || "MCQ"}</span>
-                                  <span className="ts-scope-pill">{item.paper_scope || "Full"}</span>
-                                  <span className="cv-meta-separator">•</span>
-                                  <span className="ts-subject-pill" style={{ padding: "1px 6px", fontSize: "10.5px" }} title={`Subject: ${item.subject_name}`}>
-                                    <BookOpen size={9} style={{ display: "inline", marginRight: "2px" }} />
-                                    {item.subject_name || "General"}
-                                  </span>
-                                  <span className="cv-meta-separator">•</span>
-                                  <span className="ts-batch-pill" style={{ padding: "1px 6px", fontSize: "10.5px" }} title={`Batch: ${batchName}`}>
-                                    <Users size={9} style={{ display: "inline", marginRight: "2px" }} />
-                                    {batchName}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* Specs: Duration, Questions, Marks */}
-                          <td>
-                            <div className="ts-duration-marks-col">
-                              <span className="ts-duration-main">
-                                {item.duration_minutes || 60}m • {item.total_questions || 30} Qs
-                              </span>
-                              <span className="ts-marks-sub">
-                                {item.total_marks || 100} M (Pass: {item.passing_marks || 40} M)
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* Web Status (Centered) */}
-                          <td style={{ textAlign: "center" }}>
-                            {isPublished ? (
-                              <span
-                                className="ts-status-published"
-                                onClick={() => handleToggleStatus(item)}
-                                title="Click to hide from student web portal (set as Draft)"
-                              >
-                                <span className="ts-dot-published" />
-                                <span>Live</span>
-                              </span>
-                            ) : (
-                              <span
-                                className="ts-status-draft"
-                                onClick={() => handleToggleStatus(item)}
-                                title="Click to publish live to student web portal"
-                              >
-                                <span className="ts-dot-draft" />
-                                <span>Draft</span>
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Actions: Dedicated Report Button + Q-Bank + Quick Actions */}
-                          <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                            <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                              <button
-                                type="button"
-                                className="btn-ts-report-action"
-                                onClick={() => handleOpenTestReport(item)}
-                                title="View Test Performance & Analytics Statement"
-                              >
-                                <BarChart2 size={12} />
-                                <span>Report</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                className="btn-ts-qbank-action"
-                                onClick={() => handleOpenQuestionBank(item)}
-                                title={`Open question bank (${item.total_questions || 30} Qs)`}
-                              >
-                                <FileQuestion size={12} />
-                                <span>Qs</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                className="cv-action-btn cv-action-edit"
-                                onClick={() => openEditModal(item)}
-                                title="Edit test configuration"
-                              >
-                                <Pencil size={12} />
-                              </button>
-
-                              <a
-                                href={item.test_url || `/test-series/attempt/${item.id}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="cv-action-btn cv-action-cbt"
-                                title="Attempt CBT Online"
-                              >
-                                <ExternalLink size={12} />
-                              </a>
-
-                              {item.file_url && (
-                                <a
-                                  href={item.file_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="cv-action-btn cv-action-pdf"
-                                  title="Download Question Paper PDF"
-                                >
-                                  <Download size={12} />
-                                </a>
-                              )}
-
-                              <button
-                                type="button"
-                                className="cv-action-btn cv-action-delete"
-                                onClick={() => handleDeleteSingle(item)}
-                                title="Delete test paper record"
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination Controls */}
-            {!loading && filteredTests.length > 0 && (
-              <div className="cv-table-footer">
-                <div className="cv-footer-left">
-                  <span>
-                    Showing <b>{(currentPage - 1) * pageSize + 1}</b> to{" "}
-                    <b>{Math.min(currentPage * pageSize, filteredTests.length)}</b> of{" "}
-                    <b>{filteredTests.length}</b> records
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">TOTAL TESTS</span>
+                  <span className="cv-kpi-chip cv-chip-blue">
+                    <Layers size={11} /> All Uploads
                   </span>
-                  <div className="cv-page-size-selector">
-                    <span>Per page:</span>
-                    <select
-                      className="cv-page-select"
-                      value={pageSize}
-                      onChange={(e) => {
-                        setPageSize(Number(e.target.value));
-                        setCurrentPage(1);
-                      }}
-                    >
-                      <option value={10}>10</option>
-                      <option value={15}>15</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                    </select>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value">{totalCount}</div>
+                  <div className="cv-kpi-icon-box cv-box-blue">
+                    <Award size={20} />
                   </div>
                 </div>
+              </div>
 
-                <div className="cv-pagination-nav">
+              {/* Card 2: PUBLISHED (LIVE ON WEB) */}
+              <div
+                className={`cv-kpi-card cv-card-green ${statusFilter === "Published" ? "cv-card-selected-green" : ""
+                  }`}
+                onClick={() => handleCardFilterClick("Published")}
+                role="button"
+                tabIndex={0}
+                title="Click to filter tests live on test-frontend-web"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">PUBLISHED (LIVE ON WEB)</span>
+                  <span className="cv-kpi-chip cv-chip-green">
+                    <Globe size={11} />{" "}
+                    {totalCount > 0 ? Math.round((publishedCount / totalCount) * 100) : 100}% Live
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-green">{publishedCount}</div>
+                  <div className="cv-kpi-icon-box cv-box-green">
+                    <CheckCircle2 size={20} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: DRAFT / HIDDEN */}
+              <div
+                className={`cv-kpi-card cv-card-red ${statusFilter === "Draft" ? "cv-card-selected-red" : ""
+                  }`}
+                onClick={() => handleCardFilterClick("Draft")}
+                role="button"
+                tabIndex={0}
+                title="Click to filter unpublished drafts"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">DRAFT / HIDDEN</span>
+                  <span className="cv-kpi-chip cv-chip-red">
+                    <AlertCircle size={11} /> {draftCount} Drafts
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-red">{draftCount}</div>
+                  <div className="cv-kpi-icon-box cv-box-red">
+                    <XCircle size={20} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 4: SUBJECTS & BATCHES COVERED */}
+              <div
+                className="cv-kpi-card cv-card-purple"
+                role="button"
+                tabIndex={0}
+                title="Unique subjects and student batches configured"
+              >
+                <div className="cv-kpi-title-row">
+                  <span className="cv-kpi-label">SUBJECTS & BATCHES</span>
+                  <span className="cv-kpi-chip cv-chip-purple">
+                    <Users size={11} /> {batchesCount} Batches
+                  </span>
+                </div>
+                <div className="cv-kpi-bottom-row">
+                  <div className="cv-kpi-value cv-val-purple">
+                    {subjectsCount} <span style={{ fontSize: "14px", fontWeight: 500, color: "#64748b" }}></span>
+                  </div>
+                  <div className="cv-kpi-icon-box cv-box-purple">
+                    <GraduationCap size={20} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter & Search Toolbar */}
+            <div className="cv-toolbar-card">
+              {/* Left: Comprehensive Dropdown Controls */}
+              <div className="cv-controls-group">
+                {/* Status Dropdown */}
+                <div className="cv-select-wrap">
+                  <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={
+                      typeof document !== "undefined" ? document.body : undefined
+                    }
+                    isSearchable={false}
+                    options={[
+                      { value: "all", label: "All Status" },
+                      { value: "Published", label: "Published (Live on Web)" },
+                      { value: "Draft", label: "Draft (Hidden)" },
+                    ]}
+                    value={{
+                      value: statusFilter,
+                      label:
+                        statusFilter === "Published"
+                          ? "Published (Live on Web)"
+                          : statusFilter === "Draft"
+                            ? "Draft (Hidden)"
+                            : "All Status",
+                    }}
+                    onChange={(opt) => setStatusFilter(opt ? opt.value : "all")}
+                  />
+                </div>
+
+
+                {/* Batch Dropdown */}
+                <div className="cv-select-wrap">
+                  <Users size={13} className="cv-select-lead-icon cv-lead-blue" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={
+                      typeof document !== "undefined" ? document.body : undefined
+                    }
+                    isSearchable={true}
+                    options={[
+                      { value: "all", label: "All Batches" },
+                      { value: "All Batches", label: "Target: All Batches" },
+                      ...(options.batches || []).map((b) => ({
+                        value: b.name,
+                        label: b.name,
+                      })),
+                    ]}
+                    value={{
+                      value: batchFilter,
+                      label:
+                        batchFilter === "all"
+                          ? "All Batches"
+                          : batchFilter === "All Batches"
+                            ? "Target: All Batches"
+                            : batchFilter,
+                    }}
+                    onChange={(opt) => setBatchFilter(opt ? opt.value : "all")}
+                  />
+                </div>
+
+
+
+                {/* Format Dropdown */}
+                <div className="cv-select-wrap">
+                  <Tag size={13} className="cv-select-lead-icon cv-lead-purple" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={
+                      typeof document !== "undefined" ? document.body : undefined
+                    }
+                    isSearchable={false}
+                    options={[
+                      { value: "all", label: "All Formats" },
+                      ...(options.formats || []).map((f) => ({
+                        value: f,
+                        label: f,
+                      })),
+                    ]}
+                    value={{
+                      value: formatFilter,
+                      label: formatFilter === "all" ? "All Formats" : formatFilter,
+                    }}
+                    onChange={(opt) => setFormatFilter(opt ? opt.value : "all")}
+                  />
+                </div>
+
+
+                {/* Refresh Button */}
+                <button
+                  type="button"
+                  className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
+                  onClick={handleResetFilters}
+                  title="Refresh tests & reset all filters"
+                >
+                  <RotateCw size={16} />
+                </button>
+              </div>
+
+              {/* Right: Search box */}
+              <div className="cv-search-container">
+                <Search size={16} className="cv-search-magnifier" />
+                <input
+                  type="text"
+                  className="cv-search-control"
+                  placeholder="Search by test title, subject, batch, exam..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {search ? (
                   <button
                     type="button"
-                    className="cv-page-btn"
-                    disabled={currentPage === 1}
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    title="Previous page"
+                    className="cv-search-clear"
+                    onClick={() => setSearch("")}
+                    title="Clear search"
                   >
-                    <ChevronLeft size={16} />
+                    <X size={14} />
                   </button>
+                ) : (
+                  <span className="cv-search-badge">Search</span>
+                )}
+              </div>
+            </div>
 
-                  {Array.from({ length: totalPages }, (_, i) => i + 1)
-                    .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
-                    .map((pageNum, idx, arr) => {
-                      const showEllipsis = idx > 0 && pageNum - arr[idx - 1] > 1;
-                      return (
-                        <React.Fragment key={pageNum}>
-                          {showEllipsis && <span className="cv-page-ellipsis">...</span>}
-                          <button
-                            type="button"
-                            className={`cv-page-btn ${currentPage === pageNum ? "cv-page-btn-active" : ""}`}
-                            onClick={() => setCurrentPage(pageNum)}
-                          >
-                            {pageNum}
-                          </button>
-                        </React.Fragment>
-                      );
-                    })}
-
+            {/* Bulk Action Bar (Visible when tests are checked) */}
+            {selectedIds.length > 0 && (
+              <div className="cv-bulk-banner">
+                <div className="cv-bulk-info">
+                  <span className="cv-bulk-pill">{selectedIds.length}</span>
+                  <span>Test paper(s) selected</span>
+                </div>
+                <div className="cv-bulk-buttons">
                   <button
                     type="button"
-                    className="cv-page-btn"
-                    disabled={currentPage === totalPages}
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    title="Next page"
+                    className="cv-btn-bulk cv-btn-bulk-active"
+                    onClick={() => handleBulkStatus("Published")}
+                    title="Publish selected tests to live website"
                   >
-                    <ChevronRight size={16} />
+                    <Globe size={14} /> Publish to Web
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-inactive"
+                    onClick={() => handleBulkStatus("Draft")}
+                    title="Set selected tests to Draft"
+                  >
+                    <XCircle size={14} /> Set as Draft
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-delete"
+                    onClick={handleBulkDelete}
+                    title="Delete selected tests"
+                  >
+                    <Trash2 size={14} /> Delete Selected
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk-clear"
+                    onClick={() => setSelectedIds([])}
+                  >
+                    Deselect All
                   </button>
                 </div>
               </div>
             )}
-          </div>
-        </>
-      )}
+
+            {/* Table Card */}
+            <div className="cv-table-card">
+              <div className="global-table-topbar">
+                <div className="global-topbar-left">
+                  <button
+                    type="button"
+                    className="global-topbar-close"
+                    onClick={handleResetFilters}
+                    title="Reset all filters & selections"
+                  >
+                    ✕
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter((prev) => (prev === "Published" ? "all" : "Published"))}
+                    className={`global-dot-active ${statusFilter === "Published" ? "is-active" : ""}`}
+                    title={statusFilter === "Published" ? "Published filter active (click to reset)" : "Filter Published tests"}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter((prev) => (prev === "Draft" ? "all" : "Draft"))}
+                    className={`global-dot-inactive ${statusFilter === "Draft" ? "is-active" : ""}`}
+                    title={statusFilter === "Draft" ? "Draft filter active (click to reset)" : "Filter Draft tests"}
+                  />
+                  <span className="global-record-count">
+                    Record = <b>{filteredTests.length}</b>
+                  </span>
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="global-top-pagination">
+                    <button
+                      type="button"
+                      disabled={currentPage === 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="global-top-page-btn"
+                    >
+                      Previous
+                    </button>
+                    {(() => {
+                      const pages = [];
+                      if (totalPages <= 20) {
+                        for (let i = 1; i <= totalPages; i++) pages.push(i);
+                      } else {
+                        for (let i = 1; i <= 15; i++) pages.push(i);
+                        pages.push("...");
+                        pages.push(totalPages - 1);
+                        pages.push(totalPages);
+                      }
+                      return pages.map((item, idx) =>
+                        item === "..." ? (
+                          <span key={`ts-top-ell-${idx}`} className="global-top-page-ellipsis">
+                            ...
+                          </span>
+                        ) : (
+                          <button
+                            key={`ts-top-p-${item}`}
+                            type="button"
+                            onClick={() => setCurrentPage(item)}
+                            className={`global-top-page-btn ${currentPage === item ? "is-active" : ""}`}
+                          >
+                            {item}
+                          </button>
+                        )
+                      );
+                    })()}
+                    <button
+                      type="button"
+                      disabled={currentPage === totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      className="global-top-page-btn"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="cv-table-responsive" style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+                <table className="cv-modern-table compact-ts-table">
+                  <thead>
+                    <tr>
+                      {/* Checkbox */}
+                      <th className="cv-th-select" style={{ width: "36px" }}>
+                        <input
+                          type="checkbox"
+                          className="cv-checkbox"
+                          checked={
+                            paginatedTests.length > 0 &&
+                            selectedIds.length === paginatedTests.length
+                          }
+                          onChange={handleSelectAll}
+                          aria-label="Select all tests on this page"
+                        />
+                      </th>
+
+                      {/* Test Title, Exam & Subject */}
+                      <th>
+                        <span className="cv-th-content">
+                          <Award size={13} className="cv-th-icon cv-icon-blue" />
+                          TEST PAPER &amp; CURRICULUM
+                        </span>
+                      </th>
+
+                      {/* Duration & Marks */}
+                      <th style={{ width: "170px" }}>
+                        <span className="cv-th-content">
+                          <Clock size={13} className="cv-th-icon cv-icon-amber" />
+                          SPECS &amp; MARKS
+                        </span>
+                      </th>
+
+                      {/* Web Status */}
+                      <th style={{ width: "125px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          <Globe size={13} className="cv-th-icon cv-icon-green" />
+                          WEB STATUS
+                        </span>
+                      </th>
+
+                      {/* Actions & Report */}
+                      <th style={{ width: "185px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
+                          ACTIONS
+                        </span>
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan={5} className="cv-loading-cell">
+                          <div className="cv-skeleton-loader">
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
+                            <div className="cv-skeleton-row" />
+                          </div>
+                        </td>
+                      </tr>
+                    ) : filteredTests.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="cv-empty-cell">
+                          <div className="cv-empty-state">
+                            <div className="cv-empty-icon-wrapper">
+                              <Award size={36} className="cv-empty-icon" />
+                            </div>
+                            <h4>No Test Papers Found</h4>
+                            <p>
+                              Try adjusting your filters or upload a new test for subjects and
+                              batches.
+                            </p>
+                            {(search ||
+                              statusFilter !== "all" ||
+                              examFilter !== "all" ||
+                              subjectFilter !== "all" ||
+                              batchFilter !== "all") && (
+                                <button
+                                  type="button"
+                                  className="cv-btn-reset-filters"
+                                  onClick={handleResetFilters}
+                                >
+                                  <RotateCw size={13} />
+                                  <span>Reset All Filters</span>
+                                </button>
+                              )}
+                          </div>
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedTests.map((item) => {
+                        const isSelected = selectedIds.includes(item.id);
+                        const isPublished = item.status === "Published";
+                        const avatarStyle = getAvatarStyle(item.title, item.id);
+                        const batchName = item.assigned_batch_name || item.batch_name || "All Batches";
+
+                        return (
+                          <tr
+                            key={item.id}
+                            className={`cv-table-row compact-ts-row ${isSelected ? "cv-row-selected" : ""}`}
+                          >
+                            {/* Checkbox */}
+                            <td className="cv-td-select">
+                              <input
+                                type="checkbox"
+                                className="cv-checkbox"
+                                checked={isSelected}
+                                onChange={() => handleSelectOne(item.id)}
+                                aria-label={`Select ${item.title}`}
+                              />
+                            </td>
+
+                            {/* Test Paper & Curriculum */}
+                            <td>
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                <div
+                                  className="cv-avatar-badge"
+                                  style={{
+                                    backgroundColor: avatarStyle.bg,
+                                    color: avatarStyle.color,
+                                    borderColor: avatarStyle.border,
+                                    width: "32px",
+                                    height: "32px",
+                                    fontSize: "11px",
+                                    flexShrink: 0,
+                                  }}
+                                  title={item.title}
+                                >
+                                  {item.paper_format === "MCQ" ? "MCQ" : item.paper_format === "PYQ" ? "PYQ" : "TST"}
+                                </div>
+                                <div className="ts-course-details-compact">
+                                  <span
+                                    className="ts-test-title"
+                                    onClick={() => handleOpenTestReport(item)}
+                                    title="Click to view full Test Performance & Analytics Statement"
+                                  >
+                                    {item.title}
+                                  </span>
+                                  <div className="ts-meta-row-compact">
+                                    <span className="ts-exam-pill">
+                                      {item.exam_name || "General Exam"}
+                                    </span>
+                                    <span className="ts-format-pill">{item.paper_format || "MCQ"}</span>
+                                    <span className="ts-scope-pill">{item.paper_scope || "Full"}</span>
+                                    <span className="cv-meta-separator">•</span>
+                                    <span className="ts-subject-pill" style={{ padding: "1px 6px", fontSize: "10.5px" }} title={`Subject: ${item.subject_name}`}>
+                                      <BookOpen size={9} style={{ display: "inline", marginRight: "2px" }} />
+                                      {item.subject_name || "General"}
+                                    </span>
+                                    <span className="cv-meta-separator">•</span>
+                                    <span className="ts-batch-pill" style={{ padding: "1px 6px", fontSize: "10.5px" }} title={`Batch: ${batchName}`}>
+                                      <Users size={9} style={{ display: "inline", marginRight: "2px" }} />
+                                      {batchName}
+                                    </span>
+                                    {item.fee !== undefined && item.fee !== null && Number(item.fee) > 0 ? (
+                                      <>
+                                        <span className="cv-meta-separator">•</span>
+                                        <span style={{ padding: "1px 6px", fontSize: "10.5px", background: "#ecfdf5", color: "#059669", borderRadius: "4px", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "2px" }} title="Enrollment Fee">
+                                          ₹{Number(item.fee).toLocaleString()}
+                                        </span>
+                                      </>
+                                    ) : null}
+                                    {item.coordinator ? (
+                                      <>
+                                        <span className="cv-meta-separator">•</span>
+                                        <span style={{ padding: "1px 6px", fontSize: "10.5px", background: "#faf5ff", color: "#7e22ce", borderRadius: "4px", display: "inline-flex", alignItems: "center", gap: "2px" }} title={`Coordinator: ${item.coordinator}`}>
+                                          <UserCheck size={9} />
+                                          {item.coordinator}
+                                        </span>
+                                      </>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Specs: Duration, Questions, Marks */}
+                            <td>
+                              <div className="ts-duration-marks-col">
+                                <span className="ts-duration-main">
+                                  {item.duration_minutes || 60}m • {item.total_questions || 30} Qs
+                                </span>
+                                <span className="ts-marks-sub">
+                                  {item.total_marks || 100} M (Pass: {item.passing_marks || 40} M)
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Web Status (Centered) */}
+                            <td style={{ textAlign: "center" }}>
+                              {isPublished ? (
+                                <span
+                                  className="ts-status-published"
+                                  onClick={() => handleToggleStatus(item)}
+                                  title="Click to hide from student web portal (set as Draft)"
+                                >
+                                  <span className="ts-dot-published" />
+                                  <span>Live</span>
+                                </span>
+                              ) : (
+                                <span
+                                  className="ts-status-draft"
+                                  onClick={() => handleToggleStatus(item)}
+                                  title="Click to publish live to student web portal"
+                                >
+                                  <span className="ts-dot-draft" />
+                                  <span>Draft</span>
+                                </span>
+                              )}
+                            </td>
+
+                            {/* Actions: Dedicated Report Button + Q-Bank + Quick Actions */}
+                            <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                                <button
+                                  type="button"
+                                  className="btn-ts-report-action"
+                                  onClick={() => handleOpenTestReport(item)}
+                                  title="View Test Performance & Analytics Statement"
+                                >
+                                  <BarChart2 size={12} />
+                                  <span>Report</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="btn-ts-qbank-action"
+                                  onClick={() => handleOpenQuestionBank(item)}
+                                  title={`Open question bank (${item.total_questions || 30} Qs)`}
+                                >
+                                  <FileQuestion size={12} />
+                                  <span>Qs</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="cv-action-btn cv-action-edit"
+                                  onClick={() => openEditModal(item)}
+                                  title="Edit test configuration"
+                                >
+                                  <Pencil size={12} />
+                                </button>
+
+                                <a
+                                  href={item.test_url || `/test-series/attempt/${item.id}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="cv-action-btn cv-action-cbt"
+                                  title="Attempt CBT Online"
+                                >
+                                  <ExternalLink size={12} />
+                                </a>
+
+                                {item.file_url && (
+                                  <a
+                                    href={item.file_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="cv-action-btn cv-action-pdf"
+                                    title="Download Question Paper PDF"
+                                  >
+                                    <Download size={12} />
+                                  </a>
+                                )}
+
+                                <button
+                                  type="button"
+                                  className="cv-action-btn cv-action-delete"
+                                  onClick={() => handleDeleteSingle(item)}
+                                  title="Delete test paper record"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Controls */}
+              {!loading && filteredTests.length > 0 && (
+                <div className="cv-table-footer">
+                  <div className="cv-footer-left">
+                    <span>
+                      Showing <b>{(currentPage - 1) * pageSize + 1}</b> to{" "}
+                      <b>{Math.min(currentPage * pageSize, filteredTests.length)}</b> of{" "}
+                      <b>{filteredTests.length}</b> records
+                    </span>
+                    <div className="cv-page-size-selector">
+                      <span>Per page:</span>
+                      <select
+                        className="cv-page-select"
+                        value={pageSize}
+                        onChange={(e) => {
+                          setPageSize(Number(e.target.value));
+                          setCurrentPage(1);
+                        }}
+                      >
+                        <option value={10}>10</option>
+                        <option value={15}>15</option>
+                        <option value={25}>25</option>
+                        <option value={50}>50</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="cv-pagination-nav">
+                    <button
+                      type="button"
+                      className="cv-page-btn"
+                      disabled={currentPage === 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      title="Previous page"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+
+                    {Array.from({ length: totalPages }, (_, i) => i + 1)
+                      .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                      .map((pageNum, idx, arr) => {
+                        const showEllipsis = idx > 0 && pageNum - arr[idx - 1] > 1;
+                        return (
+                          <React.Fragment key={pageNum}>
+                            {showEllipsis && <span className="cv-page-ellipsis">...</span>}
+                            <button
+                              type="button"
+                              className={`cv-page-btn ${currentPage === pageNum ? "cv-page-btn-active" : ""}`}
+                              onClick={() => setCurrentPage(pageNum)}
+                            >
+                              {pageNum}
+                            </button>
+                          </React.Fragment>
+                        );
+                      })}
+
+                    <button
+                      type="button"
+                      className="cv-page-btn"
+                      disabled={currentPage === totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      title="Next page"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
 
         {/* VIEW MODE 2: LIVE STUDENT WEB PORTAL (PREVIEW) */}
         {viewMode === "preview" && (
@@ -1664,13 +1838,12 @@ export const TestSeriesPage = () => {
                       <div className="ts-preview-card-header">
                         <span className="ts-exam-pill">{test.exam_name || "Target Exam"}</span>
                         <span
-                          className={`ts-diff-badge ${
-                            test.difficulty === "Easy"
+                          className={`ts-diff-badge ${test.difficulty === "Easy"
                               ? "ts-diff-easy"
                               : test.difficulty === "Hard"
-                              ? "ts-diff-hard"
-                              : "ts-diff-moderate"
-                          }`}
+                                ? "ts-diff-hard"
+                                : "ts-diff-moderate"
+                            }`}
                         >
                           {test.difficulty || "Moderate"}
                         </span>
@@ -1767,17 +1940,18 @@ export const TestSeriesPage = () => {
           <div className="cv-modal-backdrop" onClick={() => setShowCreateModal(false)}>
             <div
               className="cv-modal-dialog cv-modal-dialog-large"
+              style={{ maxWidth: "680px", borderRadius: "16px", overflow: "hidden" }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="cv-modal-header">
+              <div className="cv-modal-header" style={{ padding: "18px 24px" }}>
                 <div className="cv-modal-title-group">
                   <div className="cv-modal-icon-badge cv-icon-badge-blue">
                     <Award size={20} />
                   </div>
                   <div>
-                    <h3 className="cv-modal-title">Upload &amp; Configure New Test Paper</h3>
+                    <h3 className="cv-modal-title">Create New Test Series</h3>
                     <p className="cv-modal-subtitle">
-                      Assign to specific subjects and student batches to publish onto the test portal.
+                      Configure test series information, batch allocation and access schedule.
                     </p>
                   </div>
                 </div>
@@ -1791,15 +1965,16 @@ export const TestSeriesPage = () => {
               </div>
 
               <form onSubmit={handleCreateSubmit}>
-                <div className="cv-modal-body cv-modal-body-scroll">
-                  {/* Test Title */}
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Test Paper Title <span className="cv-required">*</span>
+                <div className="cv-modal-body cv-modal-body-scroll" style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}>
+                  {/* Test Name */}
+                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                      Test Name <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
                     </label>
                     <input
                       type="text"
                       className="cv-form-input"
+                      style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
                       placeholder="e.g. NID DAT Prelims 2026 - Comprehensive All-India Mock 01"
                       value={formTitle}
                       onChange={(e) => setFormTitle(e.target.value)}
@@ -1807,255 +1982,163 @@ export const TestSeriesPage = () => {
                     />
                   </div>
 
-                  {/* Exam & Subject Selection */}
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Target Examination</label>
-                      <select
-                        className="cv-form-select"
-                        value={formExamId}
-                        onChange={(e) => {
-                          const id = e.target.value;
-                          setFormExamId(id);
-                          const matched = (options.exams || []).find((x) => String(x.id) === String(id));
-                          if (matched) setFormExamName(matched.name);
+                  {/* Target Batch */}
+                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                      Target Batch <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
+                    </label>
+                    <Select
+                      isSearchable={true}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                      menuPosition="fixed"
+                      styles={testModalSelectStyles}
+                      options={batchSelectOptions}
+                      value={selectedBatchOption}
+                      onChange={(opt) => {
+                        const bName = opt ? opt.value : "All Batches";
+                        setFormBatchName(bName);
+                        setFormBatchId(opt?.id || "");
+                      }}
+                      placeholder="Search & select target batch..."
+                    />
+                  </div>
+
+                  {/* Row: Enrollment Fee & Coordinator */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                        <CreditCard size={15} style={{ color: "#10b981" }} />
+                        <span>Series Enrollment Fee (₹)</span>
+                      </label>
+                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                        <span style={{ position: "absolute", left: "14px", color: "#64748b", fontWeight: "600", fontSize: "0.95rem", pointerEvents: "none" }}>₹</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          className="cv-form-input"
+                          style={{ paddingLeft: "32px", borderRadius: "10px", borderColor: "#cbd5e1" }}
+                          placeholder="0"
+                          value={formFee}
+                          onChange={(e) => setFormFee(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                        <UserCheck size={15} style={{ color: "#a855f7" }} />
+                        <span>Assigned Staff Coordinator</span>
+                      </label>
+                      <Select
+                        isSearchable={true}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                        menuPosition="fixed"
+                        styles={testModalSelectStyles}
+                        options={coordinatorSelectOptions}
+                        value={selectedCoordinatorOption}
+                        onChange={(opt) => {
+                          setFormCoordinator(opt ? opt.value : "Prabhat Rajput (Manager)");
                         }}
-                      >
-                        {(options.exams || []).map((ex) => (
-                          <option key={ex.id} value={ex.id}>
-                            {ex.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Subject Assignment</label>
-                      <select
-                        className="cv-form-select"
-                        value={formSubjectId}
-                        onChange={(e) => {
-                          const id = e.target.value;
-                          setFormSubjectId(id);
-                          const matched = (options.subjects || []).find((s) => String(s.id) === String(id));
-                          if (matched) setFormSubjectName(matched.name);
-                        }}
-                      >
-                        {(options.subjects || []).map((sub) => (
-                          <option key={sub.id} value={sub.id}>
-                            {sub.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Batch Assignment & Classification */}
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Target Batch</label>
-                      <select
-                        className="cv-form-select"
-                        value={formBatchName}
-                        onChange={(e) => {
-                          const bName = e.target.value;
-                          setFormBatchName(bName);
-                          const matched = (options.batches || []).find((b) => b.name === bName);
-                          setFormBatchId(matched ? matched.id : "");
-                        }}
-                      >
-                        <option value="All Batches">All Batches (Public / Everyone)</option>
-                        {(options.batches || []).map((b) => (
-                          <option key={b.id} value={b.name}>
-                            {b.name} ({b.course || "General"})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Paper Classification</label>
-                      <select
-                        className="cv-form-select"
-                        value={formClassificationId}
-                        onChange={(e) => setFormClassificationId(e.target.value)}
-                      >
-                        {(options.classifications || []).map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Format, Scope, Year & Difficulty */}
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Paper Format</label>
-                      <select
-                        className="cv-form-select"
-                        value={formFormat}
-                        onChange={(e) => setFormFormat(e.target.value)}
-                      >
-                        {(options.formats || []).map((f) => (
-                          <option key={f} value={f}>
-                            {f}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Scope</label>
-                      <select
-                        className="cv-form-select"
-                        value={formScope}
-                        onChange={(e) => setFormScope(e.target.value)}
-                      >
-                        {(options.scopes || []).map((s) => (
-                          <option key={s} value={s}>
-                            {s} Length
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Quantitative Specs: Duration, Questions, Marks */}
-                  <div className="cv-form-row-3">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Duration (Minutes)</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formDuration}
-                        onChange={(e) => setFormDuration(e.target.value)}
-                        min={5}
-                        max={360}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Total Questions</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formTotalQuestions}
-                        onChange={(e) => setFormTotalQuestions(e.target.value)}
-                        min={1}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Total Marks</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formTotalMarks}
-                        onChange={(e) => setFormTotalMarks(e.target.value)}
-                        min={1}
+                        placeholder="Search & select coordinator..."
                       />
                     </div>
                   </div>
 
-                  {/* Passing Marks, Negative Marking, Difficulty */}
-                  <div className="cv-form-row-3">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Passing Marks</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formPassingMarks}
-                        onChange={(e) => setFormPassingMarks(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Negative Marking (e.g. 0.25)</label>
-                      <input
-                        type="number"
-                        step="0.05"
-                        className="cv-form-input"
-                        value={formNegativeMarking}
-                        onChange={(e) => setFormNegativeMarking(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Difficulty</label>
-                      <select
-                        className="cv-form-select"
-                        value={formDifficulty}
-                        onChange={(e) => setFormDifficulty(e.target.value)}
-                      >
-                        {(options.difficulties || []).map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Online Test Taking URL & Downloadable PDF URL */}
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">
-                        Online CBT Test Link (Students &apos;Take Test&apos; URL)
+                  {/* Row: Schedule Start Date & Schedule End Date */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                        <Calendar size={15} style={{ color: "#3b82f6" }} />
+                        <span>Schedule Start Date</span>
                       </label>
                       <input
-                        type="text"
+                        type="date"
                         className="cv-form-input"
-                        placeholder="e.g. https://test-frontend-web.com/attempt/nid-dat-01"
-                        value={formTestUrl}
-                        onChange={(e) => setFormTestUrl(e.target.value)}
+                        style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
+                        value={formStartDate}
+                        onChange={(e) => setFormStartDate(e.target.value)}
                       />
                     </div>
 
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Question Paper PDF Link</label>
+                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                        <Calendar size={15} style={{ color: "#ef4444" }} />
+                        <span>Schedule End Date</span>
+                      </label>
                       <input
-                        type="text"
+                        type="date"
                         className="cv-form-input"
-                        placeholder="e.g. https://cdn.example.com/papers/nid-2026-mock1.pdf"
-                        value={formFileUrl}
-                        onChange={(e) => setFormFileUrl(e.target.value)}
+                        style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
+                        value={formEndDate}
+                        onChange={(e) => setFormEndDate(e.target.value)}
                       />
                     </div>
                   </div>
 
-                  {/* Description / Instructions */}
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Syllabus &amp; Test Instructions</label>
+                  {/* Series Description & Syllabus Overview */}
+                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                      Series Description &amp; Syllabus Overview
+                    </label>
                     <textarea
-                      rows={2}
-                      className="cv-form-textarea"
-                      placeholder="Outline test instructions, topics tested, marking rules, and guidelines for students..."
+                      rows={3}
+                      className="cv-form-input"
+                      style={{ minHeight: "85px", borderRadius: "10px", borderColor: "#cbd5e1", resize: "vertical" }}
+                      placeholder="Outline exam patterns, syllabus coverage, benchmark criteria..."
                       value={formDescription}
                       onChange={(e) => setFormDescription(e.target.value)}
                     />
                   </div>
 
-                  {/* Publishing Status */}
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Publishing Status <span className="cv-required">*</span>
-                    </label>
-                    <select
-                      className="cv-form-select"
-                      value={formStatus}
-                      onChange={(e) => setFormStatus(e.target.value)}
+                  {/* Publishing Status Card */}
+                  <div
+                    style={{
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "12px",
+                      padding: "16px 20px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginTop: "4px",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: "700", fontSize: "0.92rem", color: "#1e293b" }}>
+                        Publishing Status
+                      </div>
+                      <div style={{ fontSize: "0.82rem", color: "#64748b", marginTop: "3px" }}>
+                        Active series are immediately accessible for student test attempts.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFormStatus(formStatus === "Published" ? "Draft" : "Published")}
+                      style={{
+                        background: formStatus === "Published" ? "#ecfdf5" : "#f1f5f9",
+                        border: formStatus === "Published" ? "1.5px solid #a7f3d0" : "1.5px solid #cbd5e1",
+                        color: formStatus === "Published" ? "#059669" : "#64748b",
+                        fontWeight: "700",
+                        fontSize: "0.86rem",
+                        padding: "8px 18px",
+                        borderRadius: "8px",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        cursor: "pointer",
+                        transition: "all 0.2s ease",
+                      }}
                     >
-                      <option value="Published">
-                        Published (Make Live on test-frontend-web immediately)
-                      </option>
-                      <option value="Draft">Draft (Save privately in admin panel only)</option>
-                    </select>
+                      <span style={{ fontSize: "1.1rem", lineHeight: 1 }}>
+                        {formStatus === "Published" ? "●" : "○"}
+                      </span>
+                      <span>{formStatus === "Published" ? "Active / Published" : "Draft / Inactive"}</span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="cv-modal-footer">
+                <div className="cv-modal-footer" style={{ padding: "16px 24px", borderTop: "1px solid #f1f5f9" }}>
                   <button
                     type="button"
                     className="cv-btn-modal-cancel"
@@ -2067,9 +2150,22 @@ export const TestSeriesPage = () => {
                     type="submit"
                     disabled={submitting}
                     className="cv-btn-modal-submit"
+                    style={{
+                      background: "#3b82f6",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "10px",
+                      padding: "10px 22px",
+                      fontWeight: "600",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      boxShadow: "0 2px 8px rgba(59, 130, 246, 0.3)",
+                      cursor: submitting ? "not-allowed" : "pointer"
+                    }}
                   >
                     <Save size={15} />
-                    <span>{submitting ? "Uploading..." : "Save & Publish Test"}</span>
+                    <span>{submitting ? "Creating..." : "Create Test Series"}</span>
                   </button>
                 </div>
               </form>
@@ -2084,17 +2180,18 @@ export const TestSeriesPage = () => {
           <div className="cv-modal-backdrop" onClick={() => setShowEditModal(false)}>
             <div
               className="cv-modal-dialog cv-modal-dialog-large"
+              style={{ maxWidth: "680px", borderRadius: "16px", overflow: "hidden" }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="cv-modal-header">
+              <div className="cv-modal-header" style={{ padding: "18px 24px" }}>
                 <div className="cv-modal-title-group">
                   <div className="cv-modal-icon-badge cv-icon-badge-amber">
                     <Pencil size={20} />
                   </div>
                   <div>
-                    <h3 className="cv-modal-title">Edit Test Paper #{editingItem.id}</h3>
+                    <h3 className="cv-modal-title">Edit Test Series #{editingItem.id}</h3>
                     <p className="cv-modal-subtitle">
-                      Update test configuration, subject assignment, target batch, and visibility status.
+                      Update test series details, target batch, coordinator and schedule.
                     </p>
                   </div>
                 </div>
@@ -2108,261 +2205,179 @@ export const TestSeriesPage = () => {
               </div>
 
               <form onSubmit={handleEditSubmit}>
-                <div className="cv-modal-body cv-modal-body-scroll">
-                  {/* Test Title */}
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Test Paper Title <span className="cv-required">*</span>
+                <div className="cv-modal-body cv-modal-body-scroll" style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}>
+                  {/* Test Name */}
+                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                      Test Name <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
                     </label>
                     <input
                       type="text"
                       className="cv-form-input"
+                      style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
                       value={formTitle}
                       onChange={(e) => setFormTitle(e.target.value)}
                       required
                     />
                   </div>
 
-                  {/* Exam & Subject Selection */}
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Target Examination</label>
-                      <select
-                        className="cv-form-select"
-                        value={formExamId}
-                        onChange={(e) => {
-                          const id = e.target.value;
-                          setFormExamId(id);
-                          const matched = (options.exams || []).find((x) => String(x.id) === String(id));
-                          if (matched) setFormExamName(matched.name);
+                  {/* Target Batch */}
+                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                      Target Batch <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
+                    </label>
+                    <Select
+                      isSearchable={true}
+                      menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                      menuPosition="fixed"
+                      styles={testModalSelectStyles}
+                      options={batchSelectOptions}
+                      value={selectedBatchOption}
+                      onChange={(opt) => {
+                        const bName = opt ? opt.value : "All Batches";
+                        setFormBatchName(bName);
+                        setFormBatchId(opt?.id || "");
+                      }}
+                      placeholder="Search & select target batch..."
+                    />
+                  </div>
+
+                  {/* Row: Enrollment Fee & Coordinator */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                        <CreditCard size={15} style={{ color: "#10b981" }} />
+                        <span>Series Enrollment Fee (₹)</span>
+                      </label>
+                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                        <span style={{ position: "absolute", left: "14px", color: "#64748b", fontWeight: "600", fontSize: "0.95rem", pointerEvents: "none" }}>₹</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          className="cv-form-input"
+                          style={{ paddingLeft: "32px", borderRadius: "10px", borderColor: "#cbd5e1" }}
+                          placeholder="0"
+                          value={formFee}
+                          onChange={(e) => setFormFee(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                        <UserCheck size={15} style={{ color: "#a855f7" }} />
+                        <span>Assigned Staff Coordinator</span>
+                      </label>
+                      <Select
+                        isSearchable={true}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                        menuPosition="fixed"
+                        styles={testModalSelectStyles}
+                        options={coordinatorSelectOptions}
+                        value={selectedCoordinatorOption}
+                        onChange={(opt) => {
+                          setFormCoordinator(opt ? opt.value : "Prabhat Rajput (Manager)");
                         }}
-                      >
-                        {(options.exams || []).map((ex) => (
-                          <option key={ex.id} value={ex.id}>
-                            {ex.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Subject Assignment</label>
-                      <select
-                        className="cv-form-select"
-                        value={formSubjectId}
-                        onChange={(e) => {
-                          const id = e.target.value;
-                          setFormSubjectId(id);
-                          const matched = (options.subjects || []).find((s) => String(s.id) === String(id));
-                          if (matched) setFormSubjectName(matched.name);
-                        }}
-                      >
-                        {(options.subjects || []).map((sub) => (
-                          <option key={sub.id} value={sub.id}>
-                            {sub.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Batch Assignment & Classification */}
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Target Batch</label>
-                      <select
-                        className="cv-form-select"
-                        value={formBatchName}
-                        onChange={(e) => {
-                          const bName = e.target.value;
-                          setFormBatchName(bName);
-                          const matched = (options.batches || []).find((b) => b.name === bName);
-                          setFormBatchId(matched ? matched.id : "");
-                        }}
-                      >
-                        <option value="All Batches">All Batches (Public / Everyone)</option>
-                        {(options.batches || []).map((b) => (
-                          <option key={b.id} value={b.name}>
-                            {b.name} ({b.course || "General"})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Paper Classification</label>
-                      <select
-                        className="cv-form-select"
-                        value={formClassificationId}
-                        onChange={(e) => setFormClassificationId(e.target.value)}
-                      >
-                        {(options.classifications || []).map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Format, Scope, Year & Difficulty */}
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Paper Format</label>
-                      <select
-                        className="cv-form-select"
-                        value={formFormat}
-                        onChange={(e) => setFormFormat(e.target.value)}
-                      >
-                        {(options.formats || []).map((f) => (
-                          <option key={f} value={f}>
-                            {f}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Scope</label>
-                      <select
-                        className="cv-form-select"
-                        value={formScope}
-                        onChange={(e) => setFormScope(e.target.value)}
-                      >
-                        {(options.scopes || []).map((s) => (
-                          <option key={s} value={s}>
-                            {s} Length
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Quantitative Specs */}
-                  <div className="cv-form-row-3">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Duration (Mins)</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formDuration}
-                        onChange={(e) => setFormDuration(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Total Questions</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formTotalQuestions}
-                        onChange={(e) => setFormTotalQuestions(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Total Marks</label>
-                      <input
-                        type="number"
-                        className="cv-form-input"
-                        value={formTotalMarks}
-                        onChange={(e) => setFormTotalMarks(e.target.value)}
+                        placeholder="Search & select coordinator..."
                       />
                     </div>
                   </div>
 
-                  {/* Passing Marks, Negative, Difficulty */}
-                  <div className="cv-form-row-3">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Passing Marks</label>
+                  {/* Row: Schedule Start Date & Schedule End Date */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                        <Calendar size={15} style={{ color: "#3b82f6" }} />
+                        <span>Schedule Start Date</span>
+                      </label>
                       <input
-                        type="number"
+                        type="date"
                         className="cv-form-input"
-                        value={formPassingMarks}
-                        onChange={(e) => setFormPassingMarks(e.target.value)}
+                        style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
+                        value={formStartDate}
+                        onChange={(e) => setFormStartDate(e.target.value)}
                       />
                     </div>
 
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Negative Marking</label>
+                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                        <Calendar size={15} style={{ color: "#ef4444" }} />
+                        <span>Schedule End Date</span>
+                      </label>
                       <input
-                        type="number"
-                        step="0.05"
+                        type="date"
                         className="cv-form-input"
-                        value={formNegativeMarking}
-                        onChange={(e) => setFormNegativeMarking(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Difficulty</label>
-                      <select
-                        className="cv-form-select"
-                        value={formDifficulty}
-                        onChange={(e) => setFormDifficulty(e.target.value)}
-                      >
-                        {(options.difficulties || []).map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Online Test Taking URL & Downloadable PDF URL */}
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Online CBT Test URL</label>
-                      <input
-                        type="text"
-                        className="cv-form-input"
-                        value={formTestUrl}
-                        onChange={(e) => setFormTestUrl(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Question Paper PDF Link</label>
-                      <input
-                        type="text"
-                        className="cv-form-input"
-                        value={formFileUrl}
-                        onChange={(e) => setFormFileUrl(e.target.value)}
+                        style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
+                        value={formEndDate}
+                        onChange={(e) => setFormEndDate(e.target.value)}
                       />
                     </div>
                   </div>
 
-                  {/* Description */}
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Syllabus &amp; Instructions</label>
+                  {/* Series Description & Syllabus Overview */}
+                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
+                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
+                      Series Description &amp; Syllabus Overview
+                    </label>
                     <textarea
-                      rows={2}
-                      className="cv-form-textarea"
+                      rows={3}
+                      className="cv-form-input"
+                      style={{ minHeight: "85px", borderRadius: "10px", borderColor: "#cbd5e1", resize: "vertical" }}
+                      placeholder="Outline exam patterns, syllabus coverage, benchmark criteria..."
                       value={formDescription}
                       onChange={(e) => setFormDescription(e.target.value)}
                     />
                   </div>
 
-                  {/* Publishing Status */}
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">
-                      Web Visibility Status <span className="cv-required">*</span>
-                    </label>
-                    <select
-                      className="cv-form-select"
-                      value={formStatus}
-                      onChange={(e) => setFormStatus(e.target.value)}
+                  {/* Publishing Status Card */}
+                  <div
+                    style={{
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "12px",
+                      padding: "16px 20px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginTop: "4px",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: "700", fontSize: "0.92rem", color: "#1e293b" }}>
+                        Publishing Status
+                      </div>
+                      <div style={{ fontSize: "0.82rem", color: "#64748b", marginTop: "3px" }}>
+                        Active series are immediately accessible for student test attempts.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFormStatus(formStatus === "Published" ? "Draft" : "Published")}
+                      style={{
+                        background: formStatus === "Published" ? "#ecfdf5" : "#f1f5f9",
+                        border: formStatus === "Published" ? "1.5px solid #a7f3d0" : "1.5px solid #cbd5e1",
+                        color: formStatus === "Published" ? "#059669" : "#64748b",
+                        fontWeight: "700",
+                        fontSize: "0.86rem",
+                        padding: "8px 18px",
+                        borderRadius: "8px",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        cursor: "pointer",
+                        transition: "all 0.2s ease",
+                      }}
                     >
-                      <option value="Published">
-                        Published (Live on test-frontend-web website)
-                      </option>
-                      <option value="Draft">Draft (Hidden from student website)</option>
-                    </select>
+                      <span style={{ fontSize: "1.1rem", lineHeight: 1 }}>
+                        {formStatus === "Published" ? "●" : "○"}
+                      </span>
+                      <span>{formStatus === "Published" ? "Active / Published" : "Draft / Inactive"}</span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="cv-modal-footer">
+                <div className="cv-modal-footer" style={{ padding: "16px 24px", borderTop: "1px solid #f1f5f9" }}>
                   <button
                     type="button"
                     className="cv-btn-modal-cancel"
@@ -2374,9 +2389,22 @@ export const TestSeriesPage = () => {
                     type="submit"
                     disabled={submitting}
                     className="cv-btn-modal-submit"
+                    style={{
+                      background: "#3b82f6",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "10px",
+                      padding: "10px 22px",
+                      fontWeight: "600",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      boxShadow: "0 2px 8px rgba(59, 130, 246, 0.3)",
+                      cursor: submitting ? "not-allowed" : "pointer"
+                    }}
                   >
                     <Save size={15} />
-                    <span>{submitting ? "Saving..." : "Save Changes"}</span>
+                    <span>{submitting ? "Saving..." : "Update Test Series"}</span>
                   </button>
                 </div>
               </form>

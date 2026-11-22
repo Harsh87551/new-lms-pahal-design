@@ -2,6 +2,7 @@ import express from "express";
 import {
   getStudents,
   createStudent,
+  importStudents,
   getStudentReport,
   updateStudent,
   deleteStudent,
@@ -10,7 +11,13 @@ import {
   createAdmission,
   updateAdmission,
   deleteAdmission,
+  hideAdmission,
+  unhideAdmission,
+  bulkHideAdmissions,
+  bulkUnhideAdmissions,
   bulkAdmissionsAction,
+  permanentDeleteAdmission,
+  bulkPermanentDeleteAdmissions,
   getEnquiries,
   createEnquiry,
   updateEnquiry,
@@ -149,6 +156,7 @@ router.post("/institutes/bulk", bulkInstitutesAction);
 
 // Students Routes
 router.get("/students", getStudents);
+router.post("/students/import", importStudents);
 router.post("/students", createStudent);
 router.get("/students/:id/report", getStudentReport);
 router.post("/students/:id/attendance", updateStudentAttendance);
@@ -165,7 +173,11 @@ router.get("/admissions", getAdmissions);
 router.post("/admissions", createAdmission);
 router.put("/admissions/:id", updateAdmission);
 router.delete("/admissions/:id", deleteAdmission);
+router.post("/admissions/:id/hide", hideAdmission);
+router.post("/admissions/:id/unhide", unhideAdmission);
 router.post("/admissions/bulk", bulkAdmissionsAction);
+router.post("/admissions/bulk-hide", bulkHideAdmissions);
+router.post("/admissions/bulk-unhide", bulkUnhideAdmissions);
 
 // Enquiries Routes
 router.get("/enquiries", getEnquiries);
@@ -277,6 +289,8 @@ router.delete("/hidden-items/batches/:id", permanentDeleteBatch);
 router.post("/hidden-items/batches/bulk-delete", bulkPermanentDeleteBatches);
 router.delete("/hidden-items/students/:id", permanentDeleteStudent);
 router.post("/hidden-items/students/bulk-delete", bulkPermanentDeleteStudents);
+router.delete("/hidden-items/admissions/:id", permanentDeleteAdmission);
+router.post("/hidden-items/admissions/bulk-delete", bulkPermanentDeleteAdmissions);
 
 router.post("/settings/sources", createLeadSource);
 router.put("/settings/sources/:id", updateLeadSource);

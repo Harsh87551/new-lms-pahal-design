@@ -65,7 +65,7 @@
   position: relative;
 }
 
-.nav-tabs-custom > .nav-tabs {
+.nav-tabs-custom>.nav-tabs {
   margin: 0;
   border-bottom: 1px solid #ddd;
   background-color: #ffffff;
@@ -77,7 +77,7 @@
   overflow: visible;
 }
 
-.nav-tabs-custom > .nav-tabs > li {
+.nav-tabs-custom>.nav-tabs>li {
   border-top: 3px solid transparent;
   margin-bottom: -1px;
   margin-right: 2px;
@@ -85,7 +85,7 @@
   flex-shrink: 0;
 }
 
-.nav-tabs-custom > .nav-tabs > li > a {
+.nav-tabs-custom>.nav-tabs>li>a {
   color: #444444;
   border-radius: 0;
   padding: 10px 14px;
@@ -101,16 +101,16 @@
   white-space: nowrap;
 }
 
-.nav-tabs-custom > .nav-tabs > li > a:hover {
+.nav-tabs-custom>.nav-tabs>li>a:hover {
   background-color: #f7f7f7;
   color: #000000;
 }
 
-.nav-tabs-custom > .nav-tabs > li.active {
+.nav-tabs-custom>.nav-tabs>li.active {
   border-top-color: #3c8dbc;
 }
 
-.nav-tabs-custom > .nav-tabs > li.active > a {
+.nav-tabs-custom>.nav-tabs>li.active>a {
   background-color: #ffffff;
   color: #333333;
   font-weight: 700;
@@ -128,7 +128,7 @@
 }
 
 /* ================= PRIORITY+ RESPONSIVE NAVIGATION (THREE-DOT MENU) ================= */
-.nav-tabs-custom > .nav-tabs > li.nav-tab-more {
+.nav-tabs-custom>.nav-tabs>li.nav-tab-more {
   position: relative;
   border-top: 3px solid transparent;
   margin-bottom: -1px;
@@ -136,7 +136,7 @@
   flex-shrink: 0;
 }
 
-.nav-tabs-custom > .nav-tabs > li.nav-tab-more > .nav-tab-more-btn {
+.nav-tabs-custom>.nav-tabs>li.nav-tab-more>.nav-tab-more-btn {
   color: #444444;
   border-radius: 0;
   padding: 10px 14px;
@@ -156,16 +156,16 @@
   box-sizing: border-box;
 }
 
-.nav-tabs-custom > .nav-tabs > li.nav-tab-more > .nav-tab-more-btn:hover {
+.nav-tabs-custom>.nav-tabs>li.nav-tab-more>.nav-tab-more-btn:hover {
   background-color: #f7f7f7;
   color: #000000;
 }
 
-.nav-tabs-custom > .nav-tabs > li.nav-tab-more.active {
+.nav-tabs-custom>.nav-tabs>li.nav-tab-more.active {
   border-top-color: #3c8dbc;
 }
 
-.nav-tabs-custom > .nav-tabs > li.nav-tab-more.active > .nav-tab-more-btn {
+.nav-tabs-custom>.nav-tabs>li.nav-tab-more.active>.nav-tab-more-btn {
   background-color: #ffffff;
   color: #333333;
   font-weight: 700;
@@ -174,7 +174,7 @@
   border-bottom: 1px solid #ffffff;
 }
 
-.nav-tabs-custom > .nav-tabs > li.nav-tab-more.open > .nav-tab-more-btn {
+.nav-tabs-custom>.nav-tabs>li.nav-tab-more.open>.nav-tab-more-btn {
   background-color: #f0f7fd;
   color: #1e40af;
 }
@@ -234,6 +234,7 @@
     opacity: 0;
     transform: translateY(-4px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -402,7 +403,7 @@
 }
 
 .small-box.selected-filter {
-  box-shadow: 0 0 0 2px #333333, 0 2px 6px rgba(0,0,0,0.3);
+  box-shadow: 0 0 0 2px #333333, 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
 .bg-green-gradient {
@@ -454,7 +455,7 @@
 
 .batch-btn {
   padding: 2px 8px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   border-radius: 2px;
   cursor: pointer;
@@ -618,7 +619,7 @@
 }
 
 .record-count-text {
-  font-size: 13px;
+  font-size: 14px;
   font-family: Verdana, Arial, Helvetica, sans-serif;
   color: #666666;
   text-align: right;
@@ -661,7 +662,8 @@
   z-index: 10;
 }
 
-.exact-modal-header h4, .exact-modal-header span {
+.exact-modal-header h4,
+.exact-modal-header span {
   margin: 0;
   font-size: 15px;
   font-weight: 700;
@@ -699,16 +701,17 @@
 }
 
 .exact-form-group label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #334155;
 }
 
-.exact-form-input, .exact-form-select {
+.exact-form-input,
+.exact-form-select {
   padding: 6px 10px;
   border: 1px solid #ccc;
   border-radius: 3px;
-  font-size: 13px;
+  font-size: 14px;
   height: 34px;
   box-sizing: border-box;
 }
@@ -729,6 +732,7 @@
   from {
     transform: translateX(100%);
   }
+
   to {
     transform: translateX(0);
   }
@@ -738,8 +742,8 @@
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
 }
-

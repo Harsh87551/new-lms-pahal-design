@@ -96,6 +96,7 @@ export const ROUTE_PERMISSION_MAP = {
   "/student-directory": [63, 411],
   "/admissions": [63, 411, 413, 56, 57],
   "/admission": [63, 411, 413, 56, 57],
+  "/admission-details": [63, 411, 413, 56, 57],
   "/general-admission": [56, 413],
   "/coursewise-admission": [57, 413],
   "/new-admission": [62, 412],

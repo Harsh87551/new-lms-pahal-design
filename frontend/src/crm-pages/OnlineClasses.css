@@ -94,7 +94,7 @@
 .btn-create-class {
   background-color: #059669;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   padding: 10px 20px;
   border-radius: 6px;
@@ -193,7 +193,7 @@
   border: 1px solid #cbd5e1;
   border-radius: 6px;
   padding: 0 14px;
-  font-size: 13px;
+  font-size: 14px;
   color: #1e293b;
   outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -211,7 +211,7 @@
   border: 1px solid #cbd5e1;
   border-radius: 6px;
   padding: 0 12px;
-  font-size: 13px;
+  font-size: 14px;
   color: #334155;
   outline: none;
   cursor: pointer;
@@ -534,6 +534,7 @@
     opacity: 0;
     transform: translateY(-15px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -607,7 +608,7 @@
   border: 1px solid #cbd5e1;
   border-radius: 5px;
   padding: 0 12px;
-  font-size: 13px;
+  font-size: 14px;
   color: #1e293b;
   outline: none;
   transition: border-color 0.15s ease;
@@ -633,7 +634,7 @@
   color: #475569;
   padding: 8px 16px;
   border-radius: 5px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -649,7 +650,7 @@
   color: #ffffff;
   padding: 8px 20px;
   border-radius: 5px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -663,9 +664,11 @@
   .metric-cards-row {
     grid-template-columns: 1fr;
   }
+
   .filter-bar {
     flex-wrap: wrap;
   }
+
   .filter-input-search {
     flex: 1 1 100%;
   }
@@ -716,7 +719,7 @@
 
 .cv-batch-trigger-placeholder {
   color: #94a3b8;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .cv-batch-trigger-text {
@@ -769,6 +772,7 @@
     opacity: 0;
     transform: translateY(-4px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -1178,7 +1182,7 @@
 }
 
 .cv-report-section-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #1e293b;
   display: flex;
