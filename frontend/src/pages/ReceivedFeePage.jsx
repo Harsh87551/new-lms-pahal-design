@@ -367,6 +367,15 @@ const ReceivedFeePage = () => {
         <PlusCircle size={14} />
         <span>New Enrolment</span>
       </Link>
+       {/* Refresh & Reset Button */}
+            <button
+              type="button"
+              className={`cv-btn-icon-refresh ${loading ? "cv-spinning" : ""}`}
+              onClick={handleResetFilter}
+              title="Refresh received fees & reset all filters"
+            >
+              <RotateCw size={16} />
+            </button>
     </div>
   );
 
@@ -382,7 +391,7 @@ const ReceivedFeePage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-green">
-                ₹ {displayTotalRevenue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ₹ {Math.round(displayTotalRevenue).toLocaleString("en-IN")}
               </div>
               <div className="cv-kpi-icon-box cv-box-green">
                 <PiggyBank size={20} />
@@ -412,7 +421,7 @@ const ReceivedFeePage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-purple">
-                ₹ {displayTotalNetFees.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ₹ {Math.round(displayTotalNetFees).toLocaleString("en-IN")}
               </div>
               <div className="cv-kpi-icon-box cv-box-purple">
                 <DollarSign size={20} />
@@ -427,7 +436,7 @@ const ReceivedFeePage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-orange">
-                ₹ {displayRemainingDues.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ₹ {Math.round(displayRemainingDues).toLocaleString("en-IN")}
               </div>
               <div className="cv-kpi-icon-box cv-box-orange">
                 <Clock size={20} />
@@ -471,15 +480,7 @@ const ReceivedFeePage = () => {
               />
             </div>
 
-            {/* Refresh & Reset Button */}
-            <button
-              type="button"
-              className={`cv-btn-icon-refresh ${loading ? "cv-spinning" : ""}`}
-              onClick={handleResetFilter}
-              title="Refresh received fees & reset all filters"
-            >
-              <RotateCw size={16} />
-            </button>
+           
           </div>
 
           {/* Right: Search Box matching CoursesView */}

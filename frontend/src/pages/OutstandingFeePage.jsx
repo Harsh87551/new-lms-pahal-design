@@ -317,11 +317,15 @@ const OutstandingFeePage = () => {
     setSavingPayment(true);
     try {
       const res = await crmAPI.recordFeeReceipt({
-        student_id: payStudent.ID,
+        admission_id: payStudent.admission_id || payStudent.ID,
+        student_id: payStudent.student_db_id || payStudent.student_id || payStudent.ID,
         amount: payAmount,
         payment_mode: paymentMode,
         transaction_id: transactionId,
         payment_date: paymentDate,
+        course: payStudent.course,
+        batchname: payStudent.batchname,
+        name: payStudent.name,
         remarks: paymentRemarks,
       });
       if (res.data?.success) {
@@ -363,6 +367,15 @@ const OutstandingFeePage = () => {
         <PlusCircle size={14} />
         <span>New Enrolment</span>
       </Link>
+       {/* Refresh & Reset Button */}
+            <button
+              type="button"
+              className={`cv-btn-icon-refresh ${loading ? "cv-spinning" : ""}`}
+              onClick={handleResetFilter}
+              title="Refresh outstanding fees & reset all filters"
+            >
+              <RotateCw size={16} />
+            </button>
     </div>
   );
 
@@ -378,7 +391,7 @@ const OutstandingFeePage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-orange">
-                ₹ {displayTotalDue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ₹ {Math.round(displayTotalDue).toLocaleString("en-IN")}
               </div>
               <div className="cv-kpi-icon-box cv-box-orange">
                 <Clock size={20} />
@@ -408,7 +421,7 @@ const OutstandingFeePage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-purple">
-                ₹ {displayTotalNet.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ₹ {Math.round(displayTotalNet).toLocaleString("en-IN")}
               </div>
               <div className="cv-kpi-icon-box cv-box-purple">
                 <DollarSign size={20} />
@@ -423,7 +436,7 @@ const OutstandingFeePage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-green">
-                ₹ {displayAmountCollected.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                ₹ {Math.round(displayAmountCollected).toLocaleString("en-IN")}
               </div>
               <div className="cv-kpi-icon-box cv-box-green">
                 <PiggyBank size={20} />
@@ -467,15 +480,7 @@ const OutstandingFeePage = () => {
               />
             </div>
 
-            {/* Refresh & Reset Button */}
-            <button
-              type="button"
-              className={`cv-btn-icon-refresh ${loading ? "cv-spinning" : ""}`}
-              onClick={handleResetFilter}
-              title="Refresh outstanding fees & reset all filters"
-            >
-              <RotateCw size={16} />
-            </button>
+           
           </div>
 
           {/* Right: Search Box matching CoursesView */}

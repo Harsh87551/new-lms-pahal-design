@@ -30,6 +30,7 @@ import {
   showToast,
 } from "../utils/sweetalert";
 import { formatDateTime } from "../utils/dateUtils";
+import "./CoursesView.css";
 import "./HiddenItemsPage.css";
 
 const escapeHtml = (str) =>
@@ -215,7 +216,7 @@ const HiddenItemsPage = () => {
   // Selection toggle
   const handleSelectAll = (e, currentList) => {
     if (e.target.checked) {
-      setSelectedIds(currentList.map((item) => item.ID));
+      setSelectedIds(currentList.map((item) => item.ID || item.id));
     } else {
       setSelectedIds([]);
     }
@@ -392,7 +393,8 @@ const HiddenItemsPage = () => {
 
   const handlePermanentDelete = async (entityKey, item) => {
     const cfg = PERMANENT_DELETE_CONFIG[entityKey];
-    if (!cfg || !item?.ID) return;
+    const itemId = item?.ID || item?.id;
+    if (!cfg || !itemId) return;
     const itemName = cfg.getName(item);
     const confirmed = await showConfirm("", {
       title: `Permanently Delete ${cfg.singular}?`,
@@ -404,15 +406,15 @@ const HiddenItemsPage = () => {
     });
     if (!confirmed) return;
 
-    const opKey = `${entityKey}-${item.ID}`;
+    const opKey = `${entityKey}-${itemId}`;
     setDeletingKey(opKey);
     try {
-      const res = await cfg.singleApi(item.ID);
+      const res = await cfg.singleApi(itemId);
       showSuccess(
         res?.data?.message ||
           `${cfg.singular} and all related records permanently deleted.`
       );
-      setSelectedIds((prev) => prev.filter((id) => id !== item.ID));
+      setSelectedIds((prev) => prev.filter((id) => id !== itemId));
       await fetchHiddenData();
     } catch (err) {
       console.error(`Error permanently deleting ${entityKey}:`, err);
@@ -465,134 +467,120 @@ const HiddenItemsPage = () => {
 
   const formatDate = (dateStr) => formatDateTime(dateStr);
 
-  return (
-    <AdminLayout>
-      <div className="hic-container">
-        {/* Header Card */}
-        <div className="hic-header-card">
-          <div className="hic-header-left">
-            <div className="hic-header-icon-box">
-              <Trash2 size={24} />
-            </div>
-            <div>
-              <h1 className="hic-title">Hidden Items Console</h1>
-              <p className="hic-subtitle">
-                Centralized registry of all hidden courses, batches, students, and admissions.
-                Records are safely preserved and can be restored anytime with zero data loss.
-              </p>
-            </div>
-          </div>
-          <div className="hic-header-actions">
-            <button
-              type="button"
-              className="hic-btn-action"
-              onClick={() => fetchHiddenData(true)}
-              title="Refresh hidden items from database"
-            >
-              <RotateCw size={15} className={refreshing ? "cv-spinning" : ""} />
-              <span>Refresh</span>
-            </button>
-            <Link to="/courses" className="hic-btn-action" title="Back to Courses View">
-              <BookOpen size={14} />
-              <span>Courses</span>
-            </Link>
-            <Link to="/batch-details" className="hic-btn-action" title="Back to Batches View">
-              <Layers size={14} />
-              <span>Batches</span>
-            </Link>
-            <Link to="/students" className="hic-btn-action" title="Back to Students View">
-              <Users size={14} />
-              <span>Students</span>
-            </Link>
-            <Link to="/admissions" className="hic-btn-action" title="Back to Admissions View">
-              <Banknote size={14} />
-              <span>Admissions</span>
-            </Link>
-          </div>
-        </div>
+  const hiddenActions = (
+    <div className="lead-header-actions">
+      <Link to="/courses" className="btn-dash-refresh" title="Back to Courses View">
+        <BookOpen size={13} />
+        <span>Courses</span>
+      </Link>
+      <Link to="/batch-details" className="btn-dash-refresh" title="Back to Batches View">
+        <Layers size={13} />
+        <span>Batches</span>
+      </Link>
+      <Link to="/students" className="btn-dash-refresh" title="Back to Students View">
+        <Users size={13} />
+        <span>Students</span>
+      </Link>
+      <Link to="/admissions" className="btn-dash-refresh" title="Back to Admissions View">
+        <Banknote size={13} />
+        <span>Admissions</span>
+      </Link>
+      <button
+        type="button"
+        className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
+        onClick={() => fetchHiddenData(true)}
+        title="Refresh hidden items from database"
+      >
+        <RotateCw size={16} />
+      </button>
+    </div>
+  );
 
-        {/* 4 KPI Summary Cards */}
-        <div className="hic-kpi-grid">
+  return (
+    <AdminLayout
+      title="Hidden Items Console"
+      subtitle="Centralized registry of all hidden courses, batches, students, and admissions."
+      actions={hiddenActions}
+      hideBreadcrumbTrail={true}
+    >
+      <div className="hic-container">
+     
+
+        {/* Dynamic KPI Metric Summary Cards matching Students, Received Fee & Outstanding Fee pages */}
+        <div className="cv-kpi-grid">
           {/* Card 1: Hidden Courses */}
           <div
-            className={`hic-kpi-card hic-card-blue ${activeTab === "courses" ? "active" : ""}`}
+            className={`cv-kpi-card cv-card-blue ${activeTab === "courses" ? "cv-card-selected" : ""}`}
             onClick={() => handleTabChange("courses")}
+            role="button"
+            tabIndex={0}
+            title="Click to view hidden courses"
           >
-            <div>
-              <span className="hic-kpi-label">Hidden Courses</span>
-              <div className="hic-kpi-value">{stats.hiddenCourses || 0}</div>
-              <span className="hic-kpi-badge hic-badge-blue">
-                <BookOpen size={11} /> Cascades to cohorts
-              </span>
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">HIDDEN COURSES</span>
             </div>
-            <div className="hic-kpi-icon-box hic-badge-blue">
-              <BookOpen size={20} />
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value">{Number(stats.hiddenCourses || 0).toLocaleString("en-IN")}</div>
+              <div className="cv-kpi-icon-box cv-box-blue">
+                <BookOpen size={20} />
+              </div>
             </div>
           </div>
 
           {/* Card 2: Hidden Batches */}
           <div
-            className={`hic-kpi-card hic-card-purple ${activeTab === "batches" ? "active" : ""}`}
+            className={`cv-kpi-card cv-card-purple ${activeTab === "batches" ? "cv-card-selected-purple" : ""}`}
             onClick={() => handleTabChange("batches")}
+            role="button"
+            tabIndex={0}
+            title="Click to view hidden batches"
           >
-            <div>
-              <span className="hic-kpi-label">Hidden Batches</span>
-              <div className="hic-kpi-value">{stats.hiddenBatches || 0}</div>
-              <span className="hic-kpi-badge hic-badge-purple">
-                <Layers size={11} /> Cascades to students
-              </span>
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">HIDDEN BATCHES</span>
             </div>
-            <div className="hic-kpi-icon-box hic-badge-purple">
-              <Layers size={20} />
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-purple">{Number(stats.hiddenBatches || 0).toLocaleString("en-IN")}</div>
+              <div className="cv-kpi-icon-box cv-box-purple">
+                <Layers size={20} />
+              </div>
             </div>
           </div>
 
           {/* Card 3: Hidden Students */}
           <div
-            className={`hic-kpi-card hic-card-pink ${activeTab === "students" ? "active" : ""}`}
+            className={`cv-kpi-card cv-card-deleted cv-card-red ${activeTab === "students" ? "cv-card-selected-red" : ""}`}
             onClick={() => handleTabChange("students")}
+            role="button"
+            tabIndex={0}
+            title="Click to view hidden students"
           >
-            <div>
-              <span className="hic-kpi-label">Hidden Students</span>
-              <div className="hic-kpi-value">{stats.hiddenStudents || 0}</div>
-              <span className="hic-kpi-badge hic-badge-teal">
-                <Users size={11} /> Independent &amp; enrolled
-              </span>
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">HIDDEN STUDENTS</span>
             </div>
-            <div className="hic-kpi-icon-box hic-badge-teal">
-              <Users size={20} />
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-deleted">{Number(stats.hiddenStudents || 0).toLocaleString("en-IN")}</div>
+              <div className="cv-kpi-icon-box cv-box-deleted">
+                <Users size={20} />
+              </div>
             </div>
           </div>
 
           {/* Card 4: Hidden Admissions */}
           <div
-            className={`hic-kpi-card hic-card-green ${activeTab === "admissions" ? "active" : ""}`}
+            className={`cv-kpi-card cv-card-green ${activeTab === "admissions" ? "cv-card-selected-green" : ""}`}
             onClick={() => handleTabChange("admissions")}
-            style={{ cursor: "pointer" }}
+            role="button"
+            tabIndex={0}
+            title="Click to view hidden admissions"
           >
-            <div>
-              <span className="hic-kpi-label">Hidden Admissions</span>
-              <div className="hic-kpi-value">{stats.hiddenAdmissions || 0}</div>
-              <span className="hic-kpi-badge" style={{ background: "#dcfce7", color: "#15803d" }}>
-                <Banknote size={11} /> Archived enrollments
-              </span>
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">HIDDEN ADMISSIONS</span>
             </div>
-            <div className="hic-kpi-icon-box" style={{ background: "#dcfce7", color: "#16a34a" }}>
-              <Banknote size={20} />
-            </div>
-          </div>
-
-          {/* Card 5: Total Preserved Records */}
-          <div className="hic-kpi-card hic-card-orange">
-            <div>
-              <span className="hic-kpi-label">Total Preserved</span>
-              <div className="hic-kpi-value">{stats.totalHidden || 0}</div>
-              <span className="hic-kpi-badge hic-badge-gray">
-                <ShieldCheck size={11} /> 100% Zero Data Loss
-              </span>
-            </div>
-            <div className="hic-kpi-icon-box hic-badge-gray">
-              <ShieldCheck size={20} />
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-green">{Number(stats.hiddenAdmissions || 0).toLocaleString("en-IN")}</div>
+              <div className="cv-kpi-icon-box cv-box-green">
+                <Banknote size={20} />
+              </div>
             </div>
           </div>
         </div>

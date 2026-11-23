@@ -254,6 +254,7 @@ const AdmissionsPage = () => {
   // Comprehensive Fee Ledger Drawer / Modal (Matching StudentsPage)
   const [feeModalOpen, setFeeModalOpen] = useState(false);
   const [feeStudent, setFeeStudent] = useState(null);
+  const [feeStudentReportBreakdown, setFeeStudentReportBreakdown] = useState([]);
   const [selectedFeeCourseId, setSelectedFeeCourseId] = useState("");
   const [feeLoadingHistory, setFeeLoadingHistory] = useState(false);
   const [studentPaymentHistory, setStudentPaymentHistory] = useState([]);
@@ -909,6 +910,13 @@ const AdmissionsPage = () => {
   // =========================================================================
   const feeStudentCourses = useMemo(() => {
     if (!feeStudent) return [];
+    if (feeStudentReportBreakdown && feeStudentReportBreakdown.length > 0) {
+      return feeStudentReportBreakdown.map((cb) => ({
+        ...cb,
+        ID: cb.id,
+        id: cb.id,
+      }));
+    }
     const sid = feeStudent.student_id ? String(feeStudent.student_id).trim() : "";
     const sCode = feeStudent.student_code ? String(feeStudent.student_code).trim() : "";
     const contactKey = (feeStudent.contact || feeStudent.phone) ? String(feeStudent.contact || feeStudent.phone).trim() : "";
@@ -924,7 +932,7 @@ const AdmissionsPage = () => {
 
     if (matchingAdmissions.length > 0) return matchingAdmissions;
     return [feeStudent];
-  }, [feeStudent, admissions]);
+  }, [feeStudent, feeStudentReportBreakdown, admissions]);
 
   const availableFeeCourses = useMemo(() => {
     if (feeStudentCourses && feeStudentCourses.length > 0) return feeStudentCourses;
@@ -966,20 +974,19 @@ const AdmissionsPage = () => {
 
   const selectedBatchPaymentHistory = useMemo(() => {
     if (!studentPaymentHistory || studentPaymentHistory.length === 0) return [];
-    if (!selectedFeeCourseRecord) return studentPaymentHistory;
+    if (!selectedFeeCourseRecord) return [];
 
+    const admId = String(selectedFeeCourseRecord.id || selectedFeeCourseRecord.ID || "");
     const courseFilter = (selectedFeeCourseRecord.course || "").trim().toLowerCase();
-    const batchFilter = (selectedFeeCourseRecord.batch_name || selectedFeeCourseRecord.batchname || "").trim().toLowerCase();
 
-    const filtered = studentPaymentHistory.filter((p) => {
-      const pCourse = (p.course || p.coursename || "").trim().toLowerCase();
-      const pBatch = (p.batch_name || p.batchname || p.batch || "").trim().toLowerCase();
-      if (courseFilter && pCourse && pCourse === courseFilter) return true;
-      if (batchFilter && pBatch && pBatch === batchFilter) return true;
+    return studentPaymentHistory.filter((p) => {
+      if (p.admission_id && admId && String(p.admission_id) === admId) return true;
+      if (!p.admission_id && courseFilter) {
+        const pCourse = (p.course || p.coursename || "").trim().toLowerCase();
+        if (pCourse && pCourse === courseFilter) return true;
+      }
       return false;
     });
-
-    return filtered.length > 0 ? filtered : studentPaymentHistory;
   }, [studentPaymentHistory, selectedFeeCourseRecord]);
 
   const openFeeModal = async (adm) => {
@@ -991,8 +998,16 @@ const AdmissionsPage = () => {
     setPaymentRemarksInput("");
     setFeeModalOpen(true);
     setFeeLoadingHistory(true);
+    setFeeStudentReportBreakdown([]);
     try {
       const res = await crmAPI.getStudentReport(adm.student_id || adm.student_code || adm.id || adm.ID);
+      if (res?.data?.courseBreakdown && res.data.courseBreakdown.length > 0) {
+        setFeeStudentReportBreakdown(res.data.courseBreakdown);
+        const hasAdm = res.data.courseBreakdown.some((cb) => String(cb.id) === initialId);
+        if (!hasAdm && res.data.courseBreakdown[0]?.id) {
+          setSelectedFeeCourseId(String(res.data.courseBreakdown[0].id));
+        }
+      }
       if (res?.data?.payments) {
         setStudentPaymentHistory(res.data.payments);
       } else {
@@ -1072,6 +1087,9 @@ const AdmissionsPage = () => {
 
       try {
         const repRes = await crmAPI.getStudentReport(targetStudentId || targetAdmissionId || feeStudent.ID);
+        if (repRes?.data?.courseBreakdown) {
+          setFeeStudentReportBreakdown(repRes.data.courseBreakdown);
+        }
         if (repRes?.data?.payments) {
           setStudentPaymentHistory(repRes.data.payments);
         }

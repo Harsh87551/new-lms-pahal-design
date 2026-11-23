@@ -46,6 +46,9 @@ import {
   ArrowUpDown,
   Pencil,
   Play,
+  Tag,
+  FileText,
+  Mail,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import AdminLayout from "../components/layout/AdminLayout";
@@ -70,6 +73,21 @@ import {
 import { formatDateDisplay, formatDateTime } from "../utils/dateUtils";
 import "./CoursesView.css";
 import "./StudentsPage.css";
+import "./AdmissionsPage.css";
+
+const formatDateDMY = (dateStr) => {
+  if (!dateStr) return "-";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return String(dateStr);
+    const day = String(d.getDate()).padStart(2, "0");
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const year = d.getFullYear();
+    return `${day}/${month}/${year}`;
+  } catch (_) {
+    return String(dateStr);
+  }
+};
 
 // Diverse, harmonious color palettes for student avatar badges (matching CoursesView)
 const AVATAR_PALETTES = [
@@ -285,6 +303,7 @@ const StudentsPage = () => {
   // Modal: Fee Details
   const [feeModalOpen, setFeeModalOpen] = useState(false);
   const [feeStudent, setFeeStudent] = useState(null);
+  const [feeStudentReportBreakdown, setFeeStudentReportBreakdown] = useState([]);
   const [selectedFeeCourseId, setSelectedFeeCourseId] = useState("");
   const [feeLoadingHistory, setFeeLoadingHistory] = useState(false);
   const [studentPaymentHistory, setStudentPaymentHistory] = useState([]);
@@ -303,11 +322,18 @@ const StudentsPage = () => {
   // Modal: + Course Enrollment
   const [courseModalOpen, setCourseModalOpen] = useState(false);
   const [courseStudent, setCourseStudent] = useState(null);
+  const [courseStudentReportBreakdown, setCourseStudentReportBreakdown] = useState([]);
   const [newCourseName, setNewCourseName] = useState("");
   const [newBatchName, setNewBatchName] = useState("");
   const [newCourseFee, setNewCourseFee] = useState("0");
+  const [newAdditionalCharges, setNewAdditionalCharges] = useState("0");
+  const [newDiscount, setNewDiscount] = useState("0");
+  const [newDiscountReason, setNewDiscountReason] = useState("");
   const [newPaidAmount, setNewPaidAmount] = useState("0");
+  const [newPaymentMode, setNewPaymentMode] = useState("Cash");
+  const [newRemarks, setNewRemarks] = useState("");
   const [newCourseRemarks, setNewCourseRemarks] = useState("");
+  const [isSubmittingNewAdmission, setIsSubmittingNewAdmission] = useState(false);
 
   // Modal: Edit Student
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -470,6 +496,13 @@ const StudentsPage = () => {
 
   const feeStudentCourses = useMemo(() => {
     if (!feeStudent) return [];
+    if (feeStudentReportBreakdown && feeStudentReportBreakdown.length > 0) {
+      return feeStudentReportBreakdown.map((cb) => ({
+        ...cb,
+        ID: cb.id,
+        id: cb.id,
+      }));
+    }
     const sid = getCanonicalStudentId(feeStudent);
     return students
       .filter(
@@ -479,7 +512,7 @@ const StudentsPage = () => {
           (s.name && feeStudent.name && s.name.toLowerCase() === feeStudent.name.toLowerCase())
       )
       .filter((s) => isRealCourseName(s.course) || isRealBatchName(s.batchname) || (parseFloat(s.total_fee) || 0) > 0);
-  }, [students, feeStudent, getCanonicalStudentId]);
+  }, [students, feeStudent, feeStudentReportBreakdown, getCanonicalStudentId]);
 
   // Batch-Wise Fee Calculation & Active Selection Hooks
   const availableFeeCourses = useMemo(() => {
@@ -520,28 +553,21 @@ const StudentsPage = () => {
 
   const selectedBatchPaymentHistory = useMemo(() => {
     if (!studentPaymentHistory || studentPaymentHistory.length === 0) return [];
-    if (!selectedFeeCourseRecord) return studentPaymentHistory;
+    if (!selectedFeeCourseRecord) return [];
 
-    const targetId = String(selectedFeeCourseRecord.ID);
+    const admId = String(selectedFeeCourseRecord.id || selectedFeeCourseRecord.ID || "");
     const targetCourse = (selectedFeeCourseRecord.course || "").trim().toLowerCase();
-    const targetBatch = (selectedFeeCourseRecord.batchname || "").trim().toLowerCase();
 
-    const matches = studentPaymentHistory.filter((p) => {
-      const pStuId = String(p.student_id || "");
-      const pRem = (p.remarks || "").toLowerCase();
-      const pCourse = (p.course || "").toLowerCase();
-      const pBatch = (p.batchname || "").toLowerCase();
-
-      if (pStuId === targetId) return true;
-      if (targetCourse && (pCourse.includes(targetCourse) || pRem.includes(targetCourse))) return true;
-      if (targetBatch && isRealBatchName(targetBatch) && (pBatch.includes(targetBatch) || pRem.includes(targetBatch))) return true;
+    return studentPaymentHistory.filter((p) => {
+      if (p.admission_id && admId && String(p.admission_id) === admId) return true;
+      if (!p.admission_id && targetCourse) {
+        const pCourse = (p.course || "").toLowerCase();
+        const pRem = (p.remarks || "").toLowerCase();
+        if (pCourse === targetCourse || pRem.includes(targetCourse)) return true;
+      }
       return false;
     });
-
-    if (matches.length > 0) return matches;
-    if (availableFeeCourses.length <= 1) return studentPaymentHistory;
-    return [];
-  }, [studentPaymentHistory, selectedFeeCourseRecord, availableFeeCourses]);
+  }, [studentPaymentHistory, selectedFeeCourseRecord]);
 
   // Group raw student enrollment records by student entity so that a student enrolled in multiple courses appears in exactly ONE row
   const groupedStudents = useMemo(() => {
@@ -1023,8 +1049,15 @@ const StudentsPage = () => {
     setPaymentRemarksInput("");
     setFeeModalOpen(true);
     setFeeLoadingHistory(true);
+    setFeeStudentReportBreakdown([]);
     try {
       const res = await crmAPI.getStudentReport(student.ID || student.student_id);
+      if (res?.data?.courseBreakdown && res.data.courseBreakdown.length > 0) {
+        setFeeStudentReportBreakdown(res.data.courseBreakdown);
+        if (res.data.courseBreakdown[0]?.id) {
+          setSelectedFeeCourseId(String(res.data.courseBreakdown[0].id));
+        }
+      }
       if (res?.data?.payments) {
         setStudentPaymentHistory(res.data.payments);
       } else {
@@ -1063,7 +1096,8 @@ const StudentsPage = () => {
       return;
     }
 
-    const targetEnrollmentId = selectedFeeCourseRecord.ID;
+    const targetAdmissionId = selectedFeeCourseRecord.id || selectedFeeCourseRecord.admission_id;
+    const targetEnrollmentId = selectedFeeCourseRecord.ID || targetAdmissionId;
     const currentPaid = Number(selectedFeeCourseRecord.paid_amount || 0);
     const updatedPaid = currentPaid + payAmount;
     const newPaymentStatus = updatedPaid >= selectedCourseTotalFee ? "Paid" : "Partial";
@@ -1077,6 +1111,7 @@ const StudentsPage = () => {
           }`;
 
       const payload = {
+        admission_id: targetAdmissionId,
         student_id: selectedFeeCourseRecord.student_id || String(targetEnrollmentId),
         student_pk_id: targetEnrollmentId,
         amount: payAmount,
@@ -1105,6 +1140,9 @@ const StudentsPage = () => {
       // Refresh payment history inside the open ledger modal
       try {
         const repRes = await crmAPI.getStudentReport(targetEnrollmentId || feeStudent.ID);
+        if (repRes?.data?.courseBreakdown) {
+          setFeeStudentReportBreakdown(repRes.data.courseBreakdown);
+        }
         if (repRes?.data?.payments) {
           setStudentPaymentHistory(repRes.data.payments);
         }
@@ -1163,9 +1201,153 @@ const StudentsPage = () => {
     });
   }, [batchesList, coursesList]);
 
-  const availableBatchesForCourse = useMemo(() => {
-    return getBatchesForCourse(newCourseName, batchesList, coursesList);
-  }, [getBatchesForCourse, newCourseName, batchesList, coursesList]);
+  const getBatchesForSelectedCourse = useCallback(
+    (cName) => {
+      if (!cName) return [];
+      const cLower = cName.trim().toLowerCase();
+      const matchedCourseObj = (coursesList || []).find(
+        (c) => (c.name || "").trim().toLowerCase() === cLower
+      );
+      const matchedCourseId = matchedCourseObj?.id;
+
+      return (batchesList || []).filter((b) => {
+        const bCourseLower = (b.coursename || b.course || b.package || "")
+          .trim()
+          .toLowerCase();
+        if (bCourseLower && bCourseLower === cLower) return true;
+        if (matchedCourseId && (b.course_id === matchedCourseId || b.courseid === matchedCourseId)) {
+          return true;
+        }
+        return false;
+      });
+    },
+    [batchesList, coursesList]
+  );
+
+  const availableBatches = useMemo(() => {
+    return getBatchesForSelectedCourse(newCourseName);
+  }, [newCourseName, getBatchesForSelectedCourse]);
+
+  const courseModalOptions = useMemo(() => {
+    return (coursesList || []).map((c) => ({
+      value: c.name,
+      label: c.name,
+    }));
+  }, [coursesList]);
+
+  const batchModalOptions = useMemo(() => {
+    if (!newCourseName) {
+      return [{ value: "", label: "Select Course First", isDisabled: true }];
+    }
+    if (availableBatches.length === 0) {
+      return [{ value: "", label: "No batch is available", isDisabled: true }];
+    }
+    return availableBatches.map((b) => {
+      const bName = b.name || b.batchname;
+      const bFee = b.fees || b.fee;
+      const feeLabel =
+        bFee !== undefined && bFee !== null && String(bFee).trim() !== "" && Number(bFee) > 0
+          ? ` (₹${Number(bFee).toLocaleString()})`
+          : "";
+      return {
+        value: bName,
+        label: `${bName}${feeLabel}`,
+      };
+    });
+  }, [newCourseName, availableBatches]);
+
+  const modalSelectStyles = useMemo(
+    () => ({
+      control: (base, state) => ({
+        ...base,
+        minHeight: "42px",
+        height: "42px",
+        borderRadius: "8px",
+        borderColor: state.isFocused ? "#3b82f6" : "#cbd5e1",
+        boxShadow: state.isFocused ? "0 0 0 2px rgba(59, 130, 246, 0.2)" : "none",
+        fontSize: "13px",
+        fontWeight: 600,
+        backgroundColor: "#ffffff",
+        "&:hover": { borderColor: state.isFocused ? "#3b82f6" : "#94a3b8" },
+      }),
+      valueContainer: (base) => ({ ...base, padding: "0 10px" }),
+      singleValue: (base) => ({ ...base, color: "#1e293b", fontWeight: 600 }),
+      placeholder: (base) => ({ ...base, color: "#94a3b8", fontWeight: 500 }),
+      menuPortal: (base) => ({ ...base, zIndex: 999999 }),
+      menu: (base) => ({
+        ...base,
+        borderRadius: "8px",
+        boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
+        border: "1px solid #e2e8f0",
+      }),
+      option: (base, state) => ({
+        ...base,
+        fontSize: "13px",
+        fontWeight: state.isSelected ? 700 : 500,
+        backgroundColor: state.isSelected
+          ? "#2563eb"
+          : state.isFocused
+            ? "#eff6ff"
+            : "transparent",
+        color: state.isSelected ? "#ffffff" : "#1e293b",
+        cursor: "pointer",
+        padding: "8px 12px",
+      }),
+    }),
+    []
+  );
+
+  const handleCourseChange = (courseName) => {
+    setNewCourseName(courseName);
+    if (!courseName) {
+      setNewBatchName("");
+      setNewCourseFee("0");
+      return;
+    }
+    const matching = getBatchesForSelectedCourse(courseName);
+    if (matching.length > 0) {
+      const chosen = matching[0];
+      const chosenName = chosen.name || chosen.batchname;
+      setNewBatchName(chosenName);
+      const bFee = chosen.fees || chosen.fee;
+      if (bFee !== undefined && bFee !== null && String(bFee).trim() !== "" && Number(bFee) > 0) {
+        setNewCourseFee(String(bFee));
+      } else {
+        setNewCourseFee("0");
+      }
+    } else {
+      setNewBatchName("");
+      setNewCourseFee("0");
+    }
+  };
+
+  const handleBatchChange = (batchName) => {
+    setNewBatchName(batchName);
+    if (!batchName) {
+      setNewCourseFee("0");
+      return;
+    }
+    const chosenBatch = (availableBatches || []).find(
+      (b) => (b.name || b.batchname) === batchName
+    );
+    if (chosenBatch) {
+      const bFee = chosenBatch.fees || chosenBatch.fee;
+      if (bFee !== undefined && bFee !== null && String(bFee).trim() !== "" && Number(bFee) > 0) {
+        setNewCourseFee(String(bFee));
+      } else {
+        setNewCourseFee("0");
+      }
+    } else {
+      setNewCourseFee("0");
+    }
+  };
+
+  const enrolledCoursesList = useMemo(() => {
+    if (courseStudentReportBreakdown && courseStudentReportBreakdown.length > 0) {
+      return courseStudentReportBreakdown;
+    }
+    return alreadyTakenCourses;
+  }, [courseStudentReportBreakdown, alreadyTakenCourses]);
 
   // + Course Modal
   const openCourseModal = async (student) => {
@@ -1175,7 +1357,24 @@ const StudentsPage = () => {
       ...student,
       student_id: canonicalId,
     });
+    setCourseStudentReportBreakdown([]);
+    setNewCourseName("");
+    setNewBatchName("");
+    setNewCourseFee("0");
+    setNewAdditionalCharges("0");
+    setNewDiscount("0");
+    setNewDiscountReason("");
+    setNewPaidAmount("0");
+    setNewPaymentMode("Cash");
+    setNewRemarks("");
     setCourseModalOpen(true);
+
+    try {
+      const rep = await crmAPI.getStudentReport(student.ID || student.student_id);
+      if (rep?.data?.courseBreakdown) {
+        setCourseStudentReportBreakdown(rep.data.courseBreakdown);
+      }
+    } catch (_err) {}
 
     let freshBatches = batchesList;
     let freshCourses = coursesList;
@@ -1207,85 +1406,83 @@ const StudentsPage = () => {
     } catch (fetchErr) {
       console.warn("Could not refresh settings for course modal:", fetchErr);
     }
-
-    // Determine candidate course: prefer a course the student has not yet taken
-    const studentSid = getCanonicalStudentId(student) || student.student_id;
-    const takenCourses = (students || []).filter(
-      (s) =>
-        (studentSid && getCanonicalStudentId(s) === studentSid) ||
-        (s.contact && student.contact && s.contact === student.contact) ||
-        (s.name && student.name && s.name.toLowerCase() === student.name.toLowerCase())
-    );
-    const enrolledCourseNames = new Set(
-      takenCourses.map((atc) => (atc.course || "").trim().toLowerCase()).filter(Boolean)
-    );
-    const candidateCourse =
-      freshCourses.find((c) => !enrolledCourseNames.has((c.name || "").trim().toLowerCase())) ||
-      freshCourses[0];
-    const initialCourseName = candidateCourse?.name || "";
-    setNewCourseName(initialCourseName);
-
-    // Strictly match batches for this course ONLY - never pick batches belonging to other courses
-    const matching = getBatchesForCourse(initialCourseName, freshBatches, freshCourses);
-    if (matching.length > 0) {
-      const chosenBatch = matching[0];
-      setNewBatchName(chosenBatch.name);
-      const batchFee = chosenBatch.fees || chosenBatch.fee;
-      if (batchFee !== undefined && batchFee !== null && String(batchFee).trim() !== "" && Number(batchFee) > 0) {
-        setNewCourseFee(String(batchFee));
-      } else if (candidateCourse?.fee) {
-        setNewCourseFee(String(candidateCourse.fee));
-      } else {
-        setNewCourseFee("0");
-      }
-    } else {
-      setNewBatchName("");
-      setNewCourseFee(String(candidateCourse?.fee || 0));
-    }
-    setNewPaidAmount("0");
-    setNewCourseRemarks("");
-    setPaymentModeInput("Cash");
   };
 
-  const handleEnrollCourse = async (e) => {
+  const handleCompleteNewCourseAdmission = async (e) => {
     e.preventDefault();
-    if (!courseStudent) return;
-    const canonicalId =
-      getCanonicalStudentId(courseStudent) ||
-      courseStudent.student_id ||
-      String(courseStudent.ID);
-    const chosenBatch = batchesList.find((b) => b.name === newBatchName);
-    const payload = {
-      student_id: canonicalId,
-      student_pk_id: courseStudent.ID,
-      name: courseStudent.name,
-      contact: courseStudent.contact || "",
-      email: courseStudent.email || "",
-      father_name: courseStudent.father_name || "",
-      mother_name: courseStudent.mother_name || "",
-      course: newCourseName,
-      batchname: newBatchName,
-      batchid: chosenBatch ? chosenBatch.id : undefined,
-      branchid: courseStudent.branchid || branches[0]?.ID || "",
-      total_fee: newCourseFee,
-      paid_amount: newPaidAmount,
-      net_fee: newCourseFee,
-      payment_mode: paymentModeInput || "Cash",
-      remarks: newCourseRemarks.trim() || undefined,
-      admission_date: new Date().toISOString().slice(0, 10),
-      register_date: new Date().toISOString().slice(0, 10),
-      status: 1,
-    };
-    try {
-      await crmAPI.createAdmission(payload);
-      showSuccess(`Student ${courseStudent.name} (ID: ${canonicalId}) enrolled in ${newCourseName} successfully!`);
-      setNewCourseRemarks("");
-    } catch (err) {
-      console.error("Error enrolling course:", err);
-      showError("Failed to enroll student in new course.");
+    if (!courseStudent) {
+      showWarning("Please select a student first");
+      return;
     }
-    fetchStudents();
-    setCourseModalOpen(false);
+    if (!newCourseName.trim()) {
+      showWarning("Please select a Course for admission");
+      return;
+    }
+
+    setIsSubmittingNewAdmission(true);
+    try {
+      const chosenBatch = (batchesList || []).find(
+        (b) => (b.name || b.batchname) === newBatchName
+      );
+
+      const netCalc = Math.max(
+        0,
+        (parseFloat(newCourseFee) || 0) +
+        (parseFloat(newAdditionalCharges) || 0) -
+        (parseFloat(newDiscount) || 0)
+      );
+
+      const canonicalId =
+        getCanonicalStudentId(courseStudent) ||
+        courseStudent.student_id ||
+        String(courseStudent.ID);
+
+      const payload = {
+        student_id: canonicalId,
+        student_pk_id: courseStudent.ID,
+        name: courseStudent.name,
+        contact: courseStudent.contact || "",
+        email: courseStudent.email || "",
+        branchid: courseStudent.branchid || undefined,
+        course: newCourseName,
+        batchname: newBatchName || undefined,
+        batchid: chosenBatch?.id || chosenBatch?.ID || undefined,
+        total_fee: newCourseFee || "0",
+        additional_charges: newAdditionalCharges || "0",
+        discount: newDiscount || "0",
+        discount_reason: newDiscountReason.trim(),
+        paid_amount: newPaidAmount || "0",
+        net_fee: String(netCalc),
+        sessionid: courseStudent.sessionid || "2025-26",
+        admission_date: new Date().toISOString().split("T")[0],
+        admission_type: "Regular",
+        payment_mode: newPaymentMode || "Cash",
+        remarks: newRemarks ? newRemarks.trim() : "",
+        status: 1,
+      };
+
+      const res = await crmAPI.createAdmission(payload);
+      if (res?.data?.success) {
+        showSuccess(
+          `Student ${courseStudent.name} (#${canonicalId}) enrolled in ${newCourseName} successfully!`
+        );
+        setCourseModalOpen(false);
+        setNewCourseName("");
+        setNewBatchName("");
+        setNewCourseFee("0");
+        setNewAdditionalCharges("0");
+        setNewDiscount("0");
+        setNewDiscountReason("");
+        setNewPaidAmount("0");
+        setNewPaymentMode("Cash");
+        setNewRemarks("");
+        fetchStudents();
+      }
+    } catch (err) {
+      showError(err.response?.data?.message || "Failed to complete course admission");
+    } finally {
+      setIsSubmittingNewAdmission(false);
+    }
   };
 
   // Delete Single Student with Comprehensive Cascade Warning
@@ -3316,301 +3513,436 @@ const StudentsPage = () => {
           </div>
         )}
 
-        {/* Modal: + Course Enrollment */}
+        {/* =========================================================================
+            MODAL: STUDENT COURSE ADMISSION (Exact match to AdmissionsPage master modal)
+            ========================================================================= */}
         {courseModalOpen && courseStudent && (
-          <div className="students-drawer-overlay" onClick={() => setCourseModalOpen(false)}>
-            <div className="students-drawer-panel" style={{ maxWidth: "560px" }} onClick={(e) => e.stopPropagation()}>
-              <div className="students-drawer-header students-drawer-header-course">
-                <span className="students-drawer-title">
-                  <GraduationCap size={18} /> Enroll in New Course - {courseStudent.name}
-                </span>
-                <button type="button" className="students-drawer-close" onClick={() => setCourseModalOpen(false)}>
-                  &times;
+          <div className="adm-modal-backdrop" onClick={() => setCourseModalOpen(false)}>
+            <div className="adm-modal-card" onClick={(e) => e.stopPropagation()}>
+              <div className="adm-modal-header">
+                <div className="adm-modal-header-left">
+                  <div className="adm-modal-icon-box">
+                    <GraduationCap size={22} />
+                  </div>
+                  <div>
+                    <h3 className="adm-modal-title">Student Course Admission</h3>
+                    <p className="adm-modal-subtitle">
+                      Search student, view enrolled courses, and take admission in a new course
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="adm-modal-close-btn"
+                  onClick={() => setCourseModalOpen(false)}
+                  title="Close"
+                >
+                  <X size={20} />
                 </button>
               </div>
 
-              <div className="students-drawer-body">
-                <div className="drawer-section-card">
-                  <div className="drawer-section-title">
-                    <BookOpen size={13} /> Enrolled Admission({alreadyTakenCourses.length})
-                  </div>
-                  {alreadyTakenCourses.length === 0 ? (
-                    <div style={{ fontSize: "12px", color: "#64748b" }}>No Admission Found .</div>
-                  ) : (
-                    alreadyTakenCourses.map((c, idx) => (
-                      <div
-                        key={c.ID || idx}
-                        style={{
-                          background: "#f8fafc",
-                          border: "1px solid #e2e8f0",
-                          borderRadius: "8px",
-                          padding: "10px 12px",
-                          marginBottom: "8px",
-                        }}
-                      >
-                        <div style={{ fontWeight: 700, color: "#1e293b", fontSize: "13px" }}>
-                          🎓 {c.course || "Course Record"}
+              <form className="adm-modal-form" onSubmit={handleCompleteNewCourseAdmission}>
+                <div className="adm-modal-body">
+                  {/* Student Profile Card (Current Student automatically populated) */}
+                  <div className="adm-profile-card">
+                    <div className="adm-profile-top">
+                      <div className="adm-profile-user-left">
+                        <div>
+                          <div className="adm-profile-name">{courseStudent.name}</div>
+                          <div className="adm-profile-id">
+                            Student ID: {getCanonicalStudentId(courseStudent) || courseStudent.student_id || courseStudent.ID}
+                          </div>
                         </div>
-                        <div style={{ fontSize: "11px", color: "#64748b", marginTop: "3px" }}>
-                          Batch: <b>{isRealBatchName(c.batchname) ? c.batchname : "Unassigned"}</b> | Net Fee: ₹{Number(c.total_fee || 0).toLocaleString()} | Paid: ₹{Number(c.paid_amount || 0).toLocaleString()}
+                      </div>
+
+                      <span className="adm-profile-status-pill">
+                        <User size={12} /> Active
+                      </span>
+                    </div>
+
+                    <div className="adm-profile-info-row">
+                      <div className="adm-profile-info-item">
+                        <Phone size={13} style={{ color: "#2563eb" }} />
+                        <span>{courseStudent.contact || "No Contact"}</span>
+                      </div>
+                      <div className="adm-profile-info-item">
+                        <Mail size={13} style={{ color: "#2563eb" }} />
+                        <span>{courseStudent.email || "No Email"}</span>
+                      </div>
+                      <div className="adm-profile-info-item">
+                        <Calendar size={13} style={{ color: "#2563eb" }} />
+                        <div>
+                          <div style={{ fontSize: "11px", color: "#94a3b8" }}>Admission Date</div>
+                          <div style={{ fontWeight: 600 }}>
+                            {formatDateDMY(
+                              courseStudent.admission_date ||
+                              courseStudent.date ||
+                              courseStudent.createdon
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Already Taken Courses Section */}
+                  <div className="adm-section-header">
+                    <Layers size={16} style={{ color: "#7c3aed" }} />
+                    <span>
+                      Already Taken Courses ({enrolledCoursesList.length})
+                    </span>
+                  </div>
+
+                  {enrolledCoursesList.length > 0 ? (
+                    enrolledCoursesList.map((ec, cIdx) => (
+                      <div key={ec.id || ec.ID || cIdx} className="adm-taken-card">
+                        <div className="adm-taken-left">
+                          <div className="adm-taken-icon-box">
+                            <GraduationCap size={18} />
+                          </div>
+                          <div>
+                            <div className="adm-taken-title">{ec.course}</div>
+                            <div className="adm-taken-batch">
+                              Batch: {ec.batch_name || ec.batchname || "0"}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="adm-taken-fees">
+                          <div className="adm-taken-fee-item">
+                            <span className="adm-taken-fee-lbl">Total Fee</span>
+                            <span className="adm-taken-fee-val">
+                              {formatCurrency(ec.net_fee || ec.total_fee)}
+                            </span>
+                          </div>
+
+                          <span className="adm-taken-fee-divider">|</span>
+
+                          <div className="adm-taken-fee-item">
+                            <span className="adm-taken-fee-lbl">Paid</span>
+                            <span className="adm-taken-fee-val">
+                              {formatCurrency(ec.paid_amount)}
+                            </span>
+                          </div>
+
+                          <span className="adm-taken-enrolled-badge">
+                            <CheckCircle2 size={12} strokeWidth={2.5} /> Enrolled
+                          </span>
                         </div>
                       </div>
                     ))
+                  ) : (
+                    <div style={{ fontSize: "12px", color: "#64748b", padding: "8px 4px" }}>
+                      No prior courses enrolled.
+                    </div>
                   )}
-                </div>
 
-                <form onSubmit={handleEnrollCourse}>
-                  <div className="drawer-section-card">
-                    <div className="drawer-section-title">
-                      <PlusCircle size={13} />  New Admission
-                    </div>
+                  {/* Take Admission in New Course Section */}
+                  <div className="adm-section-header" style={{ marginTop: "20px" }}>
+                    <PlusCircle size={17} style={{ color: "#2563eb" }} />
+                    <span>Take Admission in New Course</span>
+                  </div>
 
-                    <div
-                      style={{
-                        background: "#eff6ff",
-                        border: "1px solid #bfdbfe",
-                        padding: "12px 14px",
-                        borderRadius: "8px",
-                        marginBottom: "14px",
-                        fontSize: "12px",
-                        color: "#1e40af",
-                      }}
-                    >
-                      <b>Student ID:</b>{" "}
-                      <span style={{ fontWeight: 700, color: "#1d4ed8", marginLeft: "6px" }}>
-                        {courseStudent.student_id || courseStudent.contact}
-                      </span>
-                      <div style={{ fontSize: "11px", color: "#3b82f6", marginTop: "3px" }}>
-                        ✓ Existing Student ID is strictly reused.
-                      </div>
-                    </div>
-
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Select Course *</label>
+                  <div className="adm-new-form-grid">
+                    {/* Select New Course */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <BookOpen size={13} style={{ color: "#2563eb" }} />
+                        Select New Course <span style={{ color: "#ef4444" }}>*</span>
+                      </label>
                       <Select
-                        options={[
-                          { value: "", label: "Select Course *" },
-                          ...coursesList.map((c) => {
-                            const isEnrolled = alreadyTakenCourses.some(
-                              (atc) => (atc.course || "").trim().toLowerCase() === (c.name || "").trim().toLowerCase()
-                            );
-                            return {
-                              value: c.name,
-                              label: isEnrolled ? `${c.name} (Already Enrolled)` : c.name,
-                            };
-                          }),
-                        ]}
+                        options={courseModalOptions}
                         value={
                           newCourseName
-                            ? {
+                            ? courseModalOptions.find((opt) => opt.value === newCourseName) || {
                               value: newCourseName,
-                              label: alreadyTakenCourses.some(
-                                (atc) => (atc.course || "").trim().toLowerCase() === newCourseName.trim().toLowerCase()
-                              )
-                                ? `${newCourseName} (Already Enrolled)`
-                                : newCourseName,
+                              label: newCourseName,
                             }
-                            : { value: "", label: "Select Course *" }
+                            : null
                         }
-                        onChange={(opt) => {
-                          const chosen = opt ? opt.value : "";
-                          setNewCourseName(chosen);
-                          const foundCourse = coursesList.find((c) => (c.name || "").trim().toLowerCase() === chosen.trim().toLowerCase());
-                          const matching = getBatchesForCourse(chosen, batchesList, coursesList);
-
-                          if (matching.length > 0) {
-                            const firstMatchedBatch = matching[0];
-                            setNewBatchName(firstMatchedBatch.name);
-                            const bFee = firstMatchedBatch.fees || firstMatchedBatch.fee;
-                            if (bFee !== undefined && bFee !== null && String(bFee).trim() !== "" && Number(bFee) > 0) {
-                              setNewCourseFee(String(bFee));
-                            } else if (foundCourse && foundCourse.fee) {
-                              setNewCourseFee(String(foundCourse.fee));
-                            } else {
-                              setNewCourseFee("0");
-                            }
-                          } else {
-                            // No batches available under this course - strictly clear batch selection
-                            setNewBatchName("");
-                            if (foundCourse && foundCourse.fee) {
-                              setNewCourseFee(String(foundCourse.fee));
-                            } else {
-                              setNewCourseFee("0");
-                            }
-                          }
-                        }}
-                        isSearchable
-                        styles={standard38SelectStyles}
+                        onChange={(opt) => handleCourseChange(opt ? opt.value : "")}
+                        isSearchable={true}
+                        placeholder="Select New Course..."
+                        styles={modalSelectStyles}
                         menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
                       />
                     </div>
 
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">
-                        Select Batch
+                    {/* Batch Name */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <Users size={13} style={{ color: "#2563eb" }} />
+                        Batch Name <span style={{ color: "#ef4444" }}>*</span>
                         {newCourseName && (
                           <span
                             style={{
                               fontSize: "11px",
-                              fontWeight: "normal",
-                              color: availableBatchesForCourse.length > 0 ? "#16a34a" : "#dc2626",
-                              marginLeft: "6px",
+                              fontWeight: 500,
+                              color: availableBatches.length > 0 ? "#16a34a" : "#dc2626",
+                              marginLeft: "4px",
                             }}
                           >
-                            {availableBatchesForCourse.length > 0
-                              ? `(${availableBatchesForCourse.length} batch${availableBatchesForCourse.length > 1 ? "es" : ""} available)`
-                              : "(No batches under this course)"}
+                            {availableBatches.length > 0
+                              ? `(${availableBatches.length} batch${availableBatches.length > 1 ? "es" : ""})`
+                              : "(No batch available)"}
                           </span>
                         )}
                       </label>
                       <Select
-                        options={
-                          availableBatchesForCourse.length > 0
-                            ? [
-                              { value: "", label: "Select Batch" },
-                              ...availableBatchesForCourse.map((b) => ({ value: b.name, label: b.name })),
-                            ]
-                            : [
-                              {
-                                value: "",
-                                label: newCourseName
-                                  ? "No batches available for this course"
-                                  : "Select a course first",
-                              },
-                            ]
-                        }
+                        options={batchModalOptions}
                         value={
                           newBatchName
-                            ? { value: newBatchName, label: newBatchName }
-                            : availableBatchesForCourse.length > 0
-                              ? { value: "", label: "Select Batch" }
-                              : {
-                                value: "",
-                                label: newCourseName
-                                  ? "No batches available for this course"
-                                  : "Select a course first",
-                              }
+                            ? batchModalOptions.find((opt) => opt.value === newBatchName) || {
+                              value: newBatchName,
+                              label: newBatchName,
+                            }
+                            : availableBatches.length === 0 && newCourseName
+                              ? { value: "", label: "No batch is available" }
+                              : null
                         }
-                        onChange={(opt) => {
-                          const bName = opt ? opt.value : "";
-                          setNewBatchName(bName);
-                          if (!bName) {
-                            const foundCourse = coursesList.find(
-                              (c) => (c.name || "").trim().toLowerCase() === (newCourseName || "").trim().toLowerCase()
-                            );
-                            if (foundCourse && foundCourse.fee) {
-                              setNewCourseFee(String(foundCourse.fee));
-                            }
-                            return;
-                          }
-                          const foundBatch = availableBatchesForCourse.find(
-                            (b) => b.name === bName || String(b.id) === bName
-                          );
-                          if (foundBatch) {
-                            const bFee = foundBatch.fees || foundBatch.fee;
-                            if (bFee !== undefined && bFee !== null && String(bFee).trim() !== "" && Number(bFee) > 0) {
-                              setNewCourseFee(String(bFee));
-                            } else {
-                              const matchedCourse = coursesList.find(
-                                (c) =>
-                                  c.name.toLowerCase() ===
-                                  (foundBatch.coursename || foundBatch.package || "").toLowerCase()
-                              );
-                              if (matchedCourse && matchedCourse.fee) {
-                                setNewCourseFee(String(matchedCourse.fee));
-                              }
-                            }
-                          }
-                        }}
-                        isSearchable
-                        styles={standard38SelectStyles}
+                        onChange={(opt) => handleBatchChange(opt ? opt.value : "")}
+                        isSearchable={availableBatches.length > 0}
+                        isDisabled={!newCourseName || availableBatches.length === 0}
+                        placeholder={
+                          !newCourseName
+                            ? "Select a course first..."
+                            : availableBatches.length === 0
+                              ? "No batch is available"
+                              : "Select Batch..."
+                        }
+                        styles={modalSelectStyles}
                         menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
                       />
-                      {newCourseName && availableBatchesForCourse.length === 0 && (
-                        <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>
-                          ℹ️ No batches have been created under {newCourseName} yet. The student will be registered in this course directly.
+                      {newCourseName && availableBatches.length === 0 && (
+                        <div style={{ fontSize: "11.5px", color: "#dc2626", marginTop: "4px", fontWeight: 500 }}>
+                          ⚠️ No batch is available under {newCourseName}.
                         </div>
                       )}
                     </div>
 
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">
-                        Course Fee (₹)
-                        {newBatchName ? (
-                          <span style={{ fontSize: "11px", fontWeight: "normal", color: "#16a34a", marginLeft: "6px" }}>
-                            (Dynamic Batch Fee)
-                          </span>
-                        ) : (
-                          <span style={{ fontSize: "11px", fontWeight: "normal", color: "#64748b", marginLeft: "6px" }}>
-                            (Standard Course Fee)
-                          </span>
-                        )}
+                    {/* Course Fee (Strictly Fetched from Batch) */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <Banknote size={13} style={{ color: "#2563eb" }} />
+                        Course Fee (₹) <span style={{ color: "#ef4444" }}>*</span>
+                        <span style={{ fontSize: "11px", fontWeight: 500, color: "#16a34a", marginLeft: "4px" }}>
+                          (Fetched from Batch)
+                        </span>
                       </label>
                       <input
                         type="number"
-                        className="drawer-form-control"
+                        className="adm-form-control"
+                        required
                         value={newCourseFee}
                         onChange={(e) => setNewCourseFee(e.target.value)}
-                        required
                       />
                     </div>
 
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Paid Amount (₹)</label>
+                    {/* Additional Charges */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <Receipt size={13} style={{ color: "#2563eb" }} />
+                        Additional Charges (₹)
+                      </label>
                       <input
                         type="number"
-                        className="drawer-form-control"
-                        value={newPaidAmount}
-                        onChange={(e) => setNewPaidAmount(e.target.value)}
-                        required
-                      />
-                    </div>
-                         {/* 5. Payment Mode */}
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">Payment Mode</label>
-                      <Select
-                        options={paymentModeOptions}
-                        value={paymentModeOptions.find((opt) => opt.value === paymentModeInput) || paymentModeOptions[0]}
-                        onChange={(opt) => setPaymentModeInput(opt ? opt.value : "Cash")}
-                        isSearchable
-                        styles={standard38SelectStyles}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        className="adm-form-control"
+                        placeholder="0"
+                        value={newAdditionalCharges}
+                        onChange={(e) => setNewAdditionalCharges(e.target.value)}
                       />
                     </div>
 
-                    {/* 6. Payment Remarks / Cheque Details */}
-                    <div className="drawer-form-group">
-                      <label className="drawer-form-label">
-                        Payment Remarks<span style={{ fontSize: "11px", fontWeight: 400, color: "#64748b" }}>(Optional)</span>
+                    {/* Discount */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <Tag size={13} style={{ color: "#2563eb" }} />
+                        Discount (₹)
+                      </label>
+                      <input
+                        type="number"
+                        className="adm-form-control"
+                        placeholder="0"
+                        value={newDiscount}
+                        onChange={(e) => setNewDiscount(e.target.value)}
+                      />
+                    </div>
+
+                    {/* Discount Reason */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <FileText size={13} style={{ color: "#2563eb" }} />
+                        Discount Reason
                       </label>
                       <input
                         type="text"
-                        className="drawer-form-control"
-                        placeholder="e.g., Cheque #123456 HDFC, UTR #987654, Cash counter ref..."
-                        value={newCourseRemarks}
-                        onChange={(e) => setNewCourseRemarks(e.target.value)}
+                        className="adm-form-control"
+                        placeholder="e.g. Merit, Referral, Early Bird"
+                        value={newDiscountReason}
+                        onChange={(e) => setNewDiscountReason(e.target.value)}
                       />
                     </div>
 
-                    
+                    {/* Initial Paid Amount */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <CreditCard size={13} style={{ color: "#2563eb" }} />
+                        Initial Paid Amount (₹) <span style={{ color: "#ef4444" }}>*</span>
+                      </label>
+                      <input
+                        type="number"
+                        className="adm-form-control"
+                        required
+                        value={newPaidAmount}
+                        onChange={(e) => setNewPaidAmount(e.target.value)}
+                      />
+                    </div>
 
-                    <button
-                      type="submit"
-                      className="cv-btn-primary"
-                      style={{ width: "100%", justifyContent: "center", marginTop: "12px", height: "40px" }}
-                    >
-                      <PlusCircle size={15} />
-                      <span>Create Admission</span>
-                    </button>
+                    {/* Net Fee Preview */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <Sparkles size={13} style={{ color: "#7c3aed" }} />
+                        Net Course Fee (₹)
+                      </label>
+                      <input
+                        type="text"
+                        className="adm-form-control"
+                        readOnly
+                        style={{
+                          background: "#f8fafc",
+                          fontWeight: 700,
+                          color: "#0f172a",
+                        }}
+                        value={formatCurrency(
+                          Math.max(
+                            0,
+                            (parseFloat(newCourseFee) || 0) +
+                            (parseFloat(newAdditionalCharges) || 0) -
+                            (parseFloat(newDiscount) || 0)
+                          )
+                        )}
+                      />
+                    </div>
+
+                    {/* Payment Mode */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <Wallet size={13} style={{ color: "#2563eb" }} />
+                        Payment Mode
+                      </label>
+                      <select
+                        className="adm-form-control"
+                        value={newPaymentMode}
+                        onChange={(e) => setNewPaymentMode(e.target.value)}
+                      >
+                        <option value="Cash">Cash</option>
+                        <option value="UPI / Online">UPI / Online</option>
+                        <option value="Bank Transfer (NEFT/RTGS)">Bank Transfer (NEFT/RTGS)</option>
+                        <option value="Cheque">Cheque</option>
+                        <option value="Credit / Debit Card">Credit / Debit Card</option>
+                        <option value="Demand Draft">Demand Draft</option>
+                      </select>
+                    </div>
+
+                    {/* Remarks / Cheque Details */}
+                    <div className="adm-form-field">
+                      <label className="adm-field-label">
+                        <FileText size={13} style={{ color: "#2563eb" }} />
+                        Remarks / Cheque Details (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        className="adm-form-control"
+                        placeholder="e.g. Cheque #123456 HDFC Bank, or UTR/Txn ID"
+                        value={newRemarks}
+                        onChange={(e) => setNewRemarks(e.target.value)}
+                      />
+                    </div>
                   </div>
-                </form>
-              </div>
 
-              <div className="students-drawer-footer">
-                <button type="button" className="cv-btn-secondary" onClick={() => setCourseModalOpen(false)}>
-                  Cancel
-                </button>
-              </div>
+                  {/* Dynamic Fee Summary Strip */}
+                  <div className="adm-fee-summary-strip">
+                    <div className="adm-fee-summary-item">
+                      <span className="adm-fee-summary-label">Batch Fee</span>
+                      <span className="adm-fee-summary-val">{formatCurrency(newCourseFee)}</span>
+                    </div>
+                    <div className="adm-fee-summary-item">
+                      <span className="adm-fee-summary-label">Additional</span>
+                      <span className="adm-fee-summary-val" style={{ color: "#2563eb" }}>
+                        +{formatCurrency(newAdditionalCharges)}
+                      </span>
+                    </div>
+                    <div className="adm-fee-summary-item">
+                      <span className="adm-fee-summary-label">Discount</span>
+                      <span className="adm-fee-summary-val" style={{ color: "#dc2626" }}>
+                        -{formatCurrency(newDiscount)}
+                      </span>
+                    </div>
+                    <div className="adm-fee-summary-item">
+                      <span className="adm-fee-summary-label">Net Payable</span>
+                      <span className="adm-fee-summary-val" style={{ color: "#0f172a" }}>
+                        {formatCurrency(
+                          Math.max(
+                            0,
+                            (parseFloat(newCourseFee) || 0) +
+                            (parseFloat(newAdditionalCharges) || 0) -
+                            (parseFloat(newDiscount) || 0)
+                          )
+                        )}
+                      </span>
+                    </div>
+                    <div className="adm-fee-summary-item">
+                      <span className="adm-fee-summary-label">Balance Due</span>
+                      <span
+                        className="adm-fee-summary-val"
+                        style={{
+                          color:
+                            Math.max(
+                              0,
+                              Math.max(
+                                0,
+                                (parseFloat(newCourseFee) || 0) +
+                                (parseFloat(newAdditionalCharges) || 0) -
+                                (parseFloat(newDiscount) || 0)
+                              ) - (parseFloat(newPaidAmount) || 0)
+                            ) > 0
+                              ? "#dc2626"
+                              : "#16a34a",
+                        }}
+                      >
+                        {formatCurrency(
+                          Math.max(
+                            0,
+                            Math.max(
+                              0,
+                              (parseFloat(newCourseFee) || 0) +
+                              (parseFloat(newAdditionalCharges) || 0) -
+                              (parseFloat(newDiscount) || 0)
+                            ) - (parseFloat(newPaidAmount) || 0)
+                          )
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn-adm-complete-enroll"
+                    disabled={isSubmittingNewAdmission}
+                  >
+                    <PlusCircle size={16} />
+                    {isSubmittingNewAdmission
+                      ? "Completing Enrollment..."
+                      : "Complete Enrollment in New Course"}
+                  </button>
+                </div>
+
+                <div className="adm-modal-footer">
+                  <button type="button" className="btn-adm-cancel" onClick={() => setCourseModalOpen(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

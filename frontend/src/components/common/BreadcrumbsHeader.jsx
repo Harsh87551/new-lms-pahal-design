@@ -31,6 +31,7 @@ import {
   Download,
   Upload,
   RotateCw,
+  Trash2,
 } from "lucide-react";
 
 const routeTitleMap = {
@@ -96,6 +97,7 @@ const routeTitleMap = {
   "/change-password": "Change Password",
   "/changepassword": "Change Password",
   "/student-portal": "Student Learning Portal",
+  "/hidden-items": "Hidden Items Console",
 };
 
 const routeSubtitleMap = {
@@ -144,11 +146,11 @@ const routeSubtitleMap = {
   "/add-student":
     "Register and enroll a new student into the academy LMS database.",
   "/admissions":
-    "Unified Detailsof all new & historical course admissions, enrolment dates, academic years, and fee status.",
+    "Unified Detailsof all new & historical course admissions, enrolment dates, and fee status.",
   "/admission":
-    "Unified Detailsof all new & historical course admissions, enrolment dates, academic years, and fee status.",
+    "Unified Detailsof all new & historical course admissions, enrolment dates, and fee status.",
   "/admission-details":
-    "Unified Detailsof all new & historical course admissions, enrolment dates, academic years, and fee status.",
+    "Unified Detailsof all new & historical course admissions, enrolment dates, and fee status.",
   "/attendance":
     "Record daily lecture, classroom studio, and mock examination attendance for enrolled batches.",
   "/received-fee":
@@ -221,9 +223,12 @@ const routeSubtitleMap = {
     "Update your account security password and authentication credentials.",
   "/student-portal":
     "Student learning resources, enrolled batches, mock tests, and attendance record.",
+  "/hidden-items":
+    "Centralized registry of all hidden courses, batches, students, and admissions.",
 };
 
 const routeIconMap = {
+  "/hidden-items": Trash2,
   "/dashboard": LayoutDashboard,
   "/user-dashboard": LayoutDashboard,
   "/courses": BookOpen,

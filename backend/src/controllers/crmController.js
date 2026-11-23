@@ -542,30 +542,59 @@ export const getStudentReport = async (req, res) => {
     let courseBreakdown = [];
 
     if (admissionsRecords.length > 0) {
+      const admIds = admissionsRecords.map((a) => a.id).filter(Boolean);
+      const paymentSumMap = new Map();
+      if (admIds.length > 0) {
+        try {
+          const [sumRows] = await pool.query(
+            `SELECT admission_id, SUM(amount) AS total_paid
+             FROM student_payments
+             WHERE admission_id IN (?)
+               AND (status = 'Success' OR status = '1' OR status = 'Verified')
+               AND (is_hidden = 0 OR is_hidden IS NULL)
+             GROUP BY admission_id`,
+            [admIds]
+          );
+          (sumRows || []).forEach((r) => {
+            paymentSumMap.set(Number(r.admission_id), Number(r.total_paid || 0));
+          });
+        } catch (_) { }
+      }
+
       courseBreakdown = admissionsRecords.map((adm, idx) => {
         const fee = parseFloat(adm.total_fee) || 0;
+        const addCharges = parseFloat(adm.additional_charges) || 0;
         const disc = parseFloat(adm.discount) || 0;
-        const net = parseFloat(adm.net_fee) || Math.max(0, fee - disc);
-        const paid = parseFloat(adm.paid_amount) || 0;
-        const due = parseFloat(adm.balance_fee) || Math.max(0, net - paid);
+        const net = Math.max(0, fee + addCharges - disc);
+        const paid = paymentSumMap.has(Number(adm.id))
+          ? paymentSumMap.get(Number(adm.id))
+          : (parseFloat(adm.paid_amount) || 0);
+        const due = Math.max(0, net - paid);
 
         totalFee += fee;
         totalDiscount += disc;
         totalNetFee += net;
         totalPaid += paid;
 
+        let ps = "Unpaid";
+        if (net > 0 && paid >= net) ps = "Paid";
+        else if (paid > 0 && due > 0) ps = "Partial";
+        else if (net === 0 && paid === 0) ps = "Complimentary";
+
         return {
           id: adm.id,
+          admission_id: adm.id,
           admission_no: adm.admission_no,
           course: isValidCourseName(adm.course) ? adm.course : "Enrolled Program",
           batchname: isValidBatchName(adm.batch_name) ? adm.batch_name : "-",
           batchid: adm.batch_id || null,
           total_fee: fee,
+          additional_charges: addCharges,
           discount: disc,
           net_fee: net,
           paid_amount: paid,
           outstanding: due,
-          paymentstatus: adm.payment_status || (paid >= net && net > 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid"),
+          paymentstatus: ps,
           admission_date: adm.admission_date || adm.created_at || "",
           remarks: adm.remarks || "",
         };
@@ -1058,9 +1087,21 @@ export const getStudentReport = async (req, res) => {
     // 7. Payment Receipts
     let payments = [];
     try {
+      const allAdmIds = (courseBreakdown || []).map((cb) => cb.id || cb.admission_id).filter(Boolean);
       const [payRows] = await pool.query(
-        `SELECT * FROM student_payments WHERE student_id IN (?) ORDER BY payment_date DESC, id DESC`,
-        [studentDbIds.length > 0 ? studentDbIds : [0]]
+        `SELECT sp.*, 
+                a.admission_no, 
+                COALESCE(a.course, '') as course, 
+                COALESCE(a.batch_name, '') as batch_name
+         FROM student_payments sp
+         LEFT JOIN admissions a ON sp.admission_id = a.id
+         WHERE (sp.student_id IN (?) OR sp.admission_id IN (?))
+           AND (sp.is_hidden = 0 OR sp.is_hidden IS NULL)
+         ORDER BY sp.payment_date DESC, sp.id DESC`,
+        [
+          studentDbIds.length > 0 ? studentDbIds : [0],
+          allAdmIds.length > 0 ? allAdmIds : [0],
+        ]
       );
       payments = payRows || [];
     } catch (_pErr) { }
@@ -1679,7 +1720,7 @@ export const getAdmissions = async (req, res) => {
     const [admissions] = await pool.query(
       `SELECT a.id AS ID, a.student_id AS student_db_id, a.student_code, a.student_code AS student_id, a.admission_no, a.student_name AS name, a.contact, a.email,
               a.branch_id AS branchid, a.course, a.batch_name AS batchname, a.admission_date, a.admission_date AS date,
-              a.admission_type, a.total_fee, a.paid_amount, a.net_fee, a.discount, a.payment_mode, a.counselor_id,
+              a.admission_type, a.total_fee, a.additional_charges, a.discount, a.net_fee, a.paid_amount, a.balance_fee, a.payment_status, a.payment_mode, a.counselor_id,
               a.academic_year AS sessionid, a.status, a.created_at AS createdon, a.is_demo_entry,
               b.branchname
        FROM admissions a
@@ -1816,7 +1857,7 @@ export const getFees = async (req, res) => {
       let whereClauses = [
         "(a.is_hidden = 0 OR a.is_hidden IS NULL)",
         "(s.is_hidden = 0 OR s.is_hidden IS NULL OR s.ID IS NULL)",
-        "CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)) > 0",
+        "COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))) > 0",
       ];
       let params = [];
 
@@ -1851,10 +1892,17 @@ export const getFees = async (req, res) => {
       const [kpiRows] = await pool.query(
         `SELECT 
           COUNT(*) as collected_count,
-          COALESCE(SUM(CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))), 0) as total_received,
-          COALESCE(SUM(CAST(COALESCE(a.net_fee, a.total_fee, 0) AS DECIMAL(10,2))), 0) as total_net,
-          COALESCE(SUM(CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2))), 0) as total_remaining
+          COALESCE(SUM(COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)))), 0) as total_received,
+          COALESCE(SUM(GREATEST(0, COALESCE(a.total_fee, 0) + COALESCE(a.additional_charges, 0) - COALESCE(a.discount, 0))), 0) as total_net,
+          COALESCE(SUM(GREATEST(0, (GREATEST(0, COALESCE(a.total_fee, 0) + COALESCE(a.additional_charges, 0) - COALESCE(a.discount, 0))) - (COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)))))), 0) as total_remaining
          FROM admissions a
+         LEFT JOIN (
+           SELECT admission_id, SUM(amount) AS actual_paid
+           FROM student_payments
+           WHERE (status = 'Success' OR status = '1' OR status = 'Verified')
+             AND (is_hidden = 0 OR is_hidden IS NULL)
+           GROUP BY admission_id
+         ) p ON a.id = p.admission_id
          LEFT JOIN students s ON (a.student_id = s.ID OR a.student_code = s.student_id COLLATE utf8mb4_unicode_ci)
          ${whereSql}`,
         params
@@ -1871,11 +1919,12 @@ export const getFees = async (req, res) => {
         `SELECT 
           a.id AS ID,
           a.id AS admission_id,
+          a.admission_no,
           COALESCE(s.ID, a.student_id) AS student_db_id,
           COALESCE(a.student_code, s.student_id, CONCAT('#', a.student_id)) AS student_id,
           COALESCE(a.student_name, s.name, 'Student') AS name,
-          COALESCE(s.contact, '') AS contact,
-          COALESCE(s.email, '') AS email,
+          COALESCE(s.contact, a.contact, '') AS contact,
+          COALESCE(s.email, a.email, '') AS email,
           a.course,
           COALESCE(a.batch_name, '') AS batchname,
           a.branch_id AS branchid,
@@ -1884,10 +1933,19 @@ export const getFees = async (req, res) => {
           a.admission_date,
           COALESCE(a.status, 1) AS status,
           CAST(COALESCE(a.total_fee, 0) AS DECIMAL(10,2)) AS total_fee,
-          CAST(COALESCE(a.net_fee, a.total_fee, 0) AS DECIMAL(10,2)) AS calc_net_fee,
-          CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)) AS calc_paid_amount,
-          CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2)) AS calc_due_amount
+          CAST(COALESCE(a.additional_charges, 0) AS DECIMAL(10,2)) AS additional_charges,
+          CAST(COALESCE(a.discount, 0) AS DECIMAL(10,2)) AS discount,
+          GREATEST(0, COALESCE(a.total_fee, 0) + COALESCE(a.additional_charges, 0) - COALESCE(a.discount, 0)) AS calc_net_fee,
+          COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))) AS calc_paid_amount,
+          GREATEST(0, (GREATEST(0, COALESCE(a.total_fee, 0) + COALESCE(a.additional_charges, 0) - COALESCE(a.discount, 0))) - (COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))))) AS calc_due_amount
          FROM admissions a
+         LEFT JOIN (
+           SELECT admission_id, SUM(amount) AS actual_paid
+           FROM student_payments
+           WHERE (status = 'Success' OR status = '1' OR status = 'Verified')
+             AND (is_hidden = 0 OR is_hidden IS NULL)
+           GROUP BY admission_id
+         ) p ON a.id = p.admission_id
          LEFT JOIN students s ON (a.student_id = s.ID OR a.student_code = s.student_id COLLATE utf8mb4_unicode_ci)
          ${whereSql}
          ORDER BY a.id DESC LIMIT ? OFFSET ?`,
@@ -2034,7 +2092,7 @@ export const getOutstandingFees = async (req, res) => {
       let whereClauses = [
         "(a.is_hidden = 0 OR a.is_hidden IS NULL)",
         "(s.is_hidden = 0 OR s.is_hidden IS NULL OR s.ID IS NULL)",
-        "CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2)) > 0",
+        "GREATEST(0, (GREATEST(0, COALESCE(a.total_fee, 0) + COALESCE(a.additional_charges, 0) - COALESCE(a.discount, 0))) - (COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))))) > 0",
       ];
       let params = [];
 
@@ -2069,10 +2127,17 @@ export const getOutstandingFees = async (req, res) => {
       const [kpiRows] = await pool.query(
         `SELECT 
           COUNT(*) as pending_count,
-          COALESCE(SUM(CAST(COALESCE(a.net_fee, a.total_fee, 0) AS DECIMAL(10,2))), 0) as total_net,
-          COALESCE(SUM(CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))), 0) as total_paid,
-          COALESCE(SUM(CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2))), 0) as total_due
+          COALESCE(SUM(GREATEST(0, COALESCE(a.total_fee, 0) + COALESCE(a.additional_charges, 0) - COALESCE(a.discount, 0))), 0) as total_net,
+          COALESCE(SUM(COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)))), 0) as total_paid,
+          COALESCE(SUM(GREATEST(0, (GREATEST(0, COALESCE(a.total_fee, 0) + COALESCE(a.additional_charges, 0) - COALESCE(a.discount, 0))) - (COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)))))), 0) as total_due
          FROM admissions a
+         LEFT JOIN (
+           SELECT admission_id, SUM(amount) AS actual_paid
+           FROM student_payments
+           WHERE (status = 'Success' OR status = '1' OR status = 'Verified')
+             AND (is_hidden = 0 OR is_hidden IS NULL)
+           GROUP BY admission_id
+         ) p ON a.id = p.admission_id
          LEFT JOIN students s ON (a.student_id = s.ID OR a.student_code = s.student_id COLLATE utf8mb4_unicode_ci)
          ${whereSql}`,
         params
@@ -2089,11 +2154,12 @@ export const getOutstandingFees = async (req, res) => {
         `SELECT 
           a.id AS ID,
           a.id AS admission_id,
+          a.admission_no,
           COALESCE(s.ID, a.student_id) AS student_db_id,
           COALESCE(a.student_code, s.student_id, CONCAT('#', a.student_id)) AS student_id,
           COALESCE(a.student_name, s.name, 'Student') AS name,
-          COALESCE(s.contact, '') AS contact,
-          COALESCE(s.email, '') AS email,
+          COALESCE(s.contact, a.contact, '') AS contact,
+          COALESCE(s.email, a.email, '') AS email,
           a.course,
           COALESCE(a.batch_name, '') AS batchname,
           a.branch_id AS branchid,
@@ -2102,10 +2168,19 @@ export const getOutstandingFees = async (req, res) => {
           a.admission_date,
           COALESCE(a.status, 1) AS status,
           CAST(COALESCE(a.total_fee, 0) AS DECIMAL(10,2)) AS total_fee,
-          CAST(COALESCE(a.net_fee, a.total_fee, 0) AS DECIMAL(10,2)) AS calc_net_fee,
-          CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2)) AS calc_paid_amount,
-          CAST(COALESCE(a.balance_fee, GREATEST(0, COALESCE(a.net_fee, a.total_fee, 0) - COALESCE(a.paid_amount, 0))) AS DECIMAL(10,2)) AS calc_due_amount
+          CAST(COALESCE(a.additional_charges, 0) AS DECIMAL(10,2)) AS additional_charges,
+          CAST(COALESCE(a.discount, 0) AS DECIMAL(10,2)) AS discount,
+          GREATEST(0, COALESCE(a.total_fee, 0) + COALESCE(a.additional_charges, 0) - COALESCE(a.discount, 0)) AS calc_net_fee,
+          COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))) AS calc_paid_amount,
+          GREATEST(0, (GREATEST(0, COALESCE(a.total_fee, 0) + COALESCE(a.additional_charges, 0) - COALESCE(a.discount, 0))) - (COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))))) AS calc_due_amount
          FROM admissions a
+         LEFT JOIN (
+           SELECT admission_id, SUM(amount) AS actual_paid
+           FROM student_payments
+           WHERE (status = 'Success' OR status = '1' OR status = 'Verified')
+             AND (is_hidden = 0 OR is_hidden IS NULL)
+           GROUP BY admission_id
+         ) p ON a.id = p.admission_id
          LEFT JOIN students s ON (a.student_id = s.ID OR a.student_code = s.student_id COLLATE utf8mb4_unicode_ci)
          ${whereSql}
          ORDER BY a.id DESC LIMIT ? OFFSET ?`,
@@ -3972,14 +4047,27 @@ export const createAdmission = async (req, res) => {
   }
 };
 
-// Helper to ensure hidden_at column exists in admissions table on live/local DB
+// Helper to ensure hide/restore tracking columns exist in admissions table on live/local DB
 let admissionsHiddenAtChecked = false;
 export const ensureAdmissionHiddenAtColumn = async () => {
   if (admissionsHiddenAtChecked) return;
   try {
-    await pool.query(
-      "ALTER TABLE admissions ADD COLUMN IF NOT EXISTS hidden_at DATETIME NULL AFTER is_hidden"
+    const [cols] = await pool.query(
+      "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admissions'"
     );
+    const existing = new Set((cols || []).map((c) => c.COLUMN_NAME.toLowerCase()));
+    if (!existing.has("is_hidden")) {
+      await pool.query("ALTER TABLE admissions ADD COLUMN is_hidden TINYINT(1) DEFAULT 0").catch(() => {});
+    }
+    if (!existing.has("hidden_at")) {
+      await pool.query("ALTER TABLE admissions ADD COLUMN hidden_at DATETIME NULL").catch(() => {});
+    }
+    if (!existing.has("hidden_reason")) {
+      await pool.query("ALTER TABLE admissions ADD COLUMN hidden_reason VARCHAR(50) DEFAULT NULL").catch(() => {});
+    }
+    if (!existing.has("hidden_parent_id")) {
+      await pool.query("ALTER TABLE admissions ADD COLUMN hidden_parent_id INT NULL").catch(() => {});
+    }
     admissionsHiddenAtChecked = true;
   } catch (e) {
     // If ALTER fails or permission denied, ignore and use graceful query fallback
@@ -3988,6 +4076,7 @@ export const ensureAdmissionHiddenAtColumn = async () => {
 
 export const updateAdmission = async (req, res) => {
   try {
+    await ensureAdmissionHiddenAtColumn();
     const { id } = req.params;
     const {
       course,
@@ -4471,6 +4560,7 @@ export const recordFeeReceipt = async (req, res) => {
     const {
       student_id,
       student_pk_id,
+      admission_id,
       amount,
       payment_mode = "UPI / Online",
       transaction_id = "",
@@ -4482,100 +4572,145 @@ export const recordFeeReceipt = async (req, res) => {
     } = req.body;
 
     const numAmount = Number(amount);
-    if ((!student_id && !student_pk_id) || isNaN(numAmount) || numAmount <= 0) {
-      return res.status(400).json({ success: false, message: "Valid student identifier and positive amount required" });
+    if ((!admission_id && !student_id && !student_pk_id) || isNaN(numAmount) || numAmount <= 0) {
+      return res.status(400).json({ success: false, message: "Valid admission or student identifier and positive amount required" });
     }
 
-    // Fetch existing student to update paid_amount and paymentstatus
-    // When student_pk_id is provided, prioritize matching by ID (specific course/batch enrollment)
-    let stuQuery = "SELECT ID, name, net_fee, total_fee, paid_amount, course, batchname FROM students WHERE ID = ? LIMIT 1";
-    let stuParams = [student_pk_id];
-    if (!student_pk_id) {
-      stuQuery = "SELECT ID, name, net_fee, total_fee, paid_amount, course, batchname FROM students WHERE student_id = ? OR ID = ? LIMIT 1";
-      stuParams = [student_id, student_id];
-    }
-    const [rows] = await pool.query(stuQuery, stuParams);
+    let targetAdmission = null;
+    let targetStudentDbId = null;
+    let targetStudentCode = null;
+    let targetStudentName = name || "";
 
-    let stuRecord = null;
-    if (rows && rows.length > 0) {
-      stuRecord = rows[0];
-      const newPaid = Number(stuRecord.paid_amount || 0) + numAmount;
-      const netFee = Number(stuRecord.net_fee || stuRecord.total_fee || 0);
-      const newStatus = newPaid >= netFee ? "Paid" : "Partial";
-
-      await pool.query(
-        "UPDATE students SET paid_amount = ?, payment_mode = ?, paymentstatus = ?, transaction_id = COALESCE(NULLIF(?, ''), transaction_id), remarks = COALESCE(NULLIF(?, ''), remarks) WHERE ID = ?",
-        [newPaid, payment_mode, newStatus, transaction_id, remarks || null, stuRecord.ID]
-      );
-    } else {
-      await pool.query(
-        "UPDATE students SET paid_amount = COALESCE(paid_amount, 0) + ?, payment_mode = ?, paymentstatus = 'Paid' WHERE student_id = ? OR ID = ?",
-        [numAmount, payment_mode, student_id, student_id]
-      );
-    }
-
-    // Also update admissions table for split architecture
-    let linkedAdmissionId = req.body.admission_id || null;
-    try {
-      const [admTable] = await pool.query("SHOW TABLES LIKE 'admissions'");
-      if (admTable.length > 0) {
-        let admRows = [];
-        if (linkedAdmissionId) {
-          [admRows] = await pool.query("SELECT id, total_fee, net_fee, paid_amount FROM admissions WHERE id = ? LIMIT 1", [linkedAdmissionId]);
-        } else if (stuRecord?.ID) {
-          [admRows] = await pool.query("SELECT id, total_fee, net_fee, paid_amount FROM admissions WHERE student_id = ? ORDER BY id DESC LIMIT 1", [stuRecord.ID]);
-        } else if (student_id) {
-          [admRows] = await pool.query("SELECT id, total_fee, net_fee, paid_amount FROM admissions WHERE student_code = ? OR student_id = ? ORDER BY id DESC LIMIT 1", [student_id, student_id]);
-        }
-
-        if (admRows && admRows.length > 0) {
-          const adm = admRows[0];
-          linkedAdmissionId = adm.id;
-          const newAdmPaid = Number(adm.paid_amount || 0) + numAmount;
-          const admNet = Number(adm.net_fee || adm.total_fee || 0);
-          const newAdmBal = Math.max(0, admNet - newAdmPaid);
-          const admStatus = newAdmBal === 0 && admNet > 0 ? "Paid" : (newAdmPaid > 0 ? "Partial" : "Pending");
-          await pool.query(
-            "UPDATE admissions SET paid_amount = ?, balance_fee = ?, payment_status = ?, remarks = COALESCE(NULLIF(?, ''), remarks) WHERE id = ?",
-            [newAdmPaid, newAdmBal, admStatus, remarks || null, adm.id]
-          );
-        }
+    // 1. Prioritize locating Admission record by admission_id
+    if (admission_id) {
+      const [admRows] = await pool.query("SELECT * FROM admissions WHERE id = ? LIMIT 1", [Number(admission_id)]);
+      if (admRows && admRows.length > 0) {
+        targetAdmission = admRows[0];
+        targetStudentDbId = targetAdmission.student_id;
+        targetStudentCode = targetAdmission.student_code;
+        if (!targetStudentName) targetStudentName = targetAdmission.student_name;
       }
-    } catch (_admErr) {
-      console.warn("admissions table sync warning:", _admErr?.message);
     }
 
-    // Also record receipt into student_payments table for full transaction audit ledger
-    try {
-      const stuName = (stuRecord && stuRecord.name) || name || "Student";
-      const targetDbId = (stuRecord && stuRecord.ID) || student_pk_id || student_id;
-      const generatedReceipt = `RCP-${Date.now().toString().slice(-6)}`;
-      const generatedTxn = transaction_id || `TXN-${Date.now().toString().slice(-8)}`;
-      const paymentRemarks =
-        remarks ||
-        (course ? `Fee payment for ${course}${batchname ? ` (${batchname})` : ""}` : "Course fee installment");
+    // Fallback if admission_id wasn't directly found or provided
+    if (!targetAdmission && (student_pk_id || student_id)) {
+      const [admRows] = await pool.query(
+        "SELECT * FROM admissions WHERE (id = ? OR student_id = ? OR student_code = ?) AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY id DESC LIMIT 1",
+        [student_pk_id || 0, student_pk_id || student_id, student_id || ""]
+      );
+      if (admRows && admRows.length > 0) {
+        targetAdmission = admRows[0];
+        targetStudentDbId = targetAdmission.student_id;
+        targetStudentCode = targetAdmission.student_code;
+        if (!targetStudentName) targetStudentName = targetAdmission.student_name;
+      }
+    }
+
+    // Also find matching student record in students table
+    let studentRow = null;
+    if (targetStudentDbId) {
+      const [sRows] = await pool.query("SELECT * FROM students WHERE ID = ? LIMIT 1", [targetStudentDbId]);
+      if (sRows && sRows.length > 0) studentRow = sRows[0];
+    }
+    if (!studentRow && (student_pk_id || student_id)) {
+      const [sRows] = await pool.query("SELECT * FROM students WHERE ID = ? OR student_id = ? LIMIT 1", [student_pk_id || student_id, student_id]);
+      if (sRows && sRows.length > 0) {
+        studentRow = sRows[0];
+        targetStudentDbId = studentRow.ID;
+        targetStudentCode = studentRow.student_id;
+        if (!targetStudentName) targetStudentName = studentRow.name;
+      }
+    }
+
+    const generatedReceipt = `RCP-${Date.now().toString().slice(-6)}`;
+    const generatedTxn = transaction_id || `TXN-${Date.now().toString().slice(-8)}`;
+    const paymentCourse = targetAdmission?.course || course || "";
+    const paymentBatch = targetAdmission?.batch_name || batchname || "";
+    const paymentRemarks =
+      remarks ||
+      (paymentCourse ? `Fee payment for ${paymentCourse}${paymentBatch ? ` (${paymentBatch})` : ""}` : "Course fee payment");
+
+    // 2. Insert into student_payments with explicit admission_id
+    await pool.query(
+      `INSERT INTO student_payments (student_id, admission_id, student_name, receipt_no, amount, payment_mode, transaction_id, payment_date, remarks, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Success')`,
+      [
+        targetStudentDbId || targetStudentCode || 0,
+        targetAdmission?.id || null,
+        targetStudentName || "Student",
+        generatedReceipt,
+        numAmount,
+        payment_mode,
+        generatedTxn,
+        transaction_date,
+        paymentRemarks,
+      ]
+    );
+
+    // 3. Recalculate and update the specific admission record
+    if (targetAdmission) {
+      const [paySumRows] = await pool.query(
+        `SELECT COALESCE(SUM(amount), 0) AS actual_paid
+         FROM student_payments
+         WHERE admission_id = ?
+           AND (status = 'Success' OR status = '1' OR status = 'Verified')
+           AND (is_hidden = 0 OR is_hidden IS NULL)`,
+        [targetAdmission.id]
+      );
+      const actualPaid = Number(paySumRows[0]?.actual_paid || 0);
+      const fee = Number(targetAdmission.total_fee || 0);
+      const addCharges = Number(targetAdmission.additional_charges || 0);
+      const disc = Number(targetAdmission.discount || 0);
+      const finalNet = Math.max(0, fee + addCharges - disc);
+      const finalBal = Math.max(0, finalNet - actualPaid);
+      const finalStatus = finalBal === 0 && finalNet > 0 ? "Paid" : (actualPaid > 0 ? "Partial" : "Unpaid");
 
       await pool.query(
-        `INSERT INTO student_payments (student_id, admission_id, student_name, receipt_no, amount, payment_mode, transaction_id, payment_date, remarks, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          targetDbId,
-          linkedAdmissionId,
-          stuName,
-          generatedReceipt,
-          numAmount,
-          payment_mode,
-          generatedTxn,
-          transaction_date,
-          paymentRemarks,
-          "Success",
-        ]
+        `UPDATE admissions SET
+          net_fee = ?,
+          paid_amount = ?,
+          balance_fee = ?,
+          payment_status = ?,
+          payment_mode = ?,
+          remarks = COALESCE(NULLIF(?, ''), remarks),
+          updated_at = NOW()
+        WHERE id = ?`,
+        [finalNet, actualPaid, finalBal, finalStatus, payment_mode, remarks || null, targetAdmission.id]
       );
-    } catch (_spErr) {
-      console.warn("student_payments table insert warning:", _spErr?.message);
     }
 
-    return res.json({ success: true, message: "Fee payment recorded successfully" });
+    // 4. Update aggregate paid_amount on students table
+    if (targetStudentDbId) {
+      const [stuPaySum] = await pool.query(
+        `SELECT COALESCE(SUM(amount), 0) AS total_stu_paid
+         FROM student_payments
+         WHERE (student_id = ? OR student_id = ?)
+           AND (status = 'Success' OR status = '1' OR status = 'Verified')
+           AND (is_hidden = 0 OR is_hidden IS NULL)`,
+        [targetStudentDbId, targetStudentCode || "__none__"]
+      );
+      const totalStuPaid = Number(stuPaySum[0]?.total_stu_paid || 0);
+      const stuNet = Number(studentRow?.net_fee || studentRow?.total_fee || 0);
+      const stuStatus = totalStuPaid >= stuNet && stuNet > 0 ? "Paid" : (totalStuPaid > 0 ? "Partial" : "Unpaid");
+
+      await pool.query(
+        `UPDATE students SET
+          paid_amount = ?,
+          payment_mode = ?,
+          paymentstatus = ?,
+          transaction_id = COALESCE(NULLIF(?, ''), transaction_id),
+          remarks = COALESCE(NULLIF(?, ''), remarks)
+        WHERE ID = ?`,
+        [totalStuPaid, payment_mode, stuStatus, transaction_id, remarks || null, targetStudentDbId]
+      );
+    }
+
+    return res.json({
+      success: true,
+      message: "Fee payment recorded successfully",
+      admission_id: targetAdmission?.id || null,
+      receipt_no: generatedReceipt,
+    });
   } catch (err) {
     console.error("recordFeeReceipt error:", err);
     return res.status(500).json({ success: false, message: err.message });
@@ -4585,7 +4720,38 @@ export const recordFeeReceipt = async (req, res) => {
 export const updateFeeRecord = async (req, res) => {
   try {
     const { id } = req.params;
-    const { total_fee, paid_amount, paymentstatus, payment_mode } = req.body;
+    const { total_fee, additional_charges, discount, paid_amount, paymentstatus, payment_mode } = req.body;
+
+    // Check if id corresponds to admissions table
+    const [admRows] = await pool.query("SELECT * FROM admissions WHERE id = ? LIMIT 1", [id]);
+    if (admRows && admRows.length > 0) {
+      const adm = admRows[0];
+      const newTotal = total_fee !== undefined ? Number(total_fee) : Number(adm.total_fee || 0);
+      const newAdd = additional_charges !== undefined ? Number(additional_charges) : Number(adm.additional_charges || 0);
+      const newDisc = discount !== undefined ? Number(discount) : Number(adm.discount || 0);
+      const newNet = Math.max(0, newTotal + newAdd - newDisc);
+      const newPaid = paid_amount !== undefined ? Number(paid_amount) : Number(adm.paid_amount || 0);
+      const newBal = Math.max(0, newNet - newPaid);
+      const newStatus = paymentstatus || (newBal === 0 && newNet > 0 ? "Paid" : newPaid > 0 ? "Partial" : "Unpaid");
+
+      await pool.query(
+        `UPDATE admissions SET
+          total_fee = ?,
+          additional_charges = ?,
+          discount = ?,
+          net_fee = ?,
+          paid_amount = ?,
+          balance_fee = ?,
+          payment_status = ?,
+          payment_mode = COALESCE(?, payment_mode),
+          updated_at = NOW()
+        WHERE id = ?`,
+        [newTotal, newAdd, newDisc, newNet, newPaid, newBal, newStatus, payment_mode || null, id]
+      );
+      return res.json({ success: true, message: "Admission fee record updated successfully" });
+    }
+
+    // Fallback to students table
     await pool.query(
       `UPDATE students SET
         total_fee = COALESCE(?, total_fee),
@@ -4605,6 +4771,20 @@ export const updateFeeRecord = async (req, res) => {
 export const deleteFeeRecord = async (req, res) => {
   try {
     const { id } = req.params;
+    // Check if id is an admission
+    const [admRows] = await pool.query("SELECT * FROM admissions WHERE id = ? LIMIT 1", [id]);
+    if (admRows && admRows.length > 0) {
+      const adm = admRows[0];
+      const net = Math.max(0, Number(adm.total_fee || 0) + Number(adm.additional_charges || 0) - Number(adm.discount || 0));
+      // Mark payments for this admission as hidden/cancelled
+      await pool.query("UPDATE student_payments SET is_hidden = 1, status = 'Cancelled' WHERE admission_id = ?", [id]);
+      await pool.query(
+        "UPDATE admissions SET paid_amount = 0, balance_fee = ?, payment_status = 'Unpaid', updated_at = NOW() WHERE id = ?",
+        [net, id]
+      );
+      return res.json({ success: true, message: "Admission fee payments cleared successfully" });
+    }
+
     await pool.query("UPDATE students SET paid_amount = 0, paymentstatus = 'Unpaid' WHERE ID = ?", [id]);
     return res.json({ success: true, message: "Fee record cleared successfully" });
   } catch (err) {

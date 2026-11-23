@@ -435,7 +435,7 @@ const StudentsPage = () => {
           </div>
           <div>
             <h2 className="students-header-title">Student Details</h2>
-            
+
             <p className="students-header-subtitle">
               Search, filter, manage admissions and view complete student records
             </p>
