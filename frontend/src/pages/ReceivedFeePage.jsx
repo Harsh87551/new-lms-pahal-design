@@ -1255,7 +1255,7 @@ const ReceivedFeePage = () => {
                       <input type="number" className="received-form-control" value={editTotalFee} onChange={(e) => setEditTotalFee(e.target.value)} />
                     </div>
                     <div>
-                      <label style={{ fontSize: "12px", fontWeight: 700, color: "#374151", display: "block", marginBottom: "4px" }}>Paid Revenue (₹) *</label>
+                      <label style={{ fontSize: "12px", fontWeight: 700, color: "#374151", display: "block", marginBottom: "4px" }}>Fee Paid (₹) *</label>
                       <input type="number" className="received-form-control" required value={editPaidAmount} onChange={(e) => setEditPaidAmount(e.target.value)} />
                     </div>
                   </div>
