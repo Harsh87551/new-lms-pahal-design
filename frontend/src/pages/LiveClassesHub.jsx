@@ -2151,11 +2151,7 @@ const LiveClassesHub = () => {
                           BATCH
                         </span>
                       </th>
-                      <th className="cv-th-faculty" style={{ width: "140px", }}>
-                        <span className="cv-th-content">
-                          INSTRUCTOR
-                        </span>
-                      </th>
+                  
                       <th className="cv-th-created" style={{ width: "170px" }}>
                         <span className="cv-th-content">
                           SCHEDULE &amp; TIME
@@ -2462,11 +2458,7 @@ const LiveClassesHub = () => {
                               )}
                             </td>
 
-                            {/* Staff Instructor */}
-                            <td className="cv-td-faculty" style={{ width: "140px" }}>
-                              <div style={{ fontWeight: 600, color: "#1e293b", fontSize: "13px" }}>{getInstructorName(row, batchList)}</div>
-                              <div style={{ fontSize: "11px", color: "#64748b" }}>Faculty Mentor</div>
-                            </td>
+                       
 
                             {/* Scheduled Time & Duration */}
                             <td className="cv-td-created" style={{ width: "170px", whiteSpace: "nowrap" }}>
@@ -3109,56 +3101,6 @@ const LiveClassesHub = () => {
                       onChange={(e) => setLiveFormData({ ...liveFormData, title: e.target.value })}
                       required
                     />
-                  </div>
-
-                  <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Course / Stream</label>
-                      <Select
-                        styles={modalFormSelectStyles}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                        isSearchable={true}
-                        options={[
-                          { value: "", label: "Select Course (Optional)" },
-                          ...courses.map((c) => ({
-                            value: c.coursename || c.name,
-                            label: c.coursename || c.name,
-                          })),
-                        ]}
-                        value={{
-                          value: liveFormData.crm_class_id,
-                          label: liveFormData.crm_class_id || "Select Course (Optional)",
-                        }}
-                        onChange={(opt) =>
-                          setLiveFormData({ ...liveFormData, crm_class_id: opt ? opt.value : "" })
-                        }
-                      />
-                    </div>
-
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">
-                        Staff Instructor <span className="cv-req">*</span>
-                      </label>
-                      <Select
-                        styles={modalFormSelectStyles}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                        isSearchable={true}
-                        options={[
-                          { value: "", label: "Select Instructor" },
-                          ...instructors.map((ins) => ({
-                            value: ins.name,
-                            label: `${ins.name}${ins.designation ? ` (${ins.designation})` : ""}`,
-                          })),
-                        ]}
-                        value={{
-                          value: liveFormData.crm_teacher_id,
-                          label: liveFormData.crm_teacher_id || "Select Instructor",
-                        }}
-                        onChange={(opt) =>
-                          setLiveFormData({ ...liveFormData, crm_teacher_id: opt ? opt.value : "" })
-                        }
-                      />
-                    </div>
                   </div>
 
                   {/* Collapsible Multi-Batch Dropdown with Checkboxes */}
