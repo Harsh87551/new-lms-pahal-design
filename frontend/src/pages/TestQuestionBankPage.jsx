@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Search,
@@ -7,22 +7,29 @@ import {
   Trash2,
   RotateCw,
   BookOpen,
-  Layers,
   ChevronLeft,
   Download,
   CheckCircle2,
   AlertCircle,
   X,
   FileQuestion,
-  BarChart2,
   Check,
   Save,
-  Award,
   ArrowUp,
   ArrowDown,
   Filter,
   CheckSquare,
   Square,
+  Image as ImageIcon,
+  Copy,
+  FileSpreadsheet,
+  FileText,
+  Printer,
+  HelpCircle,
+  Sparkles,
+  Layers,
+  ChevronDown,
+  Info,
 } from "lucide-react";
 import { lmsAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
@@ -30,89 +37,229 @@ import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
 import "./TestSeriesPage.css";
 
+// Rich Toolbar Helper Component (Bold, Italic, Underline, Sub/Superscript, Math, Image, Align)
+const RichToolbar = ({ onInsert, onInsertImage }) => {
+  const mathSymbols = ["Ω", "Σ", "√", "π", "θ", "±", "÷", "×", "≤", "≥", "≠", "∞", "∫", "α", "β", "Δ"];
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: "4px",
+        padding: "6px 8px",
+        background: "#f8fafc",
+        border: "1px solid #e2e8f0",
+        borderBottom: "none",
+        borderRadius: "6px 6px 0 0",
+        fontSize: "12px",
+      }}
+    >
+      <button
+        type="button"
+        title="Bold"
+        onClick={() => onInsert("<b>", "</b>")}
+        style={toolbarBtnStyle}
+      >
+        <strong>B</strong>
+      </button>
+      <button
+        type="button"
+        title="Italic"
+        onClick={() => onInsert("<i>", "</i>")}
+        style={toolbarBtnStyle}
+      >
+        <em>I</em>
+      </button>
+      <button
+        type="button"
+        title="Underline"
+        onClick={() => onInsert("<u>", "</u>")}
+        style={toolbarBtnStyle}
+      >
+        <span style={{ textDecoration: "underline" }}>U</span>
+      </button>
+      <span style={toolbarDividerStyle} />
+      <button
+        type="button"
+        title="Superscript (e.g. x²)"
+        onClick={() => onInsert("<sup>", "</sup>")}
+        style={toolbarBtnStyle}
+      >
+        x²
+      </button>
+      <button
+        type="button"
+        title="Subscript (e.g. x₂)"
+        onClick={() => onInsert("<sub>", "</sub>")}
+        style={toolbarBtnStyle}
+      >
+        x₂
+      </button>
+      <span style={toolbarDividerStyle} />
+      <button
+        type="button"
+        title="Align Left"
+        onClick={() => onInsert('<div style="text-align:left;">', "</div>")}
+        style={toolbarBtnStyle}
+      >
+        ⇤
+      </button>
+      <button
+        type="button"
+        title="Align Center"
+        onClick={() => onInsert('<div style="text-align:center;">', "</div>")}
+        style={toolbarBtnStyle}
+      >
+        ≡
+      </button>
+      <button
+        type="button"
+        title="Align Right"
+        onClick={() => onInsert('<div style="text-align:right;">', "</div>")}
+        style={toolbarBtnStyle}
+      >
+        ⇥
+      </button>
+      <span style={toolbarDividerStyle} />
+      <button
+        type="button"
+        title="Insert Image URL"
+        onClick={onInsertImage}
+        style={{ ...toolbarBtnStyle, color: "#0284c7", fontWeight: 600 }}
+      >
+        <ImageIcon size={13} style={{ marginRight: "3px" }} /> Image
+      </button>
+      <span style={toolbarDividerStyle} />
+      <div style={{ display: "inline-flex", gap: "2px", alignItems: "center" }}>
+        {mathSymbols.slice(0, 10).map((sym) => (
+          <button
+            key={sym}
+            type="button"
+            title={`Insert ${sym}`}
+            onClick={() => onInsert(sym, "")}
+            style={{ ...toolbarBtnStyle, minWidth: "22px", padding: "2px 4px" }}
+          >
+            {sym}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const toolbarBtnStyle = {
+  background: "#ffffff",
+  border: "1px solid #cbd5e1",
+  borderRadius: "4px",
+  padding: "3px 6px",
+  fontSize: "12px",
+  cursor: "pointer",
+  color: "#334155",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  lineHeight: 1,
+  transition: "all 0.15s ease",
+};
+
+const toolbarDividerStyle = {
+  display: "inline-block",
+  width: "1px",
+  height: "16px",
+  background: "#cbd5e1",
+  margin: "0 4px",
+};
+
 export const TestQuestionBankPage = () => {
   const navigate = useNavigate();
   const routeParams = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Test ID from route or query params (e.g. ?testId=110 or ?uniqueid=162)
+  // Test ID from route or query params (e.g. ?testId=5 or route /test-series/questions/:testId)
   const initialTestId =
     Number(routeParams.testId) ||
     Number(searchParams.get("testId")) ||
-    Number(searchParams.get("uniqueid")) ||
     Number(searchParams.get("id")) ||
     null;
 
   const [activeTestId, setActiveTestId] = useState(initialTestId);
   const [tests, setTests] = useState([]);
   const [selectedTestObj, setSelectedTestObj] = useState(null);
+  const [sections, setSections] = useState([]);
+  const [comprehensions, setComprehensions] = useState([]);
 
-  // Sync activeTestId when searchParams or routeParams change
-  useEffect(() => {
-    const qId =
-      Number(routeParams.testId) ||
-      Number(searchParams.get("testId")) ||
-      Number(searchParams.get("uniqueid")) ||
-      Number(searchParams.get("id")) ||
-      null;
-    if (qId && qId !== activeTestId) {
-      setActiveTestId(qId);
-      setQuestions([]);
-      setQbStats({
-        totalQuestions: 0,
-        activeQuestions: 0,
-        inactiveQuestions: 0,
-        archiveQuestions: 0,
-      });
-      const match = tests.find((t) => t.id === Number(qId));
-      if (match) setSelectedTestObj(match);
-    }
-  }, [searchParams, routeParams.testId, tests, activeTestId]);
-
-  // Question Bank State
+  // Question List State
   const [questions, setQuestions] = useState([]);
   const [qbStats, setQbStats] = useState({
     totalQuestions: 0,
     activeQuestions: 0,
     inactiveQuestions: 0,
-    archiveQuestions: 0,
+    mcqCount: 0,
+    msqCount: 0,
+    intCount: 0,
+    oneWordCount: 0,
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Filters (Matching Screenshot 1)
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 250);
+  const [sectionFilter, setSectionFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  // Modal State for Add / Edit Question
+  // Selection for batch actions
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState([]);
+
+  // Modal State for Add / Edit Question (Matching Screenshots 2, 3, 4, 5)
   const [showQuestionModal, setShowQuestionModal] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Question Form Fields (Matching User Screenshot)
-  const [formQType, setFormQType] = useState("single"); // 'single' | 'multiple' | 'true_false'
-  const [formQDifficulty, setFormQDifficulty] = useState("Medium"); // 'Easy' | 'Medium' | 'Hard'
-  const [formQNumber, setFormQNumber] = useState(1.0);
+  // Question Form Fields
+  // Types: 'MCQ', 'MSQ', 'INTEGER', 'ONE_WORD'
+  const [formQType, setFormQType] = useState("MCQ");
+  const [formSectionId, setFormSectionId] = useState("");
+  const [formComprehensionId, setFormComprehensionId] = useState("");
+  const [formQNumber, setFormQNumber] = useState(1);
   const [formQText, setFormQText] = useState("");
   const [formOptA, setFormOptA] = useState("");
   const [formOptB, setFormOptB] = useState("");
   const [formOptC, setFormOptC] = useState("");
   const [formOptD, setFormOptD] = useState("");
-  const [formCorrectAnswer, setFormCorrectAnswer] = useState("A"); // For single & true_false
-  const [formMultiCorrectAnswer, setFormMultiCorrectAnswer] = useState(["A"]); // For multiple
+  const [formOptE, setFormOptE] = useState("");
+
+  // Correct Answer States
+  const [formCorrectAnswerMCQ, setFormCorrectAnswerMCQ] = useState("A"); // 'A' | 'B' | 'C' | 'D' | 'E'
+  const [formCorrectAnswerMSQ, setFormCorrectAnswerMSQ] = useState(["A"]); // ['A', 'C']
+  const [formCorrectAnswerInteger, setFormCorrectAnswerInteger] = useState("");
+  const [formAnswerRangeMin, setFormAnswerRangeMin] = useState("");
+  const [formAnswerRangeMax, setFormAnswerRangeMax] = useState("");
+  const [formCorrectAnswerOneWord, setFormCorrectAnswerOneWord] = useState("");
+
   const [formQExplanation, setFormQExplanation] = useState("");
-  const [formQMarks, setFormQMarks] = useState(2.0);
-  const [formQNegative, setFormQNegative] = useState(0.5);
+  const [formQMarks, setFormQMarks] = useState(1.0);
+  const [formQNegative, setFormQNegative] = useState(0.0);
   const [formQStatus, setFormQStatus] = useState("Active");
 
-  // Question Bank Selection Modal State
-  const [showBankModal, setShowBankModal] = useState(false);
+  // Comprehensions Modal State
+  const [showComprehensionModal, setShowComprehensionModal] = useState(false);
+  const [newCompTitle, setNewCompTitle] = useState("");
+  const [newCompPassage, setNewCompPassage] = useState("");
+  const [savingComp, setSavingComp] = useState(false);
+
+  // Import Questions Modal State
+  const [showImportModal, setShowImportModal] = useState(false);
   const [bankQuestions, setBankQuestions] = useState([]);
   const [bankLoading, setBankLoading] = useState(false);
   const [bankSearch, setBankSearch] = useState("");
   const debouncedBankSearch = useDebounce(bankSearch, 250);
   const [bankTypeFilter, setBankTypeFilter] = useState("all");
-  const [bankDiffFilter, setBankDiffFilter] = useState("all");
   const [selectedBankIds, setSelectedBankIds] = useState([]);
+  const [importTargetSectionId, setImportTargetSectionId] = useState("");
   const [importing, setImporting] = useState(false);
 
   // Toast notification
@@ -122,44 +269,52 @@ export const TestQuestionBankPage = () => {
     setTimeout(() => setToast(null), 3800);
   };
 
-  // 1. Fetch available test papers for dropdown selector
-  const fetchTestsList = useCallback(async () => {
-    try {
-      const res = await lmsAPI.getTestSeriesPapers({ admin: true });
-      if (res.data?.success && Array.isArray(res.data.tests)) {
-        setTests(res.data.tests);
-        // Default to first test if no testId was provided
-        if (!activeTestId && res.data.tests.length > 0) {
-          setActiveTestId(res.data.tests[0].id);
-          setSelectedTestObj(res.data.tests[0]);
-        } else if (activeTestId) {
-          const match = res.data.tests.find((t) => t.id === Number(activeTestId));
-          if (match) setSelectedTestObj(match);
-        }
-      }
-    } catch (err) {
-      console.error("Failed to fetch tests list:", err);
-    }
-  }, [activeTestId]);
+  // Helper to insert tags into active textarea
+  const insertFormatting = (setter, getter, openTag, closeTag) => {
+    setter(getter + openTag + (closeTag ? " " + closeTag : ""));
+  };
 
-  // 2. Fetch questions for current active test
-  const fetchQuestions = useCallback(
+  const promptForImage = (setter, getter) => {
+    const url = window.prompt("Enter image URL or path (e.g., https://... or /uploads/image.png):");
+    if (url && url.trim()) {
+      setter(
+        getter +
+          `\n<div style="text-align:center; margin:8px 0;"><img src="${url.trim()}" alt="Question Image" style="max-width:100%; max-height:360px; border-radius:6px; box-shadow:0 1px 3px rgba(0,0,0,0.1);" /></div>\n`
+      );
+    }
+  };
+
+  // 1. Fetch questions, sections, comprehensions for active test
+  const fetchQuestionsData = useCallback(
     async (isManual = false) => {
-      if (!activeTestId) return;
       if (isManual) setRefreshing(true);
       else setLoading(true);
 
       try {
-        const res = await lmsAPI.getTestQuestions(activeTestId, {
+        const res = await lmsAPI.getTestQuestions(activeTestId || 0, {
           search: debouncedSearch,
           status: statusFilter,
+          section_id: sectionFilter,
+          question_type: typeFilter,
         });
+
         if (res.data?.success) {
           setQuestions(res.data.questions || []);
           if (res.data.stats) setQbStats(res.data.stats);
+          if (res.data.tests) setTests(res.data.tests);
           if (res.data.test) setSelectedTestObj(res.data.test);
+          if (res.data.sections) setSections(res.data.sections);
+          if (res.data.comprehensions) setComprehensions(res.data.comprehensions);
+
+          // Auto-select test if none selected yet
+          if (!activeTestId && res.data.tests && res.data.tests.length > 0) {
+            const firstTest = res.data.tests[0];
+            setActiveTestId(firstTest.id);
+            setSelectedTestObj(firstTest);
+          }
+
           if (isManual) {
-            showToast("success", "Questions refreshed successfully!");
+            showToast("success", "Question bank updated successfully!");
           }
         }
       } catch (err) {
@@ -170,51 +325,63 @@ export const TestQuestionBankPage = () => {
         setRefreshing(false);
       }
     },
-    [activeTestId, debouncedSearch, statusFilter]
+    [activeTestId, debouncedSearch, statusFilter, sectionFilter, typeFilter]
   );
 
   useEffect(() => {
-    fetchTestsList();
-  }, [fetchTestsList]);
+    fetchQuestionsData();
+  }, [fetchQuestionsData]);
 
-  useEffect(() => {
-    if (activeTestId) {
-      fetchQuestions();
-    }
-  }, [activeTestId, fetchQuestions]);
-
-  // Handle Switch Test
+  // Handle Switch Test via Header Dropdown
   const handleSwitchTest = (newId) => {
     const numId = Number(newId);
+    if (!numId) return;
     setActiveTestId(numId);
     setQuestions([]);
-    setQbStats({
-      totalQuestions: 0,
-      activeQuestions: 0,
-      inactiveQuestions: 0,
-      archiveQuestions: 0,
-    });
+    setSelectedQuestionIds([]);
+    setSectionFilter("all");
     setSearchParams({ testId: newId });
     const match = tests.find((t) => t.id === numId);
     if (match) setSelectedTestObj(match);
   };
 
+  // When section changes in modal, auto-update marks & negative marks
+  const handleFormSectionChange = (secId) => {
+    setFormSectionId(secId);
+    const sec = sections.find((s) => Number(s.id) === Number(secId));
+    if (sec) {
+      setFormQMarks(Number(sec.marks_per_q || 1.0));
+      setFormQNegative(Number(sec.negative_marks_per_q || 0.0));
+    }
+  };
+
   // Open Create Question Modal
   const openCreateQuestionModal = () => {
     setEditingQuestion(null);
-    setFormQType("single");
-    setFormQDifficulty("Medium");
+    setFormQType("MCQ");
+
+    // Default to first section of test
+    const defaultSec = sections.length > 0 ? sections[0] : null;
+    const defSecId = defaultSec ? defaultSec.id : "";
+    setFormSectionId(defSecId);
+    setFormQMarks(defaultSec ? Number(defaultSec.marks_per_q || 1.0) : 1.0);
+    setFormQNegative(defaultSec ? Number(defaultSec.negative_marks_per_q || 0.0) : 0.0);
+
+    setFormComprehensionId("");
     setFormQNumber(questions.length + 1);
     setFormQText("");
     setFormOptA("");
     setFormOptB("");
     setFormOptC("");
     setFormOptD("");
-    setFormCorrectAnswer("A");
-    setFormMultiCorrectAnswer(["A"]);
+    setFormOptE("");
+    setFormCorrectAnswerMCQ("A");
+    setFormCorrectAnswerMSQ(["A"]);
+    setFormCorrectAnswerInteger("");
+    setFormAnswerRangeMin("");
+    setFormAnswerRangeMax("");
+    setFormCorrectAnswerOneWord("");
     setFormQExplanation("");
-    setFormQMarks(2.0);
-    setFormQNegative(0.5);
     setFormQStatus("Active");
     setShowQuestionModal(true);
   };
@@ -222,156 +389,149 @@ export const TestQuestionBankPage = () => {
   // Open Edit Question Modal
   const openEditQuestionModal = (q) => {
     setEditingQuestion(q);
-    const qType =
-      q.question_type ||
-      (q.option_a === "True" || q.correct_answer === "True" || q.correct_answer === "False"
-        ? "true_false"
-        : String(q.correct_answer).includes(",")
-        ? "multiple"
-        : "single");
-
+    const qType = q.question_type || "MCQ";
     setFormQType(qType);
-    setFormQDifficulty(q.difficulty || "Medium");
+    setFormSectionId(q.section_id || (sections.length > 0 ? sections[0].id : ""));
+    setFormComprehensionId(q.comprehension_id || "");
     setFormQNumber(q.question_number || 1);
     setFormQText(q.question_text || "");
     setFormOptA(q.option_a || "");
     setFormOptB(q.option_b || "");
     setFormOptC(q.option_c || "");
     setFormOptD(q.option_d || "");
+    setFormOptE(q.option_e || "");
 
-    if (qType === "multiple") {
+    if (qType === "MCQ") {
+      setFormCorrectAnswerMCQ(String(q.correct_answer || "A").trim().toUpperCase());
+    } else if (qType === "MSQ") {
       const arr = String(q.correct_answer || "A")
         .split(",")
         .map((s) => s.trim().toUpperCase());
-      setFormMultiCorrectAnswer(arr.length > 0 ? arr : ["A"]);
-      setFormCorrectAnswer(arr[0] || "A");
-    } else if (qType === "true_false") {
-      const isTrue =
-        String(q.correct_answer).toUpperCase() === "TRUE" || q.correct_answer === "A";
-      setFormCorrectAnswer(isTrue ? "True" : "False");
-      setFormOptA("True");
-      setFormOptB("False");
-    } else {
-      setFormCorrectAnswer(String(q.correct_answer || "A").toUpperCase());
-      setFormMultiCorrectAnswer([String(q.correct_answer || "A").toUpperCase()]);
+      setFormCorrectAnswerMSQ(arr.length > 0 ? arr : ["A"]);
+    } else if (qType === "INTEGER") {
+      setFormCorrectAnswerInteger(q.correct_answer !== null ? String(q.correct_answer) : "");
+      setFormAnswerRangeMin(q.answer_range_min !== null ? String(q.answer_range_min) : "");
+      setFormAnswerRangeMax(q.answer_range_max !== null ? String(q.answer_range_max) : "");
+    } else if (qType === "ONE_WORD") {
+      setFormCorrectAnswerOneWord(String(q.correct_answer || ""));
     }
 
     setFormQExplanation(q.explanation || "");
-    setFormQMarks(q.marks || 2.0);
-    setFormQNegative(q.negative_marks || 0.5);
+    setFormQMarks(q.marks !== undefined && q.marks !== null ? Number(q.marks) : 1.0);
+    setFormQNegative(q.negative_marks !== undefined && q.negative_marks !== null ? Number(q.negative_marks) : 0.0);
     setFormQStatus(q.status || "Active");
     setShowQuestionModal(true);
   };
 
-  // Toggle multiple correct answers
-  const toggleMultiAnswer = (key) => {
-    setFormMultiCorrectAnswer((prev) => {
-      if (prev.includes(key)) {
-        return prev.filter((k) => k !== key);
-      } else {
-        return [...prev, key].sort();
-      }
-    });
+  // Toggle MSQ Option Checkbox
+  const toggleMSQOption = (opt) => {
+    setFormCorrectAnswerMSQ((prev) =>
+      prev.includes(opt) ? prev.filter((o) => o !== opt) : [...prev, opt].sort()
+    );
   };
 
-  // Save Question (Create / Update)
-  const handleSaveQuestion = async (e) => {
-    e.preventDefault();
+  // Save / Update Question
+  const handleSaveQuestion = async (e, addAndCopy = false) => {
+    if (e && e.preventDefault) e.preventDefault();
+
     if (!formQText.trim()) {
-      showToast("error", "Question statement cannot be empty");
+      showToast("error", "Question statement is required!");
       return;
     }
 
-    let finalCorrectAnswer = formCorrectAnswer;
-    let optA = formOptA.trim();
-    let optB = formOptB.trim();
-    let optC = formOptC.trim();
-    let optD = formOptD.trim();
+    if (!formSectionId) {
+      showToast("error", "Please select a Section for this question!");
+      return;
+    }
 
-    if (formQType === "multiple") {
-      if (formMultiCorrectAnswer.length === 0) {
-        showToast("error", "Please select at least one correct option key");
+    // Determine correct answer string based on question type
+    let finalCorrectAnswer = "";
+    if (formQType === "MCQ") {
+      finalCorrectAnswer = formCorrectAnswerMCQ;
+    } else if (formQType === "MSQ") {
+      if (formCorrectAnswerMSQ.length === 0) {
+        showToast("error", "Please select at least one correct option for MSQ!");
         return;
       }
-      finalCorrectAnswer = [...formMultiCorrectAnswer].sort().join(",");
-    } else if (formQType === "true_false") {
-      optA = "True";
-      optB = "False";
-      optC = "";
-      optD = "";
-      finalCorrectAnswer = formCorrectAnswer === "True" ? "True" : "False";
+      finalCorrectAnswer = formCorrectAnswerMSQ.join(",");
+    } else if (formQType === "INTEGER") {
+      finalCorrectAnswer = formCorrectAnswerInteger.trim();
+      if (!finalCorrectAnswer && !formAnswerRangeMin) {
+        showToast("error", "Please enter the numeric answer or acceptable range!");
+        return;
+      }
+      if (!finalCorrectAnswer && formAnswerRangeMin) {
+        finalCorrectAnswer = formAnswerRangeMin;
+      }
+    } else if (formQType === "ONE_WORD") {
+      finalCorrectAnswer = formCorrectAnswerOneWord.trim();
+      if (!finalCorrectAnswer) {
+        showToast("error", "Please enter the one word / short answer!");
+        return;
+      }
     }
+
+    const payload = {
+      test_id: activeTestId,
+      section_id: Number(formSectionId),
+      comprehension_id: formComprehensionId ? Number(formComprehensionId) : null,
+      question_number: Number(formQNumber) || 1,
+      question_type: formQType,
+      question_text: formQText.trim(),
+      option_a: formQType === "MCQ" || formQType === "MSQ" ? formOptA.trim() : null,
+      option_b: formQType === "MCQ" || formQType === "MSQ" ? formOptB.trim() : null,
+      option_c: formQType === "MCQ" || formQType === "MSQ" ? formOptC.trim() : null,
+      option_d: formQType === "MCQ" || formQType === "MSQ" ? formOptD.trim() : null,
+      option_e: formQType === "MCQ" || formQType === "MSQ" ? formOptE.trim() : null,
+      correct_answer: finalCorrectAnswer,
+      answer_range_min: formQType === "INTEGER" && formAnswerRangeMin !== "" ? Number(formAnswerRangeMin) : null,
+      answer_range_max: formQType === "INTEGER" && formAnswerRangeMax !== "" ? Number(formAnswerRangeMax) : null,
+      explanation: formQExplanation.trim() || null,
+      marks: Number(formQMarks) || 1.0,
+      negative_marks: Number(formQNegative) || 0.0,
+      status: formQStatus,
+    };
 
     setSubmitting(true);
     try {
-      const payload = {
-        test_id: activeTestId,
-        question_number: Number(formQNumber) || 1,
-        question_text: formQText.trim(),
-        option_a: optA,
-        option_b: optB,
-        option_c: optC,
-        option_d: optD,
-        correct_answer: finalCorrectAnswer,
-        explanation: formQExplanation.trim(),
-        marks: Number(formQMarks) || 2.0,
-        negative_marks: Number(formQNegative) || 0,
-        status: formQStatus,
-        question_type: formQType,
-        difficulty: formQDifficulty,
-      };
-
       if (editingQuestion) {
         await lmsAPI.updateTestQuestion(editingQuestion.id, payload);
-        showSuccess(`Question #${editingQuestion.id} updated successfully!`);
+        showToast("success", `Question #${editingQuestion.id} updated successfully!`);
+        setShowQuestionModal(false);
       } else {
         await lmsAPI.createTestQuestion(activeTestId, payload);
-        showSuccess("New question added to this test series!");
+        showToast("success", "New question added to Question Bank!");
+
+        if (addAndCopy) {
+          // Keep modal open, increment question number, clear text
+          setFormQNumber((prev) => Number(prev) + 1);
+          setFormQText("");
+          setFormOptA("");
+          setFormOptB("");
+          setFormOptC("");
+          setFormOptD("");
+          setFormOptE("");
+          setFormQExplanation("");
+          setFormCorrectAnswerInteger("");
+          setFormCorrectAnswerOneWord("");
+          // Keep section & question type intact for fast batch creation!
+        } else {
+          setShowQuestionModal(false);
+        }
       }
-      setShowQuestionModal(false);
-      await fetchQuestions();
+      await fetchQuestionsData();
     } catch (err) {
       console.error("Save question error:", err);
-      showError("Failed to save question");
+      showToast("error", err.response?.data?.message || "Failed to save question");
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  // Reorder Questions (Move Up / Move Down)
-  const handleMoveQuestion = async (index, direction) => {
-    const targetIndex = direction === "up" ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= questions.length) return;
-
-    const newQuestions = [...questions];
-    const temp = newQuestions[index];
-    newQuestions[index] = newQuestions[targetIndex];
-    newQuestions[targetIndex] = temp;
-
-    // Sequential question numbers
-    const updatedWithNumbers = newQuestions.map((q, idx) => ({
-      ...q,
-      question_number: idx + 1.0,
-    }));
-
-    // Optimistic UI update
-    setQuestions(updatedWithNumbers);
-
-    try {
-      const orderedIds = updatedWithNumbers.map((q) => q.id);
-      await lmsAPI.reorderTestQuestions(activeTestId, { ordered_ids: orderedIds });
-      showToast("success", "Question order updated successfully!");
-    } catch (err) {
-      console.error("Reorder error:", err);
-      showToast("error", "Failed to persist new order on server");
-      fetchQuestions();
     }
   };
 
   // Delete Question
   const handleDeleteQuestion = async (q) => {
     const confirmed = await showConfirm(
-      `Permanently delete question #${q.id}? This cannot be undone.`,
+      `Delete Question #${q.question_number || q.id} from this test?`,
       {
         title: "Delete Question",
         confirmButtonText: "Yes, Delete",
@@ -382,11 +542,11 @@ export const TestQuestionBankPage = () => {
 
     try {
       await lmsAPI.deleteTestQuestion(q.id);
-      showSuccess(`Deleted question #${q.id}`);
-      await fetchQuestions();
+      showToast("success", `Question #${q.id} deleted successfully.`);
+      await fetchQuestionsData();
     } catch (err) {
       console.error("Delete question error:", err);
-      showError("Failed to delete question");
+      showToast("error", "Failed to delete question");
     }
   };
 
@@ -398,13 +558,11 @@ export const TestQuestionBankPage = () => {
       setQuestions((prev) =>
         prev.map((item) => (item.id === q.id ? { ...item, status: nextStatus } : item))
       );
-      showToast("success", `Question #${q.id} marked as ${nextStatus}`);
+      showToast("success", `Question #${q.id} is now ${nextStatus}`);
       setQbStats((prev) => ({
         ...prev,
-        activeQuestions:
-          nextStatus === "Active" ? prev.activeQuestions + 1 : Math.max(0, prev.activeQuestions - 1),
-        inactiveQuestions:
-          nextStatus === "Inactive" ? prev.inactiveQuestions + 1 : Math.max(0, prev.inactiveQuestions - 1),
+        activeQuestions: nextStatus === "Active" ? prev.activeQuestions + 1 : Math.max(0, prev.activeQuestions - 1),
+        inactiveQuestions: nextStatus === "Inactive" ? prev.inactiveQuestions + 1 : Math.max(0, prev.inactiveQuestions - 1),
       }));
     } catch (err) {
       console.error("Toggle question status error:", err);
@@ -412,16 +570,69 @@ export const TestQuestionBankPage = () => {
     }
   };
 
-  // Fetch available questions from Question Bank
+  // Select / Deselect All Questions
+  const handleSelectAll = () => {
+    if (selectedQuestionIds.length === questions.length) {
+      setSelectedQuestionIds([]);
+    } else {
+      setSelectedQuestionIds(questions.map((q) => q.id));
+    }
+  };
+
+  const handleToggleSelectQuestion = (id) => {
+    setSelectedQuestionIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
+  // Add Comprehension
+  const handleAddComprehension = async (e) => {
+    e.preventDefault();
+    if (!newCompTitle.trim() || !newCompPassage.trim()) {
+      showToast("error", "Title and passage text are required");
+      return;
+    }
+    setSavingComp(true);
+    try {
+      const res = await lmsAPI.createTestComprehension(activeTestId, {
+        title: newCompTitle.trim(),
+        passage_text: newCompPassage.trim(),
+      });
+      if (res.data?.success) {
+        showToast("success", "Comprehension passage added!");
+        setNewCompTitle("");
+        setNewCompPassage("");
+        await fetchQuestionsData();
+      }
+    } catch (err) {
+      console.error("Add comprehension error:", err);
+      showToast("error", "Failed to add comprehension");
+    } finally {
+      setSavingComp(false);
+    }
+  };
+
+  // Delete Comprehension
+  const handleDeleteComprehension = async (compId) => {
+    try {
+      await lmsAPI.deleteTestComprehension(compId);
+      showToast("success", "Comprehension passage removed");
+      await fetchQuestionsData();
+    } catch (err) {
+      console.error("Delete comprehension error:", err);
+      showToast("error", "Failed to delete comprehension");
+    }
+  };
+
+  // Fetch Available Questions for Import Modal
   const fetchBankQuestions = useCallback(async () => {
-    if (!showBankModal) return;
+    if (!showImportModal) return;
     setBankLoading(true);
     try {
       const res = await lmsAPI.getAvailableQuestionBank({
         current_test_id: activeTestId,
         search: debouncedBankSearch,
         question_type: bankTypeFilter,
-        difficulty: bankDiffFilter,
       });
       if (res.data?.success && Array.isArray(res.data.questions)) {
         setBankQuestions(res.data.questions);
@@ -432,118 +643,92 @@ export const TestQuestionBankPage = () => {
     } finally {
       setBankLoading(false);
     }
-  }, [showBankModal, activeTestId, debouncedBankSearch, bankTypeFilter, bankDiffFilter]);
+  }, [showImportModal, activeTestId, debouncedBankSearch, bankTypeFilter]);
 
   useEffect(() => {
-    if (showBankModal) {
+    if (showImportModal) {
       fetchBankQuestions();
+      if (sections.length > 0 && !importTargetSectionId) {
+        setImportTargetSectionId(sections[0].id);
+      }
     }
-  }, [showBankModal, fetchBankQuestions]);
+  }, [showImportModal, fetchBankQuestions, sections, importTargetSectionId]);
 
-  // Handle select / deselect in Bank Modal
-  const handleToggleBankSelect = (id) => {
-    setSelectedBankIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
-  };
-
-  const handleSelectAllBank = () => {
-    const selectable = bankQuestions
-      .filter((q) => !q.already_in_test && (!activeTestId || Number(q.test_id) !== Number(activeTestId)))
-      .map((q) => q.id);
-    if (selectedBankIds.length === selectable.length) {
-      setSelectedBankIds([]);
-    } else {
-      setSelectedBankIds(selectable);
-    }
-  };
-
-  // Import Selected Questions into Test
-  const handleImportFromBank = async () => {
+  // Execute Import
+  const handleExecuteImport = async () => {
     if (selectedBankIds.length === 0) {
-      showToast("info", "Please select at least one question to import.");
+      showToast("error", "Please select at least one question to import!");
+      return;
+    }
+    if (!importTargetSectionId) {
+      showToast("error", "Please select a target section!");
       return;
     }
     setImporting(true);
     try {
       const res = await lmsAPI.importTestQuestions(activeTestId, {
         question_ids: selectedBankIds,
+        target_section_id: Number(importTargetSectionId),
       });
       if (res.data?.success) {
-        showSuccess(res.data.message || `Successfully added ${res.data.count} question(s)!`);
-        setShowBankModal(false);
+        showToast("success", res.data.message || `Imported ${selectedBankIds.length} questions!`);
+        setShowImportModal(false);
         setSelectedBankIds([]);
-        await fetchQuestions();
-      } else {
-        showToast("error", res.data?.message || "Failed to import questions");
+        await fetchQuestionsData();
       }
     } catch (err) {
       console.error("Import questions error:", err);
-      showToast("error", err.response?.data?.message || "Error importing questions");
+      showToast("error", err.response?.data?.message || "Failed to import questions");
     } finally {
       setImporting(false);
     }
   };
 
-  // Header Actions
-  const headerActions = (
-    <div className="cv-header-actions" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-      <button
-        type="button"
-        className="cv-btn-secondary"
-        onClick={() => {
-          setSelectedBankIds([]);
-          setShowBankModal(true);
-        }}
-        title="Browse and select questions from existing Question Bank"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "6px",
-          background: "#f8fafc",
-          border: "1.5px solid #cbd5e1",
-          color: "#334155",
-          fontWeight: 600,
-          borderRadius: "10px",
-          padding: "8px 14px",
-        }}
-      >
-        <Layers size={15} style={{ color: "#6366f1" }} />
-        <span>Select from Question Bank</span>
-      </button>
+  // Export questions to CSV
+  const handleExportCSV = () => {
+    if (questions.length === 0) {
+      showToast("error", "No questions to export");
+      return;
+    }
+    const headers = ["SN", "Type", "Section", "Question", "Option A", "Option B", "Option C", "Option D", "Option E", "Correct Answer", "Marks", "Status"];
+    const rows = questions.map((q, idx) => [
+      idx + 1,
+      q.question_type,
+      `"${(q.section_name || "").replace(/"/g, '""')}"`,
+      `"${(q.question_text || "").replace(/<[^>]+>/g, "").replace(/"/g, '""')}"`,
+      `"${(q.option_a || "").replace(/"/g, '""')}"`,
+      `"${(q.option_b || "").replace(/"/g, '""')}"`,
+      `"${(q.option_c || "").replace(/"/g, '""')}"`,
+      `"${(q.option_d || "").replace(/"/g, '""')}"`,
+      `"${(q.option_e || "").replace(/"/g, '""')}"`,
+      `"${(q.correct_answer || "").replace(/"/g, '""')}"`,
+      q.marks || 1.0,
+      q.status || "Active",
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `QuestionBank_${selectedTestObj?.test_name || "Test"}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast("success", "Exported CSV successfully!");
+  };
 
-      <button
-        type="button"
-        className="cv-btn-primary"
-        onClick={openCreateQuestionModal}
-        title="Add new question to this test series"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "6px",
-          background: "#3b82f6",
-          color: "#ffffff",
-          fontWeight: 600,
-          borderRadius: "10px",
-          padding: "8px 16px",
-          border: "none",
-        }}
-      >
-        <Plus size={16} strokeWidth={2.5} />
-        <span>+ Add New Question</span>
-      </button>
-    </div>
-  );
+  // Print Question Bank
+  const handlePrint = () => {
+    window.print();
+  };
 
   return (
     <AdminLayout
-      title="Test Series Question Bank"
+      title="Question Bank"
       pageName="Question Bank"
       icon={<FileQuestion size={24} className="lead-page-title-icon" />}
-      subtitle="Manage, edit, reorder, and import mock exam questions for this test series."
-      actions={headerActions}
+      subtitle="Manage, configure, and curate mock questions with 4 question forms (MCQ, MSQ, NAT, One Word)."
     >
-      <div className="cv-modern-container">
+      <div className="cv-modern-container" style={{ padding: "16px 24px" }}>
         {/* Toast Notification */}
         {toast && (
           <div className={`cv-toast cv-toast-${toast.type}`}>
@@ -559,1377 +744,1963 @@ export const TestQuestionBankPage = () => {
           </div>
         )}
 
-        {/* Subnav & Test Switcher Bar */}
-        <div className="ts-subnav-bar">
-          <div className="ts-subnav-left">
+        {/* 1. TOP UTILITY BAR (Matching Screenshot 1 Breadcrumbs & Export Links) */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            padding: "8px 0 14px 0",
+            borderBottom: "1px solid #e2e8f0",
+            marginBottom: "16px",
+            fontSize: "13px",
+          }}
+        >
+          {/* Left: Breadcrumbs navigation back to Test Series */}
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <button
               type="button"
-              className="cv-btn-secondary"
-              style={{ padding: "4px 10px", fontSize: "12px", height: "30px", borderRadius: "8px" }}
               onClick={() => navigate("/test-series")}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "#1e293b",
+                fontWeight: 600,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "4px 8px",
+                borderRadius: "6px",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = "#0284c7")}
+              onMouseLeave={(e) => (e.currentTarget.style.color = "#1e293b")}
             >
-              <ChevronLeft size={14} /> Back to Test Series
+              <ChevronLeft size={16} /> Test Series Management &gt;
             </button>
-            <span className="cv-meta-separator">/</span>
-            <span
-              className="ts-subnav-title"
-              title={selectedTestObj?.title || "Question Bank"}
-            >
-              {selectedTestObj?.title || "Question Bank"}
+            <span style={{ color: "#64748b", fontWeight: 500 }}>
+              {selectedTestObj?.test_name || "Question Bank"}
             </span>
-            <span className="ts-qb-qid" title="Selected Test ID">
-              TEST ID: #{activeTestId}
-            </span>
-            {selectedTestObj?.subject_name && (
-              <span className="ts-subject-pill">
-                <BookOpen size={11} /> {selectedTestObj.subject_name}
+            {selectedTestObj?.course_name && (
+              <span
+                style={{
+                  background: "#eff6ff",
+                  color: "#1d4ed8",
+                  padding: "2px 8px",
+                  borderRadius: "12px",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                }}
+              >
+                {selectedTestObj.course_name}
               </span>
             )}
           </div>
 
-          <div className="ts-test-select-wrap">
-            <label style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>
-              Switch Test:
-            </label>
-            <select
-              className="ts-test-selector"
-              value={activeTestId || ""}
-              onChange={(e) => handleSwitchTest(e.target.value)}
-              style={{ borderRadius: "8px" }}
-            >
-              {tests.map((t) => (
-                <option key={t.id} value={t.id}>
-                  #{t.id} - {t.title} ({t.subject_name || "General"})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* 4 KPI Summary Cards for Question Bank */}
-        <div className="cv-kpi-grid">
-          {/* Card 1: Total Question */}
-          <div
-            className={`cv-kpi-card cv-card-blue ${statusFilter === "all" ? "cv-card-selected" : ""}`}
-            onClick={() => setStatusFilter("all")}
-            role="button"
-            tabIndex={0}
-            title="Click to view all questions"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">TOTAL QUESTIONS</span>
-              <span className="cv-kpi-chip cv-chip-blue">All Questions</span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value">{qbStats.totalQuestions}</div>
-              <div className="cv-kpi-icon-box cv-box-blue">
-                <FileQuestion size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Active Question */}
-          <div
-            className={`cv-kpi-card cv-card-green ${statusFilter === "Active" ? "cv-card-selected-green" : ""}`}
-            onClick={() => setStatusFilter((prev) => (prev === "Active" ? "all" : "Active"))}
-            role="button"
-            tabIndex={0}
-            title="Filter active questions"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">ACTIVE QUESTIONS</span>
-              <span className="cv-kpi-chip cv-chip-green">Live in Test</span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-green">{qbStats.activeQuestions}</div>
-              <div className="cv-kpi-icon-box cv-box-green">
-                <CheckCircle2 size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Inactive Question */}
-          <div
-            className={`cv-kpi-card cv-card-purple ${statusFilter === "Inactive" ? "cv-card-selected-purple" : ""}`}
-            onClick={() => setStatusFilter((prev) => (prev === "Inactive" ? "all" : "Inactive"))}
-            role="button"
-            tabIndex={0}
-            title="Filter inactive questions"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">INACTIVE QUESTIONS</span>
-              <span className="cv-kpi-chip cv-chip-purple">Draft / Review</span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-purple">{qbStats.inactiveQuestions}</div>
-              <div className="cv-kpi-icon-box cv-box-purple">
-                <AlertCircle size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 4: Archive Question */}
-          <div
-            className={`cv-kpi-card cv-card-red ${statusFilter === "Archive" ? "cv-card-selected-red" : ""}`}
-            onClick={() => setStatusFilter((prev) => (prev === "Archive" ? "all" : "Archive"))}
-            role="button"
-            tabIndex={0}
-            title="Filter archive questions"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">ARCHIVE QUESTIONS</span>
-              <span className="cv-kpi-chip cv-chip-red">Past Papers</span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-red">{qbStats.archiveQuestions}</div>
-              <div className="cv-kpi-icon-box cv-box-red">
-                <Layers size={20} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Question Bank Action & Search Toolbar */}
-        <div className="cv-toolbar-card" style={{ marginBottom: "14px" }}>
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+          {/* Right: Export & Comprehensions Links */}
+          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
             <button
               type="button"
-              className="cv-btn-primary"
-              onClick={openCreateQuestionModal}
-              title="Add new question"
+              onClick={handleExportCSV}
+              style={utilityLinkBtnStyle}
+              title="Export as Excel / CSV"
+            >
+              <FileSpreadsheet size={14} style={{ color: "#16a34a" }} /> XLS
+            </button>
+            <span style={{ color: "#cbd5e1" }}>&gt;</span>
+            <button
+              type="button"
+              onClick={handlePrint}
+              style={utilityLinkBtnStyle}
+              title="Export / Print as Document"
+            >
+              <FileText size={14} style={{ color: "#2563eb" }} /> WORD
+            </button>
+            <span style={{ color: "#cbd5e1" }}>&gt;</span>
+            <button
+              type="button"
+              onClick={handlePrint}
+              style={utilityLinkBtnStyle}
+              title="Print to PDF"
+            >
+              <Printer size={14} style={{ color: "#dc2626" }} /> PDF
+            </button>
+            <span style={{ color: "#cbd5e1" }}>&gt;</span>
+            <button
+              type="button"
+              onClick={() => setShowComprehensionModal(true)}
               style={{
-                borderRadius: "10px",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
+                ...utilityLinkBtnStyle,
+                color: "#2563eb",
+                fontWeight: 700,
               }}
+              title="Manage Reading Comprehension Passages"
             >
-              <Plus size={15} />
-              <span>+ ADD NEW QUESTION</span>
+              + COMPREHENSIONS {comprehensions.length > 0 && `(${comprehensions.length})`}
             </button>
-            <button
-              type="button"
-              className="cv-btn-secondary"
-              onClick={() => {
-                setSelectedBankIds([]);
-                setShowBankModal(true);
-              }}
-              title="Select questions from existing Question Bank"
-              style={{
-                borderRadius: "10px",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                background: "#f0fdf4",
-                borderColor: "#bbf7d0",
-                color: "#15803d",
-                fontWeight: 600,
-              }}
-            >
-              <Layers size={15} />
-              <span>SELECT FROM QUESTION BANK</span>
-            </button>
-            <button
-              type="button"
-              className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
-              onClick={() => fetchQuestions(true)}
-              title="Refresh questions"
-              style={{ borderRadius: "8px", height: "36px", width: "36px" }}
-            >
-              <RotateCw size={15} />
-            </button>
-          </div>
-
-          <div className="cv-search-container" style={{ maxWidth: "340px", marginLeft: "auto" }}>
-            <Search size={15} className="cv-search-magnifier" />
-            <input
-              type="text"
-              className="cv-search-control"
-              placeholder="Search questions or explanations..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ borderRadius: "10px" }}
-            />
-            {search && (
-              <button type="button" className="cv-search-clear" onClick={() => setSearch("")}>
-                <X size={13} />
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Record Count Indicator */}
+        {/* 2. MAIN ACTION HEADER (Matching Screenshot 1: QUESTION BANK | Selector | + ADD NEW QUESTION | + IMPORT QUESTION | Search) */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            marginBottom: "12px",
-            padding: "0 4px",
+            flexWrap: "wrap",
+            gap: "12px",
+            background: "#ffffff",
+            padding: "14px 18px",
+            borderRadius: "10px",
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+            marginBottom: "16px",
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              fontSize: "13px",
-              fontWeight: 700,
-              color: "#334155",
-            }}
-          >
-            <span className="ts-qb-dot-active" />
-            <span>Total Questions in Test = {questions.length}</span>
+          {/* Left Title & Test Selector */}
+          <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: "17px",
+                fontWeight: 700,
+                color: "#0f172a",
+                letterSpacing: "0.5px",
+                textTransform: "uppercase",
+              }}
+            >
+              QUESTION BANK
+            </h2>
+
+            {/* Test Selector Dropdown */}
+            <div style={{ position: "relative" }}>
+              <select
+                value={activeTestId || ""}
+                onChange={(e) => handleSwitchTest(e.target.value)}
+                style={{
+                  padding: "7px 32px 7px 12px",
+                  borderRadius: "6px",
+                  border: "1.5px solid #cbd5e1",
+                  background: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  color: "#1e293b",
+                  cursor: "pointer",
+                  minWidth: "220px",
+                  appearance: "none",
+                }}
+              >
+                {tests.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.test_name} ({t.course_name || "General"})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={14}
+                style={{
+                  position: "absolute",
+                  right: "10px",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  pointerEvents: "none",
+                  color: "#64748b",
+                }}
+              />
+            </div>
+
+            {/* + ADD NEW QUESTION BUTTON (Green) */}
+            <button
+              type="button"
+              onClick={openCreateQuestionModal}
+              style={{
+                background: "#16a34a",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: "6px",
+                padding: "8px 16px",
+                fontSize: "12px",
+                fontWeight: 700,
+                letterSpacing: "0.4px",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                boxShadow: "0 1px 2px rgba(22, 163, 74, 0.2)",
+                transition: "all 0.15s ease",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "#15803d")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = "#16a34a")}
+            >
+              <Plus size={15} strokeWidth={2.5} /> ADD NEW QUESTION
+            </button>
+
+            {/* + IMPORT QUESTION BUTTON (Green) */}
+            <button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              style={{
+                background: "#16a34a",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: "6px",
+                padding: "8px 16px",
+                fontSize: "12px",
+                fontWeight: 700,
+                letterSpacing: "0.4px",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                boxShadow: "0 1px 2px rgba(22, 163, 74, 0.2)",
+                transition: "all 0.15s ease",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "#15803d")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = "#16a34a")}
+            >
+              <Plus size={15} strokeWidth={2.5} /> IMPORT QUESTION
+            </button>
+          </div>
+
+          {/* Right Search Input */}
+          <div style={{ position: "relative", minWidth: "220px" }}>
+            <input
+              type="text"
+              placeholder="Search..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "7px 32px 7px 12px",
+                borderRadius: "6px",
+                border: "1.5px solid #cbd5e1",
+                fontSize: "13px",
+                outline: "none",
+                boxSizing: "border-box",
+              }}
+            />
+            <Search
+              size={14}
+              style={{
+                position: "absolute",
+                right: "10px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                color: "#94a3b8",
+              }}
+            />
           </div>
         </div>
 
-        {/* Question Cards List */}
-        {loading ? (
-          <div className="cv-table-card" style={{ padding: "40px", textAlign: "center" }}>
-            <div className="cv-skeleton-loader">
-              <div className="cv-skeleton-row" style={{ height: "60px", marginBottom: "12px" }} />
-              <div className="cv-skeleton-row" style={{ height: "60px", marginBottom: "12px" }} />
-              <div className="cv-skeleton-row" style={{ height: "60px" }} />
-            </div>
+        {/* 3. SECTION & TYPE FILTER BAR (Matching Screenshot 1: Select Section | Search Button) */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            background: "#ffffff",
+            padding: "12px 18px",
+            borderRadius: "8px",
+            border: "1px solid #e2e8f0",
+            marginBottom: "16px",
+            flexWrap: "wrap",
+          }}
+        >
+          {/* Select Section Dropdown */}
+          <div style={{ position: "relative", minWidth: "180px" }}>
+            <select
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "7px 30px 7px 12px",
+                borderRadius: "6px",
+                border: "1px solid #cbd5e1",
+                fontSize: "13px",
+                background: "#ffffff",
+                cursor: "pointer",
+                appearance: "none",
+                fontWeight: 500,
+              }}
+            >
+              <option value="all">Select Section (All)</option>
+              {sections.map((sec) => (
+                <option key={sec.id} value={sec.id}>
+                  {sec.section_name} ({sec.marks_per_q} Marks)
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={13}
+              style={{
+                position: "absolute",
+                right: "10px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                pointerEvents: "none",
+                color: "#64748b",
+              }}
+            />
           </div>
-        ) : questions.length === 0 ? (
-          <div
-            className="cv-table-card"
-            style={{ padding: "48px 24px", textAlign: "center", borderRadius: "16px" }}
+
+          {/* Select Question Type Dropdown */}
+          <div style={{ position: "relative", minWidth: "160px" }}>
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "7px 30px 7px 12px",
+                borderRadius: "6px",
+                border: "1px solid #cbd5e1",
+                fontSize: "13px",
+                background: "#ffffff",
+                cursor: "pointer",
+                appearance: "none",
+                fontWeight: 500,
+              }}
+            >
+              <option value="all">All Forms / Types</option>
+              <option value="MCQ">MCQ (Single Choice)</option>
+              <option value="MSQ">MSQ (Multiple Select)</option>
+              <option value="INTEGER">Integer / NAT</option>
+              <option value="ONE_WORD">One Word</option>
+            </select>
+            <ChevronDown
+              size={13}
+              style={{
+                position: "absolute",
+                right: "10px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                pointerEvents: "none",
+                color: "#64748b",
+              }}
+            />
+          </div>
+
+          {/* Status Dropdown */}
+          <div style={{ position: "relative", minWidth: "140px" }}>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "7px 30px 7px 12px",
+                borderRadius: "6px",
+                border: "1px solid #cbd5e1",
+                fontSize: "13px",
+                background: "#ffffff",
+                cursor: "pointer",
+                appearance: "none",
+                fontWeight: 500,
+              }}
+            >
+              <option value="all">All Status</option>
+              <option value="Active">Active Only</option>
+              <option value="Inactive">Inactive Only</option>
+            </select>
+            <ChevronDown
+              size={13}
+              style={{
+                position: "absolute",
+                right: "10px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                pointerEvents: "none",
+                color: "#64748b",
+              }}
+            />
+          </div>
+
+          {/* Search Action Button */}
+          <button
+            type="button"
+            onClick={() => fetchQuestionsData(true)}
+            style={{
+              background: "#0284c7",
+              color: "#ffffff",
+              border: "none",
+              borderRadius: "6px",
+              padding: "7px 16px",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+            }}
           >
-            <div className="cv-empty-icon-wrapper" style={{ margin: "0 auto 12px auto" }}>
-              <FileQuestion size={40} className="cv-empty-icon" style={{ color: "#94a3b8" }} />
-            </div>
-            <h4 style={{ fontSize: "16px", fontWeight: 700, color: "#1e293b", marginBottom: "6px" }}>
-              No questions added yet.
-            </h4>
-            <p style={{ fontSize: "13px", color: "#64748b", maxWidth: "460px", margin: "0 auto 20px auto" }}>
-              Add Questions or Select from Question Bank.
-            </p>
-            <div style={{ display: "inline-flex", gap: "12px", justifyContent: "center" }}>
-              <button
-                type="button"
-                className="cv-btn-primary"
-                onClick={openCreateQuestionModal}
-                style={{ borderRadius: "10px", padding: "10px 20px" }}
-              >
-                <Plus size={15} />
-                <span>+ Add First Question</span>
-              </button>
-              <button
-                type="button"
-                className="cv-btn-secondary"
-                onClick={() => {
-                  setSelectedBankIds([]);
-                  setShowBankModal(true);
-                }}
+            <Search size={14} /> Search
+          </button>
+
+          {/* Reset Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setSectionFilter("all");
+              setTypeFilter("all");
+              setStatusFilter("all");
+            }}
+            style={{
+              background: "#f1f5f9",
+              color: "#475569",
+              border: "1px solid #cbd5e1",
+              borderRadius: "6px",
+              padding: "7px 12px",
+              fontSize: "13px",
+              fontWeight: 500,
+              cursor: "pointer",
+            }}
+          >
+            Reset
+          </button>
+        </div>
+
+        {/* 4. LIST META BAR: Red/Green Indicator Dots & Record Count */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            padding: "8px 4px",
+            fontSize: "13px",
+            color: "#64748b",
+            fontWeight: 500,
+          }}
+        >
+          {/* Status Dots */}
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <span
+              style={{ display: "inline-flex", alignItems: "center", gap: "5px", cursor: "pointer" }}
+              onClick={() => setStatusFilter("Inactive")}
+              title="Filter Inactive"
+            >
+              <span
                 style={{
-                  borderRadius: "10px",
-                  padding: "10px 20px",
-                  background: "#f0fdf4",
-                  borderColor: "#bbf7d0",
-                  color: "#15803d",
-                  fontWeight: 600,
+                  display: "inline-block",
+                  width: "10px",
+                  height: "10px",
+                  borderRadius: "50%",
+                  background: "#ef4444",
+                }}
+              />
+              <span style={{ fontSize: "12px", color: "#475569" }}>
+                Inactive ({qbStats.inactiveQuestions})
+              </span>
+            </span>
+            <span
+              style={{ display: "inline-flex", alignItems: "center", gap: "5px", cursor: "pointer" }}
+              onClick={() => setStatusFilter("Active")}
+              title="Filter Active"
+            >
+              <span
+                style={{
+                  display: "inline-block",
+                  width: "10px",
+                  height: "10px",
+                  borderRadius: "50%",
+                  background: "#22c55e",
+                }}
+              />
+              <span style={{ fontSize: "12px", color: "#475569" }}>
+                Active ({qbStats.activeQuestions})
+              </span>
+            </span>
+
+            {/* Question Type Counters */}
+            <span style={{ marginLeft: "12px", fontSize: "12px", color: "#94a3b8" }}>
+              MCQ: <strong style={{ color: "#334155" }}>{qbStats.mcqCount}</strong> | MSQ:{" "}
+              <strong style={{ color: "#334155" }}>{qbStats.msqCount}</strong> | NAT:{" "}
+              <strong style={{ color: "#334155" }}>{qbStats.intCount}</strong> | One Word:{" "}
+              <strong style={{ color: "#334155" }}>{qbStats.oneWordCount}</strong>
+            </span>
+          </div>
+
+          {/* Record Count */}
+          <div style={{ fontWeight: 600, color: "#334155" }}>
+            Record = {questions.length}
+          </div>
+        </div>
+
+        {/* 5. QUESTION LIST TABLE (Matching Screenshot 1 Exact Table Structure) */}
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: "8px",
+            border: "1px solid #e2e8f0",
+            overflow: "hidden",
+            boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+            marginBottom: "32px",
+          }}
+        >
+          <table
+            style={{
+              width: "100%",
+              borderCollapse: "collapse",
+              textAlign: "left",
+              fontSize: "13px",
+            }}
+          >
+            <thead>
+              <tr
+                style={{
+                  background: "#f8fafc",
+                  borderBottom: "1.5px solid #cbd5e1",
+                  color: "#334155",
+                  fontWeight: 700,
+                  fontSize: "12px",
+                  letterSpacing: "0.5px",
                 }}
               >
-                <Layers size={15} />
-                <span>Select from Question Bank</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="ts-qb-list" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            {questions.map((q, idx) => {
-              const qType =
-                q.question_type ||
-                (q.option_a === "True" || q.correct_answer === "True" || q.correct_answer === "False"
-                  ? "true_false"
-                  : String(q.correct_answer).includes(",")
-                  ? "multiple"
-                  : "single");
-
-              const isMulti = qType === "multiple";
-              const isTF = qType === "true_false";
-              const correctAnswers = isMulti
-                ? String(q.correct_answer || "").split(",").map((s) => s.trim().toUpperCase())
-                : [String(q.correct_answer || "").trim()];
-
-              return (
-                <div
-                  className="ts-qb-card"
-                  key={q.id}
-                  style={{
-                    borderRadius: "14px",
-                    border: "1px solid #e2e8f0",
-                    background: "#ffffff",
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-                  }}
-                >
-                  <div className="ts-qb-top-row" style={{ alignItems: "center" }}>
-                    <div className="ts-qb-meta-left" style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                      <span
-                        className="ts-qb-qid"
-                        style={{ fontWeight: 700 }}
-                        title={`Database Record ID: #${q.id} (Primary Key)`}
-                      >
-                        SN {q.serial_number || idx + 1}
-                      </span>
-                      <span
-                        className={q.status === "Active" ? "ts-qb-dot-active" : "ts-qb-dot-inactive"}
-                        title={`Status: ${q.status}. Click to toggle.`}
-                        onClick={() => handleToggleQuestionStatus(q)}
-                        style={{ cursor: "pointer" }}
-                      />
-
-                      {/* Type Badge */}
-                      <span
+                <th style={{ width: "90px", padding: "12px 14px", textAlign: "center" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}>
+                    <input
+                      type="checkbox"
+                      checked={questions.length > 0 && selectedQuestionIds.length === questions.length}
+                      onChange={handleSelectAll}
+                      style={{ cursor: "pointer" }}
+                      title="Select All"
+                    />
+                    <span>SN</span>
+                  </div>
+                </th>
+                <th style={{ padding: "12px 16px" }}>QUESTION DETAILS</th>
+                <th style={{ width: "100px", padding: "12px 16px", textAlign: "center" }}>QN</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={3} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                    <RotateCw size={24} className="spin-icon" style={{ marginBottom: "8px" }} />
+                    <div>Loading questions for this test series...</div>
+                  </td>
+                </tr>
+              ) : questions.length === 0 ? (
+                <tr>
+                  <td colSpan={3} style={{ textAlign: "center", padding: "50px 20px" }}>
+                    <FileQuestion size={44} style={{ color: "#94a3b8", marginBottom: "12px" }} />
+                    <div style={{ fontSize: "16px", fontWeight: 600, color: "#1e293b", marginBottom: "4px" }}>
+                      No questions found in this Question Bank
+                    </div>
+                    <div style={{ fontSize: "13px", color: "#64748b", marginBottom: "16px" }}>
+                      Get started by adding questions or importing from the central question repository.
+                    </div>
+                    <div style={{ display: "inline-flex", gap: "10px" }}>
+                      <button
+                        type="button"
+                        onClick={openCreateQuestionModal}
                         style={{
-                          fontSize: "11px",
-                          fontWeight: 700,
-                          padding: "2px 8px",
+                          background: "#16a34a",
+                          color: "#fff",
+                          border: "none",
+                          padding: "8px 16px",
                           borderRadius: "6px",
-                          background: isTF ? "#fef3c7" : isMulti ? "#ede9fe" : "#e0f2fe",
-                          color: isTF ? "#b45309" : isMulti ? "#6d28d9" : "#0369a1",
-                        }}
-                      >
-                        {isTF ? "True / False" : isMulti ? "Multiple Choice MCQ" : "Single Choice MCQ"}
-                      </span>
-
-                      {/* Difficulty Badge */}
-                      <span
-                        style={{
-                          fontSize: "11px",
                           fontWeight: 600,
-                          padding: "2px 8px",
-                          borderRadius: "6px",
-                          background:
-                            q.difficulty === "Easy"
-                              ? "#ecfdf5"
-                              : q.difficulty === "Hard"
-                              ? "#fee2e2"
-                              : "#f1f5f9",
-                          color:
-                            q.difficulty === "Easy"
-                              ? "#047857"
-                              : q.difficulty === "Hard"
-                              ? "#b91c1c"
-                              : "#475569",
+                          cursor: "pointer",
                         }}
                       >
-                        {q.difficulty || "Medium"}
-                      </span>
-
-                      <span style={{ fontSize: "11.5px", color: "#64748b" }}>
-                        Marks: <b>{q.marks || 2.0}</b> | Neg: <b>{q.negative_marks || 0}</b>
-                      </span>
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      {/* Sequence Badge */}
-                      <span
-                        className="ts-qb-qn-badge"
-                        title="Question Sequence"
-                        style={{ background: "#f8fafc", border: "1px solid #e2e8f0", color: "#1e293b", fontWeight: 700 }}
-                      >
-                        QN {Number(q.question_number || idx + 1).toFixed(0)}
-                      </span>
-
-                      {/* Reorder Buttons (Move Up / Move Down) */}
+                        + Add First Question
+                      </button>
                       <button
                         type="button"
-                        className="cv-action-btn"
-                        disabled={idx === 0}
-                        onClick={() => handleMoveQuestion(idx, "up")}
-                        title="Move question up"
+                        onClick={() => setShowImportModal(true)}
                         style={{
-                          opacity: idx === 0 ? 0.3 : 1,
-                          cursor: idx === 0 ? "not-allowed" : "pointer",
+                          background: "#0284c7",
+                          color: "#fff",
+                          border: "none",
+                          padding: "8px 16px",
                           borderRadius: "6px",
-                          padding: "5px",
+                          fontWeight: 600,
+                          cursor: "pointer",
                         }}
                       >
-                        <ArrowUp size={13} />
-                      </button>
-
-                      <button
-                        type="button"
-                        className="cv-action-btn"
-                        disabled={idx === questions.length - 1}
-                        onClick={() => handleMoveQuestion(idx, "down")}
-                        title="Move question down"
-                        style={{
-                          opacity: idx === questions.length - 1 ? 0.3 : 1,
-                          cursor: idx === questions.length - 1 ? "not-allowed" : "pointer",
-                          borderRadius: "6px",
-                          padding: "5px",
-                        }}
-                      >
-                        <ArrowDown size={13} />
-                      </button>
-
-                      {/* Edit Button */}
-                      <button
-                        type="button"
-                        className="cv-action-btn cv-action-edit"
-                        onClick={() => openEditQuestionModal(q)}
-                        title="Edit question"
-                        style={{ borderRadius: "6px", padding: "5px" }}
-                      >
-                        <Pencil size={13} />
-                      </button>
-
-                      {/* Delete Button */}
-                      <button
-                        type="button"
-                        className="cv-action-btn cv-action-delete"
-                        onClick={() => handleDeleteQuestion(q)}
-                        title="Delete question from test"
-                        style={{ borderRadius: "6px", padding: "5px" }}
-                      >
-                        <Trash2 size={13} />
+                        + Import Questions
                       </button>
                     </div>
-                  </div>
+                  </td>
+                </tr>
+              ) : (
+                questions.map((q, idx) => {
+                  const isSelected = selectedQuestionIds.includes(q.id);
+                  const isMSQ = q.question_type === "MSQ";
+                  const isInteger = q.question_type === "INTEGER";
+                  const isOneWord = q.question_type === "ONE_WORD";
+                  const isMCQ = !isMSQ && !isInteger && !isOneWord;
 
-                  {/* Question Statement */}
-                  <div
-                    className="ts-qb-body"
-                    style={{
-                      fontSize: "0.95rem",
-                      fontWeight: 600,
-                      color: "#1e293b",
-                      marginTop: "10px",
-                      whiteSpace: "pre-wrap",
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    {q.question_text}
-                  </div>
-
-                  {/* Options Display */}
-                  {isTF ? (
-                    <div style={{ display: "flex", gap: "12px", marginTop: "12px" }}>
-                      <div
+                  return (
+                    <tr
+                      key={q.id}
+                      style={{
+                        borderBottom: "1px solid #e2e8f0",
+                        background: isSelected ? "#f0fdf4" : idx % 2 === 0 ? "#ffffff" : "#fdfdfe",
+                        transition: "background 0.15s ease",
+                      }}
+                    >
+                      {/* Column 1: SN, Checkbox, Status Dot, Type Badge */}
+                      <td
                         style={{
-                          padding: "8px 18px",
-                          borderRadius: "8px",
-                          border:
-                            String(q.correct_answer).toUpperCase() === "TRUE" || q.correct_answer === "A"
-                              ? "2px solid #10b981"
-                              : "1px solid #e2e8f0",
-                          background:
-                            String(q.correct_answer).toUpperCase() === "TRUE" || q.correct_answer === "A"
-                              ? "#ecfdf5"
-                              : "#f8fafc",
-                          color:
-                            String(q.correct_answer).toUpperCase() === "TRUE" || q.correct_answer === "A"
-                              ? "#047857"
-                              : "#64748b",
-                          fontWeight: 700,
-                          fontSize: "0.9rem",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "6px",
+                          verticalAlign: "top",
+                          padding: "16px 10px",
+                          textAlign: "center",
+                          borderRight: "1px solid #f1f5f9",
                         }}
                       >
-                        {(String(q.correct_answer).toUpperCase() === "TRUE" || q.correct_answer === "A") && (
-                          <Check size={16} strokeWidth={3} />
-                        )}
-                        <span>True</span>
-                      </div>
+                        {/* Serial Number & Checkbox */}
+                        <div style={{ fontSize: "14px", fontWeight: 700, color: "#1e293b", marginBottom: "6px" }}>
+                          {idx + 1}
+                        </div>
+                        <div style={{ marginBottom: "8px" }}>
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => handleToggleSelectQuestion(q.id)}
+                            style={{ cursor: "pointer" }}
+                          />
+                        </div>
 
-                      <div
-                        style={{
-                          padding: "8px 18px",
-                          borderRadius: "8px",
-                          border:
-                            String(q.correct_answer).toUpperCase() === "FALSE" || q.correct_answer === "B"
-                              ? "2px solid #10b981"
-                              : "1px solid #e2e8f0",
-                          background:
-                            String(q.correct_answer).toUpperCase() === "FALSE" || q.correct_answer === "B"
-                              ? "#ecfdf5"
-                              : "#f8fafc",
-                          color:
-                            String(q.correct_answer).toUpperCase() === "FALSE" || q.correct_answer === "B"
-                              ? "#047857"
-                              : "#64748b",
-                          fontWeight: 700,
-                          fontSize: "0.9rem",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "6px",
-                        }}
-                      >
-                        {(String(q.correct_answer).toUpperCase() === "FALSE" || q.correct_answer === "B") && (
-                          <Check size={16} strokeWidth={3} />
-                        )}
-                        <span>False</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="ts-qb-options-grid" style={{ marginTop: "12px" }}>
-                      {[
-                        { key: "A", val: q.option_a },
-                        { key: "B", val: q.option_b },
-                        { key: "C", val: q.option_c },
-                        { key: "D", val: q.option_d },
-                      ].map((opt) => {
-                        const isCorrect = correctAnswers.includes(opt.key);
-                        return (
-                          <div
-                            key={opt.key}
-                            className={`ts-qb-opt-item ${isCorrect ? "ts-qb-opt-correct" : ""}`}
+                        {/* Status Dot (Green / Red) */}
+                        <div style={{ marginBottom: "8px" }}>
+                          <span
+                            onClick={() => handleToggleQuestionStatus(q)}
                             style={{
-                              borderRadius: "8px",
-                              border: isCorrect ? "1.5px solid #10b981" : "1px solid #e2e8f0",
-                              background: isCorrect ? "#f0fdf4" : "#ffffff",
-                              padding: "8px 12px",
+                              display: "inline-block",
+                              width: "11px",
+                              height: "11px",
+                              borderRadius: "50%",
+                              background: q.status === "Active" ? "#22c55e" : "#ef4444",
+                              cursor: "pointer",
+                              boxShadow: q.status === "Active" ? "0 0 5px #86efac" : "0 0 5px #fca5a5",
+                            }}
+                            title={`Click to mark ${q.status === "Active" ? "Inactive" : "Active"}`}
+                          />
+                        </div>
+
+                        {/* Question Type Badge */}
+                        <span
+                          style={{
+                            display: "inline-block",
+                            padding: "2px 6px",
+                            borderRadius: "4px",
+                            fontSize: "10px",
+                            fontWeight: 700,
+                            letterSpacing: "0.5px",
+                            background: isMCQ
+                              ? "#eff6ff"
+                              : isMSQ
+                              ? "#fdf4ff"
+                              : isInteger
+                              ? "#fef3c7"
+                              : "#ecfdf5",
+                            color: isMCQ
+                              ? "#1d4ed8"
+                              : isMSQ
+                              ? "#a21caf"
+                              : isInteger
+                              ? "#b45309"
+                              : "#047857",
+                            border: `1px solid ${
+                              isMCQ
+                                ? "#bfdbfe"
+                                : isMSQ
+                                ? "#f5d0fe"
+                                : isInteger
+                                ? "#fde68a"
+                                : "#a7f3d0"
+                            }`,
+                          }}
+                        >
+                          {q.question_type}
+                        </span>
+                      </td>
+
+                      {/* Column 2: QUESTION DETAILS */}
+                      <td style={{ verticalAlign: "top", padding: "16px 20px" }}>
+                        {/* Section Header (Bold Uppercase e.g. "SECTION : GAT") */}
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            marginBottom: "8px",
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              fontWeight: 800,
+                              color: "#0f172a",
+                              letterSpacing: "0.5px",
                             }}
                           >
+                            SECTION : {q.section_name ? q.section_name.toUpperCase() : "GENERAL"}
+                          </span>
+
+                          {/* Comprehension Badge if linked */}
+                          {q.comprehension_title && (
                             <span
-                              className="ts-qb-opt-key"
                               style={{
-                                color: isCorrect ? "#047857" : "#475569",
-                                fontWeight: isCorrect ? 800 : 600,
+                                background: "#f1f5f9",
+                                color: "#475569",
+                                padding: "2px 8px",
+                                borderRadius: "4px",
+                                fontSize: "11px",
+                                fontWeight: 600,
                               }}
                             >
-                              {opt.key.toLowerCase()})
+                              📖 Passage: {q.comprehension_title}
                             </span>
-                            <span style={{ color: isCorrect ? "#047857" : "#1e293b", fontWeight: isCorrect ? 600 : 400 }}>
-                              {opt.val || `Option ${opt.key}`}
-                            </span>
-                            {isCorrect && (
-                              <Check
-                                size={14}
-                                strokeWidth={3}
-                                style={{ color: "#059669", marginLeft: "auto" }}
-                              />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                          )}
 
-                  {/* Highlighted Correct Answer Banner */}
-                  <div
-                    className="ts-qb-correct-banner"
-                    style={{
-                      borderRadius: "8px",
-                      marginTop: "12px",
-                      background: "#ecfdf5",
-                      border: "1px solid #a7f3d0",
-                      color: "#065f46",
-                      padding: "8px 14px",
-                    }}
-                  >
-                    <Check size={15} strokeWidth={2.5} />
-                    <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>
-                      CORRECT ANSWER : {String(q.correct_answer || "A").toLowerCase()}
-                    </span>
-                    <button
-                      type="button"
-                      style={{
-                        background: "none",
-                        border: "none",
-                        cursor: "pointer",
-                        color: "inherit",
-                        padding: 0,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        marginLeft: "6px",
-                      }}
-                      onClick={() => openEditQuestionModal(q)}
-                      title="Edit answer key"
-                    >
-                      <Pencil size={12} />
-                    </button>
-                  </div>
-
-                  {/* Explanation Box */}
-                  {q.explanation && (
-                    <div
-                      className="ts-qb-explanation-box"
-                      style={{
-                        marginTop: "10px",
-                        borderRadius: "8px",
-                        background: "#f8fafc",
-                        border: "1px solid #e2e8f0",
-                        padding: "10px 14px",
-                      }}
-                    >
-                      <div className="ts-qb-explanation-title" style={{ fontWeight: 700, color: "#334155" }}>
-                        EXPLANATION :
-                      </div>
-                      <div style={{ color: "#475569", whiteSpace: "pre-wrap", fontSize: "0.85rem" }}>
-                        {q.explanation}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* =========================================================================
-            ADD / EDIT QUESTION MODAL (Matching Screenshot)
-            ========================================================================= */}
-        {showQuestionModal && (
-          <div className="cv-modal-backdrop" onClick={() => setShowQuestionModal(false)}>
-            <div
-              className="cv-modal-dialog cv-modal-dialog-large"
-              style={{ maxWidth: "680px", borderRadius: "16px", overflow: "hidden" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="cv-modal-header" style={{ padding: "18px 24px" }}>
-                <div className="cv-modal-title-group">
-                  <div className="cv-modal-icon-badge cv-icon-badge-teal">
-                    <FileQuestion size={20} />
-                  </div>
-                  <div>
-                    <h3 className="cv-modal-title">
-                      {editingQuestion
-                        ? `Edit Question #${editingQuestion.id}`
-                        : "Add Question to Test Series"}
-                    </h3>
-                    <p className="cv-modal-subtitle">
-                      Test: {selectedTestObj?.title || "Mock Test"} • Target:{" "}
-                      {selectedTestObj?.subject_name || "General"}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="cv-modal-close"
-                  onClick={() => setShowQuestionModal(false)}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form onSubmit={handleSaveQuestion}>
-                <div
-                  className="cv-modal-body cv-modal-body-scroll"
-                  style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}
-                >
-                  {/* 1. Question Format & Type Segment Tabs (Matching Screenshot) */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <label
-                      className="cv-form-label"
-                      style={{ fontWeight: 700, fontSize: "0.88rem", color: "#1e293b", marginBottom: "8px" }}
-                    >
-                      Question Format &amp; Type
-                    </label>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
-                      {[
-                        { id: "single", label: "Single Choice MCQ" },
-                        { id: "multiple", label: "Multiple Choice MCQ" },
-                        { id: "true_false", label: "True / False" },
-                      ].map((tab) => {
-                        const active = formQType === tab.id;
-                        return (
+                          {/* Inline Edit Icon */}
                           <button
-                            key={tab.id}
                             type="button"
-                            onClick={() => {
-                              setFormQType(tab.id);
-                              if (tab.id === "true_false") {
-                                setFormOptA("True");
-                                setFormOptB("False");
-                                if (formCorrectAnswer !== "True" && formCorrectAnswer !== "False") {
-                                  setFormCorrectAnswer("True");
-                                }
-                              }
-                            }}
+                            onClick={() => openEditQuestionModal(q)}
                             style={{
-                              padding: "10px 14px",
-                              borderRadius: "10px",
-                              border: active ? "1.5px solid #6366f1" : "1px solid #cbd5e1",
-                              background: active ? "#6366f1" : "#ffffff",
-                              color: active ? "#ffffff" : "#475569",
-                              fontWeight: 700,
-                              fontSize: "0.86rem",
+                              background: "transparent",
+                              border: "none",
+                              color: "#0284c7",
                               cursor: "pointer",
-                              transition: "all 0.15s ease",
-                              boxShadow: active ? "0 2px 6px rgba(99, 102, 241, 0.3)" : "none",
+                              padding: "2px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                            }}
+                            title="Edit this question"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                        </div>
+
+                        {/* Question Text */}
+                        <div
+                          style={{
+                            fontSize: "14px",
+                            color: "#1e293b",
+                            lineHeight: "1.6",
+                            marginBottom: "12px",
+                          }}
+                          dangerouslySetInnerHTML={{ __html: q.question_text }}
+                        />
+
+                        {/* Options A, B, C, D, E (For MCQ & MSQ) */}
+                        {(isMCQ || isMSQ) && (
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                              gap: "8px 24px",
+                              marginBottom: "14px",
+                              fontSize: "13px",
                             }}
                           >
-                            {tab.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                            {q.option_a && (
+                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
+                                <strong style={{ color: "#475569" }}>a)</strong>
+                                <span dangerouslySetInnerHTML={{ __html: q.option_a }} />
+                              </div>
+                            )}
+                            {q.option_b && (
+                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
+                                <strong style={{ color: "#475569" }}>b)</strong>
+                                <span dangerouslySetInnerHTML={{ __html: q.option_b }} />
+                              </div>
+                            )}
+                            {q.option_c && (
+                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
+                                <strong style={{ color: "#475569" }}>c)</strong>
+                                <span dangerouslySetInnerHTML={{ __html: q.option_c }} />
+                              </div>
+                            )}
+                            {q.option_d && (
+                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
+                                <strong style={{ color: "#475569" }}>d)</strong>
+                                <span dangerouslySetInnerHTML={{ __html: q.option_d }} />
+                              </div>
+                            )}
+                            {q.option_e && (
+                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
+                                <strong style={{ color: "#475569" }}>e)</strong>
+                                <span dangerouslySetInnerHTML={{ __html: q.option_e }} />
+                              </div>
+                            )}
+                          </div>
+                        )}
 
-                  {/* 2. Question Level (Matching Screenshot) */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <label
-                      className="cv-form-label"
-                      style={{ fontWeight: 700, fontSize: "0.88rem", color: "#1e293b", marginBottom: "6px" }}
-                    >
-                      Question Level <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
+                        {/* Integer / Range display */}
+                        {isInteger && (
+                          <div
+                            style={{
+                              background: "#fffbeb",
+                              border: "1px solid #fef3c7",
+                              padding: "6px 12px",
+                              borderRadius: "6px",
+                              marginBottom: "12px",
+                              fontSize: "13px",
+                              color: "#92400e",
+                            }}
+                          >
+                            <strong>Integer / Numeric Answer:</strong> {q.correct_answer || "N/A"}
+                            {q.answer_range_min !== null && q.answer_range_max !== null && (
+                              <span style={{ marginLeft: "12px", color: "#b45309" }}>
+                                (Acceptable Range: {q.answer_range_min} to {q.answer_range_max})
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* One Word display */}
+                        {isOneWord && (
+                          <div
+                            style={{
+                              background: "#ecfdf5",
+                              border: "1px solid #d1fae5",
+                              padding: "6px 12px",
+                              borderRadius: "6px",
+                              marginBottom: "12px",
+                              fontSize: "13px",
+                              color: "#065f46",
+                            }}
+                          >
+                            <strong>Exact Word / Phrase:</strong> "{q.correct_answer || ""}"
+                          </div>
+                        )}
+
+                        {/* Correct Answer & Explanation Banner */}
+                        <div
+                          style={{
+                            background: "#f8fafc",
+                            border: "1px solid #e2e8f0",
+                            borderRadius: "6px",
+                            padding: "8px 12px",
+                            fontSize: "12px",
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
+                            CORRECT ANSWER &amp; EXPLANATION :{" "}
+                            <span style={{ color: "#16a34a", textTransform: "uppercase" }}>
+                              {isMCQ ? `${String(q.correct_answer).toLowerCase()})` : q.correct_answer}
+                            </span>
+                          </div>
+                          {q.explanation ? (
+                            <div
+                              style={{ color: "#475569", lineHeight: "1.5" }}
+                              dangerouslySetInnerHTML={{ __html: q.explanation }}
+                            />
+                          ) : (
+                            <span style={{ color: "#94a3b8", fontStyle: "italic" }}>
+                              No detailed explanation provided.
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Quick action buttons */}
+                        <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+                          <button
+                            type="button"
+                            onClick={() => openEditQuestionModal(q)}
+                            style={{
+                              background: "#eff6ff",
+                              color: "#1d4ed8",
+                              border: "1px solid #bfdbfe",
+                              borderRadius: "4px",
+                              padding: "3px 8px",
+                              fontSize: "11px",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                            }}
+                          >
+                            <Pencil size={11} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteQuestion(q)}
+                            style={{
+                              background: "#fef2f2",
+                              color: "#b91c1c",
+                              border: "1px solid #fecaca",
+                              borderRadius: "4px",
+                              padding: "3px 8px",
+                              fontSize: "11px",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                            }}
+                          >
+                            <Trash2 size={11} /> Delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleQuestionStatus(q)}
+                            style={{
+                              background: "#f8fafc",
+                              color: q.status === "Active" ? "#475569" : "#16a34a",
+                              border: "1px solid #cbd5e1",
+                              borderRadius: "4px",
+                              padding: "3px 8px",
+                              fontSize: "11px",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {q.status === "Active" ? "Mark Inactive" : "Mark Active"}
+                          </button>
+                        </div>
+                      </td>
+
+                      {/* Column 3: QN (Marks) */}
+                      <td
+                        style={{
+                          verticalAlign: "top",
+                          padding: "16px 12px",
+                          textAlign: "center",
+                          borderLeft: "1px solid #f1f5f9",
+                        }}
+                      >
+                        <div
+                          style={{
+                            border: "1.5px solid #cbd5e1",
+                            borderRadius: "6px",
+                            padding: "6px 8px",
+                            fontSize: "13px",
+                            fontWeight: 700,
+                            color: "#1e293b",
+                            background: "#ffffff",
+                            display: "inline-block",
+                            minWidth: "48px",
+                          }}
+                        >
+                          {Number(q.marks || 1.0).toFixed(1)}
+                        </div>
+                        {q.negative_marks > 0 && (
+                          <div style={{ fontSize: "11px", color: "#dc2626", marginTop: "4px" }}>
+                            -{Number(q.negative_marks).toFixed(2)}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* ======================================================== */}
+        {/* 6. ADD / EDIT QUESTION MODAL (Matching Screenshots 2, 3, 4, 5) */}
+        {/* ======================================================== */}
+        {showQuestionModal && (
+          <div
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.65)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 9999,
+              padding: "16px",
+              backdropFilter: "blur(2px)",
+            }}
+          >
+            <div
+              style={{
+                background: "#ffffff",
+                borderRadius: "8px",
+                width: "100%",
+                maxWidth: "840px",
+                maxHeight: "92vh",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.3)",
+              }}
+            >
+              {/* TOP HEADER (Solid Blue Banner matching Screenshot 2) */}
+              <div
+                style={{
+                  background: "#0284c7",
+                  color: "#ffffff",
+                  padding: "10px 16px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                {/* Left: Test Name ↺ */}
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", fontWeight: 700 }}>
+                  <span>{selectedTestObj?.test_name || "Add Question"}</span>
+                  <RotateCw
+                    size={14}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => {
+                      setFormQText("");
+                      setFormOptA("");
+                      setFormOptB("");
+                      setFormOptC("");
+                      setFormOptD("");
+                      setFormOptE("");
+                      setFormQExplanation("");
+                    }}
+                    title="Reset Fields"
+                  />
+                </div>
+
+                {/* Right: Question Type Selector Dropdown + Close X */}
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  <select
+                    value={formQType}
+                    onChange={(e) => setFormQType(e.target.value)}
+                    style={{
+                      background: "#ffffff",
+                      color: "#0f172a",
+                      border: "none",
+                      borderRadius: "4px",
+                      padding: "5px 10px",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      outline: "none",
+                    }}
+                  >
+                    <option value="MCQ">MCQ</option>
+                    <option value="MSQ">MSQ</option>
+                    <option value="INTEGER">Integer Type</option>
+                    <option value="ONE_WORD">One Word</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowQuestionModal(false)}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "#ffffff",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                    }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+
+              {/* FORM BODY (Scrollable) */}
+              <form
+                onSubmit={(e) => handleSaveQuestion(e, false)}
+                style={{
+                  overflowY: "auto",
+                  padding: "16px 20px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "14px",
+                }}
+              >
+                {/* SUB-HEADER ROW: Section | Comprehension | Correct Answer (Matching Screenshot 2) */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                    gap: "12px",
+                    background: "#f8fafc",
+                    padding: "12px 14px",
+                    borderRadius: "6px",
+                    border: "1px solid #e2e8f0",
+                  }}
+                >
+                  {/* Section Selector */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>
+                      Section : *
                     </label>
                     <select
-                      className="cv-form-select"
-                      style={{ borderRadius: "10px", borderColor: "#cbd5e1", height: "40px" }}
-                      value={formQDifficulty}
-                      onChange={(e) => setFormQDifficulty(e.target.value)}
+                      value={formSectionId}
+                      onChange={(e) => handleFormSectionChange(e.target.value)}
+                      required
+                      style={{
+                        width: "100%",
+                        padding: "6px 8px",
+                        borderRadius: "4px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        background: "#ffffff",
+                      }}
                     >
-                      <option value="Easy">Easy</option>
-                      <option value="Medium">Medium</option>
-                      <option value="Hard">Hard</option>
+                      <option value="">Select Section</option>
+                      {sections.map((sec) => (
+                        <option key={sec.id} value={sec.id}>
+                          {sec.section_name} ({Number(sec.marks_per_q).toFixed(2)} Marks)
+                        </option>
+                      ))}
                     </select>
                   </div>
 
-                  {/* 3. Question Statement / Problem (Matching Screenshot) */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <div
+                  {/* Comprehension Selector */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>
+                      Comprehension :
+                    </label>
+                    <select
+                      value={formComprehensionId}
+                      onChange={(e) => setFormComprehensionId(e.target.value)}
                       style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: "6px",
+                        width: "100%",
+                        padding: "6px 8px",
+                        borderRadius: "4px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "12px",
+                        background: "#ffffff",
                       }}
                     >
-                      <label
-                        className="cv-form-label"
-                        style={{ fontWeight: 700, fontSize: "0.88rem", color: "#1e293b", margin: 0 }}
+                      <option value="">No Comprehension</option>
+                      {comprehensions.map((comp) => (
+                        <option key={comp.id} value={comp.id}>
+                          {comp.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Dynamic Correct Answer Field based on formQType */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>
+                      Correct Answer : *
+                    </label>
+
+                    {/* 1. MCQ: Single Dropdown (A, B, C, D, E) */}
+                    {formQType === "MCQ" && (
+                      <select
+                        value={formCorrectAnswerMCQ}
+                        onChange={(e) => setFormCorrectAnswerMCQ(e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "6px 8px",
+                          borderRadius: "4px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: "#16a34a",
+                          background: "#ffffff",
+                        }}
                       >
-                        Question Statement / Problem{" "}
-                        <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
-                      </label>
-                      <span style={{ fontSize: "0.78rem", color: "#64748b" }}>
-                        Supports mathematical notation &amp; text
-                      </span>
-                    </div>
-                    <textarea
-                      rows={3}
-                      className="cv-form-textarea"
-                      style={{ borderRadius: "10px", borderColor: "#cbd5e1", resize: "vertical" }}
-                      placeholder="Type your question statement here..."
-                      value={formQText}
-                      onChange={(e) => setFormQText(e.target.value)}
-                      required
+                        <option value="A">A</option>
+                        <option value="B">B</option>
+                        <option value="C">C</option>
+                        <option value="D">D</option>
+                        <option value="E">E</option>
+                      </select>
+                    )}
+
+                    {/* 2. MSQ: Multi Checkboxes [A] [B] [C] [D] [E] */}
+                    {formQType === "MSQ" && (
+                      <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                        {["A", "B", "C", "D", "E"].map((opt) => {
+                          const isChecked = formCorrectAnswerMSQ.includes(opt);
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => toggleMSQOption(opt)}
+                              style={{
+                                padding: "4px 8px",
+                                borderRadius: "4px",
+                                border: isChecked ? "1.5px solid #16a34a" : "1px solid #cbd5e1",
+                                background: isChecked ? "#dcfce7" : "#ffffff",
+                                color: isChecked ? "#15803d" : "#475569",
+                                fontWeight: 700,
+                                fontSize: "12px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* 3. Integer Type: Numeric Value */}
+                    {formQType === "INTEGER" && (
+                      <input
+                        type="number"
+                        step="any"
+                        placeholder="e.g. 42"
+                        value={formCorrectAnswerInteger}
+                        onChange={(e) => setFormCorrectAnswerInteger(e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "6px 8px",
+                          borderRadius: "4px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: "#92400e",
+                          boxSizing: "border-box",
+                        }}
+                      />
+                    )}
+
+                    {/* 4. One Word: Text Input */}
+                    {formQType === "ONE_WORD" && (
+                      <input
+                        type="text"
+                        placeholder="e.g. Photosynthesis"
+                        value={formCorrectAnswerOneWord}
+                        onChange={(e) => setFormCorrectAnswerOneWord(e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "6px 8px",
+                          borderRadius: "4px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          color: "#065f46",
+                          boxSizing: "border-box",
+                        }}
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {/* Integer Optional Acceptable Tolerance Range (Min / Max) */}
+                {formQType === "INTEGER" && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      background: "#fffbeb",
+                      padding: "8px 12px",
+                      borderRadius: "6px",
+                      fontSize: "12px",
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, color: "#92400e" }}>Acceptable Range (Optional):</span>
+                    <input
+                      type="number"
+                      step="any"
+                      placeholder="Min Range"
+                      value={formAnswerRangeMin}
+                      onChange={(e) => setFormAnswerRangeMin(e.target.value)}
+                      style={{ padding: "4px 8px", borderRadius: "4px", border: "1px solid #fde68a", width: "120px" }}
+                    />
+                    <span>to</span>
+                    <input
+                      type="number"
+                      step="any"
+                      placeholder="Max Range"
+                      value={formAnswerRangeMax}
+                      onChange={(e) => setFormAnswerRangeMax(e.target.value)}
+                      style={{ padding: "4px 8px", borderRadius: "4px", border: "1px solid #fde68a", width: "120px" }}
+                    />
+                  </div>
+                )}
+
+                {/* QUESTION NUMBER & MARKS ROW */}
+                <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <label style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>
+                      Question [
+                    </label>
+                    <input
+                      type="number"
+                      value={formQNumber}
+                      onChange={(e) => setFormQNumber(e.target.value)}
+                      style={{
+                        width: "55px",
+                        textAlign: "center",
+                        padding: "4px",
+                        borderRadius: "4px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "13px",
+                        fontWeight: 700,
+                      }}
+                    />
+                    <label style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>
+                      ] *
+                    </label>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <label style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>
+                      Marks:
+                    </label>
+                    <input
+                      type="number"
+                      step="0.25"
+                      value={formQMarks}
+                      onChange={(e) => setFormQMarks(e.target.value)}
+                      style={{
+                        width: "60px",
+                        textAlign: "center",
+                        padding: "4px",
+                        borderRadius: "4px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "12px",
+                      }}
                     />
                   </div>
 
-                  {/* 4. Options & Correct Answer Keys (Matching Screenshot) */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: "10px",
-                      }}
-                    >
-                      <label style={{ fontWeight: 700, fontSize: "0.88rem", color: "#1e293b", margin: 0 }}>
-                        Options &amp; Correct Answer Keys
-                      </label>
-                      <span
-                        style={{
-                          fontSize: "0.78rem",
-                          color: "#059669",
-                          background: "#ecfdf5",
-                          border: "1px solid #a7f3d0",
-                          padding: "2px 10px",
-                          borderRadius: "6px",
-                          fontWeight: 600,
-                        }}
-                      >
-                        {formQType === "single"
-                          ? "Click radio to mark correct option"
-                          : formQType === "multiple"
-                          ? "Click checkbox to mark correct options"
-                          : "Click button to select True or False"}
-                      </span>
-                    </div>
-
-                    {/* Single Choice Options */}
-                    {formQType === "single" && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                        {[
-                          { key: "A", val: formOptA, set: setFormOptA },
-                          { key: "B", val: formOptB, set: setFormOptB },
-                          { key: "C", val: formOptC, set: setFormOptC },
-                          { key: "D", val: formOptD, set: setFormOptD },
-                        ].map((opt) => {
-                          const isSelected = formCorrectAnswer === opt.key;
-                          return (
-                            <div
-                              key={opt.key}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "10px",
-                                padding: "6px 10px",
-                                borderRadius: "10px",
-                                border: isSelected ? "1.5px solid #10b981" : "1px solid #cbd5e1",
-                                background: isSelected ? "#f0fdf4" : "#ffffff",
-                                transition: "all 0.15s ease",
-                              }}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => setFormCorrectAnswer(opt.key)}
-                                style={{
-                                  width: "34px",
-                                  height: "34px",
-                                  borderRadius: "8px",
-                                  border: isSelected ? "none" : "1.5px solid #cbd5e1",
-                                  background: isSelected ? "#059669" : "#ffffff",
-                                  color: isSelected ? "#ffffff" : "#475569",
-                                  fontWeight: 700,
-                                  fontSize: "0.88rem",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  cursor: "pointer",
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {isSelected ? <Check size={18} strokeWidth={3} /> : opt.key}
-                              </button>
-                              <input
-                                type="text"
-                                style={{
-                                  border: "none",
-                                  background: "transparent",
-                                  outline: "none",
-                                  width: "100%",
-                                  fontSize: "0.9rem",
-                                  color: "#1e293b",
-                                }}
-                                placeholder={`Option ${opt.key} content...`}
-                                value={opt.val}
-                                onChange={(e) => opt.set(e.target.value)}
-                                required
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* Multiple Choice Options */}
-                    {formQType === "multiple" && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                        {[
-                          { key: "A", val: formOptA, set: setFormOptA },
-                          { key: "B", val: formOptB, set: setFormOptB },
-                          { key: "C", val: formOptC, set: setFormOptC },
-                          { key: "D", val: formOptD, set: setFormOptD },
-                        ].map((opt) => {
-                          const isSelected = formMultiCorrectAnswer.includes(opt.key);
-                          return (
-                            <div
-                              key={opt.key}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "10px",
-                                padding: "6px 10px",
-                                borderRadius: "10px",
-                                border: isSelected ? "1.5px solid #10b981" : "1px solid #cbd5e1",
-                                background: isSelected ? "#f0fdf4" : "#ffffff",
-                                transition: "all 0.15s ease",
-                              }}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => toggleMultiAnswer(opt.key)}
-                                style={{
-                                  width: "34px",
-                                  height: "34px",
-                                  borderRadius: "8px",
-                                  border: isSelected ? "none" : "1.5px solid #cbd5e1",
-                                  background: isSelected ? "#059669" : "#ffffff",
-                                  color: isSelected ? "#ffffff" : "#475569",
-                                  fontWeight: 700,
-                                  fontSize: "0.88rem",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  cursor: "pointer",
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {isSelected ? <Check size={18} strokeWidth={3} /> : opt.key}
-                              </button>
-                              <input
-                                type="text"
-                                style={{
-                                  border: "none",
-                                  background: "transparent",
-                                  outline: "none",
-                                  width: "100%",
-                                  fontSize: "0.9rem",
-                                  color: "#1e293b",
-                                }}
-                                placeholder={`Option ${opt.key} content...`}
-                                value={opt.val}
-                                onChange={(e) => opt.set(e.target.value)}
-                                required
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* True / False Options */}
-                    {formQType === "true_false" && (
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
-                        <button
-                          type="button"
-                          onClick={() => setFormCorrectAnswer("True")}
-                          style={{
-                            padding: "16px",
-                            borderRadius: "12px",
-                            border: formCorrectAnswer === "True" ? "2px solid #10b981" : "1.5px solid #cbd5e1",
-                            background: formCorrectAnswer === "True" ? "#ecfdf5" : "#ffffff",
-                            color: formCorrectAnswer === "True" ? "#047857" : "#334155",
-                            fontWeight: 700,
-                            fontSize: "1rem",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: "8px",
-                            transition: "all 0.15s ease",
-                          }}
-                        >
-                          {formCorrectAnswer === "True" && <Check size={20} strokeWidth={3} />}
-                          <span>True</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setFormCorrectAnswer("False")}
-                          style={{
-                            padding: "16px",
-                            borderRadius: "12px",
-                            border: formCorrectAnswer === "False" ? "2px solid #10b981" : "1.5px solid #cbd5e1",
-                            background: formCorrectAnswer === "False" ? "#ecfdf5" : "#ffffff",
-                            color: formCorrectAnswer === "False" ? "#047857" : "#334155",
-                            fontWeight: 700,
-                            fontSize: "1rem",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: "8px",
-                            transition: "all 0.15s ease",
-                          }}
-                        >
-                          {formCorrectAnswer === "False" && <Check size={20} strokeWidth={3} />}
-                          <span>False</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 5. Sequence, Marks, Negative, Status */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "12px" }}>
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ fontWeight: 600, fontSize: "0.8rem", color: "#334155" }}>
-                        Question #
-                      </label>
-                      <input
-                        type="number"
-                        step="1"
-                        className="cv-form-input"
-                        style={{ borderRadius: "8px" }}
-                        value={formQNumber}
-                        onChange={(e) => setFormQNumber(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ fontWeight: 600, fontSize: "0.8rem", color: "#334155" }}>
-                        Marks
-                      </label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        className="cv-form-input"
-                        style={{ borderRadius: "8px" }}
-                        value={formQMarks}
-                        onChange={(e) => setFormQMarks(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ fontWeight: 600, fontSize: "0.8rem", color: "#334155" }}>
-                        Negative
-                      </label>
-                      <input
-                        type="number"
-                        step="0.25"
-                        className="cv-form-input"
-                        style={{ borderRadius: "8px" }}
-                        value={formQNegative}
-                        onChange={(e) => setFormQNegative(e.target.value)}
-                      />
-                    </div>
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ fontWeight: 600, fontSize: "0.8rem", color: "#334155" }}>
-                        Status
-                      </label>
-                      <select
-                        className="cv-form-select"
-                        style={{ borderRadius: "8px" }}
-                        value={formQStatus}
-                        onChange={(e) => setFormQStatus(e.target.value)}
-                      >
-                        <option value="Active">Active</option>
-                        <option value="Inactive">Inactive</option>
-                        <option value="Archive">Archive</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* 6. Solution & Explanation */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <label
-                      className="cv-form-label"
-                      style={{ fontWeight: 600, fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}
-                    >
-                      Detailed Solution &amp; Explanation (Bullet points supported)
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <label style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>
+                      Negative Marks:
                     </label>
-                    <textarea
-                      rows={2}
-                      className="cv-form-textarea"
-                      style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
-                      placeholder="• Statement 1 is correct: ...&#10;• Statement 2 is incorrect because: ..."
-                      value={formQExplanation}
-                      onChange={(e) => setFormQExplanation(e.target.value)}
+                    <input
+                      type="number"
+                      step="0.25"
+                      value={formQNegative}
+                      onChange={(e) => setFormQNegative(e.target.value)}
+                      style={{
+                        width: "60px",
+                        textAlign: "center",
+                        padding: "4px",
+                        borderRadius: "4px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "12px",
+                      }}
                     />
                   </div>
                 </div>
 
-                <div className="cv-modal-footer" style={{ padding: "16px 24px", borderTop: "1px solid #f1f5f9" }}>
+                {/* QUESTION STATEMENT EDITOR (Rich formatting toolbar + textarea) */}
+                <div>
+                  <RichToolbar
+                    onInsert={(open, close) => insertFormatting(setFormQText, formQText, open, close)}
+                    onInsertImage={() => promptForImage(setFormQText, formQText)}
+                  />
+                  <textarea
+                    rows={4}
+                    placeholder="Type or paste question statement here (supports HTML, math formulas, and images)..."
+                    value={formQText}
+                    onChange={(e) => setFormQText(e.target.value)}
+                    required
+                    style={{
+                      width: "100%",
+                      padding: "10px",
+                      borderRadius: "0 0 6px 6px",
+                      border: "1px solid #cbd5e1",
+                      fontSize: "13px",
+                      lineHeight: "1.5",
+                      fontFamily: "inherit",
+                      boxSizing: "border-box",
+                      resize: "vertical",
+                    }}
+                  />
+                </div>
+
+                {/* CONDITIONAL OPTIONS: Shown ONLY for MCQ and MSQ, Hidden for Integer and One Word */}
+                {(formQType === "MCQ" || formQType === "MSQ") && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                    {/* Option A & Option B */}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                      <div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                          <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                            Option A *
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => promptForImage(setFormOptA, formOptA)}
+                            style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
+                          >
+                            + Image
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="Option A text..."
+                          value={formOptA}
+                          onChange={(e) => setFormOptA(e.target.value)}
+                          style={optionInputStyle}
+                        />
+                      </div>
+
+                      <div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                          <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                            Option B *
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => promptForImage(setFormOptB, formOptB)}
+                            style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
+                          >
+                            + Image
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="Option B text..."
+                          value={formOptB}
+                          onChange={(e) => setFormOptB(e.target.value)}
+                          style={optionInputStyle}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Option C & Option D */}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                      <div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                          <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                            Option C
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => promptForImage(setFormOptC, formOptC)}
+                            style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
+                          >
+                            + Image
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="Option C text..."
+                          value={formOptC}
+                          onChange={(e) => setFormOptC(e.target.value)}
+                          style={optionInputStyle}
+                        />
+                      </div>
+
+                      <div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                          <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                            Option D
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => promptForImage(setFormOptD, formOptD)}
+                            style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
+                          >
+                            + Image
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="Option D text..."
+                          value={formOptD}
+                          onChange={(e) => setFormOptD(e.target.value)}
+                          style={optionInputStyle}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Option E (Optional) */}
+                    <div style={{ maxWidth: "50%" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                        <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                          Option E (Optional)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => promptForImage(setFormOptE, formOptE)}
+                          style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
+                        >
+                          + Image
+                        </button>
+                      </div>
+                      <textarea
+                        rows={2}
+                        placeholder="Option E text (if applicable)..."
+                        value={formOptE}
+                        onChange={(e) => setFormOptE(e.target.value)}
+                        style={optionInputStyle}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* EXPLANATION EDITOR */}
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                    <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                      Explanation / Solution :
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => promptForImage(setFormQExplanation, formQExplanation)}
+                      style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
+                    >
+                      + Image
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    placeholder="Detailed explanation, steps, or solution..."
+                    value={formQExplanation}
+                    onChange={(e) => setFormQExplanation(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "8px 10px",
+                      borderRadius: "6px",
+                      border: "1px solid #cbd5e1",
+                      fontSize: "12px",
+                      boxSizing: "border-box",
+                      resize: "vertical",
+                    }}
+                  />
+                </div>
+
+                {/* BOTTOM ACTION BUTTONS (Matching Screenshot 3: [Add Question] & [Add & Copy Question]) */}
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    alignItems: "center",
+                    gap: "10px",
+                    paddingTop: "10px",
+                    borderTop: "1px solid #e2e8f0",
+                  }}
+                >
                   <button
                     type="button"
-                    className="cv-btn-modal-cancel"
                     onClick={() => setShowQuestionModal(false)}
+                    style={{
+                      background: "#f1f5f9",
+                      color: "#475569",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "6px",
+                      padding: "8px 16px",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
                   >
                     Cancel
                   </button>
+
+                  {/* Add Question Button */}
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="cv-btn-modal-submit"
                     style={{
-                      background: "#3b82f6",
+                      background: "#0284c7",
                       color: "#ffffff",
                       border: "none",
-                      borderRadius: "10px",
-                      padding: "10px 22px",
-                      fontWeight: 600,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "8px",
+                      borderRadius: "6px",
+                      padding: "8px 20px",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      cursor: submitting ? "not-allowed" : "pointer",
+                      boxShadow: "0 1px 2px rgba(2, 132, 199, 0.2)",
                     }}
                   >
-                    <Save size={15} />
-                    <span>
-                      {submitting
-                        ? "Saving..."
-                        : editingQuestion
-                        ? "Update Question"
-                        : "Save Question"}
-                    </span>
+                    {submitting ? "Saving..." : editingQuestion ? "Update Question" : "Add Question"}
                   </button>
+
+                  {/* Add & Copy Question Button (Only for new question) */}
+                  {!editingQuestion && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={(e) => handleSaveQuestion(e, true)}
+                      style={{
+                        background: "#0369a1",
+                        color: "#ffffff",
+                        border: "none",
+                        borderRadius: "6px",
+                        padding: "8px 20px",
+                        fontSize: "13px",
+                        fontWeight: 700,
+                        cursor: submitting ? "not-allowed" : "pointer",
+                        boxShadow: "0 1px 2px rgba(3, 105, 161, 0.2)",
+                      }}
+                      title="Saves this question and keeps the form open with same section & type for the next question"
+                    >
+                      Add &amp; Copy Question
+                    </button>
+                  )}
                 </div>
               </form>
             </div>
           </div>
         )}
 
-        {/* =========================================================================
-            SELECT QUESTIONS FROM QUESTION BANK MODAL
-            ========================================================================= */}
-        {showBankModal && (
-          <div className="cv-modal-backdrop" onClick={() => setShowBankModal(false)}>
+        {/* ======================================================== */}
+        {/* 7. COMPREHENSIONS MANAGEMENT MODAL */}
+        {/* ======================================================== */}
+        {showComprehensionModal && (
+          <div
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.65)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 9999,
+              padding: "16px",
+              backdropFilter: "blur(2px)",
+            }}
+          >
             <div
-              className="cv-modal-dialog cv-modal-dialog-large"
-              style={{ maxWidth: "780px", borderRadius: "16px", overflow: "hidden" }}
-              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: "#ffffff",
+                borderRadius: "8px",
+                width: "100%",
+                maxWidth: "720px",
+                maxHeight: "85vh",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.3)",
+              }}
             >
-              <div className="cv-modal-header" style={{ padding: "18px 24px" }}>
-                <div className="cv-modal-title-group">
-                  <div className="cv-modal-icon-badge cv-icon-badge-blue">
-                    <Layers size={20} />
-                  </div>
-                  <div>
-                    <h3 className="cv-modal-title">Select Questions from Question Bank</h3>
-                    <p className="cv-modal-subtitle">
-                      Browse questions across all exams and add them to this test series without re-entering.
-                    </p>
-                  </div>
+              {/* Header */}
+              <div
+                style={{
+                  background: "#1e293b",
+                  color: "#ffffff",
+                  padding: "12px 18px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <div style={{ fontSize: "15px", fontWeight: 700, display: "flex", alignItems: "center", gap: "8px" }}>
+                  <BookOpen size={17} /> Reading Comprehension Passages
                 </div>
                 <button
                   type="button"
-                  className="cv-modal-close"
-                  onClick={() => setShowBankModal(false)}
+                  onClick={() => setShowComprehensionModal(false)}
+                  style={{ background: "transparent", border: "none", color: "#ffffff", cursor: "pointer" }}
                 >
                   <X size={18} />
                 </button>
               </div>
 
-              <div
-                className="cv-modal-body cv-modal-body-scroll"
-                style={{ padding: "20px 24px", maxHeight: "60vh" }}
-              >
-                {/* Search & Filter Controls */}
-                <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: "10px", marginBottom: "14px" }}>
-                  <div className="cv-search-container">
-                    <Search size={15} className="cv-search-magnifier" />
-                    <input
-                      type="text"
-                      className="cv-search-control"
-                      placeholder="Search question bank by keyword..."
-                      value={bankSearch}
-                      onChange={(e) => setBankSearch(e.target.value)}
-                      style={{ borderRadius: "8px" }}
-                    />
-                    {bankSearch && (
-                      <button
-                        type="button"
-                        className="cv-search-clear"
-                        onClick={() => setBankSearch("")}
-                      >
-                        <X size={13} />
-                      </button>
-                    )}
-                  </div>
-
-                  <select
-                    className="cv-form-select"
-                    style={{ borderRadius: "8px", height: "36px", fontSize: "12.5px" }}
-                    value={bankTypeFilter}
-                    onChange={(e) => setBankTypeFilter(e.target.value)}
-                  >
-                    <option value="all">All Formats</option>
-                    <option value="single">Single Choice MCQ</option>
-                    <option value="multiple">Multiple Choice MCQ</option>
-                    <option value="true_false">True / False</option>
-                  </select>
-
-                  <select
-                    className="cv-form-select"
-                    style={{ borderRadius: "8px", height: "36px", fontSize: "12.5px" }}
-                    value={bankDiffFilter}
-                    onChange={(e) => setBankDiffFilter(e.target.value)}
-                  >
-                    <option value="all">All Difficulties</option>
-                    <option value="Easy">Easy</option>
-                    <option value="Medium">Medium</option>
-                    <option value="Hard">Hard</option>
-                  </select>
-                </div>
-
-                {/* Selection Toolbar */}
-                <div
+              {/* Body */}
+              <div style={{ overflowY: "auto", padding: "16px 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
+                {/* Form to add new comprehension */}
+                <form
+                  onSubmit={handleAddComprehension}
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    marginBottom: "12px",
-                    padding: "8px 12px",
                     background: "#f8fafc",
-                    borderRadius: "8px",
                     border: "1px solid #e2e8f0",
+                    borderRadius: "6px",
+                    padding: "14px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
                   }}
                 >
-                  <button
-                    type="button"
-                    onClick={handleSelectAllBank}
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#1e293b" }}>
+                    + Add New Reading Passage
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Passage Title (e.g. Passage 1: Indian Geography)"
+                    value={newCompTitle}
+                    onChange={(e) => setNewCompTitle(e.target.value)}
+                    required
                     style={{
-                      background: "none",
-                      border: "none",
-                      color: "#3b82f6",
+                      padding: "8px 10px",
+                      borderRadius: "4px",
+                      border: "1px solid #cbd5e1",
+                      fontSize: "13px",
+                    }}
+                  />
+                  <textarea
+                    rows={4}
+                    placeholder="Enter full passage / reading text..."
+                    value={newCompPassage}
+                    onChange={(e) => setNewCompPassage(e.target.value)}
+                    required
+                    style={{
+                      padding: "8px 10px",
+                      borderRadius: "4px",
+                      border: "1px solid #cbd5e1",
+                      fontSize: "12px",
+                      fontFamily: "inherit",
+                      resize: "vertical",
+                    }}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                      type="submit"
+                      disabled={savingComp}
+                      style={{
+                        background: "#16a34a",
+                        color: "#ffffff",
+                        border: "none",
+                        borderRadius: "4px",
+                        padding: "7px 16px",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        cursor: savingComp ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      {savingComp ? "Adding..." : "+ Save Passage"}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Existing Passages List */}
+                <div>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#334155", marginBottom: "8px" }}>
+                    Existing Passages ({comprehensions.length})
+                  </div>
+                  {comprehensions.length === 0 ? (
+                    <div style={{ color: "#94a3b8", fontSize: "12px", fontStyle: "italic" }}>
+                      No comprehension passages added yet.
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                      {comprehensions.map((c) => (
+                        <div
+                          key={c.id}
+                          style={{
+                            border: "1px solid #e2e8f0",
+                            borderRadius: "6px",
+                            padding: "10px 14px",
+                            background: "#ffffff",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            gap: "12px",
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
+                              {c.title}
+                            </div>
+                            <div style={{ fontSize: "12px", color: "#64748b", maxHeight: "60px", overflow: "hidden" }}>
+                              {c.passage_text}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteComprehension(c.id)}
+                            style={{
+                              background: "#fef2f2",
+                              border: "1px solid #fecaca",
+                              color: "#dc2626",
+                              borderRadius: "4px",
+                              padding: "4px 8px",
+                              cursor: "pointer",
+                              fontSize: "11px",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* 8. IMPORT QUESTIONS MODAL */}
+        {/* ======================================================== */}
+        {showImportModal && (
+          <div
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.65)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 9999,
+              padding: "16px",
+              backdropFilter: "blur(2px)",
+            }}
+          >
+            <div
+              style={{
+                background: "#ffffff",
+                borderRadius: "8px",
+                width: "100%",
+                maxWidth: "880px",
+                maxHeight: "88vh",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.3)",
+              }}
+            >
+              {/* Header */}
+              <div
+                style={{
+                  background: "#16a34a",
+                  color: "#ffffff",
+                  padding: "12px 18px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <div style={{ fontSize: "15px", fontWeight: 700, display: "flex", alignItems: "center", gap: "8px" }}>
+                  <Plus size={18} /> Import Questions into {selectedTestObj?.test_name}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(false)}
+                  style={{ background: "transparent", border: "none", color: "#ffffff", cursor: "pointer" }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Filter Row in Import Modal */}
+              <div
+                style={{
+                  padding: "12px 18px",
+                  background: "#f8fafc",
+                  borderBottom: "1px solid #e2e8f0",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "12px",
+                  flexWrap: "wrap",
+                }}
+              >
+                {/* Search */}
+                <input
+                  type="text"
+                  placeholder="Search questions across bank..."
+                  value={bankSearch}
+                  onChange={(e) => setBankSearch(e.target.value)}
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "12px",
+                    minWidth: "220px",
+                  }}
+                />
+
+                {/* Question Type Filter */}
+                <select
+                  value={bankTypeFilter}
+                  onChange={(e) => setBankTypeFilter(e.target.value)}
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: "4px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "12px",
+                  }}
+                >
+                  <option value="all">All Question Types</option>
+                  <option value="MCQ">MCQ</option>
+                  <option value="MSQ">MSQ</option>
+                  <option value="INTEGER">Integer / NAT</option>
+                  <option value="ONE_WORD">One Word</option>
+                </select>
+
+                {/* Target Section Selector */}
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginLeft: "auto" }}>
+                  <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                    Import into Section:
+                  </label>
+                  <select
+                    value={importTargetSectionId}
+                    onChange={(e) => setImportTargetSectionId(e.target.value)}
+                    style={{
+                      padding: "6px 10px",
+                      borderRadius: "4px",
+                      border: "1.5px solid #16a34a",
+                      fontSize: "12px",
                       fontWeight: 600,
-                      fontSize: "0.85rem",
-                      cursor: "pointer",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "6px",
                     }}
                   >
-                    {(() => {
-                      const selectableCount = bankQuestions.filter(
-                        (q) => !q.already_in_test && (!activeTestId || Number(q.test_id) !== Number(activeTestId))
-                      ).length;
-                      const allSelected = selectableCount > 0 && selectedBankIds.length === selectableCount;
-                      return (
-                        <>
-                          {allSelected ? <CheckSquare size={16} /> : <Square size={16} />}
-                          <span>{allSelected ? "Deselect All" : "Select All Available"}</span>
-                        </>
-                      );
-                    })()}
-                  </button>
-
-                  <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1e293b" }}>
-                    <span style={{ color: "#3b82f6" }}>{selectedBankIds.length}</span> question(s) selected
-                  </div>
+                    {sections.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.section_name} ({s.marks_per_q} Marks)
+                      </option>
+                    ))}
+                  </select>
                 </div>
+              </div>
 
-                {/* Bank Questions List */}
+              {/* Questions List */}
+              <div style={{ overflowY: "auto", flex: 1, padding: "12px 18px" }}>
                 {bankLoading ? (
-                  <div style={{ textAlign: "center", padding: "40px" }}>
-                    <div className="cv-skeleton-loader">
-                      <div className="cv-skeleton-row" style={{ height: "50px", marginBottom: "8px" }} />
-                      <div className="cv-skeleton-row" style={{ height: "50px", marginBottom: "8px" }} />
-                      <div className="cv-skeleton-row" style={{ height: "50px" }} />
-                    </div>
+                  <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                    <RotateCw size={24} className="spin-icon" style={{ marginBottom: "8px" }} />
+                    <div>Loading questions...</div>
                   </div>
                 ) : bankQuestions.length === 0 ? (
-                  <div style={{ textAlign: "center", padding: "36px 12px", color: "#64748b" }}>
-                    <FileQuestion size={36} style={{ margin: "0 auto 8px auto", color: "#cbd5e1" }} />
-                    <p style={{ fontWeight: 600, margin: 0 }}>No questions matched your search criteria.</p>
+                  <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                    No available questions found to import.
                   </div>
                 ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     {bankQuestions.map((bq) => {
-                      const isSelected = selectedBankIds.includes(bq.id);
-                      const isAlreadyIn = Boolean(
-                        bq.already_in_test ||
-                        (activeTestId && Number(bq.test_id) === Number(activeTestId))
-                      );
-
+                      const isChecked = selectedBankIds.includes(bq.id);
                       return (
                         <div
                           key={bq.id}
-                          onClick={() => {
-                            if (!isAlreadyIn) handleToggleBankSelect(bq.id);
-                          }}
                           style={{
-                            padding: "12px 14px",
-                            borderRadius: "10px",
-                            border: isSelected
-                              ? "2px solid #3b82f6"
-                              : isAlreadyIn
-                              ? "1px solid #e2e8f0"
-                              : "1px solid #cbd5e1",
-                            background: isSelected
-                              ? "#eff6ff"
-                              : isAlreadyIn
-                              ? "#f8fafc"
-                              : "#ffffff",
-                            cursor: isAlreadyIn ? "not-allowed" : "pointer",
-                            opacity: isAlreadyIn ? 0.75 : 1,
-                            transition: "all 0.15s ease",
+                            border: isChecked ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
+                            background: isChecked ? "#f0fdf4" : "#ffffff",
+                            borderRadius: "6px",
+                            padding: "10px 14px",
                             display: "flex",
-                            gap: "12px",
                             alignItems: "flex-start",
+                            gap: "12px",
+                            cursor: "pointer",
+                          }}
+                          onClick={() => {
+                            setSelectedBankIds((prev) =>
+                              prev.includes(bq.id) ? prev.filter((i) => i !== bq.id) : [...prev, bq.id]
+                            );
                           }}
                         >
                           <input
                             type="checkbox"
-                            checked={isSelected}
-                            disabled={isAlreadyIn}
+                            checked={isChecked}
                             onChange={() => {}}
-                            style={{
-                              marginTop: "4px",
-                              width: "16px",
-                              height: "16px",
-                              accentColor: "#3b82f6",
-                              cursor: isAlreadyIn ? "not-allowed" : "pointer",
-                            }}
+                            style={{ marginTop: "4px", cursor: "pointer" }}
                           />
                           <div style={{ flex: 1 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
-                              <span style={{ fontWeight: 700, fontSize: "0.85rem", color: "#1e293b" }}>
-                                #{bq.id}
-                              </span>
-                              {bq.source_test_title && (
-                                <span
-                                  style={{
-                                    fontSize: "11px",
-                                    color: "#475569",
-                                    background: "#f1f5f9",
-                                    padding: "2px 6px",
-                                    borderRadius: "4px",
-                                  }}
-                                >
-                                  [{bq.source_test_title}]
-                                </span>
-                              )}
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
                               <span
                                 style={{
-                                  fontSize: "11px",
-                                  fontWeight: 600,
-                                  color: "#4338ca",
-                                  background: "#eef2ff",
+                                  background: "#f1f5f9",
                                   padding: "2px 6px",
                                   borderRadius: "4px",
+                                  fontSize: "10px",
+                                  fontWeight: 700,
+                                  color: "#475569",
                                 }}
                               >
-                                {bq.question_type === "true_false"
-                                  ? "True/False"
-                                  : bq.question_type === "multiple"
-                                  ? "Multiple MCQ"
-                                  : "Single MCQ"}
+                                {bq.question_type}
                               </span>
-                              <span
-                                style={{
-                                  fontSize: "11px",
-                                  fontWeight: 600,
-                                  color: "#0f766e",
-                                  background: "#f0fdfa",
-                                  padding: "2px 6px",
-                                  borderRadius: "4px",
-                                }}
-                              >
-                                {bq.difficulty || "Medium"}
+                              <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                Source: {bq.source_test_title || "General Bank"}
                               </span>
-                              {isAlreadyIn && (
-                                <span
-                                  style={{
-                                    marginLeft: "auto",
-                                    fontSize: "11px",
-                                    fontWeight: 700,
-                                    color: "#b45309",
-                                    background: "#fef3c7",
-                                    padding: "2px 8px",
-                                    borderRadius: "4px",
-                                  }}
-                                >
-                                  Already in this Test
+                              {bq.already_in_test && (
+                                <span style={{ fontSize: "10px", color: "#16a34a", fontWeight: 700 }}>
+                                  ✓ Already in this test
                                 </span>
                               )}
                             </div>
                             <div
-                              style={{
-                                fontSize: "0.9rem",
-                                color: "#1e293b",
-                                fontWeight: 500,
-                                lineHeight: 1.4,
-                                display: "-webkit-box",
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: "vertical",
-                                overflow: "hidden",
-                              }}
-                            >
-                              {bq.question_text}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: "0.8rem",
-                                color: "#64748b",
-                                marginTop: "6px",
-                                display: "flex",
-                                gap: "10px",
-                              }}
-                            >
-                              <span>Key: <b>{bq.correct_answer}</b></span>
-                              <span>Marks: <b>{bq.marks || 2}</b></span>
-                            </div>
+                              style={{ fontSize: "13px", color: "#1e293b", lineHeight: "1.5" }}
+                              dangerouslySetInnerHTML={{ __html: bq.question_text }}
+                            />
                           </div>
                         </div>
                       );
@@ -1938,42 +2709,54 @@ export const TestQuestionBankPage = () => {
                 )}
               </div>
 
+              {/* Footer */}
               <div
-                className="cv-modal-footer"
-                style={{ padding: "16px 24px", borderTop: "1px solid #f1f5f9" }}
+                style={{
+                  padding: "12px 18px",
+                  background: "#f8fafc",
+                  borderTop: "1px solid #e2e8f0",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
               >
-                <button
-                  type="button"
-                  className="cv-btn-modal-cancel"
-                  onClick={() => setShowBankModal(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={selectedBankIds.length === 0 || importing}
-                  onClick={handleImportFromBank}
-                  className="cv-btn-modal-submit"
-                  style={{
-                    background: selectedBankIds.length === 0 ? "#94a3b8" : "#3b82f6",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: "10px",
-                    padding: "10px 22px",
-                    fontWeight: 600,
-                    cursor: selectedBankIds.length === 0 || importing ? "not-allowed" : "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "8px",
-                  }}
-                >
-                  <Layers size={15} />
-                  <span>
-                    {importing
-                      ? "Adding Questions..."
-                      : `+ Add Selected Questions (${selectedBankIds.length})`}
-                  </span>
-                </button>
+                <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600 }}>
+                  Selected: {selectedBankIds.length} question(s)
+                </div>
+                <div style={{ display: "flex", gap: "10px" }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowImportModal(false)}
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "4px",
+                      padding: "6px 14px",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={importing || selectedBankIds.length === 0}
+                    onClick={handleExecuteImport}
+                    style={{
+                      background: "#16a34a",
+                      color: "#ffffff",
+                      border: "none",
+                      borderRadius: "4px",
+                      padding: "6px 18px",
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      cursor: importing || selectedBankIds.length === 0 ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    {importing ? "Importing..." : `Import Selected (${selectedBankIds.length})`}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1981,6 +2764,29 @@ export const TestQuestionBankPage = () => {
       </div>
     </AdminLayout>
   );
+};
+
+const optionInputStyle = {
+  width: "100%",
+  padding: "8px",
+  borderRadius: "4px",
+  border: "1px solid #cbd5e1",
+  fontSize: "12px",
+  boxSizing: "border-box",
+  resize: "vertical",
+};
+
+const utilityLinkBtnStyle = {
+  background: "transparent",
+  border: "none",
+  color: "#334155",
+  fontSize: "12px",
+  fontWeight: 600,
+  cursor: "pointer",
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "4px",
+  padding: "2px 4px",
 };
 
 export default TestQuestionBankPage;

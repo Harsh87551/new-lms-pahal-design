@@ -58,6 +58,9 @@ import {
   getAvailableQuestionBank,
   importTestQuestions,
   reorderTestQuestions,
+  getTestComprehensions,
+  createTestComprehension,
+  deleteTestComprehension,
   getTestReports,
   createTestReport,
   deleteTestReport,
@@ -146,6 +149,11 @@ router.get("/test-series/questions", getTestQuestions);
 router.put("/test-series/questions/:id", updateTestQuestion);
 router.delete("/test-series/questions/:id", deleteTestQuestion);
 router.patch("/test-series/questions/:id/status", toggleTestQuestionStatus);
+
+// Test Series Comprehensions
+router.get("/test-series/tests/:id/comprehensions", getTestComprehensions);
+router.post("/test-series/tests/:id/comprehensions", createTestComprehension);
+router.delete("/test-series/comprehensions/:id", deleteTestComprehension);
 
 // Test Series Student Reports & Results
 router.get("/test-series/tests/:id/reports", getTestReports);
