@@ -837,6 +837,9 @@ export const lmsAPI = {
   getAvailableQuestionBank: (params) => api.get("/test-series/question-bank/available", { params }),
   importTestQuestions: (testId, data) => api.post(`/test-series/tests/${testId}/questions/import`, data),
   reorderTestQuestions: (testId, data) => api.post(`/test-series/tests/${testId}/questions/reorder`, data),
+  getTestComprehensions: (testId) => api.get(`/test-series/tests/${testId}/comprehensions`),
+  createTestComprehension: (testId, data) => api.post(`/test-series/tests/${testId}/comprehensions`, data),
+  deleteTestComprehension: (id) => api.delete(`/test-series/comprehensions/${id}`),
   // Student Reports & Results (Screenshot 3)
   getTestReports: (testId, params) => api.get(`/test-series/tests/${testId}/reports`, { params }),
   createTestReport: (testId, data) => api.post(`/test-series/tests/${testId}/reports`, data),

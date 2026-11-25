@@ -125,22 +125,17 @@ export const TestSeriesPage = () => {
   // Test records and options
   const [tests, setTests] = useState([]);
   const [options, setOptions] = useState({
-    exams: [],
-    subjects: [],
-    allSubjects: [],
-    batches: [],
-    classifications: [],
-    formats: ["MCQ", "PYQ", "Sketching", "Hybrid"],
-    scopes: ["Full", "Sectional"],
-    difficulties: ["Easy", "Moderate", "Hard"],
-    years: [2027, 2026, 2025, 2024, 2023],
+    courses: [],
+    testTypes: [
+      { value: 0, label: "Non-Creative" },
+      { value: 1, label: "Creative" },
+    ],
   });
   const [stats, setStats] = useState({
     total: 0,
     published: 0,
     draft: 0,
-    subjectsCount: 0,
-    batchesCount: 0,
+    coursesCount: 0,
   });
 
   const [loading, setLoading] = useState(true);
@@ -150,11 +145,9 @@ export const TestSeriesPage = () => {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [statusFilter, setStatusFilter] = useState("all"); // 'all' | 'Published' | 'Draft'
-  const [examFilter, setExamFilter] = useState("all");
-  const [subjectFilter, setSubjectFilter] = useState("all");
-  const [batchFilter, setBatchFilter] = useState("all");
-  const [formatFilter, setFormatFilter] = useState("all");
-  const [sortBy, setSortBy] = useState("id-desc"); // 'id-desc' | 'year-desc' | 'title-asc' | 'marks-desc'
+  const [courseFilter, setCourseFilter] = useState("all");
+  const [testTypeFilter, setTestTypeFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("id-desc"); // 'id-desc' | 'title-asc' | 'marks-desc'
 
   // Multi-selection for bulk operations
   const [selectedIds, setSelectedIds] = useState([]);
@@ -228,107 +221,81 @@ export const TestSeriesPage = () => {
   const [editingItem, setEditingItem] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Form Fields
-  const [formTitle, setFormTitle] = useState("");
-  const [formExamId, setFormExamId] = useState("");
-  const [formExamName, setFormExamName] = useState("");
-  const [formSubjectId, setFormSubjectId] = useState("");
-  const [formSubjectName, setFormSubjectName] = useState("");
-  const [formBatchId, setFormBatchId] = useState("");
-  const [formBatchName, setFormBatchName] = useState("All Batches");
-  const [formClassificationId, setFormClassificationId] = useState("");
-  const [formFormat, setFormFormat] = useState("MCQ");
-  const [formScope, setFormScope] = useState("Full");
-  const [formYear, setFormYear] = useState(2026);
-  const [formTotalQuestions, setFormTotalQuestions] = useState(0);
-  const [formDuration, setFormDuration] = useState(60);
-  const [formTotalMarks, setFormTotalMarks] = useState(100);
-  const [formPassingMarks, setFormPassingMarks] = useState(40);
-  const [formNegativeMarking, setFormNegativeMarking] = useState(0.25);
-  const [formDifficulty, setFormDifficulty] = useState("Moderate");
-  const [formFileUrl, setFormFileUrl] = useState("");
-  const [formTestUrl, setFormTestUrl] = useState("");
-  const [formDescription, setFormDescription] = useState("");
-  const [formStatus, setFormStatus] = useState("Published");
-  const [formFee, setFormFee] = useState("0");
-  const [formCoordinator, setFormCoordinator] = useState("Prabhat Rajput (Manager)");
+  // Form Fields for Add / Edit Test
+  const [formCourseId, setFormCourseId] = useState("");
+  const [formCourseName, setFormCourseName] = useState("");
+  const [formTestType, setFormTestType] = useState(0); // 0: Non-Creative, 1: Creative
+  const [formTestName, setFormTestName] = useState("");
+  const [formSections, setFormSections] = useState([
+    { section_name: "GAT", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 },
+  ]);
   const [formStartDate, setFormStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [formEndDate, setFormEndDate] = useState("");
-  const [coordinatorsList, setCoordinatorsList] = useState([]);
+  const [formStartTime, setFormStartTime] = useState("");
+  const [formEndTime, setFormEndTime] = useState("");
+  const [formDuration, setFormDuration] = useState(15);
+  const [formForceTime, setFormForceTime] = useState("");
+  const [formStatus, setFormStatus] = useState("Published");
 
-  // Fetch staff coordinators from CRM
-  useEffect(() => {
-    const loadStaff = async () => {
-      try {
-        const res = await crmAPI.getStaffInstructors();
-        if (res.data?.success && Array.isArray(res.data.instructors)) {
-          setCoordinatorsList(res.data.instructors);
-        }
-      } catch (e) {
-        console.warn("Could not load staff instructors:", e);
-      }
-    };
-    loadStaff();
-  }, []);
+  // Live Auto Calculations for Total Q and Total Marks
+  const calcTotalQ = useMemo(() => {
+    return formSections.reduce((acc, s) => acc + (Number(s.total_q) || 0), 0);
+  }, [formSections]);
 
-  // React-Select Options for Target Batch in Modal
-  const batchSelectOptions = useMemo(() => {
-    const list = [
-      { value: "All Batches", label: "All Batches (Public / Everyone)", id: "" },
-    ];
-    if (Array.isArray(options.batches)) {
-      options.batches.forEach((b) => {
-        list.push({
-          value: b.name,
-          label: `${b.name} (${b.course || "General"})`,
-          id: b.id,
-        });
-      });
-    }
-    return list;
-  }, [options.batches]);
+  const calcTotalMarks = useMemo(() => {
+    return formSections.reduce((acc, s) => {
+      const q = Number(s.total_q) || 0;
+      const m = Number(s.marks_per_q) || 0;
+      return acc + q * m;
+    }, 0);
+  }, [formSections]);
 
-  const selectedBatchOption = useMemo(() => {
-    return (
-      batchSelectOptions.find(
-        (opt) =>
-          opt.value === formBatchName ||
-          (formBatchId && String(opt.id) === String(formBatchId))
-      ) || {
-        value: formBatchName,
-        label: formBatchName === "All Batches" ? "All Batches (Public / Everyone)" : (formBatchName || "All Batches (Public / Everyone)"),
-      }
+  const handleAddSection = () => {
+    setFormSections((prev) => [
+      ...prev,
+      { id: null, section_name: "", marks_per_q: 1, total_q: 0, negative_marks_per_q: 0 },
+    ]);
+  };
+
+  const handleRemoveSection = (idx) => {
+    if (formSections.length <= 1) return;
+    setFormSections((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSectionChange = (idx, field, value) => {
+    setFormSections((prev) =>
+      prev.map((sec, i) => (i === idx ? { ...sec, [field]: value } : sec))
     );
-  }, [batchSelectOptions, formBatchName, formBatchId]);
+  };
 
-  // React-Select Options for Assigned Staff Coordinator in Modal
-  const coordinatorSelectOptions = useMemo(() => {
-    const list = [
-      { value: "Prabhat Rajput (Manager)", label: "Prabhat Rajput (Manager)" },
-    ];
-    if (Array.isArray(coordinatorsList)) {
-      coordinatorsList.forEach((inst, idx) => {
-        const nameLabel = `${inst.name || inst.full_name}${inst.designation ? ` (${inst.designation})` : ""
-          }`;
-        if (nameLabel !== "Prabhat Rajput (Manager)" && inst.name !== "Prabhat Rajput") {
-          list.push({
-            value: nameLabel,
-            label: nameLabel,
-          });
-        }
-      });
-    }
-    return list;
-  }, [coordinatorsList]);
+  // React-Select Options for Course in Modal
+  const courseSelectOptions = useMemo(() => {
+    return (options.courses || []).map((c) => ({
+      value: c.id,
+      label: c.name,
+    }));
+  }, [options.courses]);
 
-  const selectedCoordinatorOption = useMemo(() => {
+  const selectedCourseOption = useMemo(() => {
     return (
-      coordinatorSelectOptions.find((opt) => opt.value === formCoordinator) || {
-        value: formCoordinator,
-        label: formCoordinator || "Prabhat Rajput (Manager)",
-      }
+      courseSelectOptions.find((opt) => String(opt.value) === String(formCourseId)) ||
+      courseSelectOptions[0] ||
+      null
     );
-  }, [coordinatorSelectOptions, formCoordinator]);
+  }, [courseSelectOptions, formCourseId]);
+
+  // React-Select Options for Test Type in Modal (Only 0: Non-Creative, 1: Creative)
+  const testTypeSelectOptions = useMemo(() => [
+    { value: 0, label: "Non-Creative" },
+    { value: 1, label: "Creative" },
+  ], []);
+
+  const selectedTestTypeOption = useMemo(() => {
+    return (
+      testTypeSelectOptions.find((opt) => Number(opt.value) === Number(formTestType)) ||
+      testTypeSelectOptions[0]
+    );
+  }, [testTypeSelectOptions, formTestType]);
 
   // Toast Notification
   const [toast, setToast] = useState(null);
@@ -657,17 +624,11 @@ export const TestSeriesPage = () => {
     () => stats.draft ?? tests.filter((t) => t.status === "Draft").length,
     [stats.draft, tests]
   );
-  const subjectsCount = useMemo(() => {
-    if (stats.subjectsCount) return stats.subjectsCount;
-    const set = new Set(tests.map((t) => t.subject_id || t.subject_name));
+  const coursesCount = useMemo(() => {
+    if (stats.coursesCount) return stats.coursesCount;
+    const set = new Set(tests.map((t) => t.course_id || t.course_name));
     return set.size;
-  }, [stats.subjectsCount, tests]);
-
-  const batchesCount = useMemo(() => {
-    if (stats.batchesCount) return stats.batchesCount;
-    const set = new Set(tests.map((t) => t.assigned_batch_name || t.batch_name));
-    return set.size;
-  }, [stats.batchesCount, tests]);
+  }, [stats.coursesCount, tests]);
 
   // Filtered & Sorted list
   const filteredTests = useMemo(() => {
@@ -677,38 +638,25 @@ export const TestSeriesPage = () => {
         if (statusFilter === "Published" && item.status !== "Published") return false;
         if (statusFilter === "Draft" && item.status !== "Draft") return false;
 
-        // Exam filter
-        if (examFilter !== "all") {
-          const matchExamId = String(item.exam_id) === String(examFilter);
-          const matchExamName = item.exam_name === examFilter;
-          if (!matchExamId && !matchExamName) return false;
+        // Course filter
+        if (courseFilter !== "all") {
+          const matchCourseId = String(item.course_id) === String(courseFilter);
+          const matchCourseName = item.course_name === courseFilter;
+          if (!matchCourseId && !matchCourseName) return false;
         }
 
-        // Subject filter
-        if (subjectFilter !== "all") {
-          const matchSubId = String(item.subject_id) === String(subjectFilter);
-          const matchSubName = item.subject_name === subjectFilter;
-          if (!matchSubId && !matchSubName) return false;
+        // Test Type filter (0: Non-Creative, 1: Creative)
+        if (testTypeFilter !== "all") {
+          if (Number(item.test_type) !== Number(testTypeFilter)) return false;
         }
-
-        // Batch filter
-        if (batchFilter !== "all") {
-          const bName = (item.assigned_batch_name || item.batch_name || "").toLowerCase();
-          if (!bName.includes(batchFilter.toLowerCase())) return false;
-        }
-
-        // Format filter
-        if (formatFilter !== "all" && item.paper_format !== formatFilter) return false;
 
         // Debounced search
         if (debouncedSearch.trim() !== "") {
           const q = debouncedSearch.toLowerCase().trim();
-          const matchTitle = (item.title || "").toLowerCase().includes(q);
-          const matchSubject = (item.subject_name || "").toLowerCase().includes(q);
-          const matchExam = (item.exam_name || "").toLowerCase().includes(q);
-          const matchBatch = (item.assigned_batch_name || item.batch_name || "").toLowerCase().includes(q);
+          const matchTitle = (item.test_name || item.title || "").toLowerCase().includes(q);
+          const matchCourse = (item.course_name || "").toLowerCase().includes(q);
           const matchId = String(item.id).includes(q);
-          if (!matchTitle && !matchSubject && !matchExam && !matchBatch && !matchId) {
+          if (!matchTitle && !matchCourse && !matchId) {
             return false;
           }
         }
@@ -717,12 +665,11 @@ export const TestSeriesPage = () => {
       })
       .sort((a, b) => {
         if (sortBy === "id-desc") return b.id - a.id;
-        if (sortBy === "year-desc") return (b.year || 0) - (a.year || 0) || b.id - a.id;
-        if (sortBy === "title-asc") return (a.title || "").localeCompare(b.title || "");
+        if (sortBy === "title-asc") return (a.test_name || a.title || "").localeCompare(b.test_name || b.title || "");
         if (sortBy === "marks-desc") return (b.total_marks || 0) - (a.total_marks || 0);
         return 0;
       });
-  }, [tests, statusFilter, examFilter, subjectFilter, batchFilter, formatFilter, debouncedSearch, sortBy]);
+  }, [tests, statusFilter, courseFilter, testTypeFilter, debouncedSearch, sortBy]);
 
   // Paginated records
   const totalPages = Math.ceil(filteredTests.length / pageSize) || 1;
@@ -734,15 +681,13 @@ export const TestSeriesPage = () => {
   // Reset to page 1 on filter/search change
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearch, statusFilter, examFilter, subjectFilter, batchFilter, formatFilter, sortBy]);
+  }, [debouncedSearch, statusFilter, courseFilter, testTypeFilter, sortBy]);
 
   const handleResetFilters = async () => {
     setSearch("");
     setStatusFilter("all");
-    setExamFilter("all");
-    setSubjectFilter("all");
-    setBatchFilter("all");
-    setFormatFilter("all");
+    setCourseFilter("all");
+    setTestTypeFilter("all");
     setSortBy("id-desc");
     setSelectedIds([]);
     setCurrentPage(1);
@@ -753,9 +698,8 @@ export const TestSeriesPage = () => {
   const handleCardFilterClick = (filterType) => {
     if (filterType === "all") {
       setStatusFilter("all");
-      setExamFilter("all");
-      setSubjectFilter("all");
-      setBatchFilter("all");
+      setCourseFilter("all");
+      setTestTypeFilter("all");
       setSearch("");
     } else if (filterType === "Published") {
       setStatusFilter((prev) => (prev === "Published" ? "all" : "Published"));
@@ -882,30 +826,20 @@ export const TestSeriesPage = () => {
 
   // Open Create Modal
   const openCreateModal = () => {
-    setFormTitle("");
-    setFormExamId(options.exams[0]?.id || 1);
-    setFormExamName(options.exams[0]?.name || "NID DAT (B.Des & M.Des)");
-    setFormSubjectId(options.subjects[0]?.id || 1);
-    setFormSubjectName(options.subjects[0]?.name || "Design Aptitude (DAT Prelims)");
-    setFormBatchId("");
-    setFormBatchName("All Batches");
-    setFormClassificationId(options.classifications[0]?.id || 1);
-    setFormFormat("MCQ");
-    setFormScope("Full");
-    setFormYear(new Date().getFullYear());
-    setFormTotalQuestions(0);
-    setFormDuration(60);
-    setFormTotalMarks(100);
-    setFormPassingMarks(40);
-    setFormNegativeMarking(0.25);
-    setFormDifficulty("Moderate");
-    setFormFileUrl("");
-    setFormTestUrl("");
-    setFormFee("0");
-    setFormCoordinator("Prabhat Rajput (Manager)");
+    const firstCourse = options.courses?.[0];
+    setFormCourseId(firstCourse?.id || "");
+    setFormCourseName(firstCourse?.name || "");
+    setFormTestType(0); // 0: Non-Creative, 1: Creative
+    setFormTestName("");
+    setFormSections([
+      { id: null, section_name: "GAT", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 },
+    ]);
     setFormStartDate(new Date().toISOString().slice(0, 10));
     setFormEndDate("");
-    setFormDescription("");
+    setFormStartTime("");
+    setFormEndTime("");
+    setFormDuration(15);
+    setFormForceTime("");
     setFormStatus("Published");
     setShowCreateModal(true);
   };
@@ -913,30 +847,29 @@ export const TestSeriesPage = () => {
   // Open Edit Modal
   const openEditModal = (item) => {
     setEditingItem(item);
-    setFormTitle(item.title || "");
-    setFormExamId(item.exam_id || 1);
-    setFormExamName(item.exam_name || "");
-    setFormSubjectId(item.subject_id || 1);
-    setFormSubjectName(item.subject_name || "");
-    setFormBatchId(item.batch_id || "");
-    setFormBatchName(item.assigned_batch_name || item.batch_name || "All Batches");
-    setFormClassificationId(item.classification_id || 1);
-    setFormFormat(item.paper_format || "MCQ");
-    setFormScope(item.paper_scope || "Full");
-    setFormYear(item.year || 2026);
-    setFormTotalQuestions(item.total_questions || 30);
-    setFormDuration(item.duration_minutes || 60);
-    setFormTotalMarks(item.total_marks || 100);
-    setFormPassingMarks(item.passing_marks || 40);
-    setFormNegativeMarking(item.negative_marking !== undefined ? item.negative_marking : 0.25);
-    setFormDifficulty(item.difficulty || "Moderate");
-    setFormFileUrl(item.file_url || "");
-    setFormTestUrl(item.test_url || "");
-    setFormFee(item.fee !== undefined && item.fee !== null ? String(item.fee) : "0");
-    setFormCoordinator(item.coordinator || "Prabhat Rajput (Manager)");
-    setFormStartDate(item.start_date || (item.created_at ? item.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10)));
+    setFormCourseId(item.course_id || "");
+    setFormCourseName(item.course_name || "");
+    setFormTestType(Number(item.test_type) === 1 ? 1 : 0);
+    setFormTestName(item.test_name || item.title || "");
+    const loadedSections =
+      Array.isArray(item.sections) && item.sections.length > 0
+        ? item.sections.map((s) => ({
+          id: s.id || null,
+          section_name: s.section_name || "",
+          marks_per_q: Number(s.marks_per_q) || 1,
+          total_q: Number(s.total_q) || 0,
+          negative_marks_per_q: Number(s.negative_marks_per_q) || 0,
+        }))
+        : [{ id: null, section_name: "GAT", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 }];
+    setFormSections(loadedSections);
+    setFormStartDate(
+      item.start_date || (item.created_at ? item.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10))
+    );
     setFormEndDate(item.end_date || "");
-    setFormDescription(item.description || "");
+    setFormStartTime(item.start_time || "");
+    setFormEndTime(item.end_time || "");
+    setFormDuration(item.duration_minutes !== undefined ? item.duration_minutes : 15);
+    setFormForceTime(item.force_time || "");
     setFormStatus(item.status || "Published");
     setShowEditModal(true);
   };
@@ -944,56 +877,45 @@ export const TestSeriesPage = () => {
   // Handle Create Submit
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
-    if (!formTitle.trim()) {
+    if (!formTestName.trim()) {
       showToast("error", "Test Name is required");
+      return;
+    }
+    if (!formCourseId) {
+      showToast("error", "Course selection is required");
       return;
     }
 
     setSubmitting(true);
     try {
       const payload = {
-        title: formTitle.trim(),
-        exam_id: Number(formExamId) || 1,
-        exam_name: formExamName || "NID DAT (B.Des & M.Des)",
-        subject_id: Number(formSubjectId) || 1,
-        subject_name: formSubjectName || "Design Aptitude (DAT Prelims)",
-        batch_id: formBatchId ? Number(formBatchId) : null,
-        batch_name: formBatchName.trim() || "All Batches",
-        classification_id: Number(formClassificationId) || 1,
-        paper_format: formFormat || "MCQ",
-        paper_scope: formScope || "Full",
-        year: Number(formYear) || new Date().getFullYear(),
-        total_questions: 0,
-        duration_minutes: Number(formDuration) || 60,
-        total_marks: Number(formTotalMarks) || 100,
-        passing_marks: Number(formPassingMarks) || 40,
-        negative_marking: Number(formNegativeMarking) || 0.25,
-        difficulty: formDifficulty || "Moderate",
-        file_url: formFileUrl.trim(),
-        test_url: formTestUrl.trim() || `/test-series/attempt/${Date.now()}`,
-        description: formDescription.trim(),
+        course_id: Number(formCourseId),
+        course_name: formCourseName,
+        test_type: Number(formTestType) === 1 ? 1 : 0,
+        test_name: formTestName.trim(),
+        sections: formSections,
+        start_date: formStartDate,
+        end_date: formEndDate,
+        start_time: formStartTime,
+        end_time: formEndTime,
+        duration_minutes: Number(formDuration) || 15,
+        total_marks: calcTotalMarks,
+        total_questions: calcTotalQ,
+        force_time: formForceTime,
         status: formStatus,
-        fee: Number(formFee) || 0,
-        coordinator: formCoordinator || "Prabhat Rajput (Manager)",
-        start_date: formStartDate || "",
-        end_date: formEndDate || "",
       };
 
       const res = await lmsAPI.createTestPaper(payload);
       if (res.data?.success) {
         setShowCreateModal(false);
-        const newTestId = res.data?.id || res.data?.test_id || res.data?.test?.id;
-        if (newTestId) {
-          navigate(`/question-bank?testId=${newTestId}`);
-        } else {
-          await fetchTests();
-        }
+        showSuccess(`Test "${formTestName.trim()}" created successfully!`);
+        await fetchTests();
       } else {
-        showToast("error", res.data?.message || "Failed to create test series");
+        showToast("error", res.data?.message || "Failed to create test");
       }
     } catch (err) {
       console.error("Create test error:", err);
-      showToast("error", err.response?.data?.message || "Error creating test series");
+      showToast("error", err.response?.data?.message || "Error creating test");
     } finally {
       setSubmitting(false);
     }
@@ -1003,7 +925,7 @@ export const TestSeriesPage = () => {
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     if (!editingItem) return;
-    if (!formTitle.trim()) {
+    if (!formTestName.trim()) {
       showToast("error", "Test Name is required");
       return;
     }
@@ -1011,44 +933,33 @@ export const TestSeriesPage = () => {
     setSubmitting(true);
     try {
       const payload = {
-        title: formTitle.trim(),
-        exam_id: Number(formExamId) || editingItem.exam_id || 1,
-        exam_name: formExamName || editingItem.exam_name || "",
-        subject_id: Number(formSubjectId) || editingItem.subject_id || 1,
-        subject_name: formSubjectName || editingItem.subject_name || "",
-        batch_id: formBatchId ? Number(formBatchId) : null,
-        batch_name: formBatchName.trim() || "All Batches",
-        classification_id: Number(formClassificationId) || editingItem.classification_id || 1,
-        paper_format: formFormat || editingItem.paper_format || "MCQ",
-        paper_scope: formScope || editingItem.paper_scope || "Full",
-        year: Number(formYear) || editingItem.year || 2026,
-        total_questions: Number(formTotalQuestions) || editingItem.total_questions || 30,
-        duration_minutes: Number(formDuration) || editingItem.duration_minutes || 60,
-        total_marks: Number(formTotalMarks) || editingItem.total_marks || 100,
-        passing_marks: Number(formPassingMarks) || editingItem.passing_marks || 40,
-        negative_marking: Number(formNegativeMarking) || 0,
-        difficulty: formDifficulty || editingItem.difficulty || "Moderate",
-        file_url: formFileUrl.trim(),
-        test_url: formTestUrl.trim(),
-        description: formDescription.trim(),
+        course_id: Number(formCourseId) || editingItem.course_id,
+        course_name: formCourseName || editingItem.course_name,
+        test_type: Number(formTestType) === 1 ? 1 : 0,
+        test_name: formTestName.trim(),
+        sections: formSections,
+        start_date: formStartDate,
+        end_date: formEndDate,
+        start_time: formStartTime,
+        end_time: formEndTime,
+        duration_minutes: Number(formDuration) || 15,
+        total_marks: calcTotalMarks,
+        total_questions: calcTotalQ,
+        force_time: formForceTime,
         status: formStatus,
-        fee: Number(formFee) || 0,
-        coordinator: formCoordinator || "Prabhat Rajput (Manager)",
-        start_date: formStartDate || "",
-        end_date: formEndDate || "",
       };
 
       const res = await lmsAPI.updateTestPaper(editingItem.id, payload);
       if (res.data?.success) {
-        showSuccess(`Test "${formTitle.trim()}" updated successfully!`);
+        showSuccess(`Test "${formTestName.trim()}" updated successfully!`);
         setShowEditModal(false);
         await fetchTests();
       } else {
-        showToast("error", res.data?.message || "Failed to update test series");
+        showToast("error", res.data?.message || "Failed to update test");
       }
     } catch (err) {
       console.error("Edit test error:", err);
-      showToast("error", err.response?.data?.message || "Error updating test series");
+      showToast("error", err.response?.data?.message || "Error updating test");
     } finally {
       setSubmitting(false);
     }
@@ -1186,14 +1097,14 @@ export const TestSeriesPage = () => {
                 title="Unique subjects and student batches configured"
               >
                 <div className="cv-kpi-title-row">
-                  <span className="cv-kpi-label">SUBJECTS & BATCHES</span>
+                  <span className="cv-kpi-label">COURSES COVERED</span>
                   <span className="cv-kpi-chip cv-chip-purple">
-                    <Users size={11} /> {batchesCount} Batches
+                    <BookOpen size={11} /> Active
                   </span>
                 </div>
                 <div className="cv-kpi-bottom-row">
                   <div className="cv-kpi-value cv-val-purple">
-                    {subjectsCount} <span style={{ fontSize: "14px", fontWeight: 500, color: "#64748b" }}></span>
+                    {coursesCount} <span style={{ fontSize: "14px", fontWeight: 500, color: "#64748b" }}>Courses</span>
                   </div>
                   <div className="cv-kpi-icon-box cv-box-purple">
                     <GraduationCap size={20} />
@@ -1233,10 +1144,9 @@ export const TestSeriesPage = () => {
                   />
                 </div>
 
-
-                {/* Batch Dropdown */}
+                {/* Course Dropdown */}
                 <div className="cv-select-wrap">
-                  <Users size={13} className="cv-select-lead-icon cv-lead-blue" />
+                  <BookOpen size={13} className="cv-select-lead-icon cv-lead-blue" />
                   <Select
                     styles={toolbarFilterSelectStyles}
                     menuPortalTarget={
@@ -1244,29 +1154,24 @@ export const TestSeriesPage = () => {
                     }
                     isSearchable={true}
                     options={[
-                      { value: "all", label: "All Batches" },
-                      { value: "All Batches", label: "Target: All Batches" },
-                      ...(options.batches || []).map((b) => ({
-                        value: b.name,
-                        label: b.name,
+                      { value: "all", label: "All Courses" },
+                      ...(options.courses || []).map((c) => ({
+                        value: c.id,
+                        label: c.name,
                       })),
                     ]}
                     value={{
-                      value: batchFilter,
+                      value: courseFilter,
                       label:
-                        batchFilter === "all"
-                          ? "All Batches"
-                          : batchFilter === "All Batches"
-                            ? "Target: All Batches"
-                            : batchFilter,
+                        courseFilter === "all"
+                          ? "All Courses"
+                          : (options.courses || []).find((c) => String(c.id) === String(courseFilter))?.name || courseFilter,
                     }}
-                    onChange={(opt) => setBatchFilter(opt ? opt.value : "all")}
+                    onChange={(opt) => setCourseFilter(opt ? opt.value : "all")}
                   />
                 </div>
 
-
-
-                {/* Format Dropdown */}
+                {/* Test Type Dropdown (Only Non-Creative & Creative) */}
                 <div className="cv-select-wrap">
                   <Tag size={13} className="cv-select-lead-icon cv-lead-purple" />
                   <Select
@@ -1276,17 +1181,20 @@ export const TestSeriesPage = () => {
                     }
                     isSearchable={false}
                     options={[
-                      { value: "all", label: "All Formats" },
-                      ...(options.formats || []).map((f) => ({
-                        value: f,
-                        label: f,
-                      })),
+                      { value: "all", label: "All Test Types" },
+                      { value: "0", label: "Non-Creative" },
+                      { value: "1", label: "Creative" },
                     ]}
                     value={{
-                      value: formatFilter,
-                      label: formatFilter === "all" ? "All Formats" : formatFilter,
+                      value: testTypeFilter,
+                      label:
+                        testTypeFilter === "1" || testTypeFilter === 1
+                          ? "Creative"
+                          : testTypeFilter === "0" || testTypeFilter === 0
+                            ? "Non-Creative"
+                            : "All Test Types",
                     }}
-                    onChange={(opt) => setFormatFilter(opt ? opt.value : "all")}
+                    onChange={(opt) => setTestTypeFilter(opt ? opt.value : "all")}
                   />
                 </div>
 
@@ -1466,34 +1374,58 @@ export const TestSeriesPage = () => {
                         />
                       </th>
 
-                      {/* Test Title, Exam & Subject */}
+                      {/* Test Series */}
                       <th>
                         <span className="cv-th-content">
                           <Award size={13} className="cv-th-icon cv-icon-blue" />
-                          TEST PAPER &amp; CURRICULUM
+                          TEST SERIES
                         </span>
                       </th>
 
-                      {/* Duration & Marks */}
+                      {/* Course Name */}
                       <th style={{ width: "170px" }}>
                         <span className="cv-th-content">
-                          <Clock size={13} className="cv-th-icon cv-icon-amber" />
-                          SPECS &amp; MARKS
+                          <BookOpen size={13} className="cv-th-icon cv-icon-blue" />
+                          COURSE NAME
+                        </span>
+                      </th>
+
+                      {/* Question */}
+                      <th style={{ width: "115px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          <CheckCircle2 size={13} className="cv-th-icon cv-icon-amber" />
+                          QUESTION
+                        </span>
+                      </th>
+
+                      {/* Creative (Test Type) */}
+                      <th style={{ width: "135px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
+                          CREATIVE
+                        </span>
+                      </th>
+
+                      {/* QBank */}
+                      <th style={{ width: "100px", textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          <FileQuestion size={13} className="cv-th-icon cv-icon-blue" />
+                          QBANK
                         </span>
                       </th>
 
                       {/* Web Status */}
-                      <th style={{ width: "125px", textAlign: "center" }}>
+                      <th style={{ width: "120px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
                           <Globe size={13} className="cv-th-icon cv-icon-green" />
                           WEB STATUS
                         </span>
                       </th>
 
-                      {/* Actions & Report */}
-                      <th style={{ width: "185px", textAlign: "center" }}>
+                      {/* Actions */}
+                      <th style={{ width: "110px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
+                          <Activity size={13} className="cv-th-icon cv-icon-slate" />
                           ACTIONS
                         </span>
                       </th>
@@ -1503,7 +1435,7 @@ export const TestSeriesPage = () => {
                   <tbody>
                     {loading ? (
                       <tr>
-                        <td colSpan={5} className="cv-loading-cell">
+                        <td colSpan={8} className="cv-loading-cell">
                           <div className="cv-skeleton-loader">
                             <div className="cv-skeleton-row" />
                             <div className="cv-skeleton-row" />
@@ -1514,21 +1446,19 @@ export const TestSeriesPage = () => {
                       </tr>
                     ) : filteredTests.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="cv-empty-cell">
+                        <td colSpan={8} className="cv-empty-cell">
                           <div className="cv-empty-state">
                             <div className="cv-empty-icon-wrapper">
                               <Award size={36} className="cv-empty-icon" />
                             </div>
-                            <h4>No Test Papers Found</h4>
+                            <h4>No Test Series Found</h4>
                             <p>
-                              Try adjusting your filters or upload a new test for subjects and
-                              batches.
+                              Try adjusting your course or test type filters, or upload a new test.
                             </p>
                             {(search ||
                               statusFilter !== "all" ||
-                              examFilter !== "all" ||
-                              subjectFilter !== "all" ||
-                              batchFilter !== "all") && (
+                              courseFilter !== "all" ||
+                              testTypeFilter !== "all") && (
                                 <button
                                   type="button"
                                   className="cv-btn-reset-filters"
@@ -1545,8 +1475,8 @@ export const TestSeriesPage = () => {
                       paginatedTests.map((item) => {
                         const isSelected = selectedIds.includes(item.id);
                         const isPublished = item.status === "Published";
-                        const avatarStyle = getAvatarStyle(item.title, item.id);
-                        const batchName = item.assigned_batch_name || item.batch_name || "All Batches";
+                        const isCreative = Number(item.test_type) === 1;
+                        const avatarStyle = getAvatarStyle(item.test_name || item.title, item.id);
 
                         return (
                           <tr
@@ -1560,93 +1490,136 @@ export const TestSeriesPage = () => {
                                 className="cv-checkbox"
                                 checked={isSelected}
                                 onChange={() => handleSelectOne(item.id)}
-                                aria-label={`Select ${item.title}`}
+                                aria-label={`Select ${item.test_name || item.title}`}
                               />
                             </td>
 
-                            {/* Test Paper & Curriculum */}
+                            {/* 1. Test Series */}
                             <td>
-                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                <div
-                                  className="cv-avatar-badge"
-                                  style={{
-                                    backgroundColor: avatarStyle.bg,
-                                    color: avatarStyle.color,
-                                    borderColor: avatarStyle.border,
-                                    width: "32px",
-                                    height: "32px",
-                                    fontSize: "11px",
-                                    flexShrink: 0,
-                                  }}
-                                  title={item.title}
-                                >
-                                  {item.paper_format === "MCQ" ? "MCQ" : item.paper_format === "PYQ" ? "PYQ" : "TST"}
-                                </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
+
                                 <div className="ts-course-details-compact">
                                   <span
                                     className="ts-test-title"
-                                    onClick={() => handleOpenTestReport(item)}
-                                    title="Click to view full Test Performance & Analytics Statement"
+                                    onClick={() => openEditModal(item)}
+                                    title="Click to edit test"
+                                    style={{ cursor: "pointer", fontWeight: "600", fontSize: "13.5px", color: "#0f172a" }}
                                   >
-                                    {item.title}
+                                    {item.test_name || item.title}
                                   </span>
-                                  <div className="ts-meta-row-compact">
-                                    <span className="ts-exam-pill">
-                                      {item.exam_name || "General Exam"}
-                                    </span>
-                                    <span className="ts-format-pill">{item.paper_format || "MCQ"}</span>
-                                    <span className="ts-scope-pill">{item.paper_scope || "Full"}</span>
+                                  <div className="ts-meta-row-compact" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", marginTop: "3px" }}>
+                                    {item.start_date && (
+                                      <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                        {item.start_date}{item.end_date ? ` ~ ${item.end_date}` : ""}
+                                      </span>
+                                    )}
                                     <span className="cv-meta-separator">•</span>
-                                    <span className="ts-subject-pill" style={{ padding: "1px 6px", fontSize: "10.5px" }} title={`Subject: ${item.subject_name}`}>
-                                      <BookOpen size={9} style={{ display: "inline", marginRight: "2px" }} />
-                                      {item.subject_name || "General"}
+                                    <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                      {item.time_min || item.duration_minutes || 0}m • Total: {item.total_marks || 0} Marks
                                     </span>
-                                    <span className="cv-meta-separator">•</span>
-                                    <span className="ts-batch-pill" style={{ padding: "1px 6px", fontSize: "10.5px" }} title={`Batch: ${batchName}`}>
-                                      <Users size={9} style={{ display: "inline", marginRight: "2px" }} />
-                                      {batchName}
-                                    </span>
-                                    {item.fee !== undefined && item.fee !== null && Number(item.fee) > 0 ? (
+                                    {Array.isArray(item.sections) && item.sections.length > 0 && (
                                       <>
                                         <span className="cv-meta-separator">•</span>
-                                        <span style={{ padding: "1px 6px", fontSize: "10.5px", background: "#ecfdf5", color: "#059669", borderRadius: "4px", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "2px" }} title="Enrollment Fee">
-                                          ₹{Number(item.fee).toLocaleString()}
+                                        <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: "500" }}>
+                                          {item.sections.length} Section{item.sections.length > 1 ? "s" : ""}
+                                          <span style={{ color: "#64748b", marginLeft: "4px" }}>
+                                            ({item.sections.map((s) => s.section_name).filter(Boolean).join(", ")})
+                                          </span>
                                         </span>
                                       </>
-                                    ) : null}
-                                    {item.coordinator ? (
-                                      <>
-                                        <span className="cv-meta-separator">•</span>
-                                        <span style={{ padding: "1px 6px", fontSize: "10.5px", background: "#faf5ff", color: "#7e22ce", borderRadius: "4px", display: "inline-flex", alignItems: "center", gap: "2px" }} title={`Coordinator: ${item.coordinator}`}>
-                                          <UserCheck size={9} />
-                                          {item.coordinator}
-                                        </span>
-                                      </>
-                                    ) : null}
+                                    )}
                                   </div>
                                 </div>
                               </div>
                             </td>
 
-                            {/* Specs: Duration, Questions, Marks */}
+                            {/* 2. Course Name */}
                             <td>
-                              <div className="ts-duration-marks-col">
-                                <span className="ts-duration-main">
-                                  {item.duration_minutes || 60}m • {item.total_questions || 30} Qs
-                                </span>
-                                <span className="ts-marks-sub">
-                                  {item.total_marks || 100} M (Pass: {item.passing_marks || 40} M)
-                                </span>
-                              </div>
+                              <span
+                                style={{
+                                  fontWeight: "600",
+                                  fontSize: "12px",
+                                  color: "#0369a1",
+                                  background: "#e0f2fe",
+                                  border: "1px solid #bae6fd",
+                                  padding: "3px 10px",
+                                  borderRadius: "6px",
+                                  display: "inline-block",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {item.course_name || "General Course"}
+                              </span>
                             </td>
 
-                            {/* Web Status (Centered) */}
+                            {/* 3. Question (Total Q) */}
+                            <td style={{ textAlign: "center" }}>
+                              <span
+                                style={{
+                                  fontWeight: "700",
+                                  fontSize: "12.5px",
+                                  color: "#1e293b",
+                                  background: "#f1f5f9",
+                                  border: "1px solid #cbd5e1",
+                                  padding: "3px 9px",
+                                  borderRadius: "6px",
+                                  display: "inline-block",
+                                }}
+                              >
+                                {item.total_q || item.total_questions || 0} Qs
+                              </span>
+                            </td>
+
+                            {/* 4. Creative (Test Type) */}
+                            <td style={{ textAlign: "center" }}>
+                              <span
+                                style={{
+                                  padding: "3px 9px",
+                                  borderRadius: "6px",
+                                  fontSize: "11px",
+                                  fontWeight: "700",
+                                  // background: isCreative ? "#faf5ff" : "#f8fafc",
+                                  color: isCreative ? "#7e22ce" : "#475569",
+                                  // border: isCreative ? "1.5px solid #d8b4fe" : "1.5px solid #cbd5e1",
+                                  display: "inline-block",
+                                }}
+                              >
+                                {isCreative ? "Creative" : "Non-Creative"}
+                              </span>
+                            </td>
+
+                            {/* 5. QBank Icon */}
+                            <td style={{ textAlign: "center" }}>
+                              <button
+                                type="button"
+                                style={{
+                                  background: "#eff6ff",
+                                  border: "1.5px solid #93c5fd",
+                                  color: "#2563eb",
+                                  width: "32px",
+                                  height: "32px",
+                                  borderRadius: "7px",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  cursor: "pointer",
+                                  transition: "all 0.2s ease",
+                                }}
+                                title={`Open Question Bank for ${item.test_name}`}
+                                onClick={() => navigate(`/test-series/questions/${item.id}`)}
+                              >
+                                <FileQuestion size={16} strokeWidth={2.2} />
+                              </button>
+                            </td>
+
+                            {/* 6. Web Status (Centered) */}
                             <td style={{ textAlign: "center" }}>
                               {isPublished ? (
                                 <span
                                   className="ts-status-published"
                                   onClick={() => handleToggleStatus(item)}
                                   title="Click to hide from student web portal (set as Draft)"
+                                  style={{ cursor: "pointer" }}
                                 >
                                   <span className="ts-dot-published" />
                                   <span>Live</span>
@@ -1656,6 +1629,7 @@ export const TestSeriesPage = () => {
                                   className="ts-status-draft"
                                   onClick={() => handleToggleStatus(item)}
                                   title="Click to publish live to student web portal"
+                                  style={{ cursor: "pointer" }}
                                 >
                                   <span className="ts-dot-draft" />
                                   <span>Draft</span>
@@ -1663,59 +1637,17 @@ export const TestSeriesPage = () => {
                               )}
                             </td>
 
-                            {/* Actions: Dedicated Report Button + Q-Bank + Quick Actions */}
+                            {/* 7. Actions: Edit & Delete */}
                             <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                              <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                                <button
-                                  type="button"
-                                  className="btn-ts-report-action"
-                                  onClick={() => handleOpenTestReport(item)}
-                                  title="View Test Performance & Analytics Statement"
-                                >
-                                  <BarChart2 size={12} />
-                                  <span>Report</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  className="btn-ts-qbank-action"
-                                  onClick={() => handleOpenQuestionBank(item)}
-                                  title={`Open question bank (${item.total_questions || 30} Qs)`}
-                                >
-                                  <FileQuestion size={12} />
-                                  <span>Qs</span>
-                                </button>
-
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                                 <button
                                   type="button"
                                   className="cv-action-btn cv-action-edit"
                                   onClick={() => openEditModal(item)}
                                   title="Edit test configuration"
                                 >
-                                  <Pencil size={12} />
+                                  <Pencil size={13} />
                                 </button>
-
-                                <a
-                                  href={item.test_url || `/test-series/attempt/${item.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="cv-action-btn cv-action-cbt"
-                                  title="Attempt CBT Online"
-                                >
-                                  <ExternalLink size={12} />
-                                </a>
-
-                                {item.file_url && (
-                                  <a
-                                    href={item.file_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="cv-action-btn cv-action-pdf"
-                                    title="Download Question Paper PDF"
-                                  >
-                                    <Download size={12} />
-                                  </a>
-                                )}
 
                                 <button
                                   type="button"
@@ -1723,7 +1655,7 @@ export const TestSeriesPage = () => {
                                   onClick={() => handleDeleteSingle(item)}
                                   title="Delete test paper record"
                                 >
-                                  <Trash2 size={12} />
+                                  <Trash2 size={13} />
                                 </button>
                               </div>
                             </td>
@@ -1839,10 +1771,10 @@ export const TestSeriesPage = () => {
                         <span className="ts-exam-pill">{test.exam_name || "Target Exam"}</span>
                         <span
                           className={`ts-diff-badge ${test.difficulty === "Easy"
-                              ? "ts-diff-easy"
-                              : test.difficulty === "Hard"
-                                ? "ts-diff-hard"
-                                : "ts-diff-moderate"
+                            ? "ts-diff-easy"
+                            : test.difficulty === "Hard"
+                              ? "ts-diff-hard"
+                              : "ts-diff-moderate"
                             }`}
                         >
                           {test.difficulty || "Moderate"}
@@ -1934,483 +1866,682 @@ export const TestSeriesPage = () => {
         )}
 
         {/* =========================================================================
-            CREATE / UPLOAD NEW TEST MODAL
+            ADD / EDIT TEST MODAL (Matching Course & Dynamic Sections Layout)
             ========================================================================= */}
-        {showCreateModal && (
-          <div className="cv-modal-backdrop" onClick={() => setShowCreateModal(false)}>
+        {(showCreateModal || (showEditModal && editingItem)) && (
+          <div
+            className="cv-modal-backdrop"
+            onClick={() => {
+              setShowCreateModal(false);
+              setShowEditModal(false);
+              setEditingItem(null);
+            }}
+          >
             <div
-              className="cv-modal-dialog cv-modal-dialog-large"
-              style={{ maxWidth: "680px", borderRadius: "16px", overflow: "hidden" }}
+              className="cv-modal-dialog"
+              style={{
+                maxWidth: "760px",
+                width: "95%",
+                borderRadius: "12px",
+                overflow: "hidden",
+                border: "1px solid #cbd5e1",
+                boxShadow: "0 20px 40px rgba(0, 0, 0, 0.2)",
+              }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="cv-modal-header" style={{ padding: "18px 24px" }}>
-                <div className="cv-modal-title-group">
-                  <div className="cv-modal-icon-badge cv-icon-badge-blue">
-                    <Award size={20} />
-                  </div>
-                  <div>
-                    <h3 className="cv-modal-title">Create New Test Series</h3>
-                    <p className="cv-modal-subtitle">
-                      Configure test series information, batch allocation and access schedule.
-                    </p>
-                  </div>
-                </div>
+              {/* Blue Header Banner */}
+              <div
+                style={{
+                  background: "#005b96",
+                  color: "#ffffff",
+                  padding: "16px 24px",
+                  textAlign: "left",
+                  position: "relative",
+                }}
+              >
+                <h3
+                  style={{
+                    margin: 0,
+                    fontSize: "18px",
+                    fontWeight: "700",
+                    letterSpacing: "0.5px",
+                    color: "#ffffff",
+                  }}
+                >
+                  {showEditModal ? "EDIT TEST" : "ADD/EDIT TEST"}
+                </h3>
                 <button
                   type="button"
-                  className="cv-modal-close"
-                  onClick={() => setShowCreateModal(false)}
+                  onClick={() => {
+                    setShowCreateModal(false);
+                    setShowEditModal(false);
+                    setEditingItem(null);
+                  }}
+                  style={{
+                    position: "absolute",
+                    right: "16px",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    background: "none",
+                    border: "none",
+                    color: "#ffffff",
+                    cursor: "pointer",
+                    padding: "4px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
                 >
-                  <X size={18} />
+                  <X size={20} />
                 </button>
               </div>
 
-              <form onSubmit={handleCreateSubmit}>
-                <div className="cv-modal-body cv-modal-body-scroll" style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-                  {/* Test Name */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                      Test Name <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
+              <form
+                onSubmit={showEditModal ? handleEditSubmit : handleCreateSubmit}
+                style={{ background: "#ffffff" }}
+              >
+                <div
+                  className="cv-modal-body-scroll"
+                  style={{
+                    padding: "24px 28px",
+                    maxHeight: "75vh",
+                    overflowY: "auto",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "18px",
+                  }}
+                >
+                  {/* Row 1: Course */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "130px 1fr",
+                      alignItems: "center",
+                      gap: "12px",
+                    }}
+                  >
+                    <label style={{ fontWeight: "700", fontSize: "14px", color: "#1e293b" }}>
+                      Course :
+                    </label>
+                    <select
+                      className="cv-form-input"
+                      style={{
+                        borderRadius: "4px",
+                        borderColor: "#94a3b8",
+                        padding: "7px 12px",
+                        fontSize: "14px",
+                      }}
+                      value={formCourseId}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormCourseId(val);
+                        const c = (options.courses || []).find((x) => String(x.id) === String(val));
+                        if (c) setFormCourseName(c.name);
+                      }}
+                      required
+                    >
+                      <option value="">-- Select Course --</option>
+                      {(options.courses || []).map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Row 2: Test Type (Only 0: Non-Creative, 1: Creative) */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "130px 1fr",
+                      alignItems: "center",
+                      gap: "12px",
+                    }}
+                  >
+                    <label style={{ fontWeight: "700", fontSize: "14px", color: "#1e293b" }}>
+                      Test Type :
+                    </label>
+                    <select
+                      className="cv-form-input"
+                      style={{
+                        borderRadius: "4px",
+                        borderColor: "#94a3b8",
+                        padding: "7px 12px",
+                        fontSize: "14px",
+                      }}
+                      value={formTestType}
+                      onChange={(e) => setFormTestType(Number(e.target.value))}
+                    >
+                      <option value={0}>Non Creative Test</option>
+                      <option value={1}>Creative Test</option>
+                    </select>
+                  </div>
+
+                  {/* Row 3: Test Name */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "130px 1fr",
+                      alignItems: "center",
+                      gap: "12px",
+                    }}
+                  >
+                    <label style={{ fontWeight: "700", fontSize: "14px", color: "#1e293b" }}>
+                      Test Name :
                     </label>
                     <input
                       type="text"
                       className="cv-form-input"
-                      style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
-                      placeholder="e.g. NID DAT Prelims 2026 - Comprehensive All-India Mock 01"
-                      value={formTitle}
-                      onChange={(e) => setFormTitle(e.target.value)}
+                      style={{
+                        borderRadius: "4px",
+                        borderColor: "#94a3b8",
+                        padding: "7px 12px",
+                        fontSize: "14px",
+                      }}
+                      placeholder="e.g. Design Diagnostic Test"
+                      value={formTestName}
+                      onChange={(e) => setFormTestName(e.target.value)}
                       required
                     />
                   </div>
 
-                  {/* Target Batch */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                      Target Batch <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
-                    </label>
-                    <Select
-                      isSearchable={true}
-                      menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                      menuPosition="fixed"
-                      styles={testModalSelectStyles}
-                      options={batchSelectOptions}
-                      value={selectedBatchOption}
-                      onChange={(opt) => {
-                        const bName = opt ? opt.value : "All Batches";
-                        setFormBatchName(bName);
-                        setFormBatchId(opt?.id || "");
+                  {/* Dynamic Sections Table */}
+                  <div style={{ marginTop: "6px" }}>
+                    {/* Header Columns */}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "130px 1.5fr 1fr 1fr 1fr 36px",
+                        gap: "10px",
+                        marginBottom: "6px",
+                        paddingRight: "4px",
                       }}
-                      placeholder="Search & select target batch..."
-                    />
-                  </div>
+                    >
+                      <div />
+                      <div
+                        style={{
+                          background: "#f1f5f9",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: "4px",
+                          padding: "6px 8px",
+                          textAlign: "center",
+                          fontSize: "12.5px",
+                          fontWeight: "700",
+                          color: "#334155",
+                        }}
+                      >
+                        Section Name
+                      </div>
+                      <div
+                        style={{
+                          background: "#f1f5f9",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: "4px",
+                          padding: "6px 8px",
+                          textAlign: "center",
+                          fontSize: "12.5px",
+                          fontWeight: "700",
+                          color: "#334155",
+                        }}
+                      >
+                        Marks/Q
+                      </div>
+                      <div
+                        style={{
+                          background: "#f1f5f9",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: "4px",
+                          padding: "6px 8px",
+                          textAlign: "center",
+                          fontSize: "12.5px",
+                          fontWeight: "700",
+                          color: "#334155",
+                        }}
+                      >
+                        Total Q
+                      </div>
+                      <div
+                        style={{
+                          background: "#f1f5f9",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: "4px",
+                          padding: "6px 8px",
+                          textAlign: "center",
+                          fontSize: "12.5px",
+                          fontWeight: "700",
+                          color: "#334155",
+                        }}
+                      >
+                        NMarks/Q
+                      </div>
+                      <div />
+                    </div>
 
-                  {/* Row: Enrollment Fee & Coordinator */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                        <CreditCard size={15} style={{ color: "#10b981" }} />
-                        <span>Series Enrollment Fee (₹)</span>
-                      </label>
-                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-                        <span style={{ position: "absolute", left: "14px", color: "#64748b", fontWeight: "600", fontSize: "0.95rem", pointerEvents: "none" }}>₹</span>
+                    {/* Section Rows */}
+                    {formSections.map((sec, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "130px 1.5fr 1fr 1fr 1fr 36px",
+                          gap: "10px",
+                          alignItems: "center",
+                          marginBottom: "8px",
+                        }}
+                      >
+                        <label
+                          style={{
+                            fontWeight: "700",
+                            fontSize: "13.5px",
+                            color: "#1e293b",
+                          }}
+                        >
+                          Section {idx + 1} :
+                        </label>
+                        <input
+                          type="text"
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 8px",
+                            fontSize: "13px",
+                          }}
+                          placeholder="e.g. GAT"
+                          value={sec.section_name}
+                          onChange={(e) =>
+                            handleSectionChange(idx, "section_name", e.target.value)
+                          }
+                          required={idx === 0}
+                        />
+                        <input
+                          type="number"
+                          step="any"
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 8px",
+                            fontSize: "13px",
+                            textAlign: "center",
+                          }}
+                          value={sec.marks_per_q}
+                          onChange={(e) =>
+                            handleSectionChange(idx, "marks_per_q", Number(e.target.value) || 0)
+                          }
+                        />
                         <input
                           type="number"
                           min="0"
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 8px",
+                            fontSize: "13px",
+                            textAlign: "center",
+                          }}
+                          value={sec.total_q}
+                          onChange={(e) =>
+                            handleSectionChange(idx, "total_q", Number(e.target.value) || 0)
+                          }
+                        />
+                        <input
+                          type="number"
                           step="any"
                           className="cv-form-input"
-                          style={{ paddingLeft: "32px", borderRadius: "10px", borderColor: "#cbd5e1" }}
-                          placeholder="0"
-                          value={formFee}
-                          onChange={(e) => setFormFee(e.target.value)}
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 8px",
+                            fontSize: "13px",
+                            textAlign: "center",
+                          }}
+                          value={sec.negative_marks_per_q}
+                          onChange={(e) =>
+                            handleSectionChange(
+                              idx,
+                              "negative_marks_per_q",
+                              Number(e.target.value) || 0
+                            )
+                          }
                         />
+                        <div style={{ display: "flex", justifyContent: "center" }}>
+                          {formSections.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSection(idx)}
+                              style={{
+                                background: "#fee2e2",
+                                border: "1px solid #fca5a5",
+                                color: "#ef4444",
+                                borderRadius: "4px",
+                                width: "30px",
+                                height: "30px",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                cursor: "pointer",
+                                padding: 0,
+                              }}
+                              title="Delete this section"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          ) : (
+                            <div style={{ width: "30px" }} />
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    ))}
 
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                        <UserCheck size={15} style={{ color: "#a855f7" }} />
-                        <span>Assigned Staff Coordinator</span>
-                      </label>
-                      <Select
-                        isSearchable={true}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                        menuPosition="fixed"
-                        styles={testModalSelectStyles}
-                        options={coordinatorSelectOptions}
-                        value={selectedCoordinatorOption}
-                        onChange={(opt) => {
-                          setFormCoordinator(opt ? opt.value : "Prabhat Rajput (Manager)");
+                    {/* Add Section Button */}
+                    <div style={{ marginLeft: "140px", marginTop: "4px" }}>
+                      <button
+                        type="button"
+                        onClick={handleAddSection}
+                        style={{
+                          background: "#f0fdf4",
+                          border: "1px dashed #86efac",
+                          color: "#16a34a",
+                          padding: "6px 14px",
+                          borderRadius: "4px",
+                          fontSize: "13px",
+                          fontWeight: "600",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          cursor: "pointer",
                         }}
-                        placeholder="Search & select coordinator..."
-                      />
+                      >
+                        <Plus size={14} />
+                        <span>Add Section</span>
+                      </button>
                     </div>
                   </div>
 
-                  {/* Row: Schedule Start Date & Schedule End Date */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                        <Calendar size={15} style={{ color: "#3b82f6" }} />
-                        <span>Schedule Start Date</span>
-                      </label>
-                      <input
-                        type="date"
-                        className="cv-form-input"
-                        style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
-                        value={formStartDate}
-                        onChange={(e) => setFormStartDate(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                        <Calendar size={15} style={{ color: "#ef4444" }} />
-                        <span>Schedule End Date</span>
-                      </label>
-                      <input
-                        type="date"
-                        className="cv-form-input"
-                        style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
-                        value={formEndDate}
-                        onChange={(e) => setFormEndDate(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Series Description & Syllabus Overview */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                      Series Description &amp; Syllabus Overview
-                    </label>
-                    <textarea
-                      rows={3}
-                      className="cv-form-input"
-                      style={{ minHeight: "85px", borderRadius: "10px", borderColor: "#cbd5e1", resize: "vertical" }}
-                      placeholder="Outline exam patterns, syllabus coverage, benchmark criteria..."
-                      value={formDescription}
-                      onChange={(e) => setFormDescription(e.target.value)}
-                    />
-                  </div>
-
-                  {/* Publishing Status Card */}
+                  {/* Schedule & Specs Card (2 Column Layout) */}
                   <div
                     style={{
                       background: "#f8fafc",
                       border: "1px solid #e2e8f0",
-                      borderRadius: "12px",
+                      borderRadius: "6px",
                       padding: "16px 20px",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      marginTop: "4px",
+                      marginTop: "10px",
                     }}
                   >
-                    <div>
-                      <div style={{ fontWeight: "700", fontSize: "0.92rem", color: "#1e293b" }}>
-                        Publishing Status
-                      </div>
-                      <div style={{ fontSize: "0.82rem", color: "#64748b", marginTop: "3px" }}>
-                        Active series are immediately accessible for student test attempts.
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setFormStatus(formStatus === "Published" ? "Draft" : "Published")}
+                    <div
                       style={{
-                        background: formStatus === "Published" ? "#ecfdf5" : "#f1f5f9",
-                        border: formStatus === "Published" ? "1.5px solid #a7f3d0" : "1.5px solid #cbd5e1",
-                        color: formStatus === "Published" ? "#059669" : "#64748b",
-                        fontWeight: "700",
-                        fontSize: "0.86rem",
-                        padding: "8px 18px",
-                        borderRadius: "8px",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        cursor: "pointer",
-                        transition: "all 0.2s ease",
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        columnGap: "32px",
+                        rowGap: "12px",
                       }}
                     >
-                      <span style={{ fontSize: "1.1rem", lineHeight: 1 }}>
-                        {formStatus === "Published" ? "●" : "○"}
-                      </span>
-                      <span>{formStatus === "Published" ? "Active / Published" : "Draft / Inactive"}</span>
-                    </button>
-                  </div>
-                </div>
+                      {/* Left: Start Date */}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "100px 1fr",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <label style={{ fontWeight: "600", fontSize: "13px", color: "#334155" }}>
+                          Start Date :
+                        </label>
+                        <input
+                          type="date"
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 10px",
+                            fontSize: "13px",
+                          }}
+                          value={formStartDate}
+                          onChange={(e) => setFormStartDate(e.target.value)}
+                        />
+                      </div>
 
-                <div className="cv-modal-footer" style={{ padding: "16px 24px", borderTop: "1px solid #f1f5f9" }}>
-                  <button
-                    type="button"
-                    className="cv-btn-modal-cancel"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="cv-btn-modal-submit"
+                      {/* Right: End Date */}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "100px 1fr",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <label style={{ fontWeight: "600", fontSize: "13px", color: "#334155" }}>
+                          End Date :
+                        </label>
+                        <input
+                          type="date"
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 10px",
+                            fontSize: "13px",
+                          }}
+                          value={formEndDate}
+                          onChange={(e) => setFormEndDate(e.target.value)}
+                        />
+                      </div>
+
+                      {/* Left: Start Time */}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "100px 1fr",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <label style={{ fontWeight: "600", fontSize: "13px", color: "#334155" }}>
+                          Start Time :
+                        </label>
+                        <input
+                          type="time"
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 10px",
+                            fontSize: "13px",
+                          }}
+                          value={formStartTime}
+                          onChange={(e) => setFormStartTime(e.target.value)}
+                        />
+                      </div>
+
+                      {/* Right: End Time */}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "100px 1fr",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <label style={{ fontWeight: "600", fontSize: "13px", color: "#334155" }}>
+                          End Time :
+                        </label>
+                        <input
+                          type="time"
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 10px",
+                            fontSize: "13px",
+                          }}
+                          value={formEndTime}
+                          onChange={(e) => setFormEndTime(e.target.value)}
+                        />
+                      </div>
+
+                      {/* Left: Time (Min) */}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "100px 1fr",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <label style={{ fontWeight: "600", fontSize: "13px", color: "#334155" }}>
+                          Time (Min) :
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 10px",
+                            fontSize: "13px",
+                          }}
+                          value={formDuration}
+                          onChange={(e) => setFormDuration(Number(e.target.value) || 15)}
+                        />
+                      </div>
+
+                      {/* Right: Total Marks (Auto Calculated) */}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "100px 1fr",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <label style={{ fontWeight: "600", fontSize: "13px", color: "#334155" }}>
+                          Total Marks :
+                        </label>
+                        <input
+                          type="number"
+                          readOnly
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#cbd5e1",
+                            background: "#f1f5f9",
+                            padding: "6px 10px",
+                            fontSize: "13px",
+                            fontWeight: "700",
+                            color: "#0f172a",
+                          }}
+                          value={calcTotalMarks}
+                          title="Calculated automatically from sections (Total Q × Marks/Q)"
+                        />
+                      </div>
+
+                      {/* Left: Total Q (Auto Calculated) */}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "100px 1fr",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <label style={{ fontWeight: "600", fontSize: "13px", color: "#334155" }}>
+                          Total Q :
+                        </label>
+                        <input
+                          type="number"
+                          readOnly
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#cbd5e1",
+                            background: "#f1f5f9",
+                            padding: "6px 10px",
+                            fontSize: "13px",
+                            fontWeight: "700",
+                            color: "#0f172a",
+                          }}
+                          value={calcTotalQ}
+                          title="Calculated automatically from sections sum of Total Q"
+                        />
+                      </div>
+
+                      {/* Right: Force Time */}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "100px 1fr",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <label style={{ fontWeight: "600", fontSize: "13px", color: "#334155" }}>
+                          Force Time :
+                        </label>
+                        <input
+                          type="time"
+                          className="cv-form-input"
+                          style={{
+                            borderRadius: "4px",
+                            borderColor: "#94a3b8",
+                            padding: "6px 10px",
+                            fontSize: "13px",
+                          }}
+                          value={formForceTime}
+                          onChange={(e) => setFormForceTime(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Centered Submit Action Button */}
+                  <div
                     style={{
-                      background: "#3b82f6",
-                      color: "#fff",
-                      border: "none",
-                      borderRadius: "10px",
-                      padding: "10px 22px",
-                      fontWeight: "600",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      boxShadow: "0 2px 8px rgba(59, 130, 246, 0.3)",
-                      cursor: submitting ? "not-allowed" : "pointer"
+                      display: "flex",
+                      justifyContent: "center",
+                      marginTop: "12px",
+                      marginBottom: "6px",
                     }}
                   >
-                    <Save size={15} />
-                    <span>{submitting ? "Creating..." : "Create Test Series"}</span>
-                  </button>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      style={{
+                        background: "#004085",
+                        color: "#ffffff",
+                        border: "none",
+                        borderRadius: "4px",
+                        padding: "10px 42px",
+                        fontSize: "15px",
+                        fontWeight: "600",
+                        cursor: submitting ? "not-allowed" : "pointer",
+                        boxShadow: "0 2px 6px rgba(0, 64, 133, 0.3)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        opacity: submitting ? 0.7 : 1,
+                      }}
+                    >
+                      <Save size={16} />
+                      <span>
+                        {submitting
+                          ? "Saving..."
+                          : showEditModal
+                            ? "Update Test"
+                            : "Create Test"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </form>
             </div>
           </div>
         )}
 
-        {/* =========================================================================
-            EDIT TEST MODAL
-            ========================================================================= */}
-        {showEditModal && editingItem && (
-          <div className="cv-modal-backdrop" onClick={() => setShowEditModal(false)}>
-            <div
-              className="cv-modal-dialog cv-modal-dialog-large"
-              style={{ maxWidth: "680px", borderRadius: "16px", overflow: "hidden" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="cv-modal-header" style={{ padding: "18px 24px" }}>
-                <div className="cv-modal-title-group">
-                  <div className="cv-modal-icon-badge cv-icon-badge-amber">
-                    <Pencil size={20} />
-                  </div>
-                  <div>
-                    <h3 className="cv-modal-title">Edit Test Series #{editingItem.id}</h3>
-                    <p className="cv-modal-subtitle">
-                      Update test series details, target batch, coordinator and schedule.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="cv-modal-close"
-                  onClick={() => setShowEditModal(false)}
-                >
-                  <X size={18} />
-                </button>
-              </div>
 
-              <form onSubmit={handleEditSubmit}>
-                <div className="cv-modal-body cv-modal-body-scroll" style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-                  {/* Test Name */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                      Test Name <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
-                    </label>
-                    <input
-                      type="text"
-                      className="cv-form-input"
-                      style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
-                      value={formTitle}
-                      onChange={(e) => setFormTitle(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  {/* Target Batch */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                      Target Batch <span className="cv-required" style={{ color: "#ef4444" }}>*</span>
-                    </label>
-                    <Select
-                      isSearchable={true}
-                      menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                      menuPosition="fixed"
-                      styles={testModalSelectStyles}
-                      options={batchSelectOptions}
-                      value={selectedBatchOption}
-                      onChange={(opt) => {
-                        const bName = opt ? opt.value : "All Batches";
-                        setFormBatchName(bName);
-                        setFormBatchId(opt?.id || "");
-                      }}
-                      placeholder="Search & select target batch..."
-                    />
-                  </div>
-
-                  {/* Row: Enrollment Fee & Coordinator */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                        <CreditCard size={15} style={{ color: "#10b981" }} />
-                        <span>Series Enrollment Fee (₹)</span>
-                      </label>
-                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-                        <span style={{ position: "absolute", left: "14px", color: "#64748b", fontWeight: "600", fontSize: "0.95rem", pointerEvents: "none" }}>₹</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          className="cv-form-input"
-                          style={{ paddingLeft: "32px", borderRadius: "10px", borderColor: "#cbd5e1" }}
-                          placeholder="0"
-                          value={formFee}
-                          onChange={(e) => setFormFee(e.target.value)}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                        <UserCheck size={15} style={{ color: "#a855f7" }} />
-                        <span>Assigned Staff Coordinator</span>
-                      </label>
-                      <Select
-                        isSearchable={true}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                        menuPosition="fixed"
-                        styles={testModalSelectStyles}
-                        options={coordinatorSelectOptions}
-                        value={selectedCoordinatorOption}
-                        onChange={(opt) => {
-                          setFormCoordinator(opt ? opt.value : "Prabhat Rajput (Manager)");
-                        }}
-                        placeholder="Search & select coordinator..."
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row: Schedule Start Date & Schedule End Date */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                        <Calendar size={15} style={{ color: "#3b82f6" }} />
-                        <span>Schedule Start Date</span>
-                      </label>
-                      <input
-                        type="date"
-                        className="cv-form-input"
-                        style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
-                        value={formStartDate}
-                        onChange={(e) => setFormStartDate(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                      <label className="cv-form-label" style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                        <Calendar size={15} style={{ color: "#ef4444" }} />
-                        <span>Schedule End Date</span>
-                      </label>
-                      <input
-                        type="date"
-                        className="cv-form-input"
-                        style={{ borderRadius: "10px", borderColor: "#cbd5e1" }}
-                        value={formEndDate}
-                        onChange={(e) => setFormEndDate(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Series Description & Syllabus Overview */}
-                  <div className="cv-form-group" style={{ marginBottom: 0 }}>
-                    <label className="cv-form-label" style={{ fontWeight: "600", fontSize: "0.85rem", color: "#1e293b", marginBottom: "6px" }}>
-                      Series Description &amp; Syllabus Overview
-                    </label>
-                    <textarea
-                      rows={3}
-                      className="cv-form-input"
-                      style={{ minHeight: "85px", borderRadius: "10px", borderColor: "#cbd5e1", resize: "vertical" }}
-                      placeholder="Outline exam patterns, syllabus coverage, benchmark criteria..."
-                      value={formDescription}
-                      onChange={(e) => setFormDescription(e.target.value)}
-                    />
-                  </div>
-
-                  {/* Publishing Status Card */}
-                  <div
-                    style={{
-                      background: "#f8fafc",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "12px",
-                      padding: "16px 20px",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      marginTop: "4px",
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: "700", fontSize: "0.92rem", color: "#1e293b" }}>
-                        Publishing Status
-                      </div>
-                      <div style={{ fontSize: "0.82rem", color: "#64748b", marginTop: "3px" }}>
-                        Active series are immediately accessible for student test attempts.
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setFormStatus(formStatus === "Published" ? "Draft" : "Published")}
-                      style={{
-                        background: formStatus === "Published" ? "#ecfdf5" : "#f1f5f9",
-                        border: formStatus === "Published" ? "1.5px solid #a7f3d0" : "1.5px solid #cbd5e1",
-                        color: formStatus === "Published" ? "#059669" : "#64748b",
-                        fontWeight: "700",
-                        fontSize: "0.86rem",
-                        padding: "8px 18px",
-                        borderRadius: "8px",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        cursor: "pointer",
-                        transition: "all 0.2s ease",
-                      }}
-                    >
-                      <span style={{ fontSize: "1.1rem", lineHeight: 1 }}>
-                        {formStatus === "Published" ? "●" : "○"}
-                      </span>
-                      <span>{formStatus === "Published" ? "Active / Published" : "Draft / Inactive"}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="cv-modal-footer" style={{ padding: "16px 24px", borderTop: "1px solid #f1f5f9" }}>
-                  <button
-                    type="button"
-                    className="cv-btn-modal-cancel"
-                    onClick={() => setShowEditModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="cv-btn-modal-submit"
-                    style={{
-                      background: "#3b82f6",
-                      color: "#fff",
-                      border: "none",
-                      borderRadius: "10px",
-                      padding: "10px 22px",
-                      fontWeight: "600",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      boxShadow: "0 2px 8px rgba(59, 130, 246, 0.3)",
-                      cursor: submitting ? "not-allowed" : "pointer"
-                    }}
-                  >
-                    <Save size={15} />
-                    <span>{submitting ? "Saving..." : "Update Test Series"}</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
 
         {/* =========================================================================
             DEDICATED TEST SERIES PERFORMANCE & ANALYTICS REPORT MODAL
