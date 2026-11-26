@@ -97,6 +97,17 @@ export const ensureTestSeriesTables = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
+    // Ensure all required columns exist on lms_test_questions for existing tables
+    try {
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS section_id INT(11) NULL AFTER test_id");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS comprehension_id INT(11) NULL DEFAULT NULL AFTER section_id");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS option_e LONGTEXT DEFAULT NULL AFTER option_d");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS answer_range_min DECIMAL(10,2) DEFAULT NULL AFTER correct_answer");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS answer_range_max DECIMAL(10,2) DEFAULT NULL AFTER answer_range_min");
+    } catch (_migErr) {
+      // Ignore migration column warnings if already exist
+    }
+
     testSeriesSchemaChecked = true;
   } catch (err) {
     console.error("ensureTestSeriesTables notice:", err.message);
@@ -650,11 +661,15 @@ export const getTestQuestions = async (req, res) => {
        FROM lms_course_tests ORDER BY id DESC`
     );
 
-    if (!rawId || isNaN(testId) || testId <= 0) {
-      const defaultTest = allTests.length > 0 ? allTests[0] : null;
+    let effectiveTestId = testId;
+    if ((!rawId || isNaN(testId) || testId <= 0) && allTests.length > 0) {
+      effectiveTestId = allTests[0].id;
+    }
+
+    if (!effectiveTestId || isNaN(effectiveTestId) || effectiveTestId <= 0) {
       return res.json({
         success: true,
-        test: defaultTest,
+        test: null,
         tests: allTests,
         sections: [],
         comprehensions: [],
@@ -669,26 +684,26 @@ export const getTestQuestions = async (req, res) => {
        FROM lms_course_tests t
        LEFT JOIN course c ON c.ID = t.course_id
        WHERE t.id = ? LIMIT 1`,
-      [testId]
+      [effectiveTestId]
     );
     const test = testRows.length > 0 ? testRows[0] : null;
 
     // 3. Fetch sections for this test
     const [sections] = await pool.query(
       `SELECT * FROM lms_test_sections WHERE test_id = ? ORDER BY section_order ASC, id ASC`,
-      [testId]
+      [effectiveTestId]
     );
 
     // 4. Fetch comprehensions for this test
     const [comprehensions] = await pool.query(
       `SELECT * FROM lms_question_comprehensions WHERE test_id = ? ORDER BY id ASC`,
-      [testId]
+      [effectiveTestId]
     );
 
     // 5. Fetch questions with filters (section_id, status, question_type, search)
     const { section_id, status, question_type, search } = req.query || {};
     let whereClauses = ["q.test_id = ?"];
-    let params = [testId];
+    let params = [effectiveTestId];
 
     if (section_id && section_id !== "all") {
       whereClauses.push("q.section_id = ?");
@@ -735,7 +750,7 @@ export const getTestQuestions = async (req, res) => {
          SUM(CASE WHEN question_type = 'ONE_WORD' THEN 1 ELSE 0 END) AS oneWordCount
        FROM lms_test_questions
        WHERE test_id = ?`,
-      [testId]
+      [effectiveTestId]
     );
 
     return res.json({
