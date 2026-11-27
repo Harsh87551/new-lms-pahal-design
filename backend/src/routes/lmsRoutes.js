@@ -59,8 +59,12 @@ import {
   importTestQuestions,
   reorderTestQuestions,
   getTestComprehensions,
+  getTestComprehensionById,
   createTestComprehension,
+  updateTestComprehension,
   deleteTestComprehension,
+  toggleTestComprehensionStatus,
+  batchTestComprehensionActions,
   getTestReports,
   createTestReport,
   deleteTestReport,
@@ -69,6 +73,7 @@ import {
   getOnlineClasses,
   submitEnquiry,
   studentLogin,
+  uploadTestSeriesImage,
 } from "../controllers/testSeriesController.js";
 
 import {
@@ -151,9 +156,19 @@ router.delete("/test-series/questions/:id", deleteTestQuestion);
 router.patch("/test-series/questions/:id/status", toggleTestQuestionStatus);
 
 // Test Series Comprehensions
+router.get("/test-series/comprehensions", getTestComprehensions);
+router.get("/test-series/comprehensions/:id", getTestComprehensionById);
+router.post("/test-series/comprehensions", createTestComprehension);
+router.put("/test-series/comprehensions/:id", updateTestComprehension);
+router.delete("/test-series/comprehensions/:id", deleteTestComprehension);
+router.patch("/test-series/comprehensions/:id/status", toggleTestComprehensionStatus);
+router.post("/test-series/comprehensions/batch", batchTestComprehensionActions);
 router.get("/test-series/tests/:id/comprehensions", getTestComprehensions);
 router.post("/test-series/tests/:id/comprehensions", createTestComprehension);
-router.delete("/test-series/comprehensions/:id", deleteTestComprehension);
+
+// Image Upload (CKEditor / Question & Option Images)
+router.post("/test-series/upload-image", uploadTestSeriesImage);
+router.post("/lms/test-series/upload-image", uploadTestSeriesImage);
 
 // Test Series Student Reports & Results
 router.get("/test-series/tests/:id/reports", getTestReports);

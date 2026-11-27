@@ -390,7 +390,7 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
   },
   {
     id: 410,
-    name: "Student Administration",
+    name: "Student Management",
     url: "#",
     icon: "fa fa-user-plus",
     sort: "1.98",

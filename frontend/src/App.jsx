@@ -32,6 +32,7 @@ import LmsAssignmentsPage from "./pages/LmsAssignmentsPage";
 import LmsQuizzesPage from "./pages/LmsQuizzesPage";
 import TestSeriesPage from "./pages/TestSeriesPage";
 import TestQuestionBankPage from "./pages/TestQuestionBankPage";
+import TestComprehensionsPage from "./pages/TestComprehensionsPage";
 import TestReportsPage from "./pages/TestReportsPage";
 import LmsAttendancePage from "./pages/LmsAttendancePage";
 import LmsAnnouncementsPage from "./pages/LmsAnnouncementsPage";
@@ -214,6 +215,10 @@ const AppRoutes = () => {
       <Route path="/questionbank_testseries" element={<ProtectedRoute><TestQuestionBankPage /></ProtectedRoute>} />
       <Route path="/test-series/questions" element={<ProtectedRoute><TestQuestionBankPage /></ProtectedRoute>} />
       <Route path="/test-series/questions/:testId" element={<ProtectedRoute><TestQuestionBankPage /></ProtectedRoute>} />
+      <Route path="/test-series/comprehensions" element={<ProtectedRoute><TestComprehensionsPage /></ProtectedRoute>} />
+      <Route path="/test-series/comprehensions/:testId" element={<ProtectedRoute><TestComprehensionsPage /></ProtectedRoute>} />
+      <Route path="/comprehensions" element={<ProtectedRoute><TestComprehensionsPage /></ProtectedRoute>} />
+      <Route path="/comprehension" element={<ProtectedRoute><TestComprehensionsPage /></ProtectedRoute>} />
       <Route path="/test-reports" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>} />
       <Route path="/test-reports/:testId" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>} />
       <Route path="/test-results" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>} />

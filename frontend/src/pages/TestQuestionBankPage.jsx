@@ -35,10 +35,37 @@ import { lmsAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
+import ImagePropertiesModal from "../components/ImagePropertiesModal";
 import "./TestSeriesPage.css";
 
-// Rich Toolbar Helper Component (Bold, Italic, Underline, Sub/Superscript, Math, Image, Align)
-const RichToolbar = ({ onInsert, onInsertImage }) => {
+// Sanitizes rich HTML, ensures local relative upload URLs resolve, and constrains image sizes to compact reference dimensions
+const sanitizeRichContent = (html) => {
+  if (!html) return "";
+  let content = String(html).replace(/(<\/(?:p|div|li|tr|h[1-6])>|<br\s*\/?>)\s*\n/gi, "$1");
+  const backendBase =
+    typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+      ? "http://localhost:5001"
+      : "";
+  if (backendBase) {
+    content = content.replace(/src=["'](\/uploads\/[^"']+)["']/gi, `src="${backendBase}$1"`);
+  }
+  // Standardize all <img> tags to compact, professional dimensions matching AFA reference
+  content = content.replace(/<img\b([^>]*)>/gi, (match, attrs) => {
+    let cleanAttrs = attrs
+      .replace(/style=["'][^"']*["']/gi, 'style="max-width:320px; max-height:220px; width:auto; height:auto; object-fit:contain; border-radius:6px; margin:6px 0; display:block; cursor:pointer;"')
+      .replace(/\s+(?:width|height)=["']\d+["']/gi, "")
+      .replace(/\/+$/, "")
+      .trim();
+    if (!cleanAttrs.includes('class=')) {
+      cleanAttrs = `class="rich-content-display-img" ${cleanAttrs}`;
+    }
+    return `<img ${cleanAttrs} />`;
+  });
+  return content;
+};
+
+// Rich Toolbar Helper Component (Bold, Italic, Underline, Line Break, Para, List, Sub/Superscript, Math, Image, Align)
+const RichToolbar = ({ onInsert, onInsertImage, compact = false }) => {
   const mathSymbols = ["Ω", "Σ", "√", "π", "θ", "±", "÷", "×", "≤", "≥", "≠", "∞", "∫", "α", "β", "Δ"];
 
   return (
@@ -47,20 +74,20 @@ const RichToolbar = ({ onInsert, onInsertImage }) => {
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
-        gap: "4px",
-        padding: "6px 8px",
+        gap: compact ? "2px" : "4px",
+        padding: compact ? "4px 6px" : "6px 8px",
         background: "#f8fafc",
-        border: "1px solid #e2e8f0",
+        border: "1px solid #cbd5e1",
         borderBottom: "none",
         borderRadius: "6px 6px 0 0",
-        fontSize: "12px",
+        fontSize: compact ? "11px" : "12px",
       }}
     >
       <button
         type="button"
         title="Bold"
         onClick={() => onInsert("<b>", "</b>")}
-        style={toolbarBtnStyle}
+        style={{ ...toolbarBtnStyle, padding: compact ? "2px 5px" : "3px 6px" }}
       >
         <strong>B</strong>
       </button>
@@ -68,7 +95,7 @@ const RichToolbar = ({ onInsert, onInsertImage }) => {
         type="button"
         title="Italic"
         onClick={() => onInsert("<i>", "</i>")}
-        style={toolbarBtnStyle}
+        style={{ ...toolbarBtnStyle, padding: compact ? "2px 5px" : "3px 6px" }}
       >
         <em>I</em>
       </button>
@@ -76,16 +103,41 @@ const RichToolbar = ({ onInsert, onInsertImage }) => {
         type="button"
         title="Underline"
         onClick={() => onInsert("<u>", "</u>")}
-        style={toolbarBtnStyle}
+        style={{ ...toolbarBtnStyle, padding: compact ? "2px 5px" : "3px 6px" }}
       >
         <span style={{ textDecoration: "underline" }}>U</span>
       </button>
       <span style={toolbarDividerStyle} />
       <button
         type="button"
+        title="Insert Line Break (<br/>)"
+        onClick={() => onInsert("<br/>\n", "")}
+        style={{ ...toolbarBtnStyle, fontWeight: 600, color: "#059669", background: "#f0fdf4", padding: compact ? "2px 5px" : "3px 6px" }}
+      >
+        ↵ Break
+      </button>
+      <button
+        type="button"
+        title="Paragraph (<p>...</p>)"
+        onClick={() => onInsert("<p>", "</p>\n")}
+        style={{ ...toolbarBtnStyle, fontWeight: 600, color: "#4f46e5", background: "#eef2ff", padding: compact ? "2px 5px" : "3px 6px" }}
+      >
+        ¶ Para
+      </button>
+      <button
+        type="button"
+        title="Bullet Item (•)"
+        onClick={() => onInsert("• ", "")}
+        style={{ ...toolbarBtnStyle, fontWeight: 700, color: "#d97706", background: "#fffbeb", padding: compact ? "2px 5px" : "3px 6px" }}
+      >
+        • List
+      </button>
+      <span style={toolbarDividerStyle} />
+      <button
+        type="button"
         title="Superscript (e.g. x²)"
         onClick={() => onInsert("<sup>", "</sup>")}
-        style={toolbarBtnStyle}
+        style={{ ...toolbarBtnStyle, padding: compact ? "2px 5px" : "3px 6px" }}
       >
         x²
       </button>
@@ -93,7 +145,7 @@ const RichToolbar = ({ onInsert, onInsertImage }) => {
         type="button"
         title="Subscript (e.g. x₂)"
         onClick={() => onInsert("<sub>", "</sub>")}
-        style={toolbarBtnStyle}
+        style={{ ...toolbarBtnStyle, padding: compact ? "2px 5px" : "3px 6px" }}
       >
         x₂
       </button>
@@ -101,24 +153,24 @@ const RichToolbar = ({ onInsert, onInsertImage }) => {
       <button
         type="button"
         title="Align Left"
-        onClick={() => onInsert('<div style="text-align:left;">', "</div>")}
-        style={toolbarBtnStyle}
+        onClick={() => onInsert('<div style="text-align:left;">', "</div>\n")}
+        style={{ ...toolbarBtnStyle, padding: compact ? "2px 5px" : "3px 6px" }}
       >
         ⇤
       </button>
       <button
         type="button"
         title="Align Center"
-        onClick={() => onInsert('<div style="text-align:center;">', "</div>")}
-        style={toolbarBtnStyle}
+        onClick={() => onInsert('<div style="text-align:center;">', "</div>\n")}
+        style={{ ...toolbarBtnStyle, padding: compact ? "2px 5px" : "3px 6px" }}
       >
         ≡
       </button>
       <button
         type="button"
         title="Align Right"
-        onClick={() => onInsert('<div style="text-align:right;">', "</div>")}
-        style={toolbarBtnStyle}
+        onClick={() => onInsert('<div style="text-align:right;">', "</div>\n")}
+        style={{ ...toolbarBtnStyle, padding: compact ? "2px 5px" : "3px 6px" }}
       >
         ⇥
       </button>
@@ -127,24 +179,249 @@ const RichToolbar = ({ onInsert, onInsertImage }) => {
         type="button"
         title="Insert Image URL"
         onClick={onInsertImage}
-        style={{ ...toolbarBtnStyle, color: "#0284c7", fontWeight: 600 }}
+        style={{ ...toolbarBtnStyle, color: "#0284c7", fontWeight: 600, padding: compact ? "2px 6px" : "3px 6px" }}
       >
-        <ImageIcon size={13} style={{ marginRight: "3px" }} /> Image
+        <ImageIcon size={compact ? 11 : 13} style={{ marginRight: "3px" }} /> Image
       </button>
       <span style={toolbarDividerStyle} />
       <div style={{ display: "inline-flex", gap: "2px", alignItems: "center" }}>
-        {mathSymbols.slice(0, 10).map((sym) => (
+        {(compact ? mathSymbols.slice(0, 8) : mathSymbols.slice(0, 12)).map((sym) => (
           <button
             key={sym}
             type="button"
             title={`Insert ${sym}`}
             onClick={() => onInsert(sym, "")}
-            style={{ ...toolbarBtnStyle, minWidth: "22px", padding: "2px 4px" }}
+            style={{ ...toolbarBtnStyle, minWidth: compact ? "18px" : "22px", padding: "2px 3px", fontSize: compact ? "11px" : "12px" }}
           >
             {sym}
           </button>
         ))}
       </div>
+    </div>
+  );
+};
+
+// Rich Visual WYSIWYG Editor Field Component for Question, Options A-E, and Explanation
+// Renders visual images, live formatting, and math formulas directly inside the editing box
+const RichEditorField = ({
+  label,
+  value,
+  onChange,
+  rows = 3,
+  placeholder = "",
+  required = false,
+  compact = false,
+  minHeight = "75px",
+}) => {
+  const contentRef = useRef(null);
+  const textareaRef = useRef(null);
+  const [showCodeView, setShowCodeView] = useState(false);
+  const [showImageModal, setShowImageModal] = useState(false);
+  const isInternalChange = useRef(false);
+  const savedRangeRef = useRef(null);
+
+  // Sync external value to contentEditable innerHTML
+  useEffect(() => {
+    if (contentRef.current && !isInternalChange.current && !showCodeView) {
+      const current = contentRef.current.innerHTML;
+      const next = value || "";
+      if (current !== next) {
+        contentRef.current.innerHTML = next;
+      }
+    }
+  }, [value, showCodeView]);
+
+  const saveSelection = () => {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && contentRef.current) {
+      const range = sel.getRangeAt(0);
+      if (contentRef.current.contains(range.commonAncestorContainer)) {
+        savedRangeRef.current = range.cloneRange();
+      }
+    }
+  };
+
+  const restoreSelection = () => {
+    if (savedRangeRef.current) {
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(savedRangeRef.current);
+    }
+  };
+
+  const handleInput = () => {
+    if (!contentRef.current) return;
+    isInternalChange.current = true;
+    const html = contentRef.current.innerHTML;
+    onChange(html);
+    setTimeout(() => {
+      isInternalChange.current = false;
+    }, 50);
+  };
+
+  const handleInsert = (openTag, closeTag = "") => {
+    if (showCodeView) {
+      const textarea = textareaRef.current;
+      if (!textarea) {
+        onChange((value || "") + openTag + closeTag);
+        return;
+      }
+      const start = textarea.selectionStart ?? (value || "").length;
+      const end = textarea.selectionEnd ?? (value || "").length;
+      const prev = value || "";
+      const selected = prev.substring(start, end);
+      const replacement = openTag + selected + closeTag;
+      const updated = prev.substring(0, start) + replacement + prev.substring(end);
+      onChange(updated);
+      setTimeout(() => {
+        textarea.focus();
+        const newCursor = start + openTag.length + selected.length + closeTag.length;
+        textarea.setSelectionRange(newCursor, newCursor);
+      }, 10);
+      return;
+    }
+
+    if (contentRef.current) {
+      contentRef.current.focus();
+      restoreSelection();
+
+      if (openTag === "<b>") {
+        document.execCommand("bold", false, null);
+      } else if (openTag === "<i>") {
+        document.execCommand("italic", false, null);
+      } else if (openTag === "<u>") {
+        document.execCommand("underline", false, null);
+      } else if (openTag === "<sub>") {
+        document.execCommand("subscript", false, null);
+      } else if (openTag === "<sup>") {
+        document.execCommand("superscript", false, null);
+      } else if (openTag === "<br/>\n" || openTag === "<br/>") {
+        document.execCommand("insertHTML", false, "<br/>");
+      } else if (openTag === "<p>") {
+        document.execCommand("formatBlock", false, "<p>");
+      } else if (openTag === "<li>") {
+        document.execCommand("insertUnorderedList", false, null);
+      } else if (!closeTag) {
+        document.execCommand("insertText", false, openTag);
+      } else {
+        document.execCommand("insertHTML", false, openTag + closeTag);
+      }
+
+      saveSelection();
+      handleInput();
+    }
+  };
+
+  const handleInsertImageHtml = (imgHtml) => {
+    if (!showCodeView && contentRef.current) {
+      contentRef.current.focus();
+      restoreSelection();
+      document.execCommand("insertHTML", false, imgHtml);
+      saveSelection();
+      handleInput();
+    } else {
+      const textarea = textareaRef.current;
+      if (!textarea) {
+        onChange((value || "") + imgHtml);
+      } else {
+        const start = textarea.selectionStart ?? (value || "").length;
+        const prev = value || "";
+        const updated = prev.substring(0, start) + imgHtml + prev.substring(start);
+        onChange(updated);
+      }
+    }
+    setShowImageModal(false);
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      {label && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+          <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+            {label} {required && <span style={{ color: "#ef4444" }}>*</span>}
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowCodeView((c) => !c)}
+            style={{
+              background: showCodeView ? "#e0e7ff" : "#f1f5f9",
+              color: showCodeView ? "#4338ca" : "#64748b",
+              border: "1px solid #cbd5e1",
+              fontSize: "11px",
+              cursor: "pointer",
+              fontWeight: 600,
+              padding: "2px 8px",
+              borderRadius: "4px",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px",
+            }}
+            title={showCodeView ? "Switch to live visual editor" : "View raw HTML code"}
+          >
+            {showCodeView ? "✏️ Visual Editor" : "💻 HTML Code"}
+          </button>
+        </div>
+      )}
+
+      <RichToolbar
+        onInsert={handleInsert}
+        onInsertImage={() => {
+          saveSelection();
+          setShowImageModal(true);
+        }}
+        compact={compact}
+      />
+
+      {!showCodeView ? (
+        <div
+          ref={contentRef}
+          contentEditable
+          suppressContentEditableWarning
+          onInput={handleInput}
+          onBlur={() => {
+            saveSelection();
+            handleInput();
+          }}
+          onKeyUp={saveSelection}
+          onMouseUp={saveSelection}
+          data-placeholder={placeholder}
+          className="rich-editable-box"
+          style={{
+            width: "100%",
+            minHeight,
+            boxSizing: "border-box",
+          }}
+        />
+      ) : (
+        <textarea
+          ref={textareaRef}
+          rows={rows}
+          placeholder={placeholder}
+          value={value || ""}
+          onChange={(e) => onChange(e.target.value)}
+          required={required}
+          style={{
+            width: "100%",
+            minHeight,
+            padding: "8px 10px",
+            borderRadius: "0 0 6px 6px",
+            border: "1px solid #cbd5e1",
+            fontSize: "13px",
+            lineHeight: "1.5",
+            fontFamily: "inherit",
+            boxSizing: "border-box",
+            resize: "vertical",
+            whiteSpace: "pre-wrap",
+          }}
+        />
+      )}
+
+      {/* CKEditor-Style Image Properties Modal with File Upload */}
+      <ImagePropertiesModal
+        isOpen={showImageModal}
+        onClose={() => setShowImageModal(false)}
+        onInsertImage={handleInsertImageHtml}
+      />
     </div>
   );
 };
@@ -279,7 +556,7 @@ export const TestQuestionBankPage = () => {
     if (url && url.trim()) {
       setter(
         getter +
-          `\n<div style="text-align:center; margin:8px 0;"><img src="${url.trim()}" alt="Question Image" style="max-width:100%; max-height:360px; border-radius:6px; box-shadow:0 1px 3px rgba(0,0,0,0.1);" /></div>\n`
+        `\n<div style="text-align:center; margin:8px 0;"><img src="${url.trim()}" alt="Question Image" style="max-width:100%; max-height:360px; border-radius:6px; box-shadow:0 1px 3px rgba(0,0,0,0.1);" /></div>\n`
       );
     }
   };
@@ -828,13 +1105,13 @@ export const TestQuestionBankPage = () => {
             <span style={{ color: "#cbd5e1" }}>&gt;</span>
             <button
               type="button"
-              onClick={() => setShowComprehensionModal(true)}
+              onClick={() => navigate(`/test-series/comprehensions${activeTestId ? `?testId=${activeTestId}` : ""}`)}
               style={{
                 ...utilityLinkBtnStyle,
                 color: "#2563eb",
                 fontWeight: 700,
               }}
-              title="Manage Reading Comprehension Passages"
+              title="Manage Reading Comprehension Passages on Dedicated Page"
             >
               + COMPREHENSIONS {comprehensions.length > 0 && `(${comprehensions.length})`}
             </button>
@@ -1390,26 +1667,25 @@ export const TestQuestionBankPage = () => {
                             background: isMCQ
                               ? "#eff6ff"
                               : isMSQ
-                              ? "#fdf4ff"
-                              : isInteger
-                              ? "#fef3c7"
-                              : "#ecfdf5",
+                                ? "#fdf4ff"
+                                : isInteger
+                                  ? "#fef3c7"
+                                  : "#ecfdf5",
                             color: isMCQ
                               ? "#1d4ed8"
                               : isMSQ
-                              ? "#a21caf"
-                              : isInteger
-                              ? "#b45309"
-                              : "#047857",
-                            border: `1px solid ${
-                              isMCQ
-                                ? "#bfdbfe"
-                                : isMSQ
+                                ? "#a21caf"
+                                : isInteger
+                                  ? "#b45309"
+                                  : "#047857",
+                            border: `1px solid ${isMCQ
+                              ? "#bfdbfe"
+                              : isMSQ
                                 ? "#f5d0fe"
                                 : isInteger
-                                ? "#fde68a"
-                                : "#a7f3d0"
-                            }`,
+                                  ? "#fde68a"
+                                  : "#a7f3d0"
+                              }`,
                           }}
                         >
                           {q.question_type}
@@ -1480,53 +1756,87 @@ export const TestQuestionBankPage = () => {
                             color: "#1e293b",
                             lineHeight: "1.6",
                             marginBottom: "12px",
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-word",
                           }}
-                          dangerouslySetInnerHTML={{ __html: q.question_text }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeRichContent(q.question_text) }}
                         />
 
                         {/* Options A, B, C, D, E (For MCQ & MSQ) */}
-                        {(isMCQ || isMSQ) && (
-                          <div
-                            style={{
-                              display: "grid",
-                              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-                              gap: "8px 24px",
-                              marginBottom: "14px",
-                              fontSize: "13px",
-                            }}
-                          >
-                            {q.option_a && (
-                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
-                                <strong style={{ color: "#475569" }}>a)</strong>
-                                <span dangerouslySetInnerHTML={{ __html: q.option_a }} />
-                              </div>
-                            )}
-                            {q.option_b && (
-                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
-                                <strong style={{ color: "#475569" }}>b)</strong>
-                                <span dangerouslySetInnerHTML={{ __html: q.option_b }} />
-                              </div>
-                            )}
-                            {q.option_c && (
-                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
-                                <strong style={{ color: "#475569" }}>c)</strong>
-                                <span dangerouslySetInnerHTML={{ __html: q.option_c }} />
-                              </div>
-                            )}
-                            {q.option_d && (
-                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
-                                <strong style={{ color: "#475569" }}>d)</strong>
-                                <span dangerouslySetInnerHTML={{ __html: q.option_d }} />
-                              </div>
-                            )}
-                            {q.option_e && (
-                              <div style={{ display: "flex", gap: "6px", alignItems: "baseline" }}>
-                                <strong style={{ color: "#475569" }}>e)</strong>
-                                <span dangerouslySetInnerHTML={{ __html: q.option_e }} />
-                              </div>
-                            )}
-                          </div>
-                        )}
+                        {(isMCQ || isMSQ) && (() => {
+                          const optionList = [
+                            { key: "a", label: "a)", text: q.option_a },
+                            { key: "b", label: "b)", text: q.option_b },
+                            { key: "c", label: "c)", text: q.option_c },
+                            { key: "d", label: "d)", text: q.option_d },
+                            { key: "e", label: "e)", text: q.option_e },
+                          ].filter((o) => Boolean(o.text && String(o.text).trim()));
+
+                          // Check if any option is long (> 35 chars) or contains HTML elements (images, tables, block elements)
+                          const hasLongOption = optionList.some((o) => {
+                            const plain = String(o.text).replace(/<[^>]+>/g, "").trim();
+                            return plain.length > 35 || /<img|<table|<p|<div|<ul|<ol|<blockquote/i.test(o.text);
+                          });
+
+                          // Check if all options are very short (e.g. single numbers or short words <= 15 chars)
+                          const isAllVeryShort = optionList.every((o) => {
+                            const plain = String(o.text).replace(/<[^>]+>/g, "").trim();
+                            return plain.length <= 15 && !/<img|<table|<p|<div|<ul|<ol|<blockquote/i.test(o.text);
+                          });
+
+                          return (
+                            <div
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: hasLongOption
+                                  ? "1fr"
+                                  : isAllVeryShort
+                                    ? "repeat(auto-fit, minmax(130px, 1fr))"
+                                    : "repeat(auto-fit, minmax(320px, 1fr))",
+                                gap: hasLongOption ? "10px" : "8px 24px",
+                                marginBottom: "14px",
+                                fontSize: "13px",
+                                width: "100%",
+                                boxSizing: "border-box",
+                              }}
+                            >
+                              {optionList.map((opt) => (
+                                <div
+                                  key={opt.key}
+                                  style={{
+                                    display: "flex",
+                                    gap: "8px",
+                                    alignItems: "flex-start",
+                                    minWidth: 0,
+                                    width: "100%",
+                                    boxSizing: "border-box",
+                                  }}
+                                >
+                                  <strong
+                                    style={{
+                                      color: "#475569",
+                                      flexShrink: 0,
+                                      minWidth: "20px",
+                                      paddingTop: "1px",
+                                    }}
+                                  >
+                                    {opt.label}
+                                  </strong>
+                                  <div
+                                    style={{
+                                      flex: 1,
+                                      minWidth: 0,
+                                      wordBreak: "break-word",
+                                      overflowWrap: "anywhere",
+                                      lineHeight: "1.55",
+                                    }}
+                                    dangerouslySetInnerHTML={{ __html: sanitizeRichContent(opt.text) }}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
 
                         {/* Integer / Range display */}
                         {isInteger && (
@@ -1555,15 +1865,34 @@ export const TestQuestionBankPage = () => {
                           <div
                             style={{
                               background: "#ecfdf5",
-                              border: "1px solid #d1fae5",
-                              padding: "6px 12px",
+                              border: "1px solid #a7f3d0",
+                              padding: "8px 12px",
                               borderRadius: "6px",
                               marginBottom: "12px",
                               fontSize: "13px",
                               color: "#065f46",
+                              display: "flex",
+                              flexWrap: "wrap",
+                              alignItems: "center",
+                              gap: "8px",
                             }}
                           >
-                            <strong>Exact Word / Phrase:</strong> "{q.correct_answer || ""}"
+                            <div>
+                              <strong>Target Word / Phrase:</strong> <span style={{ fontFamily: "monospace", fontWeight: 700, fontSize: "13.5px" }}>"{q.correct_answer || ""}"</span>
+                            </div>
+                            <span
+                              style={{
+                                background: "#d1fae5",
+                                color: "#047857",
+                                fontSize: "11px",
+                                fontWeight: 600,
+                                padding: "2px 8px",
+                                borderRadius: "12px",
+                              }}
+                              title="Flexible matching is enabled: students can enter variations in casing, hyphens, spaces, or concatenated words"
+                            >
+                              ✓ Flexible matching (case, hyphens, spaces &amp; concat accepted)
+                            </span>
                           </div>
                         )}
 
@@ -1585,8 +1914,8 @@ export const TestQuestionBankPage = () => {
                           </div>
                           {q.explanation ? (
                             <div
-                              style={{ color: "#475569", lineHeight: "1.5" }}
-                              dangerouslySetInnerHTML={{ __html: q.explanation }}
+                              style={{ color: "#475569", lineHeight: "1.5", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+                              dangerouslySetInnerHTML={{ __html: sanitizeRichContent(q.explanation) }}
                             />
                           ) : (
                             <span style={{ color: "#94a3b8", fontStyle: "italic" }}>
@@ -1953,22 +2282,27 @@ export const TestQuestionBankPage = () => {
 
                     {/* 4. One Word: Text Input */}
                     {formQType === "ONE_WORD" && (
-                      <input
-                        type="text"
-                        placeholder="e.g. Photosynthesis"
-                        value={formCorrectAnswerOneWord}
-                        onChange={(e) => setFormCorrectAnswerOneWord(e.target.value)}
-                        style={{
-                          width: "100%",
-                          padding: "6px 8px",
-                          borderRadius: "4px",
-                          border: "1px solid #cbd5e1",
-                          fontSize: "12px",
-                          fontWeight: 600,
-                          color: "#065f46",
-                          boxSizing: "border-box",
-                        }}
-                      />
+                      <div>
+                        <input
+                          type="text"
+                          placeholder='e.g. New Delhi (or "New Delhi, Delhi NCR" for multiple variants)'
+                          value={formCorrectAnswerOneWord}
+                          onChange={(e) => setFormCorrectAnswerOneWord(e.target.value)}
+                          style={{
+                            width: "100%",
+                            padding: "7px 10px",
+                            borderRadius: "4px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            color: "#065f46",
+                            boxSizing: "border-box",
+                          }}
+                        />
+                        <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px", lineHeight: "1.4" }}>
+                          💡 <b>Smart Flexible Matching:</b> Student answers like <code>new delhi</code>, <code>NEW DELHI</code>, <code>new-delhi</code>, or <code>newdelhi</code> (concatenated) will automatically match and be evaluated as correct.
+                        </div>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -2074,183 +2408,90 @@ export const TestQuestionBankPage = () => {
                 </div>
 
                 {/* QUESTION STATEMENT EDITOR (Rich formatting toolbar + textarea) */}
-                <div>
-                  <RichToolbar
-                    onInsert={(open, close) => insertFormatting(setFormQText, formQText, open, close)}
-                    onInsertImage={() => promptForImage(setFormQText, formQText)}
-                  />
-                  <textarea
-                    rows={4}
-                    placeholder="Type or paste question statement here (supports HTML, math formulas, and images)..."
-                    value={formQText}
-                    onChange={(e) => setFormQText(e.target.value)}
-                    required
-                    style={{
-                      width: "100%",
-                      padding: "10px",
-                      borderRadius: "0 0 6px 6px",
-                      border: "1px solid #cbd5e1",
-                      fontSize: "13px",
-                      lineHeight: "1.5",
-                      fontFamily: "inherit",
-                      boxSizing: "border-box",
-                      resize: "vertical",
-                    }}
-                  />
-                </div>
+                <RichEditorField
+                  label="Question Statement"
+                  value={formQText}
+                  onChange={setFormQText}
+                  rows={4}
+                  placeholder="Type or paste question statement here (supports HTML, math formulas, and images)..."
+                  required
+                  minHeight="110px"
+                />
 
                 {/* CONDITIONAL OPTIONS: Shown ONLY for MCQ and MSQ, Hidden for Integer and One Word */}
                 {(formQType === "MCQ" || formQType === "MSQ") && (
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                     {/* Option A & Option B */}
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                      <div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                          <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
-                            Option A *
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => promptForImage(setFormOptA, formOptA)}
-                            style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
-                          >
-                            + Image
-                          </button>
-                        </div>
-                        <textarea
-                          rows={2}
-                          placeholder="Option A text..."
-                          value={formOptA}
-                          onChange={(e) => setFormOptA(e.target.value)}
-                          style={optionInputStyle}
-                        />
-                      </div>
-
-                      <div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                          <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
-                            Option B *
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => promptForImage(setFormOptB, formOptB)}
-                            style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
-                          >
-                            + Image
-                          </button>
-                        </div>
-                        <textarea
-                          rows={2}
-                          placeholder="Option B text..."
-                          value={formOptB}
-                          onChange={(e) => setFormOptB(e.target.value)}
-                          style={optionInputStyle}
-                        />
-                      </div>
+                      <RichEditorField
+                        label="Option A"
+                        value={formOptA}
+                        onChange={setFormOptA}
+                        rows={2}
+                        placeholder="Option A content, text, formula, or image..."
+                        required
+                        compact
+                        minHeight="70px"
+                      />
+                      <RichEditorField
+                        label="Option B"
+                        value={formOptB}
+                        onChange={setFormOptB}
+                        rows={2}
+                        placeholder="Option B content, text, formula, or image..."
+                        required
+                        compact
+                        minHeight="70px"
+                      />
                     </div>
 
                     {/* Option C & Option D */}
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                      <div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                          <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
-                            Option C
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => promptForImage(setFormOptC, formOptC)}
-                            style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
-                          >
-                            + Image
-                          </button>
-                        </div>
-                        <textarea
-                          rows={2}
-                          placeholder="Option C text..."
-                          value={formOptC}
-                          onChange={(e) => setFormOptC(e.target.value)}
-                          style={optionInputStyle}
-                        />
-                      </div>
-
-                      <div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                          <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
-                            Option D
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => promptForImage(setFormOptD, formOptD)}
-                            style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
-                          >
-                            + Image
-                          </button>
-                        </div>
-                        <textarea
-                          rows={2}
-                          placeholder="Option D text..."
-                          value={formOptD}
-                          onChange={(e) => setFormOptD(e.target.value)}
-                          style={optionInputStyle}
-                        />
-                      </div>
+                      <RichEditorField
+                        label="Option C"
+                        value={formOptC}
+                        onChange={setFormOptC}
+                        rows={2}
+                        placeholder="Option C content, text, formula, or image..."
+                        compact
+                        minHeight="70px"
+                      />
+                      <RichEditorField
+                        label="Option D"
+                        value={formOptD}
+                        onChange={setFormOptD}
+                        rows={2}
+                        placeholder="Option D content, text, formula, or image..."
+                        compact
+                        minHeight="70px"
+                      />
                     </div>
 
                     {/* Option E (Optional) */}
-                    <div style={{ maxWidth: "50%" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                        <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
-                          Option E (Optional)
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => promptForImage(setFormOptE, formOptE)}
-                          style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
-                        >
-                          + Image
-                        </button>
-                      </div>
-                      <textarea
-                        rows={2}
-                        placeholder="Option E text (if applicable)..."
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                      <RichEditorField
+                        label="Option E (Optional)"
                         value={formOptE}
-                        onChange={(e) => setFormOptE(e.target.value)}
-                        style={optionInputStyle}
+                        onChange={setFormOptE}
+                        rows={2}
+                        placeholder="Option E content (if applicable)..."
+                        compact
+                        minHeight="70px"
                       />
+                      <div />
                     </div>
                   </div>
                 )}
 
                 {/* EXPLANATION EDITOR */}
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                    <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
-                      Explanation / Solution :
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => promptForImage(setFormQExplanation, formQExplanation)}
-                      style={{ background: "transparent", border: "none", color: "#0284c7", fontSize: "11px", cursor: "pointer" }}
-                    >
-                      + Image
-                    </button>
-                  </div>
-                  <textarea
-                    rows={3}
-                    placeholder="Detailed explanation, steps, or solution..."
-                    value={formQExplanation}
-                    onChange={(e) => setFormQExplanation(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "8px 10px",
-                      borderRadius: "6px",
-                      border: "1px solid #cbd5e1",
-                      fontSize: "12px",
-                      boxSizing: "border-box",
-                      resize: "vertical",
-                    }}
-                  />
-                </div>
+                <RichEditorField
+                  label="Explanation / Solution"
+                  value={formQExplanation}
+                  onChange={setFormQExplanation}
+                  rows={3}
+                  placeholder="Detailed explanation, steps, or solution..."
+                  minHeight="85px"
+                />
 
                 {/* BOTTOM ACTION BUTTONS (Matching Screenshot 3: [Add Question] & [Add & Copy Question]) */}
                 <div
@@ -2478,7 +2719,7 @@ export const TestQuestionBankPage = () => {
                             <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
                               {c.title}
                             </div>
-                            <div style={{ fontSize: "12px", color: "#64748b", maxHeight: "60px", overflow: "hidden" }}>
+                            <div style={{ fontSize: "12px", color: "#64748b", maxHeight: "100px", overflowY: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                               {c.passage_text}
                             </div>
                           </div>
@@ -2671,7 +2912,7 @@ export const TestQuestionBankPage = () => {
                           <input
                             type="checkbox"
                             checked={isChecked}
-                            onChange={() => {}}
+                            onChange={() => { }}
                             style={{ marginTop: "4px", cursor: "pointer" }}
                           />
                           <div style={{ flex: 1 }}>
@@ -2698,8 +2939,8 @@ export const TestQuestionBankPage = () => {
                               )}
                             </div>
                             <div
-                              style={{ fontSize: "13px", color: "#1e293b", lineHeight: "1.5" }}
-                              dangerouslySetInnerHTML={{ __html: bq.question_text }}
+                              style={{ fontSize: "13px", color: "#1e293b", lineHeight: "1.5", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+                              dangerouslySetInnerHTML={{ __html: sanitizeRichContent(bq.question_text) }}
                             />
                           </div>
                         </div>
@@ -2772,6 +3013,8 @@ const optionInputStyle = {
   borderRadius: "4px",
   border: "1px solid #cbd5e1",
   fontSize: "12px",
+  fontFamily: "inherit",
+  whiteSpace: "pre-wrap",
   boxSizing: "border-box",
   resize: "vertical",
 };

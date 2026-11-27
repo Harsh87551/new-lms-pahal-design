@@ -829,6 +829,10 @@ export const lmsAPI = {
   toggleTestPaperStatus: (id, status) => api.patch(`/test-series/tests/${id}/status`, { status }),
   batchTestPaperActions: (action, ids, status) => api.post("/test-series/tests/bulk", { action, ids, status }),
   // Question Bank (Screenshot 2)
+  uploadTestImage: (formData) =>
+    api.post("/test-series/upload-image", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    }),
   getTestQuestions: (testId, params) => api.get(`/test-series/tests/${testId}/questions`, { params }),
   createTestQuestion: (testId, data) => api.post(`/test-series/tests/${testId}/questions`, data),
   updateTestQuestion: (id, data) => api.put(`/test-series/questions/${id}`, data),
@@ -837,7 +841,15 @@ export const lmsAPI = {
   getAvailableQuestionBank: (params) => api.get("/test-series/question-bank/available", { params }),
   importTestQuestions: (testId, data) => api.post(`/test-series/tests/${testId}/questions/import`, data),
   reorderTestQuestions: (testId, data) => api.post(`/test-series/tests/${testId}/questions/reorder`, data),
-  getTestComprehensions: (testId) => api.get(`/test-series/tests/${testId}/comprehensions`),
+  // Comprehensions APIs (Dedicated Management)
+  getComprehensions: (params) => api.get("/test-series/comprehensions", { params }),
+  getComprehensionById: (id) => api.get(`/test-series/comprehensions/${id}`),
+  createComprehension: (data) => api.post("/test-series/comprehensions", data),
+  updateComprehension: (id, data) => api.put(`/test-series/comprehensions/${id}`, data),
+  deleteComprehension: (id) => api.delete(`/test-series/comprehensions/${id}`),
+  toggleComprehensionStatus: (id, status) => api.patch(`/test-series/comprehensions/${id}/status`, { status }),
+  batchComprehensionActions: (action, ids) => api.post("/test-series/comprehensions/batch", { action, ids }),
+  getTestComprehensions: (testId, params) => api.get(`/test-series/tests/${testId}/comprehensions`, { params }),
   createTestComprehension: (testId, data) => api.post(`/test-series/tests/${testId}/comprehensions`, data),
   deleteTestComprehension: (id) => api.delete(`/test-series/comprehensions/${id}`),
   // Student Reports & Results (Screenshot 3)

@@ -1,4 +1,11 @@
 import pool from "../config/db.js";
+import path from "path";
+import fs from "fs";
+import { fileURLToPath } from "url";
+import { Readable } from "stream";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // ==========================================
 // 9. LMS TEST SERIES (3-LEVEL DRILLDOWN)
@@ -60,11 +67,24 @@ export const ensureTestSeriesTables = async () => {
         test_id INT(11) NOT NULL,
         title VARCHAR(255) NOT NULL,
         passage_text LONGTEXT NOT NULL,
+        before_question INT(11) DEFAULT 1,
+        status ENUM('Active', 'Inactive') DEFAULT 'Active',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
         KEY idx_comp_test (test_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    try {
+      await pool.query("ALTER TABLE lms_question_comprehensions ADD COLUMN before_question INT(11) DEFAULT 1 AFTER passage_text");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_question_comprehensions ADD COLUMN status ENUM('Active', 'Inactive') DEFAULT 'Active' AFTER before_question");
+    } catch (_) {}
+    try {
+      await pool.query("ALTER TABLE lms_question_comprehensions ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at");
+    } catch (_) {}
 
     // 4. Test Questions (MCQ, MSQ, INTEGER, ONE_WORD)
     await pool.query(`
@@ -761,6 +781,49 @@ export const getTestQuestions = async (req, res) => {
   }
 };
 
+/**
+ * Normalizes a word/phrase for flexible matching:
+ * 1. Trim & lowercase
+ * 2. Collapse hyphens, underscores, dots, or multiple whitespace to single space
+ * 3. Compact alphanumeric only for concatenated matching ("New Delhi" -> "newdelhi", "new-delhi" -> "newdelhi")
+ */
+export const normalizeOneWordAnswer = (str) => {
+  if (str === null || str === undefined) return { raw: "", slug: "", compact: "" };
+  const raw = String(str).trim().toLowerCase();
+  const slug = raw
+    .replace(/[-_.]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const compact = raw.replace(/[^a-z0-9]/gi, "").toLowerCase();
+
+  return { raw, slug, compact };
+};
+
+export const isOneWordAnswerMatch = (studentAns, correctAns) => {
+  if (studentAns === null || studentAns === undefined) return false;
+  if (correctAns === null || correctAns === undefined) return false;
+
+  const sNorm = normalizeOneWordAnswer(studentAns);
+  if (!sNorm.compact && !sNorm.raw) return false;
+
+  const acceptedList = String(correctAns)
+    .split(/[|,]/)
+    .map((item) => normalizeOneWordAnswer(item))
+    .filter((item) => item.compact || item.raw);
+
+  if (acceptedList.length === 0) return false;
+
+  return acceptedList.some((target) => {
+    // 1. Direct case-insensitive trimmed match (e.g. "new delhi" === "new delhi")
+    if (sNorm.raw === target.raw) return true;
+    // 2. Slug match (hyphens, spaces, underscores equalized e.g. "new-delhi" === "new delhi")
+    if (sNorm.slug && target.slug && sNorm.slug === target.slug) return true;
+    // 3. Concat match (spaces/dashes removed e.g. "newdelhi" === "newdelhi")
+    if (sNorm.compact && target.compact && sNorm.compact === target.compact) return true;
+    return false;
+  });
+};
+
 // POST /api/test-series/tests/:id/questions (Add Question to Bank)
 export const createTestQuestion = async (req, res) => {
   try {
@@ -1173,45 +1236,196 @@ export const toggleTestQuestionStatus = async (req, res) => {
   }
 };
 
-// GET /api/test-series/tests/:id/comprehensions (List Comprehensions)
+// ==========================================
+// 10. COMPREHENSIONS (READING PASSAGES & DIRECTIONS)
+// ==========================================
+
+// GET /api/test-series/comprehensions or /api/test-series/tests/:id/comprehensions
 export const getTestComprehensions = async (req, res) => {
   try {
     await ensureTestSeriesTables();
-    const testId = Number(req.params.id);
-    const [rows] = await pool.query(
-      "SELECT * FROM lms_question_comprehensions WHERE test_id = ? ORDER BY id ASC",
-      [testId]
+    let rawTestId = req.params.id || req.query.test_id;
+    if (rawTestId === "undefined" || rawTestId === "null" || rawTestId === "all") {
+      rawTestId = null;
+    }
+    const testId = rawTestId ? Number(rawTestId) : null;
+    const { search, status } = req.query || {};
+
+    // 1. Fetch all tests for selector dropdown
+    const [allTests] = await pool.query(
+      `SELECT id, test_name, course_name FROM lms_course_tests ORDER BY id DESC`
     );
-    return res.json({ success: true, comprehensions: rows });
+
+    let whereClauses = [];
+    let params = [];
+
+    if (testId) {
+      whereClauses.push("c.test_id = ?");
+      params.push(testId);
+    }
+
+    if (status && status !== "all") {
+      whereClauses.push("c.status = ?");
+      params.push(status);
+    }
+
+    if (search && search.trim() !== "") {
+      whereClauses.push("(c.title LIKE ? OR c.passage_text LIKE ?)");
+      const term = `%${search.trim()}%`;
+      params.push(term, term);
+    }
+
+    const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
+
+    // 2. Fetch comprehensions joined with test name and count of linked questions (tq)
+    const [comprehensions] = await pool.query(
+      `SELECT c.*,
+              t.test_name, t.course_name,
+              COALESCE((SELECT COUNT(*) FROM lms_test_questions q WHERE q.comprehension_id = c.id), 0) AS tq
+       FROM lms_question_comprehensions c
+       LEFT JOIN lms_course_tests t ON t.id = c.test_id
+       ${whereSql}
+       ORDER BY c.id DESC`,
+      params
+    );
+
+    // 3. Compute stats (Total, Active, Inactive)
+    let statsParams = [];
+    let statsWhere = "";
+    if (testId) {
+      statsWhere = "WHERE test_id = ?";
+      statsParams.push(testId);
+    }
+
+    const [[statsRow]] = await pool.query(
+      `SELECT
+         COUNT(*) AS totalComprehensions,
+         SUM(CASE WHEN status = 'Active' THEN 1 ELSE 0 END) AS activeComprehensions,
+         SUM(CASE WHEN status = 'Inactive' THEN 1 ELSE 0 END) AS inactiveComprehensions
+       FROM lms_question_comprehensions
+       ${statsWhere}`,
+      statsParams
+    );
+
+    return res.json({
+      success: true,
+      tests: allTests,
+      comprehensions,
+      stats: {
+        totalComprehensions: Number(statsRow?.totalComprehensions || comprehensions.length),
+        activeComprehensions: Number(statsRow?.activeComprehensions || 0),
+        inactiveComprehensions: Number(statsRow?.inactiveComprehensions || 0),
+      },
+    });
   } catch (error) {
     console.error("Error in getTestComprehensions:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// POST /api/test-series/tests/:id/comprehensions (Create Comprehension)
+// GET /api/test-series/comprehensions/:id (Get Single Comprehension)
+export const getTestComprehensionById = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const { id } = req.params;
+    const [rows] = await pool.query(
+      `SELECT c.*, t.test_name, t.course_name,
+              COALESCE((SELECT COUNT(*) FROM lms_test_questions q WHERE q.comprehension_id = c.id), 0) AS tq
+       FROM lms_question_comprehensions c
+       LEFT JOIN lms_course_tests t ON t.id = c.test_id
+       WHERE c.id = ? LIMIT 1`,
+      [id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Comprehension not found" });
+    }
+    return res.json({ success: true, comprehension: rows[0] });
+  } catch (error) {
+    console.error("Error in getTestComprehensionById:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/test-series/comprehensions or /api/test-series/tests/:id/comprehensions
 export const createTestComprehension = async (req, res) => {
   try {
     await ensureTestSeriesTables();
-    const testId = Number(req.params.id);
-    const { title, passage_text } = req.body || {};
-    if (!title || !title.trim()) {
-      return res.status(400).json({ success: false, message: "Comprehension title is required" });
+    const testId = Number(req.params.id || req.body.test_id || req.body.test);
+    const { title, name, passage_text, details, before_question, beforeq, status } = req.body || {};
+
+    const finalTitle = (title || name || "").trim();
+    const finalPassage = (passage_text || details || "").trim();
+
+    if (!testId) {
+      return res.status(400).json({ success: false, message: "Please select a valid Test." });
     }
-    if (!passage_text || !passage_text.trim()) {
-      return res.status(400).json({ success: false, message: "Passage text is required" });
+    if (!finalTitle) {
+      return res.status(400).json({ success: false, message: "Comprehension Title / Name is required." });
     }
+    if (!finalPassage) {
+      return res.status(400).json({ success: false, message: "Comprehension passage text is required." });
+    }
+
+    const beforeQ = before_question !== undefined && before_question !== "" ? Number(before_question) : (beforeq !== undefined && beforeq !== "" ? Number(beforeq) : 1);
+    const compStatus = status === "Inactive" || status === "0" ? "Inactive" : "Active";
+
     const [result] = await pool.query(
-      "INSERT INTO lms_question_comprehensions (test_id, title, passage_text) VALUES (?, ?, ?)",
-      [testId, title.trim(), passage_text.trim()]
+      `INSERT INTO lms_question_comprehensions (test_id, title, passage_text, before_question, status)
+       VALUES (?, ?, ?, ?, ?)`,
+      [testId, finalTitle, finalPassage, beforeQ, compStatus]
     );
+
     return res.status(201).json({
       success: true,
       message: "Comprehension added successfully",
-      comprehension: { id: result.insertId, test_id: testId, title: title.trim(), passage_text: passage_text.trim() },
+      id: result.insertId,
+      comprehension: {
+        id: result.insertId,
+        test_id: testId,
+        title: finalTitle,
+        passage_text: finalPassage,
+        before_question: beforeQ,
+        status: compStatus,
+      },
     });
   } catch (error) {
     console.error("Error in createTestComprehension:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// PUT /api/test-series/comprehensions/:id (Update Comprehension)
+export const updateTestComprehension = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const { id } = req.params;
+    const { test_id, test, title, name, passage_text, details, before_question, beforeq, status } = req.body || {};
+
+    const [existing] = await pool.query("SELECT id FROM lms_question_comprehensions WHERE id = ?", [id]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: "Comprehension not found" });
+    }
+
+    const finalTestId = test_id || test ? Number(test_id || test) : null;
+    const finalTitle = title !== undefined ? title.trim() : (name !== undefined ? name.trim() : null);
+    const finalPassage = passage_text !== undefined ? passage_text.trim() : (details !== undefined ? details.trim() : null);
+    const beforeQ = before_question !== undefined && before_question !== "" ? Number(before_question) : (beforeq !== undefined && beforeq !== "" ? Number(beforeq) : null);
+    const compStatus = status !== undefined ? (status === "Inactive" || status === "0" ? "Inactive" : "Active") : null;
+
+    await pool.query(
+      `UPDATE lms_question_comprehensions
+       SET test_id = COALESCE(?, test_id),
+           title = COALESCE(?, title),
+           passage_text = COALESCE(?, passage_text),
+           before_question = COALESCE(?, before_question),
+           status = COALESCE(?, status)
+       WHERE id = ?`,
+      [finalTestId, finalTitle, finalPassage, beforeQ, compStatus, id]
+    );
+
+    return res.json({ success: true, message: "Comprehension updated successfully" });
+  } catch (error) {
+    console.error("Error in updateTestComprehension:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -1226,6 +1440,57 @@ export const deleteTestComprehension = async (req, res) => {
     return res.json({ success: true, message: "Comprehension deleted successfully" });
   } catch (error) {
     console.error("Error in deleteTestComprehension:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// PATCH /api/test-series/comprehensions/:id/status (Toggle Status Active/Inactive)
+export const toggleTestComprehensionStatus = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const { id } = req.params;
+    const { status } = req.body || {};
+
+    let targetStatus = status;
+    if (!targetStatus) {
+      const [curr] = await pool.query("SELECT status FROM lms_question_comprehensions WHERE id = ?", [id]);
+      if (curr.length === 0) return res.status(404).json({ success: false, message: "Comprehension not found" });
+      targetStatus = curr[0].status === "Active" ? "Inactive" : "Active";
+    }
+
+    await pool.query("UPDATE lms_question_comprehensions SET status = ? WHERE id = ?", [targetStatus, id]);
+    return res.json({ success: true, message: `Status updated to ${targetStatus}`, status: targetStatus });
+  } catch (error) {
+    console.error("Error in toggleTestComprehensionStatus:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/test-series/comprehensions/batch (Batch Actions: Delete, ON, OFF)
+export const batchTestComprehensionActions = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const { action, ids } = req.body || {};
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No comprehensions selected" });
+    }
+
+    if (action === "Delete") {
+      await pool.query("UPDATE lms_test_questions SET comprehension_id = NULL WHERE comprehension_id IN (?)", [ids]);
+      await pool.query("DELETE FROM lms_question_comprehensions WHERE id IN (?)", [ids]);
+      return res.json({ success: true, message: `${ids.length} comprehension(s) deleted.` });
+    } else if (action === "ON" || action === "Active") {
+      await pool.query("UPDATE lms_question_comprehensions SET status = 'Active' WHERE id IN (?)", [ids]);
+      return res.json({ success: true, message: `${ids.length} comprehension(s) marked as Active.` });
+    } else if (action === "OFF" || action === "Inactive") {
+      await pool.query("UPDATE lms_question_comprehensions SET status = 'Inactive' WHERE id IN (?)", [ids]);
+      return res.json({ success: true, message: `${ids.length} comprehension(s) marked as Inactive.` });
+    }
+
+    return res.status(400).json({ success: false, message: "Unknown action" });
+  } catch (error) {
+    console.error("Error in batchTestComprehensionActions:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -1611,5 +1876,73 @@ export const studentLogin = async (req, res) => {
   } catch (error) {
     console.error("Error in studentLogin:", error);
     return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ==========================================
+// 10. TEST SERIES / CKEDITOR IMAGE UPLOADER
+// Uploads diagram/question image to /uploads/test_images
+// ==========================================
+export const uploadTestSeriesImage = async (req, res) => {
+  try {
+    const uploadsDir = path.join(__dirname, "../../uploads/test_images");
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+
+    const contentType = req.headers["content-type"] || "";
+    if (contentType.includes("multipart/form-data")) {
+      const webReq = new Request(`http://${req.headers.host || "localhost"}${req.url}`, {
+        method: req.method,
+        headers: req.headers,
+        body: Readable.toWeb(req),
+        duplex: "half",
+      });
+      const formData = await webReq.formData();
+      const file = formData.get("file") || formData.get("upload") || formData.get("image");
+
+      if (file && typeof file === "object" && typeof file.arrayBuffer === "function") {
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const originalName = file.name || "question_image.png";
+        const cleanName = `${Date.now()}_${originalName.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const filePath = path.join(uploadsDir, cleanName);
+        fs.writeFileSync(filePath, buffer);
+
+        const fileUrl = `/uploads/test_images/${cleanName}`;
+        return res.json({
+          success: true,
+          uploaded: 1, // CKEditor standard compatibility
+          fileName: cleanName,
+          url: fileUrl,
+          message: "Image uploaded successfully",
+        });
+      }
+    }
+
+    // Support Base64 image payload (clipboard paste / canvas)
+    if (req.body && (req.body.imageBase64 || req.body.image)) {
+      const rawData = req.body.imageBase64 || req.body.image;
+      const matches = rawData.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+      if (matches && matches.length === 3) {
+        const ext = matches[1].split("/")[1] || "png";
+        const buffer = Buffer.from(matches[2], "base64");
+        const cleanName = `${Date.now()}_upload.${ext}`;
+        const filePath = path.join(uploadsDir, cleanName);
+        fs.writeFileSync(filePath, buffer);
+        const fileUrl = `/uploads/test_images/${cleanName}`;
+        return res.json({
+          success: true,
+          uploaded: 1,
+          fileName: cleanName,
+          url: fileUrl,
+          message: "Image uploaded successfully",
+        });
+      }
+    }
+
+    return res.status(400).json({ success: false, message: "No valid image file found in upload request" });
+  } catch (err) {
+    console.error("uploadTestSeriesImage error:", err);
+    return res.status(500).json({ success: false, message: "Failed to upload image: " + err.message });
   }
 };

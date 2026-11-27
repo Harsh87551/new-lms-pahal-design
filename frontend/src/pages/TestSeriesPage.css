@@ -1121,3 +1121,104 @@
     display: none !important;
   }
 }
+
+/* ==========================================================================
+   CKEditor 4 & Question Bank Image Display Standards (Matching AFA India)
+   Keeps all question diagrams, logos, and illustration images compact by default.
+   ========================================================================== */
+.cke_dialog,
+.cke_dialog_background_cover,
+.cke_panel {
+  z-index: 100002 !important;
+}
+
+.cke_dialog_contents {
+  font-family: inherit !important;
+}
+
+/* Default compact styling for question bank & comprehensions images */
+.rich-content-display img,
+.ts-question-rich img,
+.ts-option-rich img,
+.ts-explanation-rich img,
+.ts-comprehension-passage img,
+.cke_editable img {
+  max-width: 320px !important;
+  max-height: 220px !important;
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain !important;
+  display: block;
+  margin: 8px 0;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  padding: 3px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  cursor: zoom-in;
+}
+
+.rich-content-display img:hover,
+.ts-question-rich img:hover,
+.ts-explanation-rich img:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  border-color: #3b82f6;
+}
+
+/* Option choices images (Options A-E): Extra compact for inline option cards */
+.ts-option-rich img {
+  max-width: 180px !important;
+  max-height: 100px !important;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 3px 0;
+}
+
+/* ==========================================================================
+   Visual WYSIWYG ContentEditable Box
+   Renders actual images, formatting & math directly in editing mode
+   ========================================================================== */
+.rich-editable-box {
+  outline: none;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0 0 6px 6px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-family: inherit;
+  box-sizing: border-box;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #1e293b;
+  min-height: 75px;
+}
+
+.rich-editable-box:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+}
+
+.rich-editable-box:empty:before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+  display: block;
+}
+
+.rich-editable-box img {
+  max-width: 320px !important;
+  max-height: 220px !important;
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain !important;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  margin: 6px 0;
+  display: block;
+  cursor: pointer;
+  background: #f8fafc;
+  padding: 2px;
+}
