@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+<<<<<<< HEAD
 import Select from "react-select";
 import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
+=======
+>>>>>>> 12d2b87 (update changes newer.)
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
@@ -477,6 +480,10 @@ export const TestComprehensionsPage = () => {
 
   // Form Fields
   const [formTestId, setFormTestId] = useState("");
+<<<<<<< HEAD
+=======
+  const [formBeforeQ, setFormBeforeQ] = useState(1);
+>>>>>>> 12d2b87 (update changes newer.)
   const [formTitle, setFormTitle] = useState("");
   const [formDetails, setFormDetails] = useState("");
   const [formStatus, setFormStatus] = useState("Active");
@@ -530,6 +537,10 @@ export const TestComprehensionsPage = () => {
     setEditingComp(null);
     const defaultTest = activeTestFilter !== "all" ? activeTestFilter : (tests.length > 0 ? tests[0].id : "");
     setFormTestId(defaultTest);
+<<<<<<< HEAD
+=======
+    setFormBeforeQ(1);
+>>>>>>> 12d2b87 (update changes newer.)
     setFormTitle("");
     setFormDetails("");
     setFormStatus("Active");
@@ -541,6 +552,10 @@ export const TestComprehensionsPage = () => {
   const openEditModal = (comp) => {
     setEditingComp(comp);
     setFormTestId(comp.test_id);
+<<<<<<< HEAD
+=======
+    setFormBeforeQ(comp.before_question || 1);
+>>>>>>> 12d2b87 (update changes newer.)
     setFormTitle(comp.title || "");
     setFormDetails(comp.passage_text || "");
     setFormStatus(comp.status || "Active");
@@ -567,7 +582,11 @@ export const TestComprehensionsPage = () => {
 
     const payload = {
       test_id: Number(formTestId),
+<<<<<<< HEAD
       before_question: 1,
+=======
+      before_question: Number(formBeforeQ) || 1,
+>>>>>>> 12d2b87 (update changes newer.)
       title: formTitle.trim(),
       passage_text: formDetails.trim(),
       status: formStatus,
@@ -584,6 +603,11 @@ export const TestComprehensionsPage = () => {
         showToast("success", "Comprehension added successfully!");
 
         if (addAndCopy) {
+<<<<<<< HEAD
+=======
+          // Keep form open for next passage, increment before question or keep title pattern
+          setFormBeforeQ((prev) => Number(prev) + 5);
+>>>>>>> 12d2b87 (update changes newer.)
           setFormTitle("");
           setFormDetails("");
         } else {
@@ -956,6 +980,7 @@ export const TestComprehensionsPage = () => {
           }}
         >
           {/* Select Test Dropdown */}
+<<<<<<< HEAD
           <div style={{ minWidth: "250px" }}>
             <Select
               options={[
@@ -980,10 +1005,47 @@ export const TestComprehensionsPage = () => {
               onChange={(opt) => setActiveTestFilter(opt?.value || "all")}
               isSearchable
               styles={standard38SelectStyles}
+=======
+          <div style={{ position: "relative", minWidth: "240px" }}>
+            <select
+              value={activeTestFilter}
+              onChange={(e) => setActiveTestFilter(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "7px 30px 7px 12px",
+                borderRadius: "6px",
+                border: "1px solid #cbd5e1",
+                fontSize: "13px",
+                background: "#ffffff",
+                cursor: "pointer",
+                appearance: "none",
+                fontWeight: 600,
+                color: "#1e293b",
+              }}
+            >
+              <option value="all">Select test (All Tests)</option>
+              {tests.map((t) => (
+                <option key={t.id} value={t.id}>
+                  [{t.id}] {t.test_name} ({t.course_name || "General"})
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={13}
+              style={{
+                position: "absolute",
+                right: "10px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                pointerEvents: "none",
+                color: "#64748b",
+              }}
+>>>>>>> 12d2b87 (update changes newer.)
             />
           </div>
 
           {/* Status Dropdown */}
+<<<<<<< HEAD
           <div style={{ minWidth: "155px" }}>
             <Select
               options={[
@@ -1001,6 +1063,38 @@ export const TestComprehensionsPage = () => {
               onChange={(opt) => setStatusFilter(opt?.value || "all")}
               isSearchable={false}
               styles={standard38SelectStyles}
+=======
+          <div style={{ position: "relative", minWidth: "150px" }}>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "7px 30px 7px 12px",
+                borderRadius: "6px",
+                border: "1px solid #cbd5e1",
+                fontSize: "13px",
+                background: "#ffffff",
+                cursor: "pointer",
+                appearance: "none",
+                fontWeight: 500,
+              }}
+            >
+              <option value="all">All Status</option>
+              <option value="Active">Active Only</option>
+              <option value="Inactive">Inactive Only</option>
+            </select>
+            <ChevronDown
+              size={13}
+              style={{
+                position: "absolute",
+                right: "10px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                pointerEvents: "none",
+                color: "#64748b",
+              }}
+>>>>>>> 12d2b87 (update changes newer.)
             />
           </div>
 
@@ -1364,6 +1458,25 @@ export const TestComprehensionsPage = () => {
                             [CID : {comp.id}] {comp.title}
                           </span>
 
+<<<<<<< HEAD
+=======
+                          {comp.before_question && (
+                            <span
+                              style={{
+                                background: "#fef3c7",
+                                color: "#b45309",
+                                border: "1px solid #fde68a",
+                                padding: "2px 8px",
+                                borderRadius: "4px",
+                                fontSize: "11px",
+                                fontWeight: 700,
+                              }}
+                            >
+                              Before Q. {comp.before_question}
+                            </span>
+                          )}
+
+>>>>>>> 12d2b87 (update changes newer.)
                           {/* Inline Edit pencil */}
                           <button
                             type="button"
@@ -1613,6 +1726,7 @@ export const TestComprehensionsPage = () => {
                   <label style={{ textAlign: "right", fontSize: "13px", fontWeight: 700, color: "#334155" }}>
                     Test : <span style={{ color: "#ef4444" }}>*</span>
                   </label>
+<<<<<<< HEAD
                   <Select
                     options={[
                       { value: "", label: "Select Test" },
@@ -1636,11 +1750,60 @@ export const TestComprehensionsPage = () => {
                     styles={{
                       ...standard38SelectStyles,
                       menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+=======
+                  <select
+                    value={formTestId}
+                    onChange={(e) => setFormTestId(e.target.value)}
+                    required
+                    style={{
+                      width: "100%",
+                      padding: "8px 10px",
+                      borderRadius: "6px",
+                      border: "1.5px solid #cbd5e1",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      background: "#ffffff",
+                      boxSizing: "border-box",
+                    }}
+                  >
+                    <option value="">Select Test</option>
+                    {tests.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        [{t.id}] {t.test_name} ({t.course_name || "General"})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Field 2: Before Question : * (Matching Screenshot 2) */}
+                <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", alignItems: "center", gap: "10px" }}>
+                  <label style={{ textAlign: "right", fontSize: "13px", fontWeight: 700, color: "#334155" }}>
+                    Before Question : <span style={{ color: "#ef4444" }}>*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Before which question for print / display (e.g. 16)"
+                    value={formBeforeQ}
+                    onChange={(e) => setFormBeforeQ(e.target.value)}
+                    required
+                    style={{
+                      width: "100%",
+                      padding: "8px 10px",
+                      borderRadius: "6px",
+                      border: "1.5px solid #cbd5e1",
+                      fontSize: "13px",
+                      boxSizing: "border-box",
+>>>>>>> 12d2b87 (update changes newer.)
                     }}
                   />
                 </div>
 
+<<<<<<< HEAD
                 {/* Field 2: Title : * (Matching Screenshot 2) */}
+=======
+                {/* Field 3: Title : * (Matching Screenshot 2) */}
+>>>>>>> 12d2b87 (update changes newer.)
                 <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", alignItems: "center", gap: "10px" }}>
                   <label style={{ textAlign: "right", fontSize: "13px", fontWeight: 700, color: "#334155" }}>
                     Title : <span style={{ color: "#ef4444" }}>*</span>
