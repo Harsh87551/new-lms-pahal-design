@@ -30,6 +30,7 @@ import {
   SlidersHorizontal,
   FileQuestion,
   BarChart2,
+  LogOut,
 } from "lucide-react";
 
 export const DEFAULT_SIDEBAR_ORDER = [
@@ -547,14 +548,34 @@ export const DEFAULT_LMS_HIERARCHY = [
     mainMenus: [
       {
         id: "menu:student-admin",
-        name: "Student Administration",
+        name: "Student Management",
         url: "#",
         icon: UserPlus,
         description: "Search, filter, manage admissions, and view complete student records",
         submenus: [
-          { id: "/students", name: "Student Directory", url: "/students", icon: Users, permission: "students:read", description: "Search, filter, manage admissions, and view complete student records" },
+          { id: "/students", name: "Student Details", url: "/students", icon: Users, permission: "students:read", description: "Search, filter, manage admissions, and view complete student records" },
+          { id: "/admissions", name: "Admission Details", url: "/admissions", icon: UserCheck, permission: "students:read", description: "Manage student course admissions, enrollments, and fee structures" },
           { id: "/add-student", name: "New Student Enrolment", url: "/add-student", icon: UserPlus, permission: "students:manage", description: "Register and enroll a new student into the academy LMS database" },
           { id: "/attendance", name: "Daily Attendance Tracker", url: "/attendance", icon: CalendarCheck, permission: "attendance:read", description: "Record daily lecture, classroom studio, and mock examination attendance" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "section:fees",
+    name: "FEES & ACCOUNTS",
+    icon: CreditCard,
+    description: "Fee collections, payment receipts and outstanding fee recovery",
+    mainMenus: [
+      {
+        id: "menu:fee-mgmt",
+        name: "Fee Management",
+        url: "#",
+        icon: CreditCard,
+        description: "Comprehensive fee receipt tracking, revenue collection reports, and payment logs",
+        submenus: [
+          { id: "/received-fee", name: "Paid Fee", url: "/received-fee", icon: CreditCard, permission: "fees:read", description: "Comprehensive fee receipt tracking, revenue collection reports, and payment logs" },
+          { id: "/outstanding-fee", name: "Pending Fee", url: "/outstanding-fee", icon: AlertCircle, permission: "fees:read", description: "Real-time outstanding balance tracking and fee recovery management" },
         ],
       },
     ],
@@ -566,26 +587,18 @@ export const DEFAULT_LMS_HIERARCHY = [
     description: "Academic courses, entrance modules, batches and digital classroom",
     mainMenus: [
       {
-        id: "menu:courses",
-        name: "Course Management",
+        id: "menu:students-resources",
+        name: "Students Resources",
         url: "#",
         icon: GraduationCap,
-        description: "Course curriculum, fee structures, and entrance streams",
+        description: "Courses, batches, online classes, recorded videos, study materials, and test series",
         submenus: [
-          { id: "/courses", name: "Courses", url: "/courses", icon: BookOpen, permission: "academics:read", description: "Course curriculum, fee structures, and entrance streams" },
-          { id: "/batches", name: "Batches", url: "/batches", icon: Users, permission: "academics:read", description: "Academic batches, faculty mentors, and classroom schedules" },
-        ],
-      },
-      {
-        id: "menu:classroom",
-        name: "Online Classroom",
-        url: "#",
-        icon: Video,
-        description: "Live Zoom classes, YouTube streaming, and schedule credentials",
-        submenus: [
-          { id: "/classes", name: "Live Online Classes", url: "/classes", icon: Video, permission: "classes:read", description: "Live Zoom classes, YouTube streaming, and schedule credentials" },
-          { id: "/lessons", name: "Recorded Video Lectures", url: "/lessons", icon: Video, permission: "lessons:read", description: "Design masterclasses, 2D/3D studio demos, and recorded tutorials" },
-          { id: "/materials", name: "Study Materials & Notes", url: "/materials", icon: FolderOpen, permission: "materials:read", description: "Course syllabus handouts, design eBooks, and previous year papers" },
+          { id: "/courses", name: "Course Management", url: "/courses", icon: BookOpen, permission: "academics:read", description: "Course curriculum, fee structures, and entrance streams" },
+          { id: "/batches", name: "Batch Management", url: "/batches", icon: Users, permission: "academics:read", description: "Academic batches, faculty mentors, and classroom schedules" },
+          { id: "/classes", name: "Online Classes", url: "/classes", icon: Video, permission: "classes:read", description: "Live Zoom classes, YouTube streaming, and schedule credentials" },
+          { id: "/lessons", name: "Recorded Video", url: "/lessons", icon: Video, permission: "lessons:read", description: "Design masterclasses, 2D/3D studio demos, and recorded tutorials" },
+          { id: "/materials", name: "Study Material", url: "/materials", icon: FolderOpen, permission: "materials:read", description: "Course syllabus handouts, design eBooks, and previous year papers" },
+          { id: "/test-series", name: "Test Series", url: "/test-series", icon: Trophy, permission: "tests:read", description: "Full-length mock entrance examinations and simulation tests" },
         ],
       },
     ],
@@ -614,30 +627,10 @@ export const DEFAULT_LMS_HIERARCHY = [
         icon: Trophy,
         description: "Full-length mock entrance examinations and simulation tests",
         submenus: [
-          { id: "/test-series", name: "Online Test Series", url: "/test-series", icon: Trophy, permission: "tests:read", description: "Full-length mock entrance examinations and simulation tests" },
           { id: "/question-bank", name: "Question Bank", url: "/question-bank", icon: FileQuestion, permission: "tests:read", description: "Subject question banks, MCQ answer keys, and explanations" },
           { id: "/quizzes", name: "Quizzes & Mock Tests", url: "/quizzes", icon: HelpCircle, permission: "tests:read", description: "Timed entrance mock examinations and automated scorecards" },
           { id: "/test-reports", name: "Test Results & Reports", url: "/test-reports", icon: BarChart2, permission: "tests:read", description: "Student attempt logs, marks breakdown, and rank cards" },
           { id: "/scholarship-test", name: "Scholarship Entrance Exam", url: "/scholarship-test", icon: GraduationCap, permission: "scholarship:read", description: "Scholarship applicant leads, test scores, and discount authorizations" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "section:fees",
-    name: "FEES & ACCOUNTS",
-    icon: CreditCard,
-    description: "Fee collections, payment receipts and outstanding fee recovery",
-    mainMenus: [
-      {
-        id: "menu:fee-mgmt",
-        name: "Fee Management",
-        url: "#",
-        icon: CreditCard,
-        description: "Comprehensive fee receipt tracking, revenue collection reports, and payment logs",
-        submenus: [
-          { id: "/received-fee", name: "Received Fee Payments", url: "/received-fee", icon: CreditCard, permission: "fees:read", description: "Comprehensive fee receipt tracking, revenue collection reports, and payment logs" },
-          { id: "/outstanding-fee", name: "Outstanding Fee Dues", url: "/outstanding-fee", icon: AlertCircle, permission: "fees:read", description: "Real-time outstanding balance tracking and fee recovery management" },
         ],
       },
     ],
@@ -726,12 +719,22 @@ export const DEFAULT_LMS_HIERARCHY = [
         id: "logout",
         name: "Logout",
         url: "logout",
-        icon: KeyRound,
+        icon: LogOut,
         description: "Securely sign out of your active LMS session",
         submenus: [],
       },
     ],
   },
+];
+
+export const DEFAULT_INACTIVE_SIDEBAR_ITEMS = [
+  "section:crm",
+  "/user-dashboard",
+  "/add-student",
+  "/attendance",
+  "section:exams",
+  "section:communication",
+  "section:admin",
 ];
 
 // Helper to flatten hierarchical structure into linear sidebarOrder list
@@ -811,19 +814,6 @@ export const hydrateHierarchy = (savedHierarchy) => {
     const hydratedMainMenus = (sec.mainMenus || []).map((m) => {
       const defMenu = defaultMainMenuMap.get(m.id) || {};
       const hydratedSubs = (m.submenus || [])
-        .filter((sub) => {
-          const subUrl = (sub.url || "").toLowerCase();
-          const subId = (sub.id || "").toLowerCase();
-          const subName = (sub.name || "").toLowerCase();
-          return (
-            subUrl !== "/admissions" &&
-            subUrl !== "/admission" &&
-            subId !== "/admissions" &&
-            subId !== "/admission" &&
-            !subName.includes("course admission") &&
-            !subName.includes("general admission")
-          );
-        })
         .map((sub) => {
           const defSub = defaultSubmenuMap.get(sub.id || sub.url) || {};
           return {

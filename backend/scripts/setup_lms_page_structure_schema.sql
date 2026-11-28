@@ -66,7 +66,7 @@ VALUES
 INSERT INTO `lms_page_structure` (`id`, `category`, `pagename`, `page_url`, `sort`, `submenudetails`, `tab_icon`, `icon_color`, `status`, `allotstatus`, `hide`)
 VALUES
 (400, 2, 'STUDENTS & ADMISSIONS', '#', '4.00', '', 'fa fa-users', '#4f46e5', 1, 1, 0),
-(410, 1, 'Student Administration', '#', '4.10', '411,412,413,414', 'fa fa-user-plus', '#4f46e5', 1, 1, 0),
+(410, 1, 'Student Management', '#', '4.10', '411,412,413,414', 'fa fa-user-plus', '#4f46e5', 1, 1, 0),
 (411, 0, 'Student Directory', 'students', '4.11', '', 'fa fa-address-book-o', '#AAAAAA', 1, 1, 0),
 (412, 0, 'New Student Enrolment', 'add-student', '4.12', '', 'fa fa-plus-circle', '#AAAAAA', 1, 1, 0),
 (413, 0, 'Course Admissions', 'admissions', '4.13', '', 'fa fa-id-card-o', '#AAAAAA', 1, 1, 0),

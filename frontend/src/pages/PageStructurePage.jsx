@@ -39,6 +39,7 @@ import {
   DEFAULT_SIDEBAR_ORDER,
   DEFAULT_SETTINGS_ORDER,
   DEFAULT_LMS_HIERARCHY,
+  DEFAULT_INACTIVE_SIDEBAR_ITEMS,
   SETTINGS_ITEMS_META,
   flattenHierarchy,
   serializeHierarchy,
@@ -103,7 +104,7 @@ export default function PageStructurePage() {
         }
       }
     } catch {}
-    return [];
+    return DEFAULT_INACTIVE_SIDEBAR_ITEMS;
   });
 
   const [inactiveSettingsItems, setInactiveSettingsItems] = useState(() => {
@@ -121,7 +122,7 @@ export default function PageStructurePage() {
         }
       }
     } catch {}
-    return [];
+    return DEFAULT_INACTIVE_SIDEBAR_ITEMS;
   });
 
   const [initialState, setInitialState] = useState(() => {
@@ -156,7 +157,7 @@ export default function PageStructurePage() {
     return {
       hierarchy: DEFAULT_LMS_HIERARCHY,
       settingsOrder: DEFAULT_SETTINGS_ORDER,
-      inactiveSidebarItems: [],
+      inactiveSidebarItems: DEFAULT_INACTIVE_SIDEBAR_ITEMS,
       inactiveSettingsItems: [],
     };
   });
@@ -555,14 +556,96 @@ export default function PageStructurePage() {
     moveSettingsItem(index, settingsOrder.length - 1);
   };
 
-  // Toggle Active / Inactive for Sidebar section, main menu, or submenu
-  const toggleSidebarItemActive = (key) => {
+  // Toggle Active / Inactive for Section, Main Menu, or Submenu cleanly
+  const toggleSectionActive = (section) => {
+    const isCurrentlyInactive = inactiveSidebarItems.includes(section.id);
     setInactiveSidebarItems((prev) => {
-      if (prev.includes(key)) {
-        return prev.filter((p) => p !== key);
-      } else {
-        return [...prev, key];
+      if (isCurrentlyInactive) {
+        return prev.filter((p) => p !== section.id);
       }
+      return prev.includes(section.id) ? prev : [...prev, section.id];
+    });
+  };
+
+  const toggleMenuActive = (section, menu) => {
+    const isSecInactive = inactiveSidebarItems.includes(section.id);
+    const isCurrentlyInactive =
+      inactiveSidebarItems.includes(menu.id) ||
+      (menu.url && menu.url !== "#" && inactiveSidebarItems.includes(menu.url)) ||
+      isSecInactive;
+
+    setInactiveSidebarItems((prev) => {
+      const nextSet = new Set(prev);
+      if (isCurrentlyInactive) {
+        // Activate this menu (and its submenus if they weren't individually hidden? Wait: remove menu.id and menu.url)
+        nextSet.delete(menu.id);
+        if (menu.url && menu.url !== "#") nextSet.delete(menu.url);
+        // If parent section was inactive, activate the section while keeping sibling menus inactive
+        if (nextSet.has(section.id)) {
+          nextSet.delete(section.id);
+          (section.mainMenus || []).forEach((sibling) => {
+            if (sibling.id !== menu.id) {
+              nextSet.add(sibling.id);
+            }
+          });
+        }
+      } else {
+        nextSet.add(menu.id);
+        if (menu.url && menu.url !== "#") nextSet.add(menu.url);
+      }
+      return Array.from(nextSet);
+    });
+  };
+
+  const toggleSubmenuActive = (section, menu, sub) => {
+    const isSecInactive = inactiveSidebarItems.includes(section.id);
+    const isMenuInactive =
+      inactiveSidebarItems.includes(menu.id) ||
+      (menu.url && menu.url !== "#" && inactiveSidebarItems.includes(menu.url)) ||
+      isSecInactive;
+    const isCurrentlyInactive =
+      inactiveSidebarItems.includes(sub.url) ||
+      inactiveSidebarItems.includes(sub.id) ||
+      isMenuInactive;
+
+    setInactiveSidebarItems((prev) => {
+      const nextSet = new Set(prev);
+      if (isCurrentlyInactive) {
+        if (sub.url) nextSet.delete(sub.url);
+        if (sub.id) nextSet.delete(sub.id);
+
+        // If parent menu was inactive, activate parent menu while keeping sibling submenus inactive
+        const menuWasExplicitlyInactive = nextSet.has(menu.id) || (menu.url && menu.url !== "#" && nextSet.has(menu.url));
+        if (menuWasExplicitlyInactive) {
+          nextSet.delete(menu.id);
+          if (menu.url && menu.url !== "#") nextSet.delete(menu.url);
+          (menu.submenus || []).forEach((sibSub) => {
+            if ((sibSub.id || sibSub.url) !== (sub.id || sub.url)) {
+              nextSet.add(sibSub.url || sibSub.id);
+            }
+          });
+        }
+
+        // If parent section was inactive, activate section while keeping sibling main menus inactive
+        if (nextSet.has(section.id)) {
+          nextSet.delete(section.id);
+          (section.mainMenus || []).forEach((sibling) => {
+            if (sibling.id !== menu.id) {
+              nextSet.add(sibling.id);
+            } else if (!menuWasExplicitlyInactive) {
+              // Also keep sibling submenus under this menu inactive if section was hiding everything
+              (menu.submenus || []).forEach((sibSub) => {
+                if ((sibSub.id || sibSub.url) !== (sub.id || sub.url)) {
+                  nextSet.add(sibSub.url || sibSub.id);
+                }
+              });
+            }
+          });
+        }
+      } else {
+        nextSet.add(sub.url || sub.id);
+      }
+      return Array.from(nextSet);
     });
   };
 
@@ -1087,7 +1170,7 @@ export default function PageStructurePage() {
     if (confirmed) {
       setHierarchy(DEFAULT_LMS_HIERARCHY);
       setSettingsOrder([...DEFAULT_SETTINGS_ORDER]);
-      setInactiveSidebarItems([]);
+      setInactiveSidebarItems([...DEFAULT_INACTIVE_SIDEBAR_ITEMS]);
       setInactiveSettingsItems([]);
       try {
         localStorage.removeItem("console_nav_order");
@@ -1643,7 +1726,7 @@ export default function PageStructurePage() {
                                 className={`cv-action-btn ${
                                   isSecInactive ? "cv-action-power-inactive" : "cv-action-power-active"
                                 }`}
-                                onClick={() => toggleSidebarItemActive(section.id)}
+                                onClick={() => toggleSectionActive(section)}
                                 title={
                                   isSecInactive
                                     ? "Section is Inactive. Click to Activate."
@@ -1808,7 +1891,7 @@ export default function PageStructurePage() {
                                       className={`cv-action-btn ${
                                         isMenuInactive ? "cv-action-power-inactive" : "cv-action-power-active"
                                       }`}
-                                      onClick={() => toggleSidebarItemActive(menu.id)}
+                                      onClick={() => toggleMenuActive(section, menu)}
                                       title={
                                         isMenuInactive
                                           ? "Main Menu Inactive. Click to Activate."
@@ -1964,7 +2047,7 @@ export default function PageStructurePage() {
                                               className={`cv-action-btn ${
                                                 isSubInactive ? "cv-action-power-inactive" : "cv-action-power-active"
                                               }`}
-                                              onClick={() => toggleSidebarItemActive(sub.url || sub.id)}
+                                              onClick={() => toggleSubmenuActive(section, menu, sub)}
                                               title={
                                                 isSubInactive
                                                   ? "Submenu Inactive. Click to Activate."

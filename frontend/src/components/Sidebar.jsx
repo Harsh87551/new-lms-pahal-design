@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { crmAPI, lmsAPI } from "../services/api";
-import { DEFAULT_LMS_HIERARCHY, hydrateHierarchy } from "../lib/consoleSettings";
+import { DEFAULT_LMS_HIERARCHY, DEFAULT_INACTIVE_SIDEBAR_ITEMS, hydrateHierarchy } from "../lib/consoleSettings";
 import { isMenuItemPermitted } from "../utils/permissionUtils";
 import "../pages/Dashboard.css";
 
@@ -28,17 +28,18 @@ const getMenuIcon = (iconClass, name) => {
   ) {
     faClass = "fa fa-windows";
   } else if (
+    lowerName.includes("resources") ||
+    lowerIcon.includes("fa-hand-o-right") ||
+    lowerName.includes("online class")
+  ) {
+    faClass = "fa fa-graduation-cap";
+  } else if (
     lowerIcon.includes("fa-user-plus") ||
     lowerName.includes("add student") ||
     lowerName.includes("student") ||
     lowerName.includes("user access")
   ) {
     faClass = "fa fa-user-plus";
-  } else if (
-    lowerIcon.includes("fa-hand-o-right") ||
-    lowerName.includes("online class")
-  ) {
-    faClass = "fa fa-graduation-cap";
   } else if (
     lowerIcon.includes("fa-pie-chart") ||
     lowerName.includes("admission")
@@ -901,9 +902,11 @@ const Sidebar = ({
 
     const inactiveSidebarList = Array.isArray(consoleOrder?.inactiveSidebarItems)
       ? consoleOrder.inactiveSidebarItems
-      : (consoleOrder?.inactiveItems || []).filter(
-        (item) => typeof item === "string" && !item.startsWith("settings:")
-      );
+      : (Array.isArray(consoleOrder?.inactiveItems)
+        ? consoleOrder.inactiveItems.filter(
+          (item) => typeof item === "string" && !item.startsWith("settings:")
+        )
+        : DEFAULT_INACTIVE_SIDEBAR_ITEMS);
     const inactiveSet = new Set(inactiveSidebarList);
 
     // Admin permission check

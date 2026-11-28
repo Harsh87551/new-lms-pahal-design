@@ -1,0 +1,26 @@
+*   [33m7ae472b[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mneha-module[m[33m, [m[1;31morigin/harsh-module[m[33m)[m Merge remote-tracking branch 'origin/neha-module' into harsh-module
+[31m|[m[32m\[m  
+[31m|[m [32m|[m *   [33me2222c8[m[33m ([m[1;31morigin/backup/neha-module-before-harsh[m[33m, [m[1;32mbackup/neha-module-before-harsh[m[33m)[m Save Neha module changes
+[31m|[m [32m|[m [33m|[m[31m\[m  
+[31m|[m [32m|[m[31m_[m[33m|[m[31m/[m  
+[31m|[m[31m/[m[32m|[m [33m|[m   
+* [32m|[m [33m|[m [33m12d2b87[m update changes newer.
+[34m|[m [32m|[m * [33m8e27650[m Save Neha module changes
+[34m|[m [32m|[m[32m/[m  
+[34m|[m * [33maa8a910[m[33m ([m[1;31morigin/neha-module[m[33m)[m feat: add test series controller with database schema and endpoints
+[34m|[m *   [33md5f1564[m feat: add test series management controllers, routes, and frontend pages
+[34m|[m [35m|[m[34m\[m  
+[34m|[m [35m|[m[34m/[m  
+[34m|[m[34m/[m[35m|[m   
+* [35m|[m [33m0154fab[m updated module of test series
+[36m|[m * [33m6fc985c[m build: generate frontend distribution files
+[36m|[m * [33m7a11fde[m updated by me(neha)
+[36m|[m[36m/[m  
+* [33mb03e227[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mmain[m[33m)[m feat: implement ReceivedFeePage frontend component for fee management and reporting
+* [33m9c29d2a[m feat: add CRM fee management system with multi-course admission and payment verification
+* [33m78c2642[m feat: add dedicated LMS page structure schema, backend controller, and frontend management pages
+*   [33mb21be06[m Save current project updates
+[1;31m|[m[1;32m\[m  
+[1;31m|[m * [33mffe3b45[m feat: add CRM controller and frontend pages for student and batch management
+* [1;32m|[m [33m39bc26b[m feat: add backend crm controller and frontend layout components for new LMS design
+[1;32m|[m[1;32m/[m  
