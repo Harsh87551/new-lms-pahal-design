@@ -20,6 +20,10 @@ import {
   Globe,
   Layers,
   Check,
+  Archive,
+  ArchiveRestore,
+  CheckCircle,
+  XCircle,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { lmsAPI, crmAPI, API_BASE } from "../services/api";
@@ -37,6 +41,8 @@ export default function LmsMaterialsPage() {
   const debouncedSearch = useDebounce(search, 300);
   const [typeFilter, setTypeFilter] = useState("all");
   const [batchFilter, setBatchFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [selectedIds, setSelectedIds] = useState([]);
 
   // Drawer / Form state (Create or Edit)
   const [showDrawer, setShowDrawer] = useState(false);
@@ -103,7 +109,7 @@ export default function LmsMaterialsPage() {
     if (isManual) setRefreshing(true);
     else setLoading(true);
     try {
-      const res = await lmsAPI.getMaterials();
+      const res = await lmsAPI.getMaterials({ status: "all" });
       if (res.data?.success) {
         setMaterials(res.data.materials || []);
         if (isManual) showSuccess("Study materials refreshed.");
@@ -183,27 +189,35 @@ export default function LmsMaterialsPage() {
 
       const matchesType =
         typeFilter === "all" ||
-        (m.file_type && m.file_type.toLowerCase() === typeFilter.toLowerCase());
+        (typeFilter === "pdf"
+          ? (m.file_type || "").toLowerCase().includes("pdf")
+          : (m.file_type && m.file_type.toLowerCase() === typeFilter.toLowerCase()));
 
       const matchesBatch =
         batchFilter === "all" ||
         (batchFilter === "open" && (!m.batch_name || m.batch_name === "All" || m.batch_name === "Open to All")) ||
         (m.batch_name && m.batch_name.toLowerCase().includes(batchFilter.toLowerCase()));
 
-      return matchesSearch && matchesType && matchesBatch;
+      const rawStatus = (m.status || "Published").toLowerCase();
+      const isArchived = rawStatus === "archived";
+      const isInactive = rawStatus === "draft" || rawStatus === "inactive";
+      const isActive = !isArchived && !isInactive;
+      const matchesStatus =
+        (statusFilter === "all" && !isArchived) ||
+        (statusFilter === "Published" && isActive) ||
+        (statusFilter === "Draft" && isInactive) ||
+        (statusFilter === "Archived" && isArchived);
+
+      return matchesSearch && matchesType && matchesBatch && matchesStatus;
     });
-  }, [materials, debouncedSearch, typeFilter, batchFilter]);
+  }, [materials, debouncedSearch, typeFilter, batchFilter, statusFilter]);
 
   const stats = useMemo(() => {
-    const total = materials.length;
-    const pdfs = materials.filter((m) => (m.file_type || "").toLowerCase().includes("pdf")).length;
-    const qbanks = materials.filter(
-      (m) =>
-        (m.title || "").toLowerCase().includes("question") ||
-        (m.title || "").toLowerCase().includes("paper")
-    ).length;
-    const notes = total - pdfs;
-    return { total, pdfs, qbanks, notes };
+    const activeList = materials.filter((m) => (m.status || "").toLowerCase() !== "archived");
+    const total = activeList.length;
+    const pdfs = activeList.filter((m) => (m.file_type || "").toLowerCase().includes("pdf")).length;
+    const archived = materials.filter((m) => (m.status || "").toLowerCase() === "archived").length;
+    return { total, pdfs, archived };
   }, [materials]);
 
   // Open drawer in Create Mode
@@ -342,6 +356,7 @@ export default function LmsMaterialsPage() {
       description: editingItem ? (editingItem.description ?? null) : null,
       batch_name: targetBatchesStr,
       batch_id: singleBatchId,
+      status: editingItem ? (editingItem.status || "Published") : "Published",
     };
 
     try {
@@ -385,11 +400,133 @@ export default function LmsMaterialsPage() {
     try {
       const targetId = item.id ?? item.ID;
       await lmsAPI.deleteMaterial(targetId);
+      setSelectedIds((prev) => prev.filter((id) => id !== targetId));
       showSuccess(`"${item.title}" deleted.`);
       fetchMaterials();
     } catch (err) {
       console.error("Delete material error:", err);
       showError("Failed to delete material.");
+    }
+  };
+
+  const handleSelectAll = (e) => {
+    if (e.target.checked) {
+      const visibleIds = filteredMaterials.map((m) => m.id ?? m.ID).filter(Boolean);
+      setSelectedIds(visibleIds);
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const handleSelectRow = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const updateMaterialStatus = async (item, nextStatus) => {
+    const targetId = item.id ?? item.ID;
+    await lmsAPI.updateMaterial(targetId, {
+      title: item.title,
+      course_id: item.course_id || null,
+      subject_id: item.subject_id || null,
+      batch_id: item.batch_id || null,
+      batch_name: item.batch_name || null,
+      description: item.description ?? null,
+      status: nextStatus,
+    });
+  };
+
+  const handleToggleActive = async (item) => {
+    const rawStatus = (item.status || "Published").toLowerCase();
+    const isCurrentlyActive = rawStatus !== "draft" && rawStatus !== "inactive" && rawStatus !== "archived";
+    const nextStatus = isCurrentlyActive ? "Draft" : "Published";
+    try {
+      await updateMaterialStatus(item, nextStatus);
+      showSuccess(`"${item.title}" set to ${nextStatus === "Published" ? "Active" : "Inactive"}.`);
+      fetchMaterials();
+    } catch (err) {
+      console.error("Toggle status error:", err);
+      showError(err.response?.data?.message || "Failed to update material status.");
+    }
+  };
+
+  const handleToggleArchive = async (item) => {
+    const isArchived = (item.status || "Published").toLowerCase() === "archived";
+    const nextStatus = isArchived ? "Published" : "Archived";
+    const actionLabel = isArchived ? "Restore / Publish" : "Archive";
+    const confirmed = await showConfirm(
+      `Are you sure you want to ${actionLabel.toLowerCase()} "${item.title}"?`,
+      {
+        title: `${actionLabel} Material`,
+        confirmButtonText: `Yes, ${actionLabel}`,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      await updateMaterialStatus(item, nextStatus);
+      showSuccess(`"${item.title}" ${isArchived ? "restored to Active" : "moved to Archive"}.`);
+      fetchMaterials();
+    } catch (err) {
+      console.error("Archive material error:", err);
+      showError(err.response?.data?.message || "Failed to archive material.");
+    }
+  };
+
+  const handleBulkStatus = async (nextStatus) => {
+    if (selectedIds.length === 0) return;
+    const labelMap = {
+      Published: "Set Active",
+      Draft: "Set Inactive",
+      Archived: "Archive",
+    };
+    const actionLabel = labelMap[nextStatus] || nextStatus;
+    const confirmed = await showConfirm(
+      `${actionLabel} ${selectedIds.length} selected study material(s)?`,
+      {
+        title: `${actionLabel} Selected Materials`,
+        confirmButtonText: `Yes, ${actionLabel} (${selectedIds.length})`,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      await Promise.all(
+        selectedIds.map((id) => {
+          const item = materials.find((m) => (m.id ?? m.ID) === id);
+          if (!item) return Promise.resolve();
+          return updateMaterialStatus(item, nextStatus);
+        })
+      );
+      showSuccess(`${selectedIds.length} study material(s) updated.`);
+      setSelectedIds([]);
+      fetchMaterials();
+    } catch (err) {
+      console.error("Bulk status update error:", err);
+      showError(err.response?.data?.message || "Failed to update status for selected materials.");
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    const confirmed = await showConfirm(
+      `Are you sure you want to delete ${selectedIds.length} selected study material(s)?`,
+      {
+        title: "Delete Selected Materials",
+        confirmButtonText: `Yes, Delete (${selectedIds.length})`,
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+    try {
+      await Promise.all(selectedIds.map((id) => lmsAPI.deleteMaterial(id)));
+      showSuccess(`${selectedIds.length} study material(s) deleted.`);
+      setSelectedIds([]);
+      fetchMaterials();
+    } catch (err) {
+      console.error("Bulk delete materials error:", err);
+      showError("Failed to delete one or more selected materials.");
     }
   };
 
@@ -419,11 +556,16 @@ export default function LmsMaterialsPage() {
     <AdminLayout actions={materialActions}>
       <div className="content-wrapper">
         <div className="cv-modern-container">
-          {/* 4 KPI Cards */}
-          <div className="cv-kpi-grid">
+          {/* 3 KPI Cards */}
+          <div className="cv-kpi-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
             <div
-              className={`cv-kpi-card cv-card-blue ${typeFilter === "all" ? "cv-card-selected" : ""}`}
-              onClick={() => setTypeFilter("all")}
+              className={`cv-kpi-card cv-card-blue ${typeFilter === "all" && statusFilter === "all" ? "cv-card-selected" : ""}`}
+              onClick={() => {
+                setTypeFilter("all");
+                setStatusFilter("all");
+              }}
+              style={{ cursor: "pointer" }}
+              title="Click to show all active & inactive materials"
             >
               <div className="cv-kpi-title-row">
                 <span className="cv-kpi-label">TOTAL MATERIALS</span>
@@ -435,8 +577,14 @@ export default function LmsMaterialsPage() {
             </div>
 
             <div
-              className={`cv-kpi-card cv-card-green ${typeFilter === "pdf" ? "cv-card-selected-green" : ""}`}
-              onClick={() => setTypeFilter(typeFilter === "pdf" ? "all" : "pdf")}
+              className={`cv-kpi-card cv-card-green ${typeFilter === "pdf" && statusFilter !== "Archived" ? "cv-card-selected-green" : ""}`}
+              onClick={() => {
+                const nextType = typeFilter === "pdf" ? "all" : "pdf";
+                setTypeFilter(nextType);
+                setStatusFilter("all");
+              }}
+              style={{ cursor: "pointer" }}
+              title="Click to filter PDF Documents"
             >
               <div className="cv-kpi-title-row">
                 <span className="cv-kpi-label">PDF DOCUMENTS</span>
@@ -447,23 +595,22 @@ export default function LmsMaterialsPage() {
               </div>
             </div>
 
-            <div className="cv-kpi-card cv-card-purple">
+            <div
+              className={`cv-kpi-card cv-card-red ${statusFilter === "Archived" ? "cv-card-selected-red" : ""}`}
+              onClick={() => {
+                const nextStatus = statusFilter === "Archived" ? "all" : "Archived";
+                setStatusFilter(nextStatus);
+                setTypeFilter("all");
+              }}
+              style={{ cursor: "pointer" }}
+              title="Click to filter Archived Materials"
+            >
               <div className="cv-kpi-title-row">
-                <span className="cv-kpi-label">QUESTION BANKS</span>
-                <span className="cv-kpi-chip cv-chip-purple">Exam Papers</span>
-              </div>
-              <div style={{ fontSize: "28px", fontWeight: "800", color: "#581c87" }}>
-                {stats.qbanks}
-              </div>
-            </div>
-
-            <div className="cv-kpi-card cv-card-red">
-              <div className="cv-kpi-title-row">
-                <span className="cv-kpi-label">DESIGN EXERCISES</span>
-                <span className="cv-kpi-chip cv-chip-red">Handouts</span>
+                <span className="cv-kpi-label">ARCHIVED</span>
+                <span className="cv-kpi-chip cv-chip-red">Archived Materials</span>
               </div>
               <div style={{ fontSize: "28px", fontWeight: "800", color: "#991b1b" }}>
-                {stats.notes}
+                {stats.archived}
               </div>
             </div>
           </div>
@@ -539,13 +686,14 @@ export default function LmsMaterialsPage() {
                 </select>
               </div>
 
-              {(search || batchFilter !== "all" || typeFilter !== "all") && (
+              {(search || batchFilter !== "all" || typeFilter !== "all" || statusFilter !== "all") && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearch("");
                     setBatchFilter("all");
                     setTypeFilter("all");
+                    setStatusFilter("all");
                   }}
                   style={{
                     background: "none",
@@ -569,6 +717,54 @@ export default function LmsMaterialsPage() {
             </div>
           </div>
 
+          {/* Bulk Action Bar (Visible when rows are selected) */}
+          {selectedIds.length > 0 && (
+            <div className="cv-bulk-banner" style={{ marginBottom: "12px" }}>
+              <div className="cv-bulk-info">
+                <span className="cv-bulk-pill">{selectedIds.length}</span>
+                <span>Material(s) selected</span>
+              </div>
+              <div className="cv-bulk-buttons">
+                <button
+                  type="button"
+                  className="cv-btn-bulk cv-btn-bulk-active"
+                  onClick={() => handleBulkStatus("Published")}
+                >
+                  <CheckCircle size={14} /> Set Active
+                </button>
+                <button
+                  type="button"
+                  className="cv-btn-bulk cv-btn-bulk-inactive"
+                  onClick={() => handleBulkStatus("Draft")}
+                >
+                  <XCircle size={14} /> Set Inactive
+                </button>
+                <button
+                  type="button"
+                  className="cv-btn-bulk cv-btn-bulk-inactive"
+                  style={{ background: "#fffbeb", color: "#d97706", borderColor: "#fde68a" }}
+                  onClick={() => handleBulkStatus("Archived")}
+                >
+                  <Archive size={14} /> Archive
+                </button>
+                <button
+                  type="button"
+                  className="cv-btn-bulk cv-btn-bulk-delete"
+                  onClick={handleBulkDelete}
+                >
+                  <Trash2 size={14} /> Delete
+                </button>
+                <button
+                  type="button"
+                  className="cv-btn-bulk-clear"
+                  onClick={() => setSelectedIds([])}
+                >
+                  Deselect All
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Data Table matching Master LMS Table Standard */}
           <div className="global-table-card" style={{ marginTop: "12px" }}>
             <div className="global-table-topbar">
@@ -580,6 +776,8 @@ export default function LmsMaterialsPage() {
                     setSearch("");
                     setBatchFilter("all");
                     setTypeFilter("all");
+                    setStatusFilter("all");
+                    setSelectedIds([]);
                   }}
                   title="Reset Filters"
                 >
@@ -587,13 +785,27 @@ export default function LmsMaterialsPage() {
                 </button>
                 <button
                   type="button"
-                  className="global-dot-active"
-                  title="Active Study Materials"
+                  onClick={() =>
+                    setStatusFilter((prev) => (prev === "Published" ? "all" : "Published"))
+                  }
+                  className={`global-dot-active ${statusFilter === "Published" ? "is-active" : ""}`}
+                  title={
+                    statusFilter === "Published"
+                      ? "Published filter active (click to reset)"
+                      : "Filter Published / Active Materials"
+                  }
                 />
                 <button
                   type="button"
-                  className="global-dot-inactive"
-                  title="Inactive / Archived Materials"
+                  onClick={() =>
+                    setStatusFilter((prev) => (prev === "Draft" ? "all" : "Draft"))
+                  }
+                  className={`global-dot-inactive ${statusFilter === "Draft" ? "is-active" : ""}`}
+                  title={
+                    statusFilter === "Draft"
+                      ? "Inactive filter active (click to reset)"
+                      : "Filter Inactive Materials"
+                  }
                 />
                 <span className="global-record-count">
                   Record = <b>{filteredMaterials.length}</b>
@@ -605,29 +817,48 @@ export default function LmsMaterialsPage() {
               <table className="global-table">
                 <thead>
                   <tr>
+                    <th className="cv-th-select" style={{ width: "42px", textAlign: "center" }}>
+                      <input
+                        type="checkbox"
+                        className="cv-checkbox"
+                        checked={
+                          filteredMaterials.length > 0 &&
+                          filteredMaterials.every((m) => selectedIds.includes(m.id ?? m.ID))
+                        }
+                        onChange={handleSelectAll}
+                        title="Select all visible materials"
+                      />
+                    </th>
                     <th style={{ width: "50px", textAlign: "center" }}>#</th>
+                    <th style={{ width: "110px", textAlign: "center" }}>Status</th>
                     <th style={{ minWidth: "240px" }}>Material Details</th>
-                    <th style={{ minWidth: "190px" }}>Target Batches / Cohort</th>
+                    <th style={{ minWidth: "190px" }}>Target Batches</th>
                     <th style={{ width: "110px" }}>Format</th>
                     <th style={{ width: "90px" }}>Size</th>
-                    <th style={{ width: "165px", textAlign: "right" }}>Actions</th>
+                    <th style={{ width: "195px", textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                    <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
                       Loading study materials...
                     </td>
                   </tr>
                 ) : filteredMaterials.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                    <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
                       No study materials found.
                     </td>
                   </tr>
                 ) : (
                   filteredMaterials.map((m, idx) => {
+                    const rowId = m.id ?? m.ID;
+                    const isSelected = selectedIds.includes(rowId);
+                    const rawStatus = (m.status || "Published").toLowerCase();
+                    const isArchived = rawStatus === "archived";
+                    const isInactive = rawStatus === "draft" || rawStatus === "inactive";
+                    const isActive = !isArchived && !isInactive;
                     const isPdf = (m.file_type || "").toLowerCase().includes("pdf");
                     const batchNames = m.batch_name
                       ? m.batch_name
@@ -637,9 +868,55 @@ export default function LmsMaterialsPage() {
                       : [];
 
                     return (
-                      <tr key={m.id} style={{ borderBottom: "1px solid #f1f5f9", height: "54px" }}>
-                        <td style={{ padding: "8px 16px", color: "#94a3b8", fontWeight: "600" }}>
+                      <tr
+                        key={rowId}
+                        className={isSelected ? "cv-row-selected" : ""}
+                        style={{ borderBottom: "1px solid #f1f5f9", height: "54px" }}
+                      >
+                        <td className="cv-td-select" style={{ textAlign: "center", position: "relative" }}>
+                          <span
+                            className="cv-row-status-strip"
+                            style={{
+                              backgroundColor: isActive ? "#10b981" : isArchived ? "#d97706" : "#ef4444",
+                            }}
+                            title={isActive ? "Status: Active" : isArchived ? "Status: Archived" : "Status: Inactive"}
+                          />
+                          <input
+                            type="checkbox"
+                            className="cv-checkbox"
+                            checked={isSelected}
+                            onChange={() => handleSelectRow(rowId)}
+                            title={`Select ${m.title}`}
+                          />
+                        </td>
+                        <td style={{ padding: "8px 16px", color: "#94a3b8", fontWeight: "600", textAlign: "center" }}>
                           {idx + 1}
+                        </td>
+                        <td style={{ padding: "8px 16px", textAlign: "center" }}>
+                          <span
+                            onClick={() => handleToggleActive(m)}
+                            title={isActive ? "Click to set Inactive" : "Click to set Active"}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                              fontWeight: 600,
+                              fontSize: "12.5px",
+                              cursor: "pointer",
+                              color: isActive ? "rgb(22, 163, 74)" : isArchived ? "#d97706" : "rgb(220, 38, 38)",
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: "7px",
+                                height: "7px",
+                                borderRadius: "50%",
+                                backgroundColor: isActive ? "rgb(22, 163, 74)" : isArchived ? "#d97706" : "rgb(220, 38, 38)",
+                                display: "inline-block",
+                              }}
+                            />
+                            {isActive ? "Active" : isArchived ? "Archived" : "Inactive"}
+                          </span>
                         </td>
                         <td style={{ padding: "8px 16px" }}>
                           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -698,7 +975,7 @@ export default function LmsMaterialsPage() {
                           </div>
                         </td>
 
-                        {/* Target Batches / Cohort Column */}
+                        {/* Target Batches Column */}
                         <td style={{ padding: "8px 16px" }}>
                           {batchNames.length > 0 ? (
                             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", alignItems: "center" }}>
@@ -778,18 +1055,13 @@ export default function LmsMaterialsPage() {
                                 >
                                   <Copy size={11} /> Share
                                 </button>
-                                <a
-                                  href={resolveDocUrl(m.file_url)}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  download
-                                  title="Download material"
-                                  className="cv-action-download"
-                                >
-                                  <Download size={13} />
-                                </a>
+                                
                               </>
                             )}
+
+                           
+
+                      
 
                             {/* Delete Action Button */}
                             <button
@@ -910,7 +1182,7 @@ export default function LmsMaterialsPage() {
                         marginBottom: "6px",
                       }}
                     >
-                      <span>Target Cohort / Batches (Click to select multiple)</span>
+                      <span>Target Batches (Click to select multiple)</span>
                       {selectedBatchList.length > 0 ? (
                         <span className="cv-batch-count-badge">
                           {selectedBatchList.length} Selected

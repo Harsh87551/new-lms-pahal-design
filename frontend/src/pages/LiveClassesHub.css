@@ -1030,9 +1030,27 @@
 }
 
 /* Capabilities Permission Toggle Checkboxes */
+.cv-perm-toggle-all-btn {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cv-perm-toggle-all-btn:hover {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+}
+
 .cv-perm-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
   gap: 10px;
   margin-top: 6px;
 }
@@ -1041,27 +1059,35 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  padding: 10px 12px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
   background: #f8fafc;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #475569;
   transition: all 0.15s ease;
   user-select: none;
 }
 
+.cv-perm-card:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+}
+
 .cv-perm-card input[type="checkbox"] {
   accent-color: #2563eb;
+  width: 15px;
+  height: 15px;
   cursor: pointer;
 }
 
 .cv-perm-card.checked {
-  background: #eff6ff;
-  border-color: #93c5fd;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border-color: #60a5fa;
   color: #1d4ed8;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
 }
 
 /* --------------------------------------------------------------------------

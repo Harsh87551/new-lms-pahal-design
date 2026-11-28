@@ -33,6 +33,8 @@ import {
   Table as TableIcon,
   LayoutGrid,
   HelpCircle,
+  Archive,
+  ArchiveRestore,
   BarChart2,
   Eye,
   MessageSquare,
@@ -710,6 +712,7 @@ export const TestSeriesPage = () => {
         // Status filter
         if (statusFilter === "Published" && item.status !== "Published") return false;
         if (statusFilter === "Draft" && item.status !== "Draft") return false;
+        if (statusFilter === "Archived" && item.status !== "Archived") return false;
 
         // Course filter
         if (courseFilter !== "all") {
@@ -821,6 +824,34 @@ export const TestSeriesPage = () => {
     } catch (err) {
       console.error("Toggle status error:", err);
       showToast("error", "Failed to update test paper status");
+    }
+  };
+
+  // Archive / Restore Single Test Paper
+  const handleToggleArchive = async (item) => {
+    const isArchived = item.status === "Archived";
+    const nextStatus = isArchived ? "Published" : "Archived";
+    const actionLabel = isArchived ? "Restore / Publish" : "Archive";
+    const confirmed = await showConfirm(
+      `Are you sure you want to ${actionLabel.toLowerCase()} test "${item.title || item.test_name}"?`,
+      {
+        title: `${actionLabel} Test Paper`,
+        confirmButtonText: `Yes, ${actionLabel}`,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      const res = await lmsAPI.toggleTestPaperStatus(item.id, nextStatus);
+      if (res.data?.success) {
+        showSuccess(
+          `Test "${item.title || item.test_name}" ${isArchived ? "restored to Published" : "moved to Archive"}.`
+        );
+        await fetchTests();
+      }
+    } catch (err) {
+      console.error("Archive test error:", err);
+      showError("Failed to update test paper archive status");
     }
   };
 
@@ -1203,6 +1234,7 @@ export const TestSeriesPage = () => {
                       { value: "all", label: "All Status" },
                       { value: "Published", label: "Published (Live on Web)" },
                       { value: "Draft", label: "Draft (Hidden)" },
+                      { value: "Archived", label: "Archived" },
                     ]}
                     value={{
                       value: statusFilter,
@@ -1211,7 +1243,9 @@ export const TestSeriesPage = () => {
                           ? "Published (Live on Web)"
                           : statusFilter === "Draft"
                             ? "Draft (Hidden)"
-                            : "All Status",
+                            : statusFilter === "Archived"
+                              ? "Archived"
+                              : "All Status",
                     }}
                     onChange={(opt) => setStatusFilter(opt ? opt.value : "all")}
                   />
@@ -1331,6 +1365,15 @@ export const TestSeriesPage = () => {
                     title="Set selected tests to Draft"
                   >
                     <XCircle size={14} /> Set as Draft
+                  </button>
+                  <button
+                    type="button"
+                    className="cv-btn-bulk cv-btn-bulk-inactive"
+                    style={{ background: "#fffbeb", color: "#d97706", borderColor: "#fde68a" }}
+                    onClick={() => handleBulkStatus("Archived")}
+                    title="Archive selected tests"
+                  >
+                    <Archive size={14} /> Archive
                   </button>
                   <button
                     type="button"
@@ -1687,7 +1730,17 @@ export const TestSeriesPage = () => {
 
                             {/* 6. Web Status (Centered) */}
                             <td style={{ textAlign: "center" }}>
-                              {isPublished ? (
+                              {item.status === "Archived" ? (
+                                <span
+                                  className="ts-status-draft"
+                                  style={{ background: "#fffbeb", color: "#d97706", borderColor: "#fde68a", cursor: "pointer" }}
+                                  onClick={() => handleToggleArchive(item)}
+                                  title="Archived (Click to restore to Live)"
+                                >
+                                  <span className="ts-dot-draft" style={{ background: "#d97706" }} />
+                                  <span>Archived</span>
+                                </span>
+                              ) : isPublished ? (
                                 <span
                                   className="ts-status-published"
                                   onClick={() => handleToggleStatus(item)}
@@ -1710,7 +1763,7 @@ export const TestSeriesPage = () => {
                               )}
                             </td>
 
-                            {/* 7. Actions: Edit & Delete */}
+                            {/* 7. Actions: Edit, Archive & Delete */}
                             <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
                               <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                                 <button
@@ -1720,6 +1773,20 @@ export const TestSeriesPage = () => {
                                   title="Edit test configuration"
                                 >
                                   <Pencil size={13} />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="cv-action-btn"
+                                  style={{
+                                    background: item.status === "Archived" ? "#f0fdf4" : "#fffbeb",
+                                    color: item.status === "Archived" ? "#16a34a" : "#d97706",
+                                    borderColor: item.status === "Archived" ? "#bbf7d0" : "#fde68a",
+                                  }}
+                                  onClick={() => handleToggleArchive(item)}
+                                  title={item.status === "Archived" ? "Restore test from Archive" : "Archive test paper"}
+                                >
+                                  {item.status === "Archived" ? <ArchiveRestore size={13} /> : <Archive size={13} />}
                                 </button>
 
                                 <button

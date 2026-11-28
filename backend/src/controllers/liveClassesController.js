@@ -306,7 +306,7 @@ export const resolveClassBatchesAndStudents = async (rawBatch, rawCourse) => {
 // =========================================================================
 // WHITEBOARDZONE API CONFIGURATION & AUTO-MIGRATIONS
 // =========================================================================
-const WB_API_KEY = process.env.WHITEBOARDZONE_API_KEY || "036cfdf0da2d83f117b61ff0de255b5e085c499ae71f51ef";
+const WB_API_KEY = "036cfdf0da2d83f117b61ff0de255b5e085c499ae71f51ef";
 const WB_BASE_URL = process.env.WHITEBOARDZONE_API_BASE || "https://api.whiteboardzone.com/api/v1";
 
 const whiteboardzoneFetch = async (endpoint, options = {}) => {
@@ -694,16 +694,18 @@ export const createLiveClass = async (req, res) => {
 
     const cleanBatch = normalizeBatch(batch_name);
     const rawStartDate = start_time ? new Date(start_time) : new Date();
-    const formattedStartTime = rawStartDate.toISOString().slice(0, 19).replace("T", " ");
-
-    const wbStartDate = rawStartDate.toISOString().slice(0, 10);
-    const wbStartTime = (rawStartDate.toTimeString() || "10:00:00").slice(0, 5);
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const wbStartDate = `${rawStartDate.getFullYear()}-${pad2(rawStartDate.getMonth() + 1)}-${pad2(rawStartDate.getDate())}`;
+    const wbStartTime = `${pad2(rawStartDate.getHours())}:${pad2(rawStartDate.getMinutes())}`;
+    const formattedStartTime = `${wbStartDate} ${wbStartTime}:00`;
 
     // Call WhiteboardZone API to create the online class room
     let sessionId = "live_" + Date.now().toString().slice(-8) + "_" + Math.random().toString(36).substring(2, 6);
     let tutorarcClassId = Math.floor(Date.now() / 1000);
     let teacherLink = `https://board.whiteboardzone.com/teacher/${sessionId}`;
     let studentLink = `https://board.whiteboardzone.com/student/${sessionId}`;
+    let wbSynced = false;
+    let wbError = null;
 
     try {
       const wbPayload = {
@@ -717,8 +719,8 @@ export const createLiveClass = async (req, res) => {
         allowAudio: Boolean(allow_audio),
         allowVideo: Boolean(allow_video),
         allowRecording: Boolean(allow_recording),
-        allowPolls: false,
-        allowQuiz: false,
+        allowPolls: false, // Boolean(allow_polls),
+        allowQuiz: false, // Boolean(allow_quiz),
         allowChats: Boolean(allow_chats),
         allowScreenSharing: Boolean(allow_screen_sharing),
       };
@@ -728,17 +730,25 @@ export const createLiveClass = async (req, res) => {
         body: JSON.stringify(wbPayload),
       });
 
-      if (wbRes && (wbRes.status === "success" || wbRes.success) && wbRes.data) {
-        if (wbRes.data.id) tutorarcClassId = wbRes.data.id;
-        if (wbRes.data.sessionId) sessionId = wbRes.data.sessionId;
-        if (wbRes.data.teacherLink) {
-          teacherLink = wbRes.data.teacherLink.replace(/^http:\/\//i, "https://");
+      const wbData = wbRes?.data?.class || wbRes?.data || wbRes?.class;
+      if (wbRes && (wbRes.status === "success" || wbRes.success) && wbData) {
+        wbSynced = true;
+        if (wbData.id) tutorarcClassId = wbData.id;
+        if (wbData.sessionId || wbData.session_id) sessionId = wbData.sessionId || wbData.session_id;
+        const rawTeacherLink = wbData.teacherLink || wbData.teacher_link;
+        const rawStudentLink = wbData.studentLink || wbData.student_link;
+        if (rawTeacherLink) {
+          teacherLink = String(rawTeacherLink).replace(/^http:\/\//i, "https://");
         }
-        if (wbRes.data.studentLink) {
-          studentLink = wbRes.data.studentLink.replace(/^http:\/\//i, "https://");
+        if (rawStudentLink) {
+          studentLink = String(rawStudentLink).replace(/^http:\/\//i, "https://");
         }
+      } else {
+        wbError = wbRes?.message || wbRes?.error || "WhiteboardZone API did not return room details";
+        console.warn("WhiteboardZone API non-success response:", wbRes);
       }
     } catch (apiErr) {
+      wbError = apiErr.message;
       console.warn("WhiteboardZone API creation failed, using fallback room links:", apiErr.message);
     }
 
@@ -878,7 +888,11 @@ export const createLiveClass = async (req, res) => {
 
     return res.json({
       success: true,
-      message: "Live class created successfully on WhiteboardZone",
+      message: wbSynced
+        ? "Live class created successfully on WhiteboardZone"
+        : "Live class saved locally, but WhiteboardZone sync reported an issue",
+      wb_synced: wbSynced,
+      wb_error: wbError,
       id: result.insertId,
       session_id: sessionId,
       teacher_link: teacherLink,
@@ -1029,6 +1043,10 @@ export const updateLiveClass = async (req, res) => {
         if (allow_audio !== undefined) patchPayload.allowAudio = Boolean(allow_audio);
         if (allow_video !== undefined) patchPayload.allowVideo = Boolean(allow_video);
         if (allow_recording !== undefined) patchPayload.allowRecording = Boolean(allow_recording);
+        // if (allow_polls !== undefined) patchPayload.allowPolls = Boolean(allow_polls);
+        // if (allow_quiz !== undefined) patchPayload.allowQuiz = Boolean(allow_quiz);
+        patchPayload.allowPolls = false;
+        patchPayload.allowQuiz = false;
         if (allow_chats !== undefined) patchPayload.allowChats = Boolean(allow_chats);
         if (allow_screen_sharing !== undefined) patchPayload.allowScreenSharing = Boolean(allow_screen_sharing);
 

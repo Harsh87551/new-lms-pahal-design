@@ -52,7 +52,7 @@ const lmsTablesSQL = [
     file_type VARCHAR(50) DEFAULT 'pdf',
     description TEXT NULL,
     is_downloadable TINYINT(1) DEFAULT 1,
-    status ENUM('Published', 'Draft') DEFAULT 'Published',
+    status ENUM('Published', 'Draft', 'Archived') DEFAULT 'Published',
     downloads_count INT DEFAULT 0,
     created_by VARCHAR(100) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

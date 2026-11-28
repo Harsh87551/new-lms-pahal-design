@@ -374,24 +374,40 @@ export const ensureMaterialsBatchColumn = async () => {
     if (!hasBatch) {
       await pool.query("ALTER TABLE lms_materials ADD COLUMN batch_name VARCHAR(500) NULL DEFAULT NULL AFTER batch_id");
     }
+    const statusCol = cols.find((c) => c.Field.toLowerCase() === "status");
+    if (statusCol && !String(statusCol.Type).toLowerCase().includes("archived")) {
+      await pool.query(
+        "ALTER TABLE lms_materials MODIFY COLUMN status ENUM('Published', 'Draft', 'Archived') DEFAULT 'Published'"
+      );
+    }
     materialsColumnChecked = true;
   } catch (err) {
-    console.warn("Could not alter lms_materials batch_name column:", err.message);
+    console.warn("Could not alter lms_materials columns:", err.message);
   }
 };
 
 export const getMaterials = async (req, res) => {
   try {
     await ensureMaterialsBatchColumn();
-    const { course_id, subject_id, category, batch_name, batch_id } = req.query;
+    const { course_id, subject_id, category, batch_name, batch_id, status } = req.query;
+    let statusClause = "(m.status = 'Published' OR m.status IS NULL)";
+    const params = [];
+    if (status === "all") {
+      statusClause = "1=1";
+    } else if (status === "Archived") {
+      statusClause = "m.status = 'Archived'";
+    } else if (status === "Draft" || status === "Inactive") {
+      statusClause = "m.status = 'Draft'";
+    } else if (status === "Published" || status === "Active") {
+      statusClause = "(m.status = 'Published' OR m.status IS NULL)";
+    }
     let query = `
       SELECT m.*, s.subject_name, c.coursename 
       FROM lms_materials m
       LEFT JOIN lms_subjects s ON m.subject_id = s.id
       LEFT JOIN course c ON m.course_id = c.ID
-      WHERE (m.status = 'Published' OR m.status IS NULL)
+      WHERE ${statusClause}
     `;
-    const params = [];
     if (course_id) {
       query += " AND m.course_id = ?";
       params.push(course_id);
@@ -423,7 +439,7 @@ export const getMaterials = async (req, res) => {
           FROM lms_materials m
           LEFT JOIN lms_subjects s ON m.subject_id = s.id
           LEFT JOIN course c ON m.course_id = c.ID
-          WHERE (m.status = 'Published' OR m.status IS NULL)
+          WHERE ${statusClause}
         `;
         const simpleParams = [];
         if (course_id) {

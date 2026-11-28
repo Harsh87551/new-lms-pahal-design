@@ -58,6 +58,14 @@ import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweet
 import "./CoursesView.css";
 import "./LiveClassesHub.css";
 
+const normalizeRoomUrl = (url) => {
+  if (!url) return "";
+  const trimmed = String(url).trim();
+  if (trimmed.startsWith("http://")) return trimmed.replace(/^http:\/\//i, "https://");
+  if (trimmed.startsWith("https://")) return trimmed;
+  return `https://${trimmed}`;
+};
+
 const LIVE_STATUS_OPTIONS = [
   { value: "in_progress", label: "Live Now", color: "#dc2626", bg: "#fef2f2" },
   { value: "scheduled", label: "Scheduled", color: "#d97706", bg: "#fffbeb" },
@@ -1077,8 +1085,14 @@ const LiveClassesHub = () => {
         await crmAPI.updateLiveClass(editingLiveClass.id || editingLiveClass.session_id, liveFormData);
         showSuccess("Live class updated successfully.");
       } else {
-        await crmAPI.createLiveClass(liveFormData);
-        showSuccess("Live class created and whiteboard room initialized!");
+        const res = await crmAPI.createLiveClass(liveFormData);
+        if (res.data?.wb_synced === false) {
+          showWarning(
+            `Live class saved, but WhiteboardZone room sync failed: ${res.data.wb_error || "Please check API key/quota."}`
+          );
+        } else {
+          showSuccess("Live class created and WhiteboardZone room initialized!");
+        }
       }
       setLiveModalOpen(false);
       setEditingLiveClass(null);
@@ -2498,9 +2512,9 @@ const LiveClassesHub = () => {
                                   <>
                                     {row.teacher_link && (
                                       <a
-                                        href={row.teacher_link}
+                                        href={normalizeRoomUrl(row.teacher_link)}
                                         target="_blank"
-                                        rel="noreferrer"
+                                        rel="noopener noreferrer"
                                         className="cv-board-btn-host"
                                         title="Host Live Class"
                                       >
@@ -2509,9 +2523,9 @@ const LiveClassesHub = () => {
                                     )}
                                     {row.student_link && (
                                       <a
-                                        href={row.student_link}
+                                        href={normalizeRoomUrl(row.student_link)}
                                         target="_blank"
-                                        rel="noreferrer"
+                                        rel="noopener noreferrer"
                                         className="cv-board-btn-join"
                                         title="Join Live Class"
                                       >
@@ -3390,7 +3404,42 @@ const LiveClassesHub = () => {
 
                   {/* Capabilities Toggles */}
                   <div className="cv-form-group">
-                    <label className="cv-form-label">Live Whiteboard Capabilities & Student Permissions</label>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
+                      <label className="cv-form-label" style={{ marginBottom: 0 }}>
+                        Live Whiteboard Capabilities & Student Permissions
+                      </label>
+                      <button
+                        type="button"
+                        className="cv-perm-toggle-all-btn"
+                        onClick={() => {
+                          const allEnabled =
+                            liveFormData.allow_audio &&
+                            liveFormData.allow_video &&
+                            liveFormData.allow_recording &&
+                            liveFormData.allow_chats &&
+                            liveFormData.allow_screen_sharing;
+                          const nextVal = allEnabled ? 0 : 1;
+                          setLiveFormData({
+                            ...liveFormData,
+                            allow_audio: nextVal,
+                            allow_video: nextVal,
+                            allow_recording: nextVal,
+                            allow_chats: nextVal,
+                            allow_screen_sharing: nextVal,
+                            // allow_polls: nextVal,
+                            // allow_quiz: nextVal,
+                          });
+                        }}
+                      >
+                        {liveFormData.allow_audio &&
+                        liveFormData.allow_video &&
+                        liveFormData.allow_recording &&
+                        liveFormData.allow_chats &&
+                        liveFormData.allow_screen_sharing
+                          ? "Disable All"
+                          : "Allow All"}
+                      </button>
+                    </div>
                     <div className="cv-perm-grid">
                       <label className={`cv-perm-card ${liveFormData.allow_audio ? "checked" : ""}`}>
                         <input
@@ -3428,7 +3477,6 @@ const LiveClassesHub = () => {
                         <MessageSquare size={14} /> Group Chat
                       </label>
 
-
                       <label className={`cv-perm-card ${liveFormData.allow_screen_sharing ? "checked" : ""}`}>
                         <input
                           type="checkbox"
@@ -3437,6 +3485,26 @@ const LiveClassesHub = () => {
                         />
                         <Monitor size={14} /> Screen Share
                       </label>
+
+                      {/* Disabled for now: Live Polls & Live Quiz
+                      <label className={`cv-perm-card ${liveFormData.allow_polls ? "checked" : ""}`}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(liveFormData.allow_polls)}
+                          onChange={(e) => setLiveFormData({ ...liveFormData, allow_polls: e.target.checked ? 1 : 0 })}
+                        />
+                        <BarChart2 size={14} /> Live Polls
+                      </label>
+
+                      <label className={`cv-perm-card ${liveFormData.allow_quiz ? "checked" : ""}`}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(liveFormData.allow_quiz)}
+                          onChange={(e) => setLiveFormData({ ...liveFormData, allow_quiz: e.target.checked ? 1 : 0 })}
+                        />
+                        <HelpCircle size={14} /> Live Quiz
+                      </label>
+                      */}
                     </div>
                   </div>
 
