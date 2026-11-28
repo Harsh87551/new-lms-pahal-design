@@ -44,9 +44,25 @@ export default function LmsMaterialsPage() {
   const [formTitle, setFormTitle] = useState("");
   const [formType, setFormType] = useState("pdf");
   const [formFileUrl, setFormFileUrl] = useState("");
-  const [formFileSize, setFormFileSize] = useState("3.5 MB");
-  const [formDesc, setFormDesc] = useState("");
+  const [formFileSize, setFormFileSize] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const formatFileSize = (bytes) => {
+    if (!bytes || Number.isNaN(bytes)) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const detectFileType = (filename = "") => {
+    const ext = filename.split(".").pop()?.toLowerCase() || "";
+    if (ext === "pdf") return "pdf";
+    if (["doc", "docx"].includes(ext)) return "doc";
+    if (["ppt", "pptx"].includes(ext)) return "ppt";
+    if (ext === "zip") return "zip";
+    if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) return "image";
+    return "";
+  };
 
   // Multi-batch target selector state in modal
   const [selectedBatchList, setSelectedBatchList] = useState([]);
@@ -196,8 +212,7 @@ export default function LmsMaterialsPage() {
     setFormTitle("");
     setFormType("pdf");
     setFormFileUrl("");
-    setFormFileSize("3.5 MB");
-    setFormDesc("");
+    setFormFileSize("");
     setSelectedBatchList([]);
     setBatchSearch("");
     setBatchDropdownOpen(false);
@@ -213,8 +228,7 @@ export default function LmsMaterialsPage() {
     setFormTitle(item.title || "");
     setFormType(item.file_type || "pdf");
     setFormFileUrl(item.file_url || "");
-    setFormFileSize(item.file_size || "3.5 MB");
-    setFormDesc(item.description || "");
+    setFormFileSize(item.file_size || "");
 
     const rawBatch = item.batch_name || "";
     let parsedBatches =
@@ -272,8 +286,9 @@ export default function LmsMaterialsPage() {
           res.data.sharable_url ||
           "";
         setFormFileUrl(genUrl);
-        if (res.data.file_size) setFormFileSize(res.data.file_size);
-        if (res.data.file_type) setFormType(res.data.file_type);
+        setFormFileSize(res.data.file_size || formatFileSize(file.size));
+        const detectedType = res.data.file_type || detectFileType(file.name);
+        if (detectedType) setFormType(detectedType);
         showSuccess("Document uploaded! Public sharable URL generated.");
       } else {
         showError(res.data?.message || "Failed to upload document");
@@ -283,6 +298,7 @@ export default function LmsMaterialsPage() {
       showError(err.response?.data?.message || err.message || "Upload failed");
     } finally {
       setIsUploading(false);
+      e.target.value = "";
     }
   };
 
@@ -297,6 +313,10 @@ export default function LmsMaterialsPage() {
     e.preventDefault();
     if (!formTitle.trim()) {
       showError("Material title is required.");
+      return;
+    }
+    if (!formFileUrl.trim()) {
+      showError("Please upload a file or provide a valid URL.");
       return;
     }
     setSubmitting(true);
@@ -318,8 +338,8 @@ export default function LmsMaterialsPage() {
       title: formTitle.trim(),
       file_type: formType,
       file_url: formFileUrl.trim(),
-      file_size: formFileSize,
-      description: formDesc,
+      file_size: formFileSize || null,
+      description: editingItem ? (editingItem.description ?? null) : null,
       batch_name: targetBatchesStr,
       batch_id: singleBatchId,
     };
@@ -363,7 +383,8 @@ export default function LmsMaterialsPage() {
     );
     if (!confirmed) return;
     try {
-      await lmsAPI.deleteMaterial(item.id);
+      const targetId = item.id ?? item.ID;
+      await lmsAPI.deleteMaterial(targetId);
       showSuccess(`"${item.title}" deleted.`);
       fetchMaterials();
     } catch (err) {
@@ -557,8 +578,8 @@ export default function LmsMaterialsPage() {
                   className="global-topbar-close"
                   onClick={() => {
                     setSearch("");
-                    setSelectedBatchFilter("");
-                    setSelectedTypeFilter("");
+                    setBatchFilter("all");
+                    setTypeFilter("all");
                   }}
                   title="Reset Filters"
                 >
@@ -721,7 +742,7 @@ export default function LmsMaterialsPage() {
                           </span>
                         </td>
                         <td style={{ padding: "8px 16px", color: "#64748b", fontSize: "12px" }}>
-                          {m.file_size || "3.5 MB"}
+                          {m.file_size || "—"}
                         </td>
 
                         {/* Actions Row */}
@@ -1192,49 +1213,6 @@ export default function LmsMaterialsPage() {
                       </div>
                     )}
                   </div>
-
-                  {/* File Size */}
-                  <div>
-                    <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                      File Size
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 5.2 MB"
-                      value={formFileSize}
-                      onChange={(e) => setFormFileSize(e.target.value)}
-                      style={{
-                        width: "100%",
-                        padding: "8px 12px",
-                        fontSize: "13px",
-                        border: "1px solid #cbd5e1",
-                        borderRadius: "6px",
-                        boxSizing: "border-box",
-                      }}
-                    />
-                  </div>
-
-                  {/* Description & Content Summary */}
-                  <div>
-                    <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                      Description & Content Summary
-                    </label>
-                    <textarea
-                      rows={4}
-                      placeholder="Summary of questions, solutions, and chapter index..."
-                      value={formDesc}
-                      onChange={(e) => setFormDesc(e.target.value)}
-                      style={{
-                        width: "100%",
-                        padding: "8px 12px",
-                        fontSize: "13px",
-                        border: "1px solid #cbd5e1",
-                        borderRadius: "6px",
-                        resize: "vertical",
-                        boxSizing: "border-box",
-                      }}
-                    />
-                  </div>
                 </div>
 
                 <div
@@ -1265,7 +1243,7 @@ export default function LmsMaterialsPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || isUploading}
                     style={{
                       padding: "8px 18px",
                       fontSize: "13px",
@@ -1274,7 +1252,8 @@ export default function LmsMaterialsPage() {
                       background: editingItem ? "#2563eb" : "#059669",
                       border: "none",
                       borderRadius: "6px",
-                      cursor: "pointer",
+                      cursor: submitting || isUploading ? "not-allowed" : "pointer",
+                      opacity: submitting || isUploading ? 0.7 : 1,
                     }}
                   >
                     {submitting
