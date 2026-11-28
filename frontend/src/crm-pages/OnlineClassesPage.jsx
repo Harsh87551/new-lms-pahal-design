@@ -1111,11 +1111,6 @@ const OnlineClassesPage = () => {
                     </div>
 
                     <div className="classes-form-group">
-                      <label className="classes-form-label">Faculty Name</label>
-                      <input type="text" className="classes-form-input" placeholder="e.g. Dem2" value={formData.faculty} onChange={(e) => setFormData({ ...formData, faculty: e.target.value })}/>
-                    </div>
-
-                    <div className="classes-form-group">
                       <label className="classes-form-label">Class Status</label>
                       <Select options={modalClassStatusOptions} value={modalClassStatusOptions.find((opt) => opt.value === formData.classstatus) || modalClassStatusOptions[0]} onChange={(opt) => setFormData({
                 ...formData,

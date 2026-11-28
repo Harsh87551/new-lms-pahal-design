@@ -117,6 +117,17 @@ export const ensureTestSeriesTables = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
+    // Ensure all required columns exist on lms_test_questions for existing tables
+    try {
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS section_id INT(11) NULL AFTER test_id");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS comprehension_id INT(11) NULL DEFAULT NULL AFTER section_id");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS option_e LONGTEXT DEFAULT NULL AFTER option_d");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS answer_range_min DECIMAL(10,2) DEFAULT NULL AFTER correct_answer");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS answer_range_max DECIMAL(10,2) DEFAULT NULL AFTER answer_range_min");
+    } catch (_migErr) {
+      // Ignore migration column warnings if already exist
+    }
+
     testSeriesSchemaChecked = true;
   } catch (err) {
     console.error("ensureTestSeriesTables notice:", err.message);
@@ -670,11 +681,15 @@ export const getTestQuestions = async (req, res) => {
        FROM lms_course_tests ORDER BY id DESC`
     );
 
-    if (!rawId || isNaN(testId) || testId <= 0) {
-      const defaultTest = allTests.length > 0 ? allTests[0] : null;
+    let effectiveTestId = testId;
+    if ((!rawId || isNaN(testId) || testId <= 0) && allTests.length > 0) {
+      effectiveTestId = allTests[0].id;
+    }
+
+    if (!effectiveTestId || isNaN(effectiveTestId) || effectiveTestId <= 0) {
       return res.json({
         success: true,
-        test: defaultTest,
+        test: null,
         tests: allTests,
         sections: [],
         comprehensions: [],
@@ -689,26 +704,26 @@ export const getTestQuestions = async (req, res) => {
        FROM lms_course_tests t
        LEFT JOIN course c ON c.ID = t.course_id
        WHERE t.id = ? LIMIT 1`,
-      [testId]
+      [effectiveTestId]
     );
     const test = testRows.length > 0 ? testRows[0] : null;
 
     // 3. Fetch sections for this test
     const [sections] = await pool.query(
       `SELECT * FROM lms_test_sections WHERE test_id = ? ORDER BY section_order ASC, id ASC`,
-      [testId]
+      [effectiveTestId]
     );
 
     // 4. Fetch comprehensions for this test
     const [comprehensions] = await pool.query(
       `SELECT * FROM lms_question_comprehensions WHERE test_id = ? ORDER BY id ASC`,
-      [testId]
+      [effectiveTestId]
     );
 
     // 5. Fetch questions with filters (section_id, status, question_type, search)
     const { section_id, status, question_type, search } = req.query || {};
     let whereClauses = ["q.test_id = ?"];
-    let params = [testId];
+    let params = [effectiveTestId];
 
     if (section_id && section_id !== "all") {
       whereClauses.push("q.section_id = ?");
@@ -755,7 +770,7 @@ export const getTestQuestions = async (req, res) => {
          SUM(CASE WHEN question_type = 'ONE_WORD' THEN 1 ELSE 0 END) AS oneWordCount
        FROM lms_test_questions
        WHERE test_id = ?`,
-      [testId]
+      [effectiveTestId]
     );
 
     return res.json({
@@ -1701,16 +1716,29 @@ export const getExamDetailsForStudent = async (req, res) => {
     const p = papers[0];
     const durationMinutes = Number(p.duration_minutes) || 60;
 
-    // Fetch questions for this test
+    // Fetch questions for this test with attached comprehension passages
     let [questions] = await pool.query(
-      "SELECT * FROM lms_test_questions WHERE test_id = ? AND status = 'Active' ORDER BY question_number ASC, id ASC",
+      `SELECT q.*,
+              c.title AS comprehension_title,
+              c.passage_text AS comprehension_passage
+       FROM lms_test_questions q
+       LEFT JOIN lms_question_comprehensions c ON (q.comprehension_id = c.id OR (q.comprehension_id IS NULL AND c.test_id = q.test_id AND c.before_question = q.question_number AND c.status = 'Active'))
+       WHERE q.test_id = ? AND q.status = 'Active'
+       ORDER BY q.question_number ASC, q.id ASC`,
       [id]
     );
 
     if (questions.length === 0) {
       // Fallback to active questions from question bank so student can always take test
       const [fallbackQ] = await pool.query(
-        "SELECT * FROM lms_test_questions WHERE status = 'Active' ORDER BY question_number ASC, id ASC LIMIT 25"
+        `SELECT q.*,
+                c.title AS comprehension_title,
+                c.passage_text AS comprehension_passage
+         FROM lms_test_questions q
+         LEFT JOIN lms_question_comprehensions c ON (q.comprehension_id = c.id OR (q.comprehension_id IS NULL AND c.test_id = q.test_id AND c.before_question = q.question_number AND c.status = 'Active'))
+         WHERE q.status = 'Active'
+         ORDER BY q.question_number ASC, q.id ASC
+         LIMIT 25`
       );
       questions = fallbackQ;
     }
@@ -1719,6 +1747,9 @@ export const getExamDetailsForStudent = async (req, res) => {
       id: q.id,
       testId: q.test_id,
       questionNumber: q.question_number || idx + 1,
+      comprehension_id: q.comprehension_id || null,
+      comprehension_title: q.comprehension_title || null,
+      comprehension_passage: q.comprehension_passage || null,
       prompt: q.question_text,
       question_text: q.question_text,
       options: [q.option_a, q.option_b, q.option_c, q.option_d].filter(Boolean),

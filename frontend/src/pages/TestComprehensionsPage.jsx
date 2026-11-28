@@ -475,7 +475,6 @@ export const TestComprehensionsPage = () => {
 
   // Form Fields
   const [formTestId, setFormTestId] = useState("");
-  const [formBeforeQ, setFormBeforeQ] = useState(1);
   const [formTitle, setFormTitle] = useState("");
   const [formDetails, setFormDetails] = useState("");
   const [formStatus, setFormStatus] = useState("Active");
@@ -529,7 +528,6 @@ export const TestComprehensionsPage = () => {
     setEditingComp(null);
     const defaultTest = activeTestFilter !== "all" ? activeTestFilter : (tests.length > 0 ? tests[0].id : "");
     setFormTestId(defaultTest);
-    setFormBeforeQ(1);
     setFormTitle("");
     setFormDetails("");
     setFormStatus("Active");
@@ -541,7 +539,6 @@ export const TestComprehensionsPage = () => {
   const openEditModal = (comp) => {
     setEditingComp(comp);
     setFormTestId(comp.test_id);
-    setFormBeforeQ(comp.before_question || 1);
     setFormTitle(comp.title || "");
     setFormDetails(comp.passage_text || "");
     setFormStatus(comp.status || "Active");
@@ -568,7 +565,7 @@ export const TestComprehensionsPage = () => {
 
     const payload = {
       test_id: Number(formTestId),
-      before_question: Number(formBeforeQ) || 1,
+      before_question: 1,
       title: formTitle.trim(),
       passage_text: formDetails.trim(),
       status: formStatus,
@@ -585,8 +582,6 @@ export const TestComprehensionsPage = () => {
         showToast("success", "Comprehension added successfully!");
 
         if (addAndCopy) {
-          // Keep form open for next passage, increment before question or keep title pattern
-          setFormBeforeQ((prev) => Number(prev) + 5);
           setFormTitle("");
           setFormDetails("");
         } else {
@@ -1390,22 +1385,6 @@ export const TestComprehensionsPage = () => {
                             [CID : {comp.id}] {comp.title}
                           </span>
 
-                          {comp.before_question && (
-                            <span
-                              style={{
-                                background: "#fef3c7",
-                                color: "#b45309",
-                                border: "1px solid #fde68a",
-                                padding: "2px 8px",
-                                borderRadius: "4px",
-                                fontSize: "11px",
-                                fontWeight: 700,
-                              }}
-                            >
-                              Before Q. {comp.before_question}
-                            </span>
-                          )}
-
                           {/* Inline Edit pencil */}
                           <button
                             type="button"
@@ -1679,30 +1658,7 @@ export const TestComprehensionsPage = () => {
                   </select>
                 </div>
 
-                {/* Field 2: Before Question : * (Matching Screenshot 2) */}
-                <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", alignItems: "center", gap: "10px" }}>
-                  <label style={{ textAlign: "right", fontSize: "13px", fontWeight: 700, color: "#334155" }}>
-                    Before Question : <span style={{ color: "#ef4444" }}>*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    placeholder="Before which question for print / display (e.g. 16)"
-                    value={formBeforeQ}
-                    onChange={(e) => setFormBeforeQ(e.target.value)}
-                    required
-                    style={{
-                      width: "100%",
-                      padding: "8px 10px",
-                      borderRadius: "6px",
-                      border: "1.5px solid #cbd5e1",
-                      fontSize: "13px",
-                      boxSizing: "border-box",
-                    }}
-                  />
-                </div>
-
-                {/* Field 3: Title : * (Matching Screenshot 2) */}
+                {/* Field 2: Title : * (Matching Screenshot 2) */}
                 <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", alignItems: "center", gap: "10px" }}>
                   <label style={{ textAlign: "right", fontSize: "13px", fontWeight: 700, color: "#334155" }}>
                     Title : <span style={{ color: "#ef4444" }}>*</span>

@@ -843,7 +843,6 @@ table td {
 .enquiry-kpi-grid,
 .cd-kpi-grid,
 .pr-kpi-grid,
-.metric-cards-row,
 .lms-kpi-grid {
   display: grid !important;
   grid-template-columns: repeat(4, 1fr) !important;
@@ -862,7 +861,6 @@ table td {
   .enquiry-kpi-grid,
   .cd-kpi-grid,
   .pr-kpi-grid,
-  .metric-cards-row,
   .lms-kpi-grid {
     grid-template-columns: repeat(2, 1fr) !important;
   }
@@ -877,7 +875,6 @@ table td {
   .enquiry-kpi-grid,
   .cd-kpi-grid,
   .pr-kpi-grid,
-  .metric-cards-row,
   .lms-kpi-grid {
     grid-template-columns: 1fr !important;
   }
