@@ -5,10 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"cyan,magenta\" \"npm run backend\" \"npm run frontend\"",
+    "dev:all": "concurrently -n \"BACKEND,ADMIN,STUDENT\" -c \"cyan,magenta,green\" \"npm run backend\" \"npm run frontend\" \"npm run student\"",
     "backend": "node --watch backend/src/server.js",
     "backend:dev": "node --watch backend/src/server.js",
     "frontend": "npm --prefix frontend run dev",
     "frontend:build": "npm --prefix frontend run build",
+    "student": "npm --prefix student run dev",
+    "student:build": "npm --prefix student run build",
     "build": "npm --prefix frontend run build",
     "start": "node backend/src/server.js"
   },

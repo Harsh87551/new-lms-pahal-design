@@ -6,6 +6,8 @@ import authRoutes from "./routes/authRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import crmRoutes from "./routes/crmRoutes.js";
 import lmsRoutes from "./routes/lmsRoutes.js";
+import studentRouter from "./student/index.js";
+import { requireAdminAuth } from "./middleware/adminAuth.js";
 import { initializeLmsTables } from "./scripts/init_lms_tables.js";
 import path from "path";
 import fs from "fs";
@@ -43,11 +45,16 @@ app.use("/uploads", express.static(uploadsPath));
 app.use("/api/uploads", express.static(uploadsPath));
 app.use(cookieParser());
 
-// API Routes
+// API Routes - Student Portal (guarded by student JWT authentication)
+app.use("/api/student", studentRouter);
+
+// API Routes - Admin Authentication (login, logout, check_auth)
 app.use("/api", authRoutes);
-app.use("/api", dashboardRoutes);
-app.use("/api", crmRoutes);
-app.use("/api", lmsRoutes);
+
+// API Routes - Admin Management & LMS (guarded by strict requireAdminAuth)
+app.use("/api", requireAdminAuth, dashboardRoutes);
+app.use("/api", requireAdminAuth, crmRoutes);
+app.use("/api", requireAdminAuth, lmsRoutes);
 
 // Health check
 app.get("/api/health", (req, res) => {

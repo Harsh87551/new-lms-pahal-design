@@ -1,0 +1,1213 @@
+import pool from "../config/db.js";
+
+/**
+ * Helper: Parse test start/end date + time into a valid Date object (or null)
+ */
+const parseScheduleDateTime = (dateStr, timeStr) => {
+  if (!dateStr || String(dateStr).trim() === "") return null;
+  const cleanDate = String(dateStr).trim();
+  const cleanTime = timeStr && String(timeStr).trim() !== "" ? String(timeStr).trim() : "";
+  const combined = cleanTime ? `${cleanDate} ${cleanTime}` : cleanDate;
+  const dt = new Date(combined);
+  if (Number.isNaN(dt.getTime())) return null;
+  // If only end_date was provided without end_time, treat it as end of that day
+  if (!cleanTime && /^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    return dt;
+  }
+  return dt;
+};
+
+/**
+ * Helper: Compute test availability window status dynamically
+ */
+const getTestAvailability = (t) => {
+  const now = new Date();
+  const startDt = parseScheduleDateTime(t.start_date, t.start_time);
+  let endDt = parseScheduleDateTime(t.end_date, t.end_time);
+
+  // If end_date is YYYY-MM-DD with no end_time, allow until 23:59:59 of that day
+  if (endDt && t.end_date && (!t.end_time || String(t.end_time).trim() === "") && /^\d{4}-\d{2}-\d{2}$/.test(String(t.end_date).trim())) {
+    endDt.setHours(23, 59, 59, 999);
+  }
+
+  if (startDt && now < startDt) {
+    return { status: "UPCOMING", startDt, endDt };
+  }
+  if (endDt && now > endDt) {
+    return { status: "EXPIRED", startDt, endDt };
+  }
+  return { status: "AVAILABLE", startDt, endDt };
+};
+
+/**
+ * Helper: Build non-empty options object (supports A through E)
+ */
+const buildOptionsMap = (q) => {
+  const opts = {};
+  if (q.option_a !== null && q.option_a !== undefined && String(q.option_a).trim() !== "") opts.A = q.option_a;
+  if (q.option_b !== null && q.option_b !== undefined && String(q.option_b).trim() !== "") opts.B = q.option_b;
+  if (q.option_c !== null && q.option_c !== undefined && String(q.option_c).trim() !== "") opts.C = q.option_c;
+  if (q.option_d !== null && q.option_d !== undefined && String(q.option_d).trim() !== "") opts.D = q.option_d;
+  if (q.option_e !== null && q.option_e !== undefined && String(q.option_e).trim() !== "") opts.E = q.option_e;
+  return Object.keys(opts).length > 0 ? opts : null;
+};
+
+/**
+ * Helper: Resolve effective marks & negative marks for a question (falls back to section defaults)
+ */
+const resolveQuestionMarks = (q) => {
+  const hasQMarks = q.marks !== null && q.marks !== undefined && q.marks !== "";
+  const hasQNeg = q.negative_marks !== null && q.negative_marks !== undefined && q.negative_marks !== "";
+
+  const marks = hasQMarks ? Number(q.marks) : Number(q.section_marks_per_q ?? 1);
+  const negativeMarks = hasQNeg ? Number(q.negative_marks) : Number(q.section_negative_marks_per_q ?? 0);
+
+  return {
+    marks: Number.isFinite(marks) ? marks : 1,
+    negativeMarks: Number.isFinite(negativeMarks) ? negativeMarks : 0,
+  };
+};
+
+/**
+ * Helper: Resolve which comprehension belongs to a question.
+ * Supports:
+ * 1. Direct question.comprehension_id = comp.id
+ * 2. Explicit range written in comp.title (e.g. "Questions 1 - 5", "Q 1 to 5", "1 - 5", "Questions 6 - 10")
+ * 3. Range based on before_question (e.g. before_question = 6 means questions before 6, i.e. 1 to 5)
+ */
+export const resolveComprehensionForQuestion = (q, idx, comprehensions = []) => {
+  if (!comprehensions || comprehensions.length === 0) return null;
+
+  let qNum = idx + 1;
+  if (q.question_number !== undefined && q.question_number !== null) {
+    const parsed = Math.round(parseFloat(q.question_number));
+    if (!isNaN(parsed) && parsed > 0) qNum = parsed;
+  }
+
+  // 1. Direct ID match
+  if (q.comprehension_id) {
+    const directMatch = comprehensions.find((c) => String(c.id) === String(q.comprehension_id));
+    if (directMatch) return directMatch;
+  }
+
+  // 2. Title-based range parsing (e.g. "Questions 1 - 5", "Questions 6 - 10", "1 to 5", "Q. 1-5")
+  for (const comp of comprehensions) {
+    const title = String(comp.title || "").trim();
+    const rangeMatch = title.match(/(?:questions?|q\.?)?\s*(\d+)\s*(?:-|to)\s*(\d+)/i);
+    if (rangeMatch) {
+      const start = parseInt(rangeMatch[1], 10);
+      const end = parseInt(rangeMatch[2], 10);
+      if (!isNaN(start) && !isNaN(end) && start <= end) {
+        if (qNum >= start && qNum <= end) {
+          return comp;
+        }
+      }
+    }
+  }
+
+  // 3. Fallback based on before_question:
+  // If before_question is 6, it applies to questions before 6 (i.e. 1..5)
+  const sortedByBefore = [...comprehensions]
+    .filter((c) => c.before_question !== undefined && c.before_question !== null && !isNaN(parseInt(c.before_question, 10)))
+    .sort((a, b) => parseInt(a.before_question, 10) - parseInt(b.before_question, 10));
+
+  let prevThreshold = 1;
+  for (const comp of sortedByBefore) {
+    const bq = parseInt(comp.before_question, 10);
+    if (qNum >= prevThreshold && qNum < bq) {
+      return comp;
+    }
+    prevThreshold = bq;
+  }
+
+  return null;
+};
+
+/**
+ * Helper: Check if a student answer is considered attempted
+ */
+const hasStudentAnswer = (ans) => {
+  if (ans === undefined || ans === null) return false;
+  if (typeof ans === "number") return !Number.isNaN(ans);
+  if (typeof ans === "string") return ans.trim() !== "";
+  if (Array.isArray(ans)) return ans.length > 0;
+  if (typeof ans === "object") return Boolean(ans.text?.trim() || ans.image);
+  return false;
+};
+
+/**
+ * Helper: Grade a single question across MCQ, MSQ, INTEGER, and ONE_WORD
+ */
+const evaluateQuestionAnswer = (q, studentAns, qMarks, qNeg) => {
+  const rawType = String(q.type || q.question_type || "MCQ").trim().toUpperCase();
+  const attempted = hasStudentAnswer(studentAns);
+
+  if (!attempted) {
+    return {
+      isCorrect: false,
+      isDescriptive: false,
+      isUnattempted: true,
+      marksEarned: 0,
+      evalStatus: "Unattempted",
+    };
+  }
+
+  // 1. Single Choice (MCQ)
+  if (rawType === "MCQ" || rawType === "SINGLE" || rawType === "TRUE_FALSE") {
+    const cleanStudent = String(studentAns).trim().toUpperCase();
+    const cleanCorrect = String(q.correct_answer || "").trim().toUpperCase();
+    const isCorrect = cleanStudent === cleanCorrect;
+    return {
+      isCorrect,
+      isDescriptive: false,
+      isUnattempted: false,
+      marksEarned: isCorrect ? qMarks : -qNeg,
+      evalStatus: isCorrect ? "Correct" : "Incorrect",
+    };
+  }
+
+  // 2. Multiple-Select (MSQ)
+  if (rawType === "MSQ" || rawType === "MULTIPLE") {
+    const studentArr = Array.isArray(studentAns)
+      ? [...new Set(studentAns.map((x) => String(x).trim().toUpperCase()).filter(Boolean))].sort()
+      : [...new Set(String(studentAns).split(/[,;]/).map((x) => x.trim().toUpperCase()).filter(Boolean))].sort();
+
+    const correctArr = [
+      ...new Set(
+        String(q.correct_answer || "")
+          .split(/[,;]/)
+          .map((x) => x.trim().toUpperCase())
+          .filter(Boolean)
+      ),
+    ].sort();
+
+    const isCorrect = studentArr.length > 0 && JSON.stringify(studentArr) === JSON.stringify(correctArr);
+    return {
+      isCorrect,
+      isDescriptive: false,
+      isUnattempted: false,
+      marksEarned: isCorrect ? qMarks : -qNeg,
+      evalStatus: isCorrect ? "Correct" : "Incorrect",
+    };
+  }
+
+  // 3. INTEGER / Numerical (supports exact number or [answer_range_min, answer_range_max])
+  if (rawType === "INTEGER" || rawType === "NUMERICAL") {
+    const cleanStr = String(studentAns).trim();
+    const studentNum = Number(cleanStr);
+
+    if (!cleanStr || Number.isNaN(studentNum)) {
+      return {
+        isCorrect: false,
+        isDescriptive: false,
+        isUnattempted: false,
+        marksEarned: -qNeg,
+        evalStatus: "Incorrect",
+      };
+    }
+
+    const hasMin = q.answer_range_min !== null && q.answer_range_min !== undefined && q.answer_range_min !== "";
+    const hasMax = q.answer_range_max !== null && q.answer_range_max !== undefined && q.answer_range_max !== "";
+
+    let isCorrect = false;
+    if (hasMin && hasMax) {
+      const minVal = Number(q.answer_range_min);
+      const maxVal = Number(q.answer_range_max);
+      isCorrect = studentNum >= minVal && studentNum <= maxVal;
+    } else {
+      const correctNum = Number(String(q.correct_answer || "").trim());
+      if (!Number.isNaN(correctNum)) {
+        isCorrect = Math.abs(studentNum - correctNum) < 1e-6;
+      } else {
+        isCorrect = cleanStr.toLowerCase() === String(q.correct_answer || "").trim().toLowerCase();
+      }
+    }
+
+    return {
+      isCorrect,
+      isDescriptive: false,
+      isUnattempted: false,
+      marksEarned: isCorrect ? qMarks : -qNeg,
+      evalStatus: isCorrect ? "Correct" : "Incorrect",
+    };
+  }
+
+  // 4. ONE_WORD (case-insensitive trimmed exact match, supports comma/pipe-separated valid variants)
+  if (rawType === "ONE_WORD") {
+    const cleanStudent = String(studentAns).trim().toLowerCase();
+    const acceptedAnswers = String(q.correct_answer || "")
+      .split(/[|,]/)
+      .map((a) => a.trim().toLowerCase())
+      .filter(Boolean);
+
+    const isCorrect = acceptedAnswers.includes(cleanStudent);
+    return {
+      isCorrect,
+      isDescriptive: false,
+      isUnattempted: false,
+      marksEarned: isCorrect ? qMarks : -qNeg,
+      evalStatus: isCorrect ? "Correct" : "Incorrect",
+    };
+  }
+
+  return {
+    isCorrect: false,
+    isDescriptive: true,
+    isUnattempted: false,
+    marksEarned: 0,
+    evalStatus: "Pending Evaluation",
+  };
+};
+
+/**
+ * Helper: Ensure batch_id & batch_name columns exist in lms_course_tests
+ */
+let batchSchemaChecked = false;
+export const ensureTestSeriesBatchSchema = async () => {
+  if (batchSchemaChecked) return;
+  try {
+    const [cols] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'batch_id'");
+    if (!cols || cols.length === 0) {
+      await pool.query(
+        "ALTER TABLE lms_course_tests ADD COLUMN batch_id INT(11) NULL DEFAULT NULL AFTER course_name, ADD COLUMN batch_name VARCHAR(255) NULL DEFAULT NULL AFTER batch_id"
+      );
+    }
+    batchSchemaChecked = true;
+  } catch (err) {
+    console.error("[testsController] ensureTestSeriesBatchSchema error:", err.message);
+  }
+};
+
+/**
+ * Helper: Resolve student's enrolled batches and courses from admissions & batches tables
+ */
+export const getStudentBatchEnrollmentContext = async (studentDbId, studentCode) => {
+  // 1. Fetch student's admissions
+  const [admissions] = await pool.query(
+    `SELECT DISTINCT a.id as admission_id, a.batch_id, a.batch_name, a.course_id, a.course
+     FROM admissions a
+     WHERE (a.student_id = ? OR a.student_id = ? OR a.student_code = ?)
+       AND (a.is_hidden = 0 OR a.is_hidden IS NULL)
+       AND (a.status = 1 OR a.status IS NULL)`,
+    [studentDbId, studentCode, studentCode]
+  );
+
+  const enrolledBatchIds = new Set();
+  const enrolledBatchNames = new Set();
+  const enrolledCourseIds = new Set();
+  const enrolledCourseNames = new Set();
+  const batchList = [];
+
+  admissions.forEach((adm) => {
+    if (adm.batch_id) enrolledBatchIds.add(String(adm.batch_id).trim());
+    if (adm.batch_name && adm.batch_name.trim()) {
+      enrolledBatchNames.add(adm.batch_name.trim().toLowerCase());
+    }
+    if (adm.course_id) enrolledCourseIds.add(String(adm.course_id).trim());
+    if (adm.course && adm.course.trim()) {
+      enrolledCourseNames.add(adm.course.trim().toLowerCase());
+    }
+    if (adm.batch_name || adm.batch_id) {
+      batchList.push({
+        batch_id: adm.batch_id,
+        batch_name: adm.batch_name || `Batch #${adm.batch_id}`,
+        course_id: adm.course_id,
+        course: adm.course,
+      });
+    }
+  });
+
+  // 2. Fetch associated batches from batches table to resolve course/package mappings
+  if (enrolledBatchIds.size > 0 || enrolledBatchNames.size > 0) {
+    const idArr = Array.from(enrolledBatchIds).map(Number).filter((n) => n > 0);
+    const nameArr = Array.from(enrolledBatchNames);
+
+    let whereClauses = [];
+    let params = [];
+
+    if (idArr.length > 0) {
+      whereClauses.push("b.ID IN (?)");
+      params.push(idArr);
+    }
+    if (nameArr.length > 0) {
+      whereClauses.push("LOWER(TRIM(b.batchname)) IN (?)");
+      params.push(nameArr);
+    }
+
+    if (whereClauses.length > 0) {
+      try {
+        const [dbBatches] = await pool.query(
+          `SELECT b.ID, b.batchname, b.course, b.package 
+           FROM batches b 
+           WHERE (${whereClauses.join(" OR ")})
+             AND (b.is_hidden = 0 OR b.is_hidden IS NULL)`,
+          params
+        );
+
+        dbBatches.forEach((b) => {
+          enrolledBatchIds.add(String(b.ID));
+          if (b.batchname && b.batchname.trim()) {
+            enrolledBatchNames.add(b.batchname.trim().toLowerCase());
+          }
+          if (b.course) enrolledCourseIds.add(String(b.course));
+          if (b.package && b.package.trim()) {
+            enrolledCourseNames.add(b.package.trim().toLowerCase());
+          }
+        });
+      } catch (_e) {}
+    }
+  }
+
+  return {
+    enrolledBatchIds,
+    enrolledBatchNames,
+    enrolledCourseIds,
+    enrolledCourseNames,
+    batchList,
+    hasEnrolledBatches: enrolledBatchIds.size > 0 || enrolledBatchNames.size > 0,
+  };
+};
+
+/**
+ * Helper: Strict check if a test series is assigned to one of student's enrolled batches
+ */
+export const isTestAllowedForStudent = (test, batchContext) => {
+  if (!batchContext || !batchContext.hasEnrolledBatches) {
+    return false;
+  }
+
+  const tBatchId = test.batch_id ? String(test.batch_id).trim() : null;
+  const tBatchName = test.batch_name ? String(test.batch_name).trim().toLowerCase() : null;
+  const tCourseId = test.course_id ? String(test.course_id).trim() : null;
+  const tCourseName = test.course_name ? String(test.course_name).trim().toLowerCase() : null;
+
+  // 1. If test has an explicit batch_id, it MUST match one of the student's enrolled batches
+  if (tBatchId && tBatchId !== "0" && tBatchId !== "null") {
+    return batchContext.enrolledBatchIds.has(tBatchId);
+  }
+
+  // 2. If test has an explicit batch_name (and is not a wildcard 'all batches'), it must match
+  if (tBatchName && tBatchName !== "all batches" && tBatchName !== "all" && tBatchName !== "") {
+    return batchContext.enrolledBatchNames.has(tBatchName);
+  }
+
+  // 3. If test is assigned at course level (or 'all batches' of course),
+  // verify student's enrolled batch belongs to this course
+  if (tCourseId && batchContext.enrolledCourseIds.has(tCourseId)) {
+    return true;
+  }
+  if (tCourseName && batchContext.enrolledCourseNames.has(tCourseName)) {
+    return true;
+  }
+
+  return false;
+};
+
+/**
+ * Helper: Fetch published tests strictly belonging to the student's enrolled batch(es)
+ */
+const fetchCourseTestsFromDb = async (batchContext) => {
+  try {
+    await ensureTestSeriesBatchSchema();
+    const [tests] = await pool.query(
+      `SELECT t.id, t.course_id, t.course_name, t.batch_id, t.batch_name, t.test_type, t.test_name,
+              t.start_date, t.end_date, t.start_time, t.end_time,
+              t.duration_minutes, t.total_marks, t.total_questions,
+              t.force_time, t.status, t.created_at, t.updated_at,
+              (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count
+       FROM lms_course_tests t
+       WHERE t.status = 'Published'
+       ORDER BY t.id DESC`
+    );
+
+    if (tests.length === 0) return [];
+
+    // Filter strictly by the student's enrolled batch(es)
+    const allowedTests = tests.filter((t) => isTestAllowedForStudent(t, batchContext));
+    if (allowedTests.length === 0) return [];
+
+    const testIds = allowedTests.map((t) => t.id);
+    const [sections] = await pool.query(
+      `SELECT id, test_id, section_order, section_name, marks_per_q, total_q, negative_marks_per_q
+       FROM lms_test_sections
+       WHERE test_id IN (?)
+       ORDER BY section_order ASC, id ASC`,
+      [testIds]
+    );
+
+    const sectionsByTest = {};
+    sections.forEach((s) => {
+      if (!sectionsByTest[s.test_id]) sectionsByTest[s.test_id] = [];
+      sectionsByTest[s.test_id].push(s);
+    });
+
+    return allowedTests.map((t) => {
+      const testSections = sectionsByTest[t.id] || [];
+      const sectionNames = testSections.map((s) => s.section_name).filter(Boolean).join(", ");
+      const maxNeg = testSections.reduce((max, s) => Math.max(max, Number(s.negative_marks_per_q || 0)), 0);
+      const computedMarks = testSections.reduce(
+        (sum, s) => sum + Number(s.marks_per_q || 0) * Number(s.total_q || 0),
+        0
+      );
+      const totalMarks = Number(t.total_marks) > 0 ? Number(t.total_marks) : computedMarks || 0;
+      const totalQuestions =
+        Number(t.total_questions) > 0 ? Number(t.total_questions) : Number(t.actual_question_count || 0);
+
+      const availability = getTestAvailability(t);
+
+      // Resolve friendly assigned batch name
+      const matchingBatch = batchContext.batchList.find(
+        (b) =>
+          (t.batch_id && String(b.batch_id) === String(t.batch_id)) ||
+          (t.batch_name && b.batch_name?.toLowerCase().trim() === t.batch_name?.toLowerCase().trim()) ||
+          (t.course_id && String(b.course_id) === String(t.course_id)) ||
+          (t.course_name && b.course?.toLowerCase().trim() === t.course_name?.toLowerCase().trim())
+      );
+
+      const resolvedBatchName = t.batch_name || matchingBatch?.batch_name || "Enrolled Batch";
+
+      return {
+        id: t.id,
+        title: t.test_name,
+        test_name: t.test_name,
+        course_id: t.course_id,
+        course_name: t.course_name,
+        batch_id: t.batch_id || matchingBatch?.batch_id || null,
+        batch_name: resolvedBatchName,
+        test_type: Number(t.test_type || 0),
+        test_type_label: Number(t.test_type) === 1 ? "Creative Test" : "Non-Creative Test",
+        start_date: t.start_date,
+        end_date: t.end_date,
+        start_time: t.start_time,
+        end_time: t.end_time,
+        duration_minutes: Number(t.duration_minutes || 60),
+        total_marks: totalMarks,
+        total_questions: totalQuestions,
+        passing_marks: totalMarks > 0 ? Math.round(totalMarks * 0.4) : 0,
+        negative_marking: maxNeg,
+        force_time: t.force_time,
+        availability_status: availability.status,
+        is_enrolled: true,
+        sections: testSections,
+        status: t.status,
+      };
+    });
+  } catch (err) {
+    if (err.code === "ER_NO_SUCH_TABLE") {
+      console.warn("[testsController] lms_course_tests table not found in current DB.");
+      return [];
+    }
+    throw err;
+  }
+};
+
+/**
+ * 1. Get Published Tests For Student's Enrolled Batch Only, Student Attempts & Filter Meta
+ */
+export const getStudentTestsAndResults = async (req, res) => {
+  try {
+    const studentDbId = req.student.id;
+    const studentCode = req.student.student_id;
+
+    // Resolve student's enrolled batch & course context
+    const batchContext = await getStudentBatchEnrollmentContext(studentDbId, studentCode);
+
+    // If student is not enrolled in any batch, strictly return empty test series
+    if (!batchContext.hasEnrolledBatches) {
+      return res.json({
+        success: true,
+        tests: [],
+        attempts: [],
+        results: [],
+        meta: {
+          courses: [],
+          sections: [],
+          batches: [],
+        },
+        enrolledBatches: [],
+        message: "No batch enrollment found for your student profile.",
+      });
+    }
+
+    // 1. Fetch published tests strictly belonging to the student's enrolled batch(es)
+    const studentTests = await fetchCourseTestsFromDb(batchContext);
+    const allowedTestIds = new Set(studentTests.map((t) => String(t.id)));
+
+    // 2. Fetch student's test attempts from DB
+    let attempts = [];
+    try {
+      const [rows] = await pool.query(
+        `SELECT a.id, a.test_id, a.student_id, a.student_name, a.status, a.score, 
+                a.total_marks, a.percentage, a.correct_count, a.incorrect_count, 
+                a.unattempted_count, a.time_taken_seconds, a.attempted_at,
+                t.test_name as test_title, t.duration_minutes, t.course_name, t.batch_name
+         FROM lms_test_attempts a
+         LEFT JOIN lms_course_tests t ON a.test_id = t.id
+         WHERE (a.student_id = ? OR a.student_id = ?) 
+           AND (a.is_hidden = 0 OR a.is_hidden IS NULL)
+         ORDER BY a.attempted_at DESC, a.id DESC`,
+        [studentDbId, studentCode]
+      );
+      // Filter attempts to only those for allowed tests (or existing past attempts)
+      attempts = rows.filter((a) => allowedTestIds.has(String(a.test_id)) || studentTests.length === 0);
+    } catch (err) {
+      if (err.code === "ER_NO_SUCH_TABLE") {
+        const [rows] = await pool.query(
+          `SELECT id, test_id, student_id, student_name, status, score, 
+                  total_marks, percentage, correct_count, incorrect_count, 
+                  unattempted_count, time_taken_seconds, attempted_at
+           FROM lms_test_attempts
+           WHERE (student_id = ? OR student_id = ?) 
+             AND (is_hidden = 0 OR is_hidden IS NULL)
+           ORDER BY attempted_at DESC, id DESC`,
+          [studentDbId, studentCode]
+        );
+        attempts = rows.filter((a) => allowedTestIds.has(String(a.test_id)));
+      } else {
+        throw err;
+      }
+    }
+
+    // 3. Fetch published results
+    let results = [];
+    try {
+      const [resRows] = await pool.query(
+        `SELECT r.id, r.test_id, r.student_id, r.student_name, r.roll_no, r.course, r.batch, 
+                r.marks_obtained, r.max_marks, r.rank, r.percentile, r.status, r.result_date,
+                t.test_name as test_title
+         FROM lms_results r
+         LEFT JOIN lms_course_tests t ON r.test_id = t.id
+         WHERE (r.student_id = ? OR r.student_id = ?) 
+           AND (r.is_hidden = 0 OR r.is_hidden IS NULL)
+         ORDER BY r.result_date DESC, r.id DESC`,
+        [studentDbId, studentCode]
+      );
+      results = resRows.filter((r) => allowedTestIds.has(String(r.test_id)));
+    } catch (_err) {
+      results = [];
+    }
+
+    // 4. Build Filter Meta dynamically from student's enrolled tests & sections
+    const coursesMap = new Map();
+    const sectionsSet = new Set();
+
+    studentTests.forEach((t) => {
+      if (t.course_id && t.course_name && !coursesMap.has(String(t.course_id))) {
+        coursesMap.set(String(t.course_id), { id: t.course_id, name: t.course_name });
+      }
+      (t.sections || []).forEach((s) => {
+        if (s.section_name) sectionsSet.add(s.section_name.trim());
+      });
+    });
+
+    return res.json({
+      success: true,
+      tests: studentTests,
+      attempts,
+      results,
+      meta: {
+        courses: Array.from(coursesMap.values()),
+        sections: Array.from(sectionsSet).sort(),
+        batches: batchContext.batchList,
+      },
+      enrolledBatches: batchContext.batchList,
+    });
+  } catch (err) {
+    console.error("Test Series fetch error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * 2. Get Test Details, Sections, Question-Type Breakdown & Student History
+ */
+export const getTestDetails = async (req, res) => {
+  try {
+    await ensureTestSeriesBatchSchema();
+    const testId = req.params.id;
+    const studentDbId = req.student.id;
+    const studentCode = req.student.student_id;
+
+    const batchContext = await getStudentBatchEnrollmentContext(studentDbId, studentCode);
+
+    const [rows] = await pool.query(
+      `SELECT t.*,
+              (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count
+       FROM lms_course_tests t
+       WHERE t.id = ? AND t.status = 'Published'
+       LIMIT 1`,
+      [testId]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Test not found or unpublished." });
+    }
+
+    const t = rows[0];
+
+    // Strict batch enrollment verification: only students enrolled in this batch/course can view test details
+    if (!isTestAllowedForStudent(t, batchContext)) {
+      return res.status(403).json({
+        success: false,
+        message: "Access restricted: You are only allowed to access test series for the batch you are enrolled in.",
+      });
+    }
+
+    const [sections] = await pool.query(
+      `SELECT id, test_id, section_order, section_name, marks_per_q, total_q, negative_marks_per_q
+       FROM lms_test_sections
+       WHERE test_id = ?
+       ORDER BY section_order ASC, id ASC`,
+      [testId]
+    );
+
+    const [typeCounts] = await pool.query(
+      `SELECT question_type, COUNT(*) as count
+       FROM lms_test_questions
+       WHERE test_id = ? AND (status = 1 OR status = 'Active')
+       GROUP BY question_type`,
+      [testId]
+    );
+
+    const maxNeg = sections.reduce((max, s) => Math.max(max, Number(s.negative_marks_per_q || 0)), 0);
+    const computedMarks = sections.reduce(
+      (sum, s) => sum + Number(s.marks_per_q || 0) * Number(s.total_q || 0),
+      0
+    );
+    const totalMarks = Number(t.total_marks) > 0 ? Number(t.total_marks) : computedMarks || 0;
+    const totalQuestions =
+      Number(t.total_questions) > 0 ? Number(t.total_questions) : Number(t.actual_question_count || 0);
+
+    const availability = getTestAvailability(t);
+
+    const test = {
+      ...t,
+      title: t.test_name,
+      test_type_label: Number(t.test_type) === 1 ? "Creative Test" : "Non-Creative Test",
+      total_marks: totalMarks,
+      total_questions: totalQuestions,
+      passing_marks: totalMarks > 0 ? Math.round(totalMarks * 0.4) : 0,
+      negative_marking: maxNeg,
+      availability_status: availability.status,
+      sections,
+      question_type_breakdown: typeCounts,
+    };
+
+    const [attempts] = await pool.query(
+      `SELECT id, score, total_marks, percentage, correct_count, incorrect_count, 
+              unattempted_count, time_taken_seconds, status, attempted_at 
+       FROM lms_test_attempts 
+       WHERE test_id = ? AND (student_id = ? OR student_id = ?)
+       ORDER BY attempted_at DESC`,
+      [testId, studentDbId, studentCode]
+    );
+
+    return res.json({
+      success: true,
+      test,
+      attempts,
+    });
+  } catch (err) {
+    console.error("Get test details error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * 3. Get Test Questions for Examination Interface (Sanitized without answers)
+ */
+export const getTestQuestionsForExam = async (req, res) => {
+  try {
+    await ensureTestSeriesBatchSchema();
+    const testId = req.params.id;
+    const studentDbId = req.student.id;
+    const studentCode = req.student.student_id;
+
+    const batchContext = await getStudentBatchEnrollmentContext(studentDbId, studentCode);
+
+    const [tests] = await pool.query(
+      `SELECT id, course_id, course_name, batch_id, batch_name, test_type, test_name, start_date, end_date,
+              start_time, end_time, duration_minutes, total_marks, total_questions, force_time
+       FROM lms_course_tests
+       WHERE id = ? AND status = 'Published'
+       LIMIT 1`,
+      [testId]
+    );
+
+    if (tests.length === 0) {
+      return res.status(404).json({ success: false, message: "Test not found or unpublished." });
+    }
+
+    const t = tests[0];
+
+    // Strict batch enrollment verification
+    if (!isTestAllowedForStudent(t, batchContext)) {
+      return res.status(403).json({
+        success: false,
+        message: "Access restricted: You cannot attempt examination questions for a test series not assigned to your enrolled batch.",
+      });
+    }
+    const availability = getTestAvailability(t);
+
+    if (availability.status === "UPCOMING") {
+      return res.status(403).json({
+        success: false,
+        message: `This test has not started yet. Scheduled start: ${t.start_date || ""} ${t.start_time || ""}`.trim(),
+      });
+    }
+
+    if (availability.status === "EXPIRED") {
+      return res.status(403).json({
+        success: false,
+        message: "This test window has closed and is no longer accepting attempts.",
+      });
+    }
+
+    const [sections] = await pool.query(
+      `SELECT id, test_id, section_order, section_name, marks_per_q, total_q, negative_marks_per_q
+       FROM lms_test_sections
+       WHERE test_id = ?
+       ORDER BY section_order ASC, id ASC`,
+      [testId]
+    );
+
+    const [comprehensions] = await pool.query(
+      `SELECT id, test_id, title, passage_text, before_question, status
+       FROM lms_question_comprehensions
+       WHERE test_id = ? AND (status = 'Active' OR status = 1 OR status IS NULL)
+       ORDER BY id ASC`,
+      [testId]
+    );
+
+    const [questions] = await pool.query(
+      `SELECT q.id, q.test_id, q.section_id, q.comprehension_id, q.question_number,
+              q.question_type, q.question_text,
+              q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
+              q.marks, q.negative_marks,
+              s.section_name, s.section_order,
+              s.marks_per_q AS section_marks_per_q,
+              s.negative_marks_per_q AS section_negative_marks_per_q
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')
+       ORDER BY COALESCE(s.section_order, 1) ASC, q.question_number ASC, q.id ASC`,
+      [testId]
+    );
+
+    const formattedQuestions = questions.map((q, idx) => {
+      const { marks, negativeMarks } = resolveQuestionMarks(q);
+      const comp = resolveComprehensionForQuestion(q, idx, comprehensions);
+      return {
+        id: q.id,
+        number: idx + 1,
+        question_number: q.question_number || idx + 1,
+        section_id: q.section_id,
+        section_name: q.section_name || "General",
+        section_order: q.section_order || 1,
+        comprehension_id: comp?.id || q.comprehension_id || null,
+        comprehension_title: comp?.title || null,
+        comprehension_passage: comp?.passage_text || null,
+        text: q.question_text,
+        options: buildOptionsMap(q),
+        marks,
+        negative_marks: negativeMarks,
+        type: q.question_type || "MCQ",
+      };
+    });
+
+    // Compute effective timer seconds (respecting end window if force_time is active)
+    let effectiveDurationSeconds = Number(t.duration_minutes || 60) * 60;
+    if (availability.endDt && t.force_time && !["0", "no", "false"].includes(String(t.force_time).toLowerCase())) {
+      const secsRemainingInWindow = Math.max(60, Math.floor((availability.endDt.getTime() - Date.now()) / 1000));
+      effectiveDurationSeconds = Math.min(effectiveDurationSeconds, secsRemainingInWindow);
+    }
+
+    return res.json({
+      success: true,
+      test: {
+        ...t,
+        title: t.test_name,
+        sections,
+        effective_duration_seconds: effectiveDurationSeconds,
+      },
+      sections,
+      questions: formattedQuestions,
+    });
+  } catch (err) {
+    console.error("Get test questions error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * 4. Submit Test Attempt, Grade Answers & Return Detailed Performance Report (Transactional)
+ */
+export const submitTestAttempt = async (req, res) => {
+  let conn;
+  try {
+    await ensureTestSeriesBatchSchema();
+    const testId = req.params.id;
+    const studentDbId = req.student.id;
+    const studentCode = req.student.student_id;
+    const studentName = req.student.name || "Student";
+    const studentPhone = req.student.contact || "";
+    const studentEmail = req.student.email || "";
+    const { answers = {}, timeTakenSeconds = 0 } = req.body;
+
+    const batchContext = await getStudentBatchEnrollmentContext(studentDbId, studentCode);
+
+    // 1. Fetch test metadata
+    const [tests] = await pool.query(
+      `SELECT id, course_id, course_name, batch_id, batch_name, test_name, start_date, end_date, start_time, end_time,
+              total_marks, duration_minutes, status
+       FROM lms_course_tests
+       WHERE id = ? AND status = 'Published'
+       LIMIT 1`,
+      [testId]
+    );
+
+    if (tests.length === 0) {
+      return res.status(404).json({ success: false, message: "Test not found or unpublished." });
+    }
+
+    const testPaper = tests[0];
+
+    // Strict batch enrollment verification
+    if (!isTestAllowedForStudent(testPaper, batchContext)) {
+      return res.status(403).json({
+        success: false,
+        message: "Submission rejected: You are not enrolled in the batch assigned to this test series.",
+      });
+    }
+
+    const [comprehensions] = await pool.query(
+      `SELECT id, test_id, title, passage_text, before_question, status
+       FROM lms_question_comprehensions
+       WHERE test_id = ? AND (status = 'Active' OR status = 1 OR status IS NULL)
+       ORDER BY id ASC`,
+      [testId]
+    );
+
+    // 2. Fetch full questions joined with sections
+    const [questions] = await pool.query(
+      `SELECT q.id, q.section_id, q.comprehension_id, q.question_number, q.question_type,
+              q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
+              q.correct_answer, q.answer_range_min, q.answer_range_max,
+              q.explanation, q.marks, q.negative_marks,
+              s.section_name, s.section_order,
+              s.marks_per_q AS section_marks_per_q,
+              s.negative_marks_per_q AS section_negative_marks_per_q
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')
+       ORDER BY COALESCE(s.section_order, 1) ASC, q.question_number ASC, q.id ASC`,
+      [testId]
+    );
+
+    let earnedScore = 0;
+    let totalPossibleMarks = 0;
+    let correctCount = 0;
+    let incorrectCount = 0;
+    let unattemptedCount = 0;
+    let negativePenalty = 0;
+    const questionReview = [];
+    const sectionMap = new Map();
+
+    questions.forEach((q, idx) => {
+      const { marks: qMarks, negativeMarks: qNeg } = resolveQuestionMarks(q);
+      totalPossibleMarks += qMarks;
+
+      const studentAns = answers[q.id];
+      const evalRes = evaluateQuestionAnswer(q, studentAns, qMarks, qNeg);
+
+      if (evalRes.isUnattempted) {
+        unattemptedCount += 1;
+      } else if (evalRes.isCorrect) {
+        correctCount += 1;
+      } else {
+        incorrectCount += 1;
+        negativePenalty += qNeg;
+      }
+
+      earnedScore += evalRes.marksEarned;
+
+      const secKey = q.section_id || 0;
+      if (!sectionMap.has(secKey)) {
+        sectionMap.set(secKey, {
+          section_id: q.section_id,
+          section_name: q.section_name || "General",
+          section_order: q.section_order || 1,
+          total_questions: 0,
+          correct: 0,
+          incorrect: 0,
+          unattempted: 0,
+          score: 0,
+          max_marks: 0,
+        });
+      }
+      const secStat = sectionMap.get(secKey);
+      secStat.total_questions += 1;
+      secStat.max_marks = Number((secStat.max_marks + qMarks).toFixed(2));
+      secStat.score = Number((secStat.score + evalRes.marksEarned).toFixed(2));
+      if (evalRes.isUnattempted) secStat.unattempted += 1;
+      else if (evalRes.isCorrect) secStat.correct += 1;
+      else secStat.incorrect += 1;
+
+      const comp = resolveComprehensionForQuestion(q, idx, comprehensions);
+
+      questionReview.push({
+        id: q.id,
+        number: idx + 1,
+        section_id: q.section_id,
+        section_name: q.section_name || "General",
+        comprehension_title: comp?.title || null,
+        comprehension_passage: comp?.passage_text || null,
+        question_text: q.question_text,
+        options: buildOptionsMap(q),
+        student_answer: studentAns ?? null,
+        correct_answer: q.correct_answer,
+        answer_range_min: q.answer_range_min,
+        answer_range_max: q.answer_range_max,
+        explanation: q.explanation || null,
+        is_correct: evalRes.isCorrect,
+        is_descriptive: evalRes.isDescriptive,
+        is_unattempted: evalRes.isUnattempted,
+        marks_awarded: evalRes.marksEarned,
+        max_marks: qMarks,
+        negative_deducted: evalRes.marksEarned < 0 ? Math.abs(evalRes.marksEarned) : 0,
+        evaluation_status: evalRes.evalStatus,
+        type: q.question_type || "MCQ",
+      });
+    });
+
+    const finalTotalMarks = totalPossibleMarks > 0 ? Number(totalPossibleMarks.toFixed(2)) : Number(testPaper.total_marks || 100);
+    const finalScore = Math.max(0, Number(earnedScore.toFixed(2)));
+    const percentage = finalTotalMarks > 0 ? Number(((finalScore / finalTotalMarks) * 100).toFixed(2)) : 0;
+    const passingMarks = Math.round(finalTotalMarks * 0.4);
+    const passed = finalScore >= passingMarks;
+    const attemptedCount = correctCount + incorrectCount;
+    const accuracy = attemptedCount > 0 ? Number(((correctCount / attemptedCount) * 100).toFixed(1)) : 0;
+    const sectionPerformance = Array.from(sectionMap.values()).sort((a, b) => a.section_order - b.section_order);
+
+    // 3. Transaction: save attempt + compute real rank + insert result
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    const [attemptInsert] = await conn.query(
+      `INSERT INTO lms_test_attempts 
+       (test_id, student_id, student_name, student_phone, student_email, status, 
+        score, total_marks, percentage, correct_count, incorrect_count, unattempted_count, 
+        time_taken_seconds, answers, attempted_at)
+       VALUES (?, ?, ?, ?, ?, 'Completed', ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      [
+        testId,
+        studentDbId,
+        studentName,
+        studentPhone,
+        studentEmail,
+        finalScore,
+        finalTotalMarks,
+        percentage,
+        correctCount,
+        incorrectCount,
+        unattemptedCount,
+        timeTakenSeconds,
+        JSON.stringify(answers),
+      ]
+    );
+
+    const attemptId = attemptInsert.insertId;
+
+    // Compute dynamic rank & percentile among attempts for this test
+    const [[rankStats]] = await conn.query(
+      `SELECT 
+         COUNT(*) AS total_attempts,
+         SUM(CASE WHEN score > ? THEN 1 ELSE 0 END) AS higher_scores,
+         SUM(CASE WHEN score <= ? THEN 1 ELSE 0 END) AS le_scores
+       FROM lms_test_attempts
+       WHERE test_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)`,
+      [finalScore, finalScore, testId]
+    );
+
+    const totalPeers = Number(rankStats?.total_attempts || 1);
+    const dynamicRank = Number(rankStats?.higher_scores || 0) + 1;
+    const dynamicPercentile = totalPeers > 1
+      ? Number((((Number(rankStats?.le_scores || 1)) / totalPeers) * 100).toFixed(2))
+      : percentage;
+
+    try {
+      await conn.query(
+        `INSERT INTO lms_results 
+         (test_id, student_id, student_name, roll_no, course, batch, marks_obtained, max_marks, rank, percentile, status, result_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE())`,
+        [
+          testId,
+          studentDbId,
+          studentName,
+          req.student.student_id || String(studentDbId),
+          testPaper.course_name || "Course Test",
+          req.student.batch_name || "Regular",
+          finalScore,
+          finalTotalMarks,
+          dynamicRank,
+          dynamicPercentile,
+          passed ? "Passed" : "Needs Improvement",
+        ]
+      );
+    } catch (_resErr) {
+      // Non-blocking if lms_results insert fails
+    }
+
+    await conn.commit();
+
+    return res.json({
+      success: true,
+      message: "Test submitted and evaluated successfully!",
+      report: {
+        attemptId,
+        test_id: testId,
+        test_title: testPaper.test_name,
+        course_name: testPaper.course_name,
+        student_name: studentName,
+        score: finalScore,
+        total_marks: finalTotalMarks,
+        percentage,
+        passing_marks: passingMarks,
+        passed,
+        rank: dynamicRank,
+        percentile: dynamicPercentile,
+        accuracy,
+        negative_penalty: Number(negativePenalty.toFixed(2)),
+        correct_count: correctCount,
+        incorrect_count: incorrectCount,
+        unattempted_count: unattemptedCount,
+        total_questions: questions.length,
+        time_taken_seconds: timeTakenSeconds,
+        duration_minutes: testPaper.duration_minutes,
+        section_performance: sectionPerformance,
+        review: questionReview,
+      },
+    });
+  } catch (err) {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch (_) {}
+    }
+    console.error("Submit test attempt error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  } finally {
+    if (conn) conn.release();
+  }
+};
+
+/**
+ * 5. Get Test Attempt Detailed Report & Official Solutions
+ */
+export const getTestAttemptReport = async (req, res) => {
+  try {
+    const attemptId = req.params.attemptId;
+    const studentDbId = req.student.id;
+    const studentCode = req.student.student_id;
+
+    const [attempts] = await pool.query(
+      `SELECT a.*, t.test_name as test_title, t.duration_minutes, t.course_name
+       FROM lms_test_attempts a
+       LEFT JOIN lms_course_tests t ON a.test_id = t.id
+       WHERE a.id = ? AND (a.student_id = ? OR a.student_id = ?)
+       LIMIT 1`,
+      [attemptId, studentDbId, studentCode]
+    );
+
+    if (attempts.length === 0) {
+      return res.status(404).json({ success: false, message: "Attempt record not found." });
+    }
+
+    const attempt = attempts[0];
+
+    const [comprehensions] = await pool.query(
+      `SELECT id, test_id, title, passage_text, before_question, status
+       FROM lms_question_comprehensions
+       WHERE test_id = ? AND (status = 'Active' OR status = 1 OR status IS NULL)
+       ORDER BY id ASC`,
+      [attempt.test_id]
+    );
+
+    const [questions] = await pool.query(
+      `SELECT q.id, q.section_id, q.comprehension_id, q.question_number, q.question_type,
+              q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
+              q.correct_answer, q.answer_range_min, q.answer_range_max,
+              q.explanation, q.marks, q.negative_marks,
+              s.section_name, s.section_order,
+              s.marks_per_q AS section_marks_per_q,
+              s.negative_marks_per_q AS section_negative_marks_per_q
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')
+       ORDER BY COALESCE(s.section_order, 1) ASC, q.question_number ASC, q.id ASC`,
+      [attempt.test_id]
+    );
+
+    const totalMarks = Number(attempt.total_marks || 100);
+    const passingMarks = Math.round(totalMarks * 0.4);
+    const attemptedCount = Number(attempt.correct_count || 0) + Number(attempt.incorrect_count || 0);
+    const accuracy =
+      attemptedCount > 0 ? Number(((Number(attempt.correct_count || 0) / attemptedCount) * 100).toFixed(1)) : 0;
+
+    let storedAnswersMap = {};
+    if (attempt.answers) {
+      try {
+        storedAnswersMap = typeof attempt.answers === "string" ? JSON.parse(attempt.answers) : attempt.answers;
+      } catch (_) {}
+    }
+
+    return res.json({
+      success: true,
+      report: {
+        attemptId: attempt.id,
+        test_id: attempt.test_id,
+        test_title: attempt.test_title || `Test #${attempt.test_id}`,
+        course_name: attempt.course_name || "Course Test",
+        student_name: attempt.student_name,
+        score: Number(attempt.score),
+        total_marks: totalMarks,
+        percentage: Number(attempt.percentage),
+        passing_marks: passingMarks,
+        passed: Number(attempt.score) >= passingMarks,
+        accuracy,
+        correct_count: Number(attempt.correct_count),
+        incorrect_count: Number(attempt.incorrect_count),
+        unattempted_count: Number(attempt.unattempted_count),
+        total_questions: questions.length,
+        time_taken_seconds: Number(attempt.time_taken_seconds),
+        duration_minutes: attempt.duration_minutes,
+        attempted_at: attempt.attempted_at,
+        review: questions.map((q, idx) => {
+          const { marks } = resolveQuestionMarks(q);
+          const studentAns = storedAnswersMap[q.id] || null;
+          const comp = resolveComprehensionForQuestion(q, idx, comprehensions);
+          return {
+            id: q.id,
+            number: idx + 1,
+            section_name: q.section_name || "General",
+            comprehension_title: comp?.title || null,
+            comprehension_passage: comp?.passage_text || null,
+            question_text: q.question_text,
+            options: buildOptionsMap(q),
+            student_answer: studentAns,
+            correct_answer: q.correct_answer,
+            answer_range_min: q.answer_range_min,
+            answer_range_max: q.answer_range_max,
+            explanation: q.explanation || null,
+            marks_awarded: 0,
+            max_marks: marks,
+            type: q.question_type || "MCQ",
+          };
+        }),
+      },
+    });
+  } catch (err) {
+    console.error("Get test attempt report error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};

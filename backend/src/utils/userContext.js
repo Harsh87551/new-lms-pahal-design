@@ -12,7 +12,7 @@ export const getUserContext = async (req) => {
       req.cookies?.pahal_admin_id;
 
     if (!rawUserId) {
-      return { id: null, isAdmin: true, user: null };
+      return { id: null, isAdmin: false, user: null };
     }
 
     const [rows] = await pool.query(
