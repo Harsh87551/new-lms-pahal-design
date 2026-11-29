@@ -116,7 +116,7 @@ ul.breadcrumb>li+li::before {
 
 .floating-field-exact label {
   position: absolute;
-  top: -8px;
+  top: -5px;
   left: 10px;
   background: #ffffff;
   padding: 0 4px;
@@ -152,11 +152,12 @@ ul.breadcrumb>li+li::before {
 .floating-field-exact .filter-select__input input,
 .floating-field-exact .react-select__input-container input,
 .floating-field-exact .react-select__input input {
-  width: auto !important;
+  min-width: 2px !important;
   height: auto !important;
   border: none !important;
   background: transparent !important;
   padding: 0 !important;
+  margin: 0 !important;
   box-shadow: none !important;
   outline: none !important;
   font-size: 12px !important;
@@ -452,9 +453,9 @@ ul.breadcrumb>li+li::before {
 
 .lead-stage-text {
   font-size: 11px !important;
-  margin-left: 5px !important;
-  color: #666666 !important;
-  font-weight: 400 !important;
+  margin-left: 2px !important;
+  font-weight: 500 !important;
+  vertical-align: super !important;
 }
 
 .lead-table .col-alloted {

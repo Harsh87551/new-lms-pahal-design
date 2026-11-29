@@ -204,25 +204,7 @@ const PerformanceReportPage = () => {
           </button>
         </div>
 
-        {/* KPI Metrics Summary Row */}
-        <div className="pr-kpi-row">
-          <div className="pr-kpi-card">
-            <div className="pr-kpi-val">{total}</div>
-            <div className="pr-kpi-lbl">Total Staff Members</div>
-          </div>
-          <div className="pr-kpi-card green">
-            <div className="pr-kpi-val">{presentCount}</div>
-            <div className="pr-kpi-lbl">Present Today</div>
-          </div>
-          <div className="pr-kpi-card red">
-            <div className="pr-kpi-val">{absentCount}</div>
-            <div className="pr-kpi-lbl">Absent / Off</div>
-          </div>
-          <div className="pr-kpi-card orange">
-            <div className="pr-kpi-val">{totalActivitiesCount}</div>
-            <div className="pr-kpi-lbl">Total Daily Activities</div>
-          </div>
-        </div>
+    
 
         {/* Data Table / Empty State */}
         {loading ? (<div className="pr-empty-container">

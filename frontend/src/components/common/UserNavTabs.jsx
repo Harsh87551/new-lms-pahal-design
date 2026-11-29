@@ -25,9 +25,7 @@ export const UserNavTabs = ({ activeTab }) => {
     const canManageUsers = isAdmin || perms.includes("3") || perms.includes("33");
     // 2. Super Admin: Sub ID 14 or Parent ID 7 (Operational Settings)
     const canSuperAdmin = isAdmin || perms.includes("14") || perms.includes("7");
-    // 3. Daily Report: Sub ID 4 or Parent ID 33
-    const canDailyReport = isAdmin || perms.includes("4") || perms.includes("33");
-    // 4. College Details: Sub ID 49 or 50 or Parent ID 33 or College role/type
+    // 3. College Details: Sub ID 49 or 50 or Parent ID 33 or College role/type
     const canCollegeDetails = isAdmin ||
         perms.includes("49") ||
         perms.includes("50") ||
@@ -36,7 +34,7 @@ export const UserNavTabs = ({ activeTab }) => {
         lowerRole === "college" ||
         lowerDesig === "college" ||
         Boolean(user?.collegelist && user.collegelist.trim());
-    const hasAnyTab = canManageUsers || canSuperAdmin || canDailyReport || canCollegeDetails;
+    const hasAnyTab = canManageUsers || canSuperAdmin || canCollegeDetails;
     if (!hasAnyTab) {
         return null;
     }
@@ -45,15 +43,6 @@ export const UserNavTabs = ({ activeTab }) => {
           <Link to="/hrmembers" className={`hrm-tab-link ${activeTab === "manage-users" ? "active" : ""}`}>
             <List size={13} className={activeTab === "manage-users" ? "tab-icon-green" : "tab-icon-red"}/>
             <span>Manage Users</span>
-          </Link>
-        </li>)}
-
-    
-
-      {canDailyReport && (<li className={`hrm-tab-item ${activeTab === "daily-report" ? "active" : ""}`}>
-          <Link to="/performance-report" className={`hrm-tab-link ${activeTab === "daily-report" ? "active" : ""}`}>
-            <List size={13} className={activeTab === "daily-report" ? "tab-icon-green" : "tab-icon-red"}/>
-            <span>Daily Report</span>
           </Link>
         </li>)}
 

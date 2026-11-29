@@ -1,7 +1,7 @@
 /* ================= COLLEGE LEADS EXACT SCREENSHOT STYLES ================= */
 
 .college-lead-container {
-  padding: 15px 20px;
+  padding: 10px 18px;
   background: #ffffff;
   font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
@@ -9,14 +9,14 @@
 /* Date Range Filter Box matching Screenshot */
 .college-filter-card {
   background: transparent;
-  padding: 4px 0 10px 0;
-  margin-bottom: 8px;
+  padding: 2px 0 6px 0;
+  margin-bottom: 4px;
 }
 
 .college-filter-grid {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -27,7 +27,7 @@
 
 .college-field-floating label {
   position: absolute;
-  top: -8px;
+  top: -5px;
   left: 10px;
   background: #ffffff;
   padding: 0 5px;
@@ -105,8 +105,8 @@
 .college-top-bar {
   display: flex;
   align-items: center;
-  gap: 28px;
-  margin: 14px 0 10px 0;
+  gap: 14px;
+  margin: 6px 0 6px 0;
   flex-wrap: wrap;
 }
 
@@ -168,18 +168,7 @@
   padding: 0 3px;
 }
 
-/* ASSIGNED COLLEGE Toolbar Row matching screenshot */
-.assigned-college-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 8px 0;
-  background: transparent;
-  margin: 10px 0 14px 0;
-  font-size: 12.5px;
-  color: #222222;
-}
+
 
 .assigned-college-label {
   font-weight: 700;

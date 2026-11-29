@@ -43,16 +43,16 @@ const CollegeLeadsPage = () => {
         const year = d.getFullYear();
         return `${day}-${month}-${year}`;
     };
-    // Date Range Filters (Start Date: 11-11-2026, End Date: DD-MM-YYYY)
-    const [startDate, setStartDate] = useState("11-11-2026");
+    // Date Range Filters (Start Date: 01-01-2025, End Date: DD-MM-YYYY)
+    const [startDate, setStartDate] = useState("01-01-2025");
     const [endDate, setEndDate] = useState(getTodayFormatted);
-    // Colleges matching screenshot list exactly: FLAME University, World University of Design, Arch College of Design and Business, The Design Village Noida, KRMU, Gurugram
     const defaultColleges = [
-        { id: 24, name: "FLAME University" },
-        { id: 23, name: "World University of Design" },
-        { id: 26, name: "Arch College of Design and Business" },
+        { id: 21, name: "Nalanda College" },
         { id: 22, name: "The Design Village Noida" },
+        { id: 23, name: "World University of Design" },
+        { id: 24, name: "FLAME University" },
         { id: 25, name: "KRMU, Gurugram" },
+        { id: 30, name: "Arch College of Design and Business" },
     ];
     const [availableColleges, setAvailableColleges] = useState(defaultColleges);
     const [selectedCollegesToAssign, setSelectedCollegesToAssign] = useState([]);
@@ -61,36 +61,6 @@ const CollegeLeadsPage = () => {
     const [editingCollegeLead, setEditingCollegeLead] = useState(null);
     const [modalSelectedColleges, setModalSelectedColleges] = useState([]);
     const [updatingCollege, setUpdatingCollege] = useState(false);
-    // Load dynamic metadata from backend
-    useEffect(() => {
-        const loadMetadata = async () => {
-            try {
-                const res = await crmAPI.getOperationalSettings();
-                if (res.data && res.data.success) {
-                    const d = res.data;
-                    if (Array.isArray(d.branches) && d.branches.length > 0) {
-                        const extra = d.branches.map((b) => ({
-                            id: b.id || b.branchid || b.name,
-                            name: b.branchname || b.name,
-                        })).filter((b) => Boolean(b.name));
-                        setAvailableColleges((prev) => {
-                            const map = new Map();
-                            prev.forEach((c) => map.set(String(c.id), c));
-                            extra.forEach((c) => {
-                                if (!map.has(String(c.id)))
-                                    map.set(String(c.id), c);
-                            });
-                            return Array.from(map.values());
-                        });
-                    }
-                }
-            }
-            catch (err) {
-                console.error("Error loading college metadata:", err);
-            }
-        };
-        loadMetadata();
-    }, []);
     // Fetch dynamic leads from API / Database
     const fetchLeads = async (overrideParams = null) => {
         setLoading(true);
@@ -109,19 +79,12 @@ const CollegeLeadsPage = () => {
                 setLeads(Array.isArray(res.data.leads) ? res.data.leads : []);
                 setTotal(Number(res.data.total || 0));
                 if (Array.isArray(res.data.colleges) && res.data.colleges.length > 0) {
-                    const fetchedCols = res.data.colleges.map((c) => ({
-                        id: c.id,
-                        name: c.name,
-                    }));
-                    // Keep default screenshot colleges prioritized
-                    const merged = [...defaultColleges];
-                    fetchedCols.forEach((fc) => {
-                        const exists = merged.some(
-                            (m) => String(m.id) === String(fc.id) || m.name.toLowerCase() === fc.name.toLowerCase()
-                        );
-                        if (!exists) merged.push(fc);
-                    });
-                    setAvailableColleges(merged);
+                    setAvailableColleges(
+                        res.data.colleges.map((c) => ({
+                            id: c.id,
+                            name: c.name,
+                        }))
+                    );
                 }
             }
         }
@@ -138,8 +101,11 @@ const CollegeLeadsPage = () => {
         fetchLeads();
     }, [page]);
     const handleApplyFilter = () => {
-        setPage(1);
-        fetchLeads();
+        if (page === 1) {
+            fetchLeads({ page: 1 });
+        } else {
+            setPage(1);
+        }
     };
     const handleResetFilter = () => {
         const todayStr = getTodayFormatted();
@@ -366,29 +332,31 @@ const CollegeLeadsPage = () => {
         </div>
 
         {/* Top Count & Numeric Pagination Row matching screenshot */}
-        <div className="college-top-bar" style={{ display: 'flex', alignItems: 'center', gap: '28px', margin: '14px 0 10px 0', flexWrap: 'wrap' }}>
-          <div className="college-all-records" style={{ fontSize: '13px', fontWeight: 700, color: '#222', whiteSpace: 'nowrap' }}>
-            All Records : {total}
-          </div>
+        <div className="college-top-bar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', margin: '6px 0 6px 0', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div className="college-all-records" style={{ fontSize: '13px', fontWeight: 700, color: '#222', whiteSpace: 'nowrap' }}>
+              All Records : {total}
+            </div>
 
-          {selectedIds.length > 0 && (
-            <button
-              type="button"
-              onClick={handleBulkDelete}
-              style={{
-                background: "#FF0000",
-                border: "1px solid #FF0000",
-                cursor: "pointer",
-                padding: "3px 10px",
-                color: "#FFFFFF",
-                fontWeight: 600,
-                borderRadius: "2px",
-                fontSize: "11px"
-              }}
-            >
-              Delete ({selectedIds.length})
-            </button>
-          )}
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                style={{
+                  background: "#FF0000",
+                  border: "1px solid #FF0000",
+                  cursor: "pointer",
+                  padding: "3px 10px",
+                  color: "#FFFFFF",
+                  fontWeight: 600,
+                  borderRadius: "3px",
+                  fontSize: "11px"
+                }}
+              >
+                Delete ({selectedIds.length})
+              </button>
+            )}
+          </div>
 
           <div style={{ display: "flex", alignItems: "center" }}>
             {renderPaginationButtons()}
@@ -396,7 +364,21 @@ const CollegeLeadsPage = () => {
         </div>
 
         {/* ASSIGNED COLLEGE Toolbar Row matching screenshot */}
-        <div className="assigned-college-bar" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '16px', margin: '10px 0 14px 0', fontSize: '12.5px' }}>
+        <div
+          className="assigned-college-bar"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+            margin: '10px 0 10px 0',
+            padding: '6px 10px',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            borderRadius: '5px',
+            fontSize: '12.5px',
+          }}
+        >
           <span className="assigned-college-label" style={{ fontWeight: 700, color: '#222', textTransform: 'uppercase', fontSize: '12px', letterSpacing: '0.2px' }}>
             ASSIGNED COLLEGE :
           </span>

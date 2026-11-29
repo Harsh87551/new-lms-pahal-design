@@ -218,7 +218,7 @@ export const resolveRoute = (url, name) => {
   if (clean === "user-access" || clean === "hrmembers") return "/user-access";
   if (clean === "website-settings") return "/website-settings";
   if (clean === "hidden-items" || clean === "hidden_items" || clean === "hiddenitems") return "/hidden-items";
-  if (clean === "settings") return "/settings";
+  if (clean === "settings" || clean.startsWith("settings?")) return `/${clean}`;
   if (clean === "user-log-file" || clean === "logfiles") return "/user-log-file";
   if (clean === "profile") return "/profile";
   if (clean === "institute") return "/institute";
@@ -290,8 +290,11 @@ export const resolveRoute = (url, name) => {
   if (lowerName.includes("password")) return "/change-password";
 
   // CRM & Leads
+  if (lowerName.includes("lead sub stage") || lowerName.includes("sub stage")) return "/settings?tab=lead-sub-stage";
+  if (lowerName.includes("lead source")) return "/settings?tab=lead-source";
+  if (lowerName.includes("lead status")) return "/settings?tab=lead-status";
   if (lowerName.includes("enquiry")) return "/enquiry-details";
-  if (lowerName === "manage lead" || (lowerName.includes("lead") && !lowerName.includes("college") && !lowerName.includes("download") && !lowerName.includes("source") && !lowerName.includes("status") && !lowerName.includes("integration"))) return "/lead-details";
+  if (lowerName === "manage lead" || (lowerName.includes("lead") && !lowerName.includes("college") && !lowerName.includes("download") && !lowerName.includes("source") && !lowerName.includes("status") && !lowerName.includes("stage") && !lowerName.includes("integration"))) return "/lead-details";
   if (lowerName.includes("college lead")) return "/college-leads";
   if (lowerName.includes("download question")) return "/download-question-lead";
   if (lowerName.includes("work with us")) return "/work-with-us";
@@ -299,9 +302,6 @@ export const resolveRoute = (url, name) => {
   if (lowerName.includes("partner with us")) return "/partner-with-us";
   if (lowerName.includes("contact form") || lowerName.includes("contact us")) return "/contact-us";
   if (lowerName.includes("lead integration") || lowerName.includes("integration")) return "/integration";
-  if (lowerName.includes("lead source")) return "/settings?tab=lead-source";
-  if (lowerName.includes("lead status")) return "/settings?tab=lead-status";
-  if (lowerName.includes("lead sub stage") || lowerName.includes("sub stage")) return "/settings?tab=lead-sub-stage";
 
   return `/${clean}`;
 };
@@ -843,7 +843,7 @@ const Sidebar = ({
   // Derive active hierarchy from consoleOrder, localStorage, or factory defaults
   const activeHierarchy = useMemo(() => {
     if (Array.isArray(consoleOrder?.hierarchy) && consoleOrder.hierarchy.length > 0) {
-      return hydrateHierarchy(consoleOrder.hierarchy);
+      return hydrateHierarchy(consoleOrder.hierarchy, consoleOrder.deletedSectionIds);
     }
     try {
       const savedH = localStorage.getItem("console_nav_hierarchy");
@@ -857,7 +857,7 @@ const Sidebar = ({
       if (savedO) {
         const parsedO = JSON.parse(savedO);
         if (Array.isArray(parsedO?.hierarchy) && parsedO.hierarchy.length > 0) {
-          return hydrateHierarchy(parsedO.hierarchy);
+          return hydrateHierarchy(parsedO.hierarchy, parsedO.deletedSectionIds);
         }
       }
     } catch { }
@@ -996,6 +996,18 @@ const Sidebar = ({
   const allActiveTabs = useMemo(() => {
     const tabs = [];
     const seen = new Set();
+    const accountKeys = new Set(["/profile", "/change-password", "logout"]);
+    const isAccountTab = (m) => {
+      const idOrUrl = (m.id || m.url || "").toLowerCase();
+      const nameLower = (m.name || "").toLowerCase();
+      return (
+        accountKeys.has(idOrUrl) ||
+        accountKeys.has((m.url || "").toLowerCase()) ||
+        nameLower === "my profile" ||
+        nameLower === "change password" ||
+        nameLower === "logout"
+      );
+    };
     const addTab = (m) => {
       const key = m.id || m.url || m.name;
       if (!seen.has(key)) {
@@ -1003,9 +1015,13 @@ const Sidebar = ({
         tabs.push(m);
       }
     };
-    topStandaloneItems.forEach(addTab);
+    topStandaloneItems.forEach((m) => {
+      if (!isAccountTab(m)) addTab(m);
+    });
     groupedSections.forEach((sec) => {
-      (sec.items || []).forEach(addTab);
+      (sec.items || []).forEach((m) => {
+        if (!isAccountTab(m)) addTab(m);
+      });
     });
 
     // Ensure bottom account tabs (My Profile, Change Password, Logout) are always pinned at bottom

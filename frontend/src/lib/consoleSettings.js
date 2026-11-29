@@ -762,10 +762,11 @@ export const serializeHierarchy = (hierarchy) => {
 };
 
 // Helper to hydrate a saved hierarchy from JSON by re-attaching Lucide React icon components
-export const hydrateHierarchy = (savedHierarchy) => {
+export const hydrateHierarchy = (savedHierarchy, deletedSectionIds = []) => {
   if (!Array.isArray(savedHierarchy) || savedHierarchy.length === 0) {
     return DEFAULT_LMS_HIERARCHY;
   }
+  const deletedSet = new Set(Array.isArray(deletedSectionIds) ? deletedSectionIds : []);
 
   // Create lookup maps for fast icon and metadata retrieval
   const defaultSectionMap = new Map();
@@ -783,9 +784,11 @@ export const hydrateHierarchy = (savedHierarchy) => {
     });
   });
 
+  let shouldPromoteCrmToTop = false;
   const hydrated = savedHierarchy.map((sec) => {
     const defSec = defaultSectionMap.get(sec.id) || {};
     if (sec.id === "section:crm" && Array.isArray(defSec.mainMenus) && (sec.mainMenus || []).length > 1) {
+      shouldPromoteCrmToTop = true;
       return {
         ...defSec,
         ...sec,
@@ -820,10 +823,10 @@ export const hydrateHierarchy = (savedHierarchy) => {
     };
   });
 
-  // Ensure any default sections missing from saved hierarchy are appended at the end
+  // Ensure any default sections missing from saved hierarchy are appended unless explicitly deleted
   const savedSecIds = new Set(savedHierarchy.map((s) => s.id));
   DEFAULT_LMS_HIERARCHY.forEach((defSec) => {
-    if (!savedSecIds.has(defSec.id)) {
+    if (!savedSecIds.has(defSec.id) && !deletedSet.has(defSec.id)) {
       if (defSec.id === "section:crm") {
         hydrated.splice(1, 0, defSec);
       } else {
@@ -831,6 +834,14 @@ export const hydrateHierarchy = (savedHierarchy) => {
       }
     }
   });
+
+  if (shouldPromoteCrmToTop) {
+    const crmIdx = hydrated.findIndex((s) => s.id === "section:crm");
+    if (crmIdx > 1) {
+      const [crmSec] = hydrated.splice(crmIdx, 1);
+      hydrated.splice(1, 0, crmSec);
+    }
+  }
 
   return hydrated;
 };

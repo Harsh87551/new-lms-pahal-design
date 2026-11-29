@@ -101,6 +101,7 @@ const filterMultiSelectStyles = {
         padding: "0 8px",
         display: "flex",
         alignItems: "center",
+        justifyContent: "flex-start",
         flexWrap: "nowrap",
         overflow: "hidden",
     }),
@@ -110,6 +111,8 @@ const filterMultiSelectStyles = {
         padding: "0",
         fontSize: "12px",
         color: "#334155",
+        flex: state.hasValue && !state.selectProps.inputValue ? "0 0 2px" : "1 1 auto",
+        minWidth: "2px",
         caretColor: state.hasValue && !state.selectProps.inputValue ? "transparent" : "#334155",
     }),
     placeholder: (base) => ({
@@ -427,8 +430,8 @@ const LeadManagerPage = () => {
     const initialStart = searchParams.get("startDate") || searchParams.get("from");
     const initialEnd = searchParams.get("endDate") || searchParams.get("to");
     // Filter Bar state matching User Screenshot
-    const [startDate, setStartDate] = useState(initialStart || "11-11-2026");
-    const [endDate, setEndDate] = useState(initialEnd || getTodayString());
+    const [startDate, setStartDate] = useState(initialStart || "01-01-2025");
+    const [endDate, setEndDate] = useState(initialEnd || getTodayFormatted());
     // Filter Dropdown selections (multi-select arrays)
     const [selectedLeadStatuses, setSelectedLeadStatuses] = useState([]);
     const [selectedAssignIds, setSelectedAssignIds] = useState([]);
@@ -972,74 +975,80 @@ const LeadManagerPage = () => {
                   </form>
 
                   {/* Toolbar Row matching Screenshot: Left count, Center pagination, Right Add & Import */}
-                  <div className="toolbar-row-exact" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div className="toolbar-left-exact" style={{ display: 'flex', alignItems: 'center', minHeight: '30px' }}>
-                      {selectedIds.length > 0 ? (<div style={{ display: "flex", gap: "10px" }}>
-                          <button type="button" onClick={() => handleBulkAction("Delete")} style={{ background: "#FF0000", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FFFFFF", fontWeight: 500, borderRadius: "2px", fontSize: "12px" }}>
-                            Delete
-                          </button>
-                          <button type="button" onClick={() => handleBulkAction("ON")} style={{ background: "#FFF", border: "1px solid #009966", cursor: "pointer", padding: "4px 12px", color: "#009966", borderRadius: "2px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
-                            <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#009966", display: "inline-block" }}></span> Touched
-                          </button>
-                          <button type="button" onClick={() => handleBulkAction("OFF")} style={{ background: "#FFF", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FF0000", borderRadius: "2px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
-                            <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#FF0000", display: "inline-block" }}></span> Untouched
-                          </button>
-                        </div>) : (<div>
-                          <button type="button" className="btn-add-exact" onClick={openAddDrawer}>
-                            <PlusSquare size={13}/> Add
-                          </button>
-                          <button type="button" className="btn-import-exact" onClick={() => setShowImportDrawer(true)} style={{ marginLeft: "10px" }}>
-                            <Upload size={13}/> IMPORT
-                          </button>
-                        </div>)}
+                  <div className="toolbar-row-exact" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "nowrap", gap: "10px" }}>
+                    <div className="toolbar-left-exact" style={{ display: "flex", alignItems: "center", minHeight: "32px", flexShrink: 0 }}>
+                      <div>
+                        <span className="all-records-text" style={{ fontWeight: 700, fontSize: "13px" }}>All Records :</span>{" "}
+                        <span className="all-records-count" style={{ fontWeight: 600, fontSize: "13px" }}>{total}</span>
+                      </div>
                     </div>
 
-                    <div className="toolbar-right-exact" style={{ display: "flex", alignItems: "center", gap: "15px" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                        <span className="all-records-text" style={{ fontWeight: 600 }}>All Records :</span>{" "}
-                        <span className="all-records-count" style={{ fontWeight: 600 }}>{total}</span>
-                      </div>
-                      
+                    <div className="toolbar-center-exact" style={{ overflowX: "auto" }}>
                       <div className="pagination-exact">
                         <span className={page === 1 ? "disabled" : ""} onClick={() => page > 1 && setPage(page - 1)}>
                           &laquo;
                         </span>
-                        {Array.from({ length: Math.min(23, totalPages) }, (_, i) => i + 1).map((p) => (<span key={p} className={p === page ? "current" : ""} onClick={() => setPage(p)}>
+                        {Array.from({ length: Math.min(23, totalPages) }, (_, i) => i + 1).map((p) => (
+                          <span key={p} className={p === page ? "current" : ""} onClick={() => setPage(p)}>
                             {p}
-                          </span>))}
-                        {totalPages > 23 && <span>...</span>}
-                        {totalPages > 23 && (<span className={totalPages === page ? "current" : ""} onClick={() => setPage(totalPages)}>
+                          </span>
+                        ))}
+                        {totalPages > 24 && <span>...</span>}
+                        {totalPages > 24 && (
+                          <span className={totalPages - 1 === page ? "current" : ""} onClick={() => setPage(totalPages - 1)}>
+                            {totalPages - 1}
+                          </span>
+                        )}
+                        {totalPages > 23 && (
+                          <span className={totalPages === page ? "current" : ""} onClick={() => setPage(totalPages)}>
                             {totalPages}
-                          </span>)}
+                          </span>
+                        )}
                         <span className={page >= totalPages ? "disabled" : ""} onClick={() => page < totalPages && setPage(page + 1)}>
                           &raquo;
                         </span>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Counselor Assign Row - Only shown to Super Admin, hidden from staff / users */}
-                  {isSuperAdmin && (<div style={{ padding: "4px 0 10px 0", fontSize: "12px", display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span>Assigned Counselor :</span>
-                      <Select classNamePrefix="lead-assign-select" options={quickOwnerOptions} value={quickOwnerOptions.find((opt) => opt.value === String(newAssignee)) || quickOwnerOptions[0]} onChange={(opt) => setNewAssignee(opt ? opt.value : "")} isSearchable placeholder="Select" styles={quickAssignSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-                      <input type="button" name="action" value="Assigned" onClick={handleAssignCounselorSubmit} style={{ height: "28px", cursor: "pointer", padding: "0 12px", borderRadius: "3px", border: "1px solid #ccc", background: "#f5f5f5" }}/>
-                    </div>)}
-
-                  {/* LMS-Style Status Legend Bar */}
-                  <div className="lead-table-header-bar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", background: "#f8fafc", border: "1px solid #d2d6de", borderBottom: "none", borderRadius: "4px 4px 0 0", marginTop: "10px" }}>
-                    <div className="cv-legend-container">
-                      <span className="cv-legend-title">STATUS:</span>
-                      <span className="cv-legend-item">
-                        <span className="cv-legend-dot cv-legend-dot-active" /> Touched
-                      </span>
-                      <span className="cv-legend-item">
-                        <span className="cv-legend-dot cv-legend-dot-disabled" /> Untouched
-                      </span>
-                    </div>
-                    <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 500 }}>
-                      Total: <b style={{ color: "#1e293b" }}>{total}</b> Leads
+                    <div className="toolbar-right-exact" style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
+                      <button type="button" className="btn-add-exact" onClick={openAddDrawer}>
+                        <PlusSquare size={13}/> Add
+                      </button>
+                      <button type="button" className="btn-import-exact" onClick={() => setShowImportDrawer(true)}>
+                        <Upload size={13}/> IMPORT
+                      </button>
                     </div>
                   </div>
+
+                  {/* Counselor Assign Row (Left) & Bulk Action Buttons (Right) */}
+                  {(isSuperAdmin || selectedIds.length > 0) && (
+                    <div style={{ padding: "4px 0 10px 0", fontSize: "12px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+                      {isSuperAdmin ? (
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <span>Assigned Counselor :</span>
+                          <Select classNamePrefix="lead-assign-select" options={quickOwnerOptions} value={quickOwnerOptions.find((opt) => opt.value === String(newAssignee)) || quickOwnerOptions[0]} onChange={(opt) => setNewAssignee(opt ? opt.value : "")} isSearchable placeholder="Select" styles={quickAssignSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
+                          <input type="button" name="action" value="Assigned" onClick={handleAssignCounselorSubmit} style={{ height: "28px", cursor: "pointer", padding: "0 12px", borderRadius: "3px", border: "1px solid #ccc", background: "#f5f5f5" }}/>
+                        </div>
+                      ) : <div />}
+
+                      {selectedIds.length > 0 && (
+                        <div style={{ display: "flex", gap: "8px", alignItems: "center", marginLeft: "auto" }}>
+                          <span style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>
+                            {selectedIds.length} Selected:
+                          </span>
+                          <button type="button" onClick={() => handleBulkAction("Delete")} style={{ background: "#FF0000", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FFFFFF", fontWeight: 500, borderRadius: "3px", fontSize: "12px" }}>
+                            Delete
+                          </button>
+                          <button type="button" onClick={() => handleBulkAction("ON")} style={{ background: "#FFF", border: "1px solid #009966", cursor: "pointer", padding: "4px 12px", color: "#009966", borderRadius: "3px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+                            <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#009966", display: "inline-block" }}></span> Touched
+                          </button>
+                          <button type="button" onClick={() => handleBulkAction("OFF")} style={{ background: "#FFF", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FF0000", borderRadius: "3px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+                            <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#FF0000", display: "inline-block" }}></span> Untouched
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Data Table matching User Screenshot exactly */}
                   <div style={{ overflowX: "auto" }}>
@@ -1050,13 +1059,9 @@ const LeadManagerPage = () => {
                       </div>) : (<table width="100%" border={0} cellPadding={0} cellSpacing={0} align="center" id="tblData" className="lead-table">
                         <thead>
                           <tr className="theader">
-                            <td className="col-check" style={{ width: "44px", textAlign: "center", position: "relative" }}>
+                            <td className="col-sn" style={{ width: "55px", textAlign: "center" }}>SN</td>
+                            <td className="col-check" style={{ width: "40px", textAlign: "center" }}>
                               <input type="checkbox" id="selectall" title="Select All" style={{ cursor: "pointer" }} checked={leads.length > 0 && selectedIds.length === leads.length} onChange={toggleSelectAll}/>
-
-                            </td>
-                            <td className="col-sn" style={{ width: "45px", textAlign: "center" }}>SN
-
-
                             </td>
                             <td className="col-name">Registered Name</td>
                             <td className="col-alloted"></td>
@@ -1076,33 +1081,52 @@ const LeadManagerPage = () => {
                 const isUntouched = String(row.status) === "0" || !row.status || row.leadstatus === "Untouched";
                 const snNumber = total - (page - 1) * pageSize - idx;
                 return (<tr key={row.ID} className={`tcontent ${isUntouched ? "untouched" : "touched"}`}>
-                                <td className="col-check" style={{ width: "44px", textAlign: "center", position: "relative" }}>
+                                <td className="col-sn" style={{ width: "55px", textAlign: "center", position: "relative" }}>
                                   <span
                                     className="cv-row-status-strip"
                                     style={{
+                                      position: "absolute",
+                                      left: 0,
+                                      top: "4px",
+                                      bottom: "4px",
+                                      width: "4px",
+                                      borderRadius: "0 3px 3px 0",
                                       backgroundColor: isUntouched ? "#ef4444" : "#10b981",
+                                      display: "block",
                                     }}
                                     title={isUntouched ? "Status: Untouched" : "Status: Touched"}
                                   />
-                                  <input type="checkbox" className="td cv-checkbox" checked={selectedIds.includes(row.ID)} onChange={() => toggleSelect(row.ID)} style={{ cursor: "pointer" }}/>
-                                </td>
-                                <td className="col-sn" style={{ width: "45px", textAlign: "center" }}>
                                   <b title={row.utm_campaign || ""}>{snNumber}</b>
                                 </td>
-{/*
-                                  <b title={row.utm_campaign || ""}>{snNumber}</b>
-                                </td>
-    
+                                <td className="col-check" style={{ width: "40px", textAlign: "center" }}>
                                   <input type="checkbox" className="td cv-checkbox" checked={selectedIds.includes(row.ID)} onChange={() => toggleSelect(row.ID)} style={{ cursor: "pointer" }}/>
                                 </td>
-*/}
                                 <td className="col-name">
                                   <a className="lead-name-link" onClick={() => setPopupInfo({ title: `Lead Details - ${row.name}`, content: `ID: ${row.ID}\nSession ID: ${row.sessionid || 'N/A'}\nCreated: ${row.createdon || row.rd}\nStatus: ${row.leadstatus || 'Untouched'}` })}>
                                     {row.name || "N/A"}
                                   </a>
-                                  <span className="lead-stage-text">
-                                    {row.leadstatus || (isUntouched ? "Untouched" : "Touched")} {row.leadsubstage || ""}
-                                  </span>
+                                  {(() => {
+                                    const stageText = `${row.leadstatus || (isUntouched ? "Untouched" : "Touched")} ${row.leadsubstage || ""}`.trim();
+                                    const lower = stageText.toLowerCase();
+                                    const stageColor = lower.includes("untouched")
+                                      ? "#dc2626"
+                                      : lower.includes("hot")
+                                        ? "#ea580c"
+                                        : lower.includes("warm")
+                                          ? "#d97706"
+                                          : lower.includes("cold")
+                                            ? "#0284c7"
+                                            : lower.includes("not reachable") || lower.includes("not interested")
+                                              ? "#64748b"
+                                              : isUntouched
+                                                ? "#dc2626"
+                                                : "#16a34a";
+                                    return (
+                                      <sup className="lead-stage-text" style={{ color: stageColor }}>
+                                        {stageText}
+                                      </sup>
+                                    );
+                                  })()}
                                 </td>
                                 <td className="col-alloted">
                                   <a className="alloted-college-badge" onClick={() => setPopupInfo({ title: `Alloted College - ${row.name}`, content: `State: ${row.state || 'N/A'}\nCity: ${row.city || 'N/A'}\nLocation Preference: ${row.location_preference || 'Not set'}` })}>

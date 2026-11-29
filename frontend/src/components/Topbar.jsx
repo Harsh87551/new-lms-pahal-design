@@ -227,15 +227,38 @@ const Topbar = ({ onMenuClick, sidebarOpen = true }) => {
       },
     ];
 
-    // Filter out inactive items or items whose aliases are inactive
+    // Filter out inactive items or items whose aliases are inactive (and respect deleted items when settingsOrder is saved)
+    const hasCustomSettingsOrder = Array.isArray(consoleSettings?.settingsOrder) && consoleSettings.settingsOrder.length > 0;
     const activeDefs = definitions.filter((item) => {
       if (inactiveSet.has(item.path)) return false;
       if (item.aliases.some((a) => inactiveSet.has(a))) return false;
+      if (
+        hasCustomSettingsOrder &&
+        !settingsOrder.some((p) => p === item.path || item.aliases.includes(p))
+      ) {
+        return false;
+      }
       return item.isAllowed();
     });
 
+    // Include any custom paths added to settingsOrder that aren't in built-in definitions
+    const customDefs = settingsOrder
+      .filter(
+        (p) =>
+          !inactiveSet.has(p) &&
+          !definitions.some((d) => d.path === p || d.aliases.includes(p))
+      )
+      .map((p) => ({
+        path: p,
+        aliases: [p],
+        label: p.replace(/^\/+/, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+        icon: Settings,
+        isAllowed: () => isMasterAdmin,
+      }))
+      .filter((item) => item.isAllowed());
+
     // Sort according to settingsOrder
-    const sorted = [...activeDefs].sort((a, b) => {
+    const sorted = [...activeDefs, ...customDefs].sort((a, b) => {
       const indexA = settingsOrder.findIndex(
         (p) => p === a.path || a.aliases.includes(p)
       );

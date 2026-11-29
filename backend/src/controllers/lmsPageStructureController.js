@@ -474,6 +474,8 @@ export const getConsoleNavigationOrder = async (req, res) => {
           inactiveItems: Array.isArray(val.inactiveItems) ? val.inactiveItems : [],
           inactiveSidebarItems: Array.isArray(val.inactiveSidebarItems) ? val.inactiveSidebarItems : [],
           inactiveSettingsItems: Array.isArray(val.inactiveSettingsItems) ? val.inactiveSettingsItems : [],
+          coderHiddenItems: Array.isArray(val.coderHiddenItems) ? val.coderHiddenItems : [],
+          deletedSectionIds: Array.isArray(val.deletedSectionIds) ? val.deletedSectionIds : [],
           hierarchy: Array.isArray(val.hierarchy) ? val.hierarchy : null,
         },
       });
@@ -491,7 +493,16 @@ export const getConsoleNavigationOrder = async (req, res) => {
 
 export const saveConsoleNavigationOrder = async (req, res) => {
   try {
-    const { sidebarOrder, settingsOrder, inactiveItems, inactiveSidebarItems, inactiveSettingsItems, hierarchy } = req.body || {};
+    const {
+      sidebarOrder,
+      settingsOrder,
+      inactiveItems,
+      inactiveSidebarItems,
+      inactiveSettingsItems,
+      coderHiddenItems,
+      deletedSectionIds,
+      hierarchy,
+    } = req.body || {};
 
     const orderData = {
       sidebarOrder: Array.isArray(sidebarOrder) ? sidebarOrder : [],
@@ -499,6 +510,8 @@ export const saveConsoleNavigationOrder = async (req, res) => {
       inactiveItems: Array.isArray(inactiveItems) ? inactiveItems : [],
       inactiveSidebarItems: Array.isArray(inactiveSidebarItems) ? inactiveSidebarItems : [],
       inactiveSettingsItems: Array.isArray(inactiveSettingsItems) ? inactiveSettingsItems : [],
+      coderHiddenItems: Array.isArray(coderHiddenItems) ? coderHiddenItems : [],
+      deletedSectionIds: Array.isArray(deletedSectionIds) ? deletedSectionIds : [],
       hierarchy: Array.isArray(hierarchy) ? hierarchy : null,
     };
 

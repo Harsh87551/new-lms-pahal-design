@@ -274,6 +274,9 @@ const AppRoutes = () => {
       <Route path="/page-structure-lms" element={<MasterAdminRoute><PageStructurePage /></MasterAdminRoute>} />
       <Route path="/page_structure" element={<MasterAdminRoute><PageStructurePage /></MasterAdminRoute>} />
       <Route path="/page-structure" element={<MasterAdminRoute><PageStructurePage /></MasterAdminRoute>} />
+      <Route path="/coder-page-structure" element={<MasterAdminRoute><PageStructurePage coderMode={true} /></MasterAdminRoute>} />
+      <Route path="/coder-lms-page-structure" element={<MasterAdminRoute><PageStructurePage coderMode={true} /></MasterAdminRoute>} />
+      <Route path="/dev-page-structure" element={<MasterAdminRoute><PageStructurePage coderMode={true} /></MasterAdminRoute>} />
       <Route path="/icon-menu" element={<MasterAdminRoute><IconMenuPage /></MasterAdminRoute>} />
       <Route path="/icon_menu" element={<MasterAdminRoute><IconMenuPage /></MasterAdminRoute>} />
       <Route path="/menu-icon" element={<MasterAdminRoute><IconMenuPage /></MasterAdminRoute>} />

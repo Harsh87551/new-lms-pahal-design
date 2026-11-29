@@ -282,8 +282,8 @@ const ContactUsPage = () => {
     const [ownersList, setOwnersList] = useState([]);
     const [popupInfo, setPopupInfo] = useState(null);
     // Filter Bar state
-    const [startDate, setStartDate] = useState("11-11-2026");
-    const [endDate, setEndDate] = useState(getTodayString());
+    const [startDate, setStartDate] = useState("01-01-2025");
+    const [endDate, setEndDate] = useState(getTodayFormatted());
     // Filter Dropdown selections (multi-select arrays)
     const [selectedLeadStatuses, setSelectedLeadStatuses] = useState([]);
     const [selectedAssignIds, setSelectedAssignIds] = useState([]);
@@ -406,7 +406,6 @@ const ContactUsPage = () => {
                 owner: selectedAssignIds.length > 0 ? selectedAssignIds.join(",") : undefined,
                 source: selectedSources.length > 0 ? selectedSources.join(",") : undefined,
                 campaign: selectedCampaigns.length > 0 ? selectedCampaigns.join(",") : undefined,
-                queryFor: selectedCampaigns.length > 0 ? selectedCampaigns.join(",") : undefined,
             });
             if (res.data?.success) {
                 setLeads(res.data.leads || []);
@@ -751,97 +750,106 @@ const ContactUsPage = () => {
           </div>
         </form>
 
-        {/* Sub Toolbar: All Records, + Add, IMPORT */}
-        <div className="cu-sub-toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div className="cu-sub-left" style={{ display: 'flex', alignItems: 'center', minHeight: '30px' }}>
-            {selectedIds.length > 0 ? (<div style={{ display: "flex", gap: "10px" }}>
-                <button type="button" onClick={async () => {
-                const confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} lead(s)?`, {
-                    title: "Confirm Delete",
-                    confirmButtonText: "Yes, Delete",
-                    isDanger: true,
-                });
-                if (confirmed) {
-                    try {
-                        await crmAPI.bulkLeads(selectedIds, "Delete");
-                        showSuccess(`Deleted ${selectedIds.length} lead(s) successfully.`);
-                        setSelectedIds([]);
-                        fetchLeads();
-                    }
-                    catch (err) {
-                        showError(err.response?.data?.message || "Failed to delete leads.");
-                    }
-                }
-            }} style={{ background: "#FF0000", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FFFFFF", fontWeight: 500, borderRadius: "2px", fontSize: "12px" }}>
-                  Delete
-                </button>
-                <button type="button" onClick={async () => {
-                const confirmed = await showConfirm(`Are you sure you want to mark ${selectedIds.length} lead(s) as Active?`, {
-                    title: "Confirm Activation",
-                    confirmButtonText: "Yes, Mark Active",
-                    isDanger: false,
-                });
-                if (confirmed) {
-                    try {
-                        await crmAPI.bulkLeads(selectedIds, "Active");
-                        showSuccess(`Marked ${selectedIds.length} lead(s) as Active.`);
-                        setSelectedIds([]);
-                        fetchLeads();
-                    }
-                    catch (err) {
-                        showError(err.response?.data?.message || "Failed to update status.");
-                    }
-                }
-            }} style={{ background: "#FFF", border: "1px solid #009966", cursor: "pointer", padding: "4px 12px", color: "#009966", borderRadius: "2px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#009966", display: "inline-block" }}></span> Active
-                </button>
-                <button type="button" onClick={async () => {
-                const confirmed = await showConfirm(`Are you sure you want to mark ${selectedIds.length} lead(s) as Inactive?`, {
-                    title: "Confirm Deactivation",
-                    confirmButtonText: "Yes, Mark Inactive",
-                    isDanger: true,
-                });
-                if (confirmed) {
-                    try {
-                        await crmAPI.bulkLeads(selectedIds, "Inactive");
-                        showSuccess(`Marked ${selectedIds.length} lead(s) as Inactive.`);
-                        setSelectedIds([]);
-                        fetchLeads();
-                    }
-                    catch (err) {
-                        showError(err.response?.data?.message || "Failed to update status.");
-                    }
-                }
-            }} style={{ background: "#FFF", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FF0000", borderRadius: "2px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#FF0000", display: "inline-block" }}></span> Inactive
-                </button>
-              </div>) : (<div>
-                <button type="button" className="btn-cu-add" onClick={openAddDrawer} title="Add New Lead">
-                  <Plus size={14}/> Add
-                </button>
-                <button type="button" className="btn-cu-import" onClick={() => setShowImportModal(true)} title="Import Data" style={{ marginLeft: "10px" }}>
-                  <Upload size={14}/> IMPORT
-                </button>
-              </div>)}
+        {/* Sub Toolbar: Left All Records, Center Pagination, Right + Add & IMPORT */}
+        <div className="toolbar-row-exact" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "nowrap", gap: "10px", marginBottom: "10px" }}>
+          <div className="toolbar-left-exact" style={{ display: "flex", alignItems: "center", minHeight: "32px", flexShrink: 0 }}>
+            <div>
+              <span className="all-records-text" style={{ fontWeight: 700, fontSize: "13px" }}>All Records :</span>{" "}
+              <span className="all-records-count" style={{ fontWeight: 600, fontSize: "13px" }}>{total}</span>
+            </div>
           </div>
 
-          <div className="cu-sub-right" style={{ display: "flex", alignItems: "center", gap: "15px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <span className="cu-records-count" style={{ fontWeight: 600 }}>All Records : {total}</span>
-            </div>
-            
-            {/* Render Pagination */}
+          <div className="toolbar-center-exact" style={{ overflowX: "auto" }}>
             {renderPaginationButtons()}
+          </div>
+
+          <div className="toolbar-right-exact" style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
+            <button type="button" className="btn-add-exact" onClick={openAddDrawer} title="Add New Lead">
+              <Plus size={14}/> Add
+            </button>
+            <button type="button" className="btn-import-exact" onClick={() => setShowImportModal(true)} title="Import Data">
+              <Upload size={14}/> IMPORT
+            </button>
           </div>
         </div>
 
-        {/* Counselor Assign Row */}
-        <div style={{ padding: "4px 0 10px 0", fontSize: "12px", display: "flex", alignItems: "center", gap: "10px" }}>
-          <span>Assigned Counselor : </span>
-          <Select classNamePrefix="lead-assign-select" options={quickOwnerOptions} value={quickOwnerOptions.find((opt) => opt.value === String(selectedCounselor)) || quickOwnerOptions[0]} onChange={(opt) => setSelectedCounselor(opt ? opt.value : "")} isSearchable placeholder="Select" styles={quickAssignSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
-          <button type="button" className="btn-cu-assign" onClick={handleAssignCounselor} style={{ height: "28px", cursor: "pointer", padding: "0 12px", borderRadius: "3px", border: "1px solid #ccc", background: "#f5f5f5", color: "#333" }}>
-            Assigned
-          </button>
+        {/* Counselor Assign Row (Left) & Bulk Action Buttons (Right) */}
+        <div style={{ padding: "4px 0 10px 0", fontSize: "12px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <span>Assigned Counselor : </span>
+            <Select classNamePrefix="lead-assign-select" options={quickOwnerOptions} value={quickOwnerOptions.find((opt) => opt.value === String(selectedCounselor)) || quickOwnerOptions[0]} onChange={(opt) => setSelectedCounselor(opt ? opt.value : "")} isSearchable placeholder="Select" styles={quickAssignSelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
+            <button type="button" className="btn-cu-assign" onClick={handleAssignCounselor} style={{ height: "28px", cursor: "pointer", padding: "0 12px", borderRadius: "3px", border: "1px solid #ccc", background: "#f5f5f5", color: "#333" }}>
+              Assigned
+            </button>
+          </div>
+
+          {selectedIds.length > 0 && (
+            <div style={{ display: "flex", gap: "8px", alignItems: "center", marginLeft: "auto" }}>
+              <span style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>
+                {selectedIds.length} Selected:
+              </span>
+              <button type="button" onClick={async () => {
+                const confirmed = await showConfirm(`Are you sure you want to delete ${selectedIds.length} lead(s)?`, {
+                  title: "Confirm Delete",
+                  confirmButtonText: "Yes, Delete",
+                  isDanger: true,
+                });
+                if (confirmed) {
+                  try {
+                    await crmAPI.bulkLeads(selectedIds, "Delete");
+                    showSuccess(`Deleted ${selectedIds.length} lead(s) successfully.`);
+                    setSelectedIds([]);
+                    fetchLeads();
+                  }
+                  catch (err) {
+                    showError(err.response?.data?.message || "Failed to delete leads.");
+                  }
+                }
+              }} style={{ background: "#FF0000", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FFFFFF", fontWeight: 500, borderRadius: "3px", fontSize: "12px" }}>
+                Delete
+              </button>
+              <button type="button" onClick={async () => {
+                const confirmed = await showConfirm(`Are you sure you want to mark ${selectedIds.length} lead(s) as Active?`, {
+                  title: "Confirm Activation",
+                  confirmButtonText: "Yes, Mark Active",
+                  isDanger: false,
+                });
+                if (confirmed) {
+                  try {
+                    await crmAPI.bulkLeads(selectedIds, "Active");
+                    showSuccess(`Marked ${selectedIds.length} lead(s) as Active.`);
+                    setSelectedIds([]);
+                    fetchLeads();
+                  }
+                  catch (err) {
+                    showError(err.response?.data?.message || "Failed to update status.");
+                  }
+                }
+              }} style={{ background: "#FFF", border: "1px solid #009966", cursor: "pointer", padding: "4px 12px", color: "#009966", borderRadius: "3px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+                <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#009966", display: "inline-block" }}></span> Active
+              </button>
+              <button type="button" onClick={async () => {
+                const confirmed = await showConfirm(`Are you sure you want to mark ${selectedIds.length} lead(s) as Inactive?`, {
+                  title: "Confirm Deactivation",
+                  confirmButtonText: "Yes, Mark Inactive",
+                  isDanger: true,
+                });
+                if (confirmed) {
+                  try {
+                    await crmAPI.bulkLeads(selectedIds, "Inactive");
+                    showSuccess(`Marked ${selectedIds.length} lead(s) as Inactive.`);
+                    setSelectedIds([]);
+                    fetchLeads();
+                  }
+                  catch (err) {
+                    showError(err.response?.data?.message || "Failed to update status.");
+                  }
+                }
+              }} style={{ background: "#FFF", border: "1px solid #FF0000", cursor: "pointer", padding: "4px 12px", color: "#FF0000", borderRadius: "3px", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+                <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#FF0000", display: "inline-block" }}></span> Inactive
+              </button>
+            </div>
+          )}
         </div>
 
         {/* LMS-Style Status Legend Bar */}

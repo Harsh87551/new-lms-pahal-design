@@ -25,6 +25,9 @@ import {
   Power,
   Plus,
   Trash2,
+  Eye,
+  EyeOff,
+  Code2,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { lmsAPI } from "../services/api";
@@ -54,7 +57,7 @@ const formatSort = (sortVal) => {
   return String(sortVal);
 };
 
-export default function PageStructurePage() {
+export default function PageStructurePage({ coderMode = false }) {
   // Hierarchical Navigation Structure State (restored immediately from localStorage if available)
   const [hierarchy, setHierarchy] = useState(() => {
     try {
@@ -62,7 +65,7 @@ export default function PageStructurePage() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed.hierarchy) && parsed.hierarchy.length > 0) {
-          return hydrateHierarchy(parsed.hierarchy);
+          return hydrateHierarchy(parsed.hierarchy, parsed.deletedSectionIds);
         }
       }
       const savedH = localStorage.getItem("console_nav_hierarchy");
@@ -122,7 +125,29 @@ export default function PageStructurePage() {
         }
       }
     } catch {}
-    return DEFAULT_INACTIVE_SIDEBAR_ITEMS;
+    return [];
+  });
+
+  const [coderHiddenItems, setCoderHiddenItems] = useState(() => {
+    try {
+      const saved = localStorage.getItem("console_nav_order");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.coderHiddenItems)) return parsed.coderHiddenItems;
+      }
+    } catch {}
+    return [];
+  });
+
+  const [deletedSectionIds, setDeletedSectionIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem("console_nav_order");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.deletedSectionIds)) return parsed.deletedSectionIds;
+      }
+    } catch {}
+    return [];
   });
 
   const [initialState, setInitialState] = useState(() => {
@@ -131,7 +156,7 @@ export default function PageStructurePage() {
       if (saved) {
         const parsed = JSON.parse(saved);
         const h = Array.isArray(parsed.hierarchy) && parsed.hierarchy.length > 0
-          ? hydrateHierarchy(parsed.hierarchy)
+          ? hydrateHierarchy(parsed.hierarchy, parsed.deletedSectionIds)
           : DEFAULT_LMS_HIERARCHY;
         const sideInactive = Array.isArray(parsed.inactiveSidebarItems)
           ? parsed.inactiveSidebarItems
@@ -151,6 +176,8 @@ export default function PageStructurePage() {
           settingsOrder: Array.isArray(parsed.settingsOrder) ? parsed.settingsOrder : DEFAULT_SETTINGS_ORDER,
           inactiveSidebarItems: sideInactive,
           inactiveSettingsItems: setInactive,
+          coderHiddenItems: Array.isArray(parsed.coderHiddenItems) ? parsed.coderHiddenItems : [],
+          deletedSectionIds: Array.isArray(parsed.deletedSectionIds) ? parsed.deletedSectionIds : [],
         };
       }
     } catch {}
@@ -159,6 +186,8 @@ export default function PageStructurePage() {
       settingsOrder: DEFAULT_SETTINGS_ORDER,
       inactiveSidebarItems: DEFAULT_INACTIVE_SIDEBAR_ITEMS,
       inactiveSettingsItems: [],
+      coderHiddenItems: [],
+      deletedSectionIds: [],
     };
   });
 
@@ -245,15 +274,62 @@ export default function PageStructurePage() {
       JSON.stringify([...inactiveSidebarItems].sort()) !==
         JSON.stringify([...(initialState.inactiveSidebarItems || [])].sort()) ||
       JSON.stringify([...inactiveSettingsItems].sort()) !==
-        JSON.stringify([...(initialState.inactiveSettingsItems || [])].sort())
+        JSON.stringify([...(initialState.inactiveSettingsItems || [])].sort()) ||
+      JSON.stringify([...coderHiddenItems].sort()) !==
+        JSON.stringify([...(initialState.coderHiddenItems || [])].sort()) ||
+      JSON.stringify([...deletedSectionIds].sort()) !==
+        JSON.stringify([...(initialState.deletedSectionIds || [])].sort())
     );
   }, [
     hierarchy,
     settingsOrder,
     inactiveSidebarItems,
     inactiveSettingsItems,
+    coderHiddenItems,
+    deletedSectionIds,
     initialState,
   ]);
+
+  const toggleCoderVisibility = (key) => {
+    if (!key) return;
+    setCoderHiddenItems((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  // Filtered hierarchy & settings for Web Admin view (Coder Mode sees everything)
+  const displayHierarchy = useMemo(() => {
+    const hiddenSet = new Set(coderHiddenItems);
+    return hierarchy
+      .map((sec, secIdx) => {
+        if (!coderMode && hiddenSet.has(sec.id)) return null;
+        const menus = (sec.mainMenus || [])
+          .map((menu, mIdx) => {
+            if (!coderMode && (hiddenSet.has(menu.id) || (menu.url && menu.url !== "#" && hiddenSet.has(menu.url)))) {
+              return null;
+            }
+            const subs = (menu.submenus || [])
+              .map((sub, sIdx) => {
+                if (!coderMode && (hiddenSet.has(sub.id) || (sub.url && hiddenSet.has(sub.url)))) {
+                  return null;
+                }
+                return { ...sub, _origIdx: sIdx };
+              })
+              .filter(Boolean);
+            return { ...menu, _origIdx: mIdx, submenus: subs };
+          })
+          .filter(Boolean);
+        return { ...sec, _origIdx: secIdx, mainMenus: menus };
+      })
+      .filter(Boolean);
+  }, [hierarchy, coderHiddenItems, coderMode]);
+
+  const displaySettingsOrder = useMemo(() => {
+    const hiddenSet = new Set(coderHiddenItems);
+    return settingsOrder
+      .map((path, idx) => ({ path, _origIdx: idx }))
+      .filter((entry) => coderMode || !hiddenSet.has(entry.path));
+  }, [settingsOrder, coderHiddenItems, coderMode]);
 
   // Count total pages across sections
   const totalSidebarPagesCount = useMemo(() => {
@@ -285,13 +361,14 @@ export default function PageStructurePage() {
           ),
         ];
 
-        const safeSidebarInactive = Array.isArray(orderData.inactiveSidebarItems)
+        const rawSidebarInactive = Array.isArray(orderData.inactiveSidebarItems)
           ? orderData.inactiveSidebarItems
           : (Array.isArray(orderData.inactiveItems)
               ? orderData.inactiveItems.filter(
                   (p) => typeof p === "string" && !p.startsWith("settings:")
                 )
               : []);
+        const safeSidebarInactive = rawSidebarInactive.filter((p) => p !== "section:crm");
 
         const safeSettingsInactive = Array.isArray(orderData.inactiveSettingsItems)
           ? orderData.inactiveSettingsItems
@@ -301,17 +378,24 @@ export default function PageStructurePage() {
                   .map((p) => p.replace("settings:", ""))
               : []);
 
+        const remoteDeletedSections = Array.isArray(orderData.deletedSectionIds)
+          ? orderData.deletedSectionIds
+          : [];
+        const remoteCoderHidden = Array.isArray(orderData.coderHiddenItems)
+          ? orderData.coderHiddenItems
+          : [];
+
         // Check if custom hierarchy exists in backend orderData
         let activeHierarchy = null;
         if (Array.isArray(orderData.hierarchy) && orderData.hierarchy.length > 0) {
-          activeHierarchy = hydrateHierarchy(orderData.hierarchy);
+          activeHierarchy = hydrateHierarchy(orderData.hierarchy, remoteDeletedSections);
         } else {
           try {
             const cached = localStorage.getItem("console_nav_order");
             if (cached) {
               const p = JSON.parse(cached);
               if (Array.isArray(p.hierarchy) && p.hierarchy.length > 0) {
-                activeHierarchy = hydrateHierarchy(p.hierarchy);
+                activeHierarchy = hydrateHierarchy(p.hierarchy, remoteDeletedSections);
               }
             }
           } catch {}
@@ -323,12 +407,16 @@ export default function PageStructurePage() {
         setSettingsOrder(safeSettings);
         setInactiveSidebarItems(safeSidebarInactive);
         setInactiveSettingsItems(safeSettingsInactive);
+        setCoderHiddenItems(remoteCoderHidden);
+        setDeletedSectionIds(remoteDeletedSections);
         setHierarchy(activeHierarchy);
         setInitialState({
           hierarchy: activeHierarchy,
           settingsOrder: safeSettings,
           inactiveSidebarItems: safeSidebarInactive,
           inactiveSettingsItems: safeSettingsInactive,
+          coderHiddenItems: remoteCoderHidden,
+          deletedSectionIds: remoteDeletedSections,
         });
 
         try {
@@ -692,7 +780,9 @@ export default function PageStructurePage() {
     targetHierarchy = hierarchy,
     targetSettingsOrder = settingsOrder,
     targetSidebarInactive = inactiveSidebarItems,
-    targetSettingsInactive = inactiveSettingsItems
+    targetSettingsInactive = inactiveSettingsItems,
+    targetCoderHidden = coderHiddenItems,
+    targetDeletedSections = deletedSectionIds
   ) => {
     const flatSidebar = flattenHierarchy(targetHierarchy);
     const serializedHierarchy = serializeHierarchy(targetHierarchy);
@@ -708,6 +798,8 @@ export default function PageStructurePage() {
       inactiveSidebarItems: targetSidebarInactive,
       inactiveSettingsItems: targetSettingsInactive,
       inactiveItems: combinedLegacyInactive,
+      coderHiddenItems: targetCoderHidden,
+      deletedSectionIds: targetDeletedSections,
       hierarchy: serializedHierarchy,
     };
 
@@ -745,6 +837,8 @@ export default function PageStructurePage() {
       settingsOrder: targetSettingsOrder,
       inactiveSidebarItems: targetSidebarInactive,
       inactiveSettingsItems: targetSettingsInactive,
+      coderHiddenItems: targetCoderHidden,
+      deletedSectionIds: targetDeletedSections,
     });
 
     return orderData;
@@ -1108,7 +1202,9 @@ export default function PageStructurePage() {
   const handleDeleteHierarchyItem = async (type, item, secIdx, menuIdx = null, subIdx = null) => {
     const itemName = item?.name || item?.title || "item";
     const confirmed = await showConfirm(
-      `Are you sure you want to remove ${type} "${itemName}" from the navigation tree?`,
+      coderMode
+        ? `Are you sure you want to permanently remove ${type} "${itemName}" from the master navigation tree?`
+        : `Are you sure you want to remove ${type} "${itemName}" from your page structure?`,
       {
         title: `Delete ${type.charAt(0).toUpperCase() + type.slice(1)}?`,
         confirmButtonText: "Yes, Delete",
@@ -1117,7 +1213,25 @@ export default function PageStructurePage() {
     );
     if (!confirmed) return;
 
+    // Web Admin delete only hides the item from Web Admin view & sidebar; Coder Page Structure keeps everything intact
+    if (!coderMode) {
+      const targetKey = item?.id || item?.url || item?.path;
+      if (targetKey) {
+        setCoderHiddenItems((prev) => (prev.includes(targetKey) ? prev : [...prev, targetKey]));
+        if (type === "setting") {
+          setInactiveSettingsItems((prev) => (prev.includes(targetKey) ? prev : [...prev, targetKey]));
+        } else {
+          setInactiveSidebarItems((prev) => (prev.includes(targetKey) ? prev : [...prev, targetKey]));
+        }
+      }
+      showToast(`${type.charAt(0).toUpperCase() + type.slice(1)} "${itemName}" removed from Web Admin view.`);
+      return;
+    }
+
     if (type === "section") {
+      if (item?.id) {
+        setDeletedSectionIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+      }
       setHierarchy((prev) => {
         const next = [...prev];
         next.splice(secIdx, 1);
@@ -1168,20 +1282,17 @@ export default function PageStructurePage() {
     );
 
     if (confirmed) {
-      setHierarchy(DEFAULT_LMS_HIERARCHY);
-      setSettingsOrder([...DEFAULT_SETTINGS_ORDER]);
-      setInactiveSidebarItems([...DEFAULT_INACTIVE_SIDEBAR_ITEMS]);
+      const defHierarchy = DEFAULT_LMS_HIERARCHY;
+      const defSettings = [...DEFAULT_SETTINGS_ORDER];
+      const defInactiveSidebar = [...DEFAULT_INACTIVE_SIDEBAR_ITEMS];
+      setHierarchy(defHierarchy);
+      setSettingsOrder(defSettings);
+      setInactiveSidebarItems(defInactiveSidebar);
       setInactiveSettingsItems([]);
-      try {
-        localStorage.removeItem("console_nav_order");
-        localStorage.removeItem("console_nav_hierarchy");
-        localStorage.removeItem("console_nav_sidebar_order");
-        localStorage.removeItem("console_nav_settings_order");
-        localStorage.removeItem("console_nav_inactive_items");
-        localStorage.removeItem("console_nav_inactive_sidebar_items");
-        localStorage.removeItem("console_nav_inactive_settings_items");
-      } catch {}
-      showToast("Navigation hierarchy reset to factory defaults", "info");
+      setCoderHiddenItems([]);
+      setDeletedSectionIds([]);
+      await persistNavigationState(defHierarchy, defSettings, defInactiveSidebar, [], [], []);
+      showSuccess("Navigation hierarchy restored to factory defaults!");
     }
   };
 
@@ -1191,6 +1302,8 @@ export default function PageStructurePage() {
     setSettingsOrder(initialState.settingsOrder);
     setInactiveSidebarItems(initialState.inactiveSidebarItems || []);
     setInactiveSettingsItems(initialState.inactiveSettingsItems || []);
+    setCoderHiddenItems(initialState.coderHiddenItems || []);
+    setDeletedSectionIds(initialState.deletedSectionIds || []);
     showToast("Unsaved changes discarded", "info");
   };
 
@@ -1599,23 +1712,53 @@ export default function PageStructurePage() {
                 <div className="console-col-header">
                   <div className="console-col-title-box">
                     <div className="console-col-icon-box sidebar-theme">
-                      <LayoutDashboard size={18} />
+                      {coderMode ? <Code2 size={18} /> : <LayoutDashboard size={18} />}
                     </div>
                     <div>
-                      <h2 className="console-col-title">Sidebar Hierarchy Order</h2>
+                      <h2 className="console-col-title">
+                        {coderMode ? "Coder Page Structure Console" : "Sidebar Hierarchy Order"}
+                      </h2>
                       <p className="console-col-subtitle">
-                        Sections &gt; Main Menus &gt; Submenus ({totalSidebarPagesCount} pages total)
+                        {coderMode
+                          ? `Full tree (${totalSidebarPagesCount} pages) • ${coderHiddenItems.length} hidden from Web Admin`
+                          : `Sections > Main Menus > Submenus (${totalSidebarPagesCount} pages total)`}
                       </p>
                     </div>
                   </div>
-                  <span className="console-col-tag sidebar-tag">Sidebar Tree</span>
+                  <span className="console-col-tag sidebar-tag">
+                    {coderMode ? "Coder Control" : "Sidebar Tree"}
+                  </span>
                 </div>
 
+                {coderMode && (
+                  <div
+                    style={{
+                      margin: "0 16px 12px",
+                      padding: "10px 14px",
+                      borderRadius: "8px",
+                      background: "linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%)",
+                      border: "1px solid #c7d2fe",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "10px",
+                      fontSize: "12px",
+                      color: "#312e81",
+                    }}
+                  >
+                    <span>
+                      <strong>Coder Mode:</strong> Use <Eye size={12} style={{ display: "inline", verticalAlign: "middle" }} /> to control what Web Admin sees on <code>/page-structure-lms</code>, or <Trash2 size={12} style={{ display: "inline", verticalAlign: "middle" }} /> to delete items. Click <strong>Save</strong> to apply.
+                    </span>
+                  </div>
+                )}
+
                 <div className="console-col-list">
-                  {hierarchy.map((section, secIdx) => {
-                    const isSecFirst = secIdx === 0;
-                    const isSecLast = secIdx === hierarchy.length - 1;
+                  {displayHierarchy.map((section, dispSecIdx) => {
+                    const secIdx = section._origIdx ?? dispSecIdx;
+                    const isSecFirst = dispSecIdx === 0;
+                    const isSecLast = dispSecIdx === displayHierarchy.length - 1;
                     const isSecInactive = inactiveSidebarItems.includes(section.id);
+                    const isSecCoderHidden = coderHiddenItems.includes(section.id);
                     const SectionIcon = section.icon || Layers;
                     const isSecDragging = dragItem?.type === "section" && dragItem.secIdx === secIdx;
                     const isSecDropTarget = dropTarget?.type === "section" && dropTarget.secIdx === secIdx;
@@ -1735,6 +1878,32 @@ export default function PageStructurePage() {
                               >
                                 <Power size={13} />
                               </button>
+                              {coderMode && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className={`cv-action-btn ${
+                                      isSecCoderHidden ? "cv-action-power-inactive" : "cv-action-power-active"
+                                    }`}
+                                    onClick={() => toggleCoderVisibility(section.id)}
+                                    title={
+                                      isSecCoderHidden
+                                        ? "Hidden from Web Admin. Click to show in Web Admin Page Structure."
+                                        : "Visible to Web Admin. Click to hide from Web Admin Page Structure."
+                                    }
+                                  >
+                                    {isSecCoderHidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cv-action-btn cv-action-delete"
+                                    onClick={() => handleDeleteHierarchyItem("section", section, secIdx)}
+                                    title="Delete Section"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </>
+                              )}
 
                               <div className="console-move-btns">
                                 <button
@@ -1762,11 +1931,13 @@ export default function PageStructurePage() {
 
                         {/* 2. MAIN MENUS UNDER THIS SECTION */}
                         <div style={{ display: "flex", flexDirection: "column", gap: "5px", paddingLeft: section.isStandalone ? "0" : "4px" }}>
-                          {(section.mainMenus || []).map((menu, mIdx) => {
+                          {(section.mainMenus || []).map((menu, dispMIdx) => {
+                            const mIdx = menu._origIdx ?? dispMIdx;
                             const MenuIcon = menu.icon || FolderOpen;
-                            const isMenuFirst = mIdx === 0;
-                            const isMenuLast = mIdx === section.mainMenus.length - 1;
+                            const isMenuFirst = dispMIdx === 0;
+                            const isMenuLast = dispMIdx === section.mainMenus.length - 1;
                             const isMenuInactive = inactiveSidebarItems.includes(menu.id) || isSecInactive;
+                            const isMenuCoderHidden = coderHiddenItems.includes(menu.id) || (menu.url && menu.url !== "#" && coderHiddenItems.includes(menu.url));
                             const isExpanded = expandedMenus[menu.id] ?? true;
                             const hasSubmenus = menu.submenus && menu.submenus.length > 0;
                             const isMenuDragging = dragItem?.type === "menu" && dragItem.secIdx === secIdx && dragItem.menuIdx === mIdx;
@@ -1900,6 +2071,30 @@ export default function PageStructurePage() {
                                     >
                                       <Power size={13} />
                                     </button>
+                                    {coderMode && (
+                                      <button
+                                        type="button"
+                                        className={`cv-action-btn ${
+                                          isMenuCoderHidden ? "cv-action-power-inactive" : "cv-action-power-active"
+                                        }`}
+                                        onClick={() => toggleCoderVisibility(menu.id || menu.url)}
+                                        title={
+                                          isMenuCoderHidden
+                                            ? "Hidden from Web Admin. Click to show in Web Admin Page Structure."
+                                            : "Visible to Web Admin. Click to hide from Web Admin Page Structure."
+                                        }
+                                      >
+                                        {isMenuCoderHidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="cv-action-btn cv-action-delete"
+                                      onClick={() => handleDeleteHierarchyItem("menu", menu, secIdx, mIdx)}
+                                      title="Delete Main Menu"
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
 
                                     <div className="console-move-btns">
                                       <button
@@ -1927,14 +2122,18 @@ export default function PageStructurePage() {
                                 {/* 3. SUBMENUS UNDER THIS MAIN MENU (NESTED HIERARCHY) */}
                                 {hasSubmenus && isExpanded && (
                                   <div className="console-submenu-container">
-                                    {menu.submenus.map((sub, sIdx) => {
+                                    {menu.submenus.map((sub, dispSIdx) => {
+                                      const sIdx = sub._origIdx ?? dispSIdx;
                                       const SubIcon = sub.icon || FolderOpen;
-                                      const isSubFirst = sIdx === 0;
-                                      const isSubLast = sIdx === menu.submenus.length - 1;
+                                      const isSubFirst = dispSIdx === 0;
+                                      const isSubLast = dispSIdx === menu.submenus.length - 1;
                                       const isSubInactive =
                                         inactiveSidebarItems.includes(sub.url) ||
                                         inactiveSidebarItems.includes(sub.id) ||
                                         isMenuInactive;
+                                      const isSubCoderHidden =
+                                        coderHiddenItems.includes(sub.id) ||
+                                        (sub.url && coderHiddenItems.includes(sub.url));
                                       const isSubDragging =
                                         dragItem?.type === "submenu" &&
                                         dragItem.secIdx === secIdx &&
@@ -2056,6 +2255,30 @@ export default function PageStructurePage() {
                                             >
                                               <Power size={11} />
                                             </button>
+                                            {coderMode && (
+                                              <button
+                                                type="button"
+                                                className={`cv-action-btn ${
+                                                  isSubCoderHidden ? "cv-action-power-inactive" : "cv-action-power-active"
+                                                }`}
+                                                onClick={() => toggleCoderVisibility(sub.id || sub.url)}
+                                                title={
+                                                  isSubCoderHidden
+                                                    ? "Hidden from Web Admin. Click to show in Web Admin Page Structure."
+                                                    : "Visible to Web Admin. Click to hide from Web Admin Page Structure."
+                                                }
+                                              >
+                                                {isSubCoderHidden ? <EyeOff size={11} /> : <Eye size={11} />}
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              className="cv-action-btn cv-action-delete"
+                                              onClick={() => handleDeleteHierarchyItem("submenu", sub, secIdx, mIdx, sIdx)}
+                                              title="Delete Page / Submenu"
+                                            >
+                                              <Trash2 size={11} />
+                                            </button>
 
                                             <div className="console-move-btns">
                                               <button
@@ -2118,7 +2341,7 @@ export default function PageStructurePage() {
                 </div>
 
                 <div className="console-col-list">
-                  {settingsOrder.map((path, index) => {
+                  {displaySettingsOrder.map(({ path, _origIdx: index }, dispIdx) => {
                     const meta = SETTINGS_ITEMS_META[path] || {
                       path,
                       title: path,
@@ -2126,8 +2349,9 @@ export default function PageStructurePage() {
                       description: path,
                     };
                     const Icon = meta.icon;
-                    const isFirst = index === 0;
-                    const isLast = index === settingsOrder.length - 1;
+                    const isFirst = dispIdx === 0;
+                    const isLast = dispIdx === displaySettingsOrder.length - 1;
+                    const isSettingCoderHidden = coderHiddenItems.includes(path);
                     const isDragging = dragItem?.type === "settings" && dragItem.index === index;
                     const isDropTarget = dropTarget?.type === "settings" && dropTarget.index === index;
                     const isInactive = inactiveSettingsItems.includes(path);
@@ -2242,6 +2466,32 @@ export default function PageStructurePage() {
                           >
                             <Power size={13} />
                           </button>
+                          {coderMode && (
+                            <>
+                              <button
+                                type="button"
+                                className={`cv-action-btn ${
+                                  isSettingCoderHidden ? "cv-action-power-inactive" : "cv-action-power-active"
+                                }`}
+                                onClick={() => toggleCoderVisibility(path)}
+                                title={
+                                  isSettingCoderHidden
+                                    ? "Hidden from Web Admin. Click to show in Web Admin Page Structure."
+                                    : "Visible to Web Admin. Click to hide from Web Admin Page Structure."
+                                }
+                              >
+                                {isSettingCoderHidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                              </button>
+                              <button
+                                type="button"
+                                className="cv-action-btn cv-action-delete"
+                                onClick={() => handleDeleteHierarchyItem("setting", meta, index)}
+                                title="Delete Setting Item"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </>
+                          )}
 
                           {/* Reorder Buttons */}
                           <div className="console-move-btns">
