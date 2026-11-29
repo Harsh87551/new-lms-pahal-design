@@ -96,7 +96,7 @@ export const dashboardAPI = {
 // =========================================================================
 // WHITEBOARDZONE API CONFIGURATION & CLIENT INTEGRATION
 // =========================================================================
-const WB_API_KEY = "036cfdf0da2d83f117b61ff0de255b5e085c499ae71f51ef";
+const WB_API_KEY = "58c70ca5a4a512aa4db28a27df9361b40711aef10717c452";
 const WB_BASE_URL = "https://api.whiteboardzone.com/api/v1";
 
 const wbFetchDirect = async (endpoint, options = {}) => {
@@ -175,71 +175,71 @@ const mapWbClassToHub = (c) => {
 };
 
 export const crmAPI = {
-    // Students
-    getStudents: (params) => api.get("/students", { params }),
-    getStudentReport: (id) => api.get(`/students/${id}/report`),
-    createStudent: (data) => api.post("/students", data),
-    importStudents: async (students) => {
-      try {
-        return await api.post("/students/import", { students });
-      } catch (err) {
-        // Fallback for live production servers where /students/import endpoint is not yet deployed (404)
-        if (err.response?.status === 404 && Array.isArray(students) && students.length > 0) {
-          let insertedCount = 0;
-          let failedCount = 0;
-          let duplicateCount = 0;
-          const errors = [];
-          for (const s of students) {
-            try {
-              const { _raw, _isValid, _isDuplicate, _error, ...payload } = s;
-              const res = await api.post("/students", payload);
-              if (res?.data?.success) {
-                insertedCount++;
-              } else {
-                failedCount++;
-                if (res?.data?.message) errors.push(res.data.message);
-              }
-            } catch (createErr) {
-              const msg = (createErr.response?.data?.message || createErr.message || "").toLowerCase();
-              if (msg.includes("duplicate") || msg.includes("already exist")) {
-                duplicateCount++;
-              } else {
-                failedCount++;
-                errors.push(createErr.response?.data?.message || createErr.message);
-              }
+  // Students
+  getStudents: (params) => api.get("/students", { params }),
+  getStudentReport: (id) => api.get(`/students/${id}/report`),
+  createStudent: (data) => api.post("/students", data),
+  importStudents: async (students) => {
+    try {
+      return await api.post("/students/import", { students });
+    } catch (err) {
+      // Fallback for live production servers where /students/import endpoint is not yet deployed (404)
+      if (err.response?.status === 404 && Array.isArray(students) && students.length > 0) {
+        let insertedCount = 0;
+        let failedCount = 0;
+        let duplicateCount = 0;
+        const errors = [];
+        for (const s of students) {
+          try {
+            const { _raw, _isValid, _isDuplicate, _error, ...payload } = s;
+            const res = await api.post("/students", payload);
+            if (res?.data?.success) {
+              insertedCount++;
+            } else {
+              failedCount++;
+              if (res?.data?.message) errors.push(res.data.message);
+            }
+          } catch (createErr) {
+            const msg = (createErr.response?.data?.message || createErr.message || "").toLowerCase();
+            if (msg.includes("duplicate") || msg.includes("already exist")) {
+              duplicateCount++;
+            } else {
+              failedCount++;
+              errors.push(createErr.response?.data?.message || createErr.message);
             }
           }
-          return {
-            data: {
-              success: insertedCount > 0 || (duplicateCount > 0 && failedCount === 0),
-              message: `Successfully imported ${insertedCount} student record${insertedCount === 1 ? "" : "s"}!${duplicateCount > 0 ? ` (${duplicateCount} duplicate${duplicateCount === 1 ? "" : "s"} skipped)` : ""}${failedCount > 0 ? ` (${failedCount} failed)` : ""}`,
-              inserted: insertedCount,
-              duplicates: duplicateCount,
-              failed: failedCount,
-              total: students.length,
-              errors,
-            },
-          };
         }
-        throw err;
-      }
-    },
-    updateStudent: (id, data) => api.put(`/students/${id}`, data),
-    deleteStudent: async (id) => {
-      try {
-        return await api.post(`/students/${id}/hide`);
-      } catch (err) {
-        if (err.response?.status === 404) {
-          try {
-            return await api.delete(`/students/${id}`);
-          } catch {
-            return await api.post("/students/bulk", { ids: [id], action: "Delete" });
-          }
-        }
+        return {
+          data: {
+            success: insertedCount > 0 || (duplicateCount > 0 && failedCount === 0),
+            message: `Successfully imported ${insertedCount} student record${insertedCount === 1 ? "" : "s"}!${duplicateCount > 0 ? ` (${duplicateCount} duplicate${duplicateCount === 1 ? "" : "s"} skipped)` : ""}${failedCount > 0 ? ` (${failedCount} failed)` : ""}`,
+            inserted: insertedCount,
+            duplicates: duplicateCount,
+            failed: failedCount,
+            total: students.length,
+            errors,
+          },
+        };
       }
       throw err;
-    },
-    hideStudent: async (id) => {
+    }
+  },
+  updateStudent: (id, data) => api.put(`/students/${id}`, data),
+  deleteStudent: async (id) => {
+    try {
+      return await api.post(`/students/${id}/hide`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        try {
+          return await api.delete(`/students/${id}`);
+        } catch {
+          return await api.post("/students/bulk", { ids: [id], action: "Delete" });
+        }
+      }
+    }
+    throw err;
+  },
+  hideStudent: async (id) => {
     try {
       return await api.post(`/students/${id}/hide`);
     } catch (err) {
@@ -322,7 +322,7 @@ export const crmAPI = {
     let backendClasses = [];
     let backendStats = null;
     try {
-      const res = await api.get("/live-classes", { params });
+      const res = await api.get("/live-classes", { params: { ...params, _t: Date.now() } });
       if (res.data?.success && Array.isArray(res.data.classes)) {
         backendClasses = res.data.classes;
         if (res.data.stats && Number(res.data.stats.total) > 0) {
@@ -380,111 +380,18 @@ export const crmAPI = {
   getClassAttendanceReport: (id, params) => api.get(`/live-classes/${id}/attendance-report`, { params }),
   saveClassAttendance: (id, data) => api.post(`/live-classes/${id}/attendance`, data),
   createLiveClass: async (data) => {
-    let createdRes = null;
-    try {
-      const res = await api.post("/live-classes", data);
-      if (res.data?.success) createdRes = res;
-    } catch (backendErr) {
-      console.warn("Backend createLiveClass failed, calling WhiteboardZone API directly:", backendErr.message);
+    const res = await api.post("/live-classes", data);
+    if (!res.data?.success) {
+      throw new Error(res.data?.message || "Failed to create live class.");
     }
-
-    // Always initialize classroom on WhiteboardZone as well
-    const rawStartTime = data.start_time || new Date().toISOString();
-    const [startDate, fullTime] = rawStartTime.includes("T")
-      ? rawStartTime.split("T")
-      : [rawStartTime.slice(0, 10), rawStartTime.slice(11)];
-    const startTime = (fullTime || "10:00").slice(0, 5);
-
-    const cleanBatchlist = Array.isArray(data.batch_name)
-      ? data.batch_name.join(", ")
-      : String(data.batch_name || "");
-
-    let wbRes = null;
-    try {
-      const wbPayload = {
-        name: data.title || "Live Class",
-        description: cleanBatchlist || data.crm_class_id || "Live Session",
-        startDate,
-        startTime,
-        duration: Number(data.duration_minutes) || 60,
-        status: data.status || "scheduled",
-        isRestricted: Boolean(data.is_restricted),
-        allowAudio: Boolean(data.allow_audio),
-        allowVideo: Boolean(data.allow_video),
-        allowRecording: Boolean(data.allow_recording),
-        allowPolls: false,
-        allowQuiz: false,
-        allowChats: Boolean(data.allow_chats),
-        allowScreenSharing: Boolean(data.allow_screen_sharing),
-      };
-
-      wbRes = await wbFetchDirect("/class", {
-        method: "POST",
-        body: JSON.stringify(wbPayload),
-      });
-    } catch (wbErr) {
-      console.warn("WhiteboardZone direct class creation notice:", wbErr.message);
-    }
-
-    const classData = wbRes?.data || {};
-    const tLink = (classData.teacherLink || "").replace(/^http:\/\//i, "https://");
-    const sLink = (classData.studentLink || "").replace(/^http:\/\//i, "https://");
-
-    // Also ensure it is synced to /classes (online_classes table in MySQL)
-    try {
-      await api.post("/classes", {
-        classname: data.title || "Live Class",
-        batchlist: cleanBatchlist || data.crm_class_id || "General Cohort",
-        faculty: data.crm_teacher_id || "Assigned Faculty",
-        startdate: startDate,
-        starttime: startTime,
-        classstatus: data.status === "in_progress" ? "Live" : "Upcoming",
-        classlink: sLink || createdRes?.data?.student_link || "",
-        sessionid: classData.sessionId || createdRes?.data?.session_id || "",
-      });
-    } catch (cErr) {
-      console.warn("Backend /classes sync notice:", cErr.message);
-    }
-
-    if (createdRes) return createdRes;
-
-    return {
-      data: {
-        success: true,
-        message: "Live class created successfully on WhiteboardZone",
-        id: classData.id || Date.now(),
-        session_id: classData.sessionId || String(classData.id),
-        teacher_link: tLink,
-        student_link: sLink,
-      },
-    };
+    return res;
   },
   updateLiveClass: async (id, data) => {
-    try {
-      const res = await api.put(`/live-classes/${id}`, data);
-      if (res.data?.success) return res;
-    } catch (backendErr) {
-      console.warn("Backend updateLiveClass failed, calling WhiteboardZone PATCH directly:", backendErr.message);
+    const res = await api.put(`/live-classes/${id}`, data);
+    if (!res.data?.success) {
+      throw new Error(res.data?.message || "Failed to update live class.");
     }
-
-    const patchPayload = {};
-    if (data.title) patchPayload.name = data.title;
-    if (data.batch_name || data.crm_class_id) patchPayload.description = data.batch_name || data.crm_class_id;
-    if (data.duration_minutes) patchPayload.duration = Number(data.duration_minutes);
-    if (data.status) patchPayload.status = data.status;
-    if (data.is_restricted !== undefined) patchPayload.isRestricted = Boolean(data.is_restricted);
-    if (data.allow_audio !== undefined) patchPayload.allowAudio = Boolean(data.allow_audio);
-    if (data.allow_video !== undefined) patchPayload.allowVideo = Boolean(data.allow_video);
-    if (data.allow_recording !== undefined) patchPayload.allowRecording = Boolean(data.allow_recording);
-    if (data.allow_chats !== undefined) patchPayload.allowChats = Boolean(data.allow_chats);
-    if (data.allow_screen_sharing !== undefined) patchPayload.allowScreenSharing = Boolean(data.allow_screen_sharing);
-
-    await wbFetchDirect(`/class/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(patchPayload),
-    });
-
-    return { data: { success: true, message: "Class updated successfully" } };
+    return res;
   },
   changeLiveClassStatus: async (id, status, extra = {}) => {
     // 1. Immediately record in client overrides cache

@@ -66,6 +66,50 @@ const normalizeRoomUrl = (url) => {
   return `https://${trimmed}`;
 };
 
+const toLocalDateTimeStr = (input) => {
+  const d = input ? new Date(input) : new Date(Date.now() + 30 * 60000);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+
+const parseLocalDateTimeParts = (val) => {
+  const safeVal = val && val.includes("T") ? val : toLocalDateTimeStr();
+  const [datePart, timePart = "10:00"] = safeVal.split("T");
+  const [hStr = "10", mStr = "00"] = timePart.split(":");
+  const h24 = parseInt(hStr, 10);
+  const period = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return {
+    date: datePart,
+    hour: String(h12).padStart(2, "0"),
+    minute: String(parseInt(mStr, 10) || 0).padStart(2, "0"),
+    period,
+  };
+};
+
+const buildLocalDateTimeStr = ({ date, hour, minute, period }) => {
+  let h24 = parseInt(hour, 10) || 12;
+  if (period === "PM" && h24 < 12) h24 += 12;
+  if (period === "AM" && h24 === 12) h24 = 0;
+  return `${date}T${String(h24).padStart(2, "0")}:${String(parseInt(minute, 10) || 0).padStart(2, "0")}`;
+};
+
+const HOUR_OPTIONS = Array.from({ length: 12 }, (_, i) => {
+  const val = String(i + 1).padStart(2, "0");
+  return { value: val, label: val };
+});
+
+const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, i) => {
+  const val = String(i).padStart(2, "0");
+  return { value: val, label: val };
+});
+
+const PERIOD_OPTIONS = [
+  { value: "AM", label: "AM" },
+  { value: "PM", label: "PM" },
+];
+
 const LIVE_STATUS_OPTIONS = [
   { value: "in_progress", label: "Live Now", color: "#dc2626", bg: "#fef2f2" },
   { value: "scheduled", label: "Scheduled", color: "#d97706", bg: "#fffbeb" },
@@ -526,7 +570,7 @@ const LiveClassesHub = () => {
     batch_name: "",
     crm_class_id: "",
     crm_teacher_id: "",
-    start_time: new Date(Date.now() + 30 * 60000).toISOString().slice(0, 16),
+    start_time: toLocalDateTimeStr(new Date(Date.now() + 30 * 60000)),
     duration_minutes: 60,
     is_restricted: 0,
     status: "scheduled",
@@ -1097,9 +1141,9 @@ const LiveClassesHub = () => {
       setLiveModalOpen(false);
       setEditingLiveClass(null);
       setLiveFormData(defaultLiveForm);
-      fetchLiveClasses();
+      await fetchLiveClasses();
     } catch (err) {
-      showError(err.response?.data?.message || "Failed to save live class.");
+      showError(err.response?.data?.message || err.message || "Failed to save live class.");
     } finally {
       setLiveSaving(false);
     }
@@ -1112,7 +1156,7 @@ const LiveClassesHub = () => {
       title: row.title || "",
       crm_class_id: row.crm_class_id || "",
       crm_teacher_id: row.crm_teacher_id || "",
-      start_time: row.start_time ? new Date(row.start_time).toISOString().slice(0, 16) : "",
+      start_time: row.start_time ? toLocalDateTimeStr(row.start_time) : toLocalDateTimeStr(),
       duration_minutes: row.duration_minutes || 60,
       is_restricted: row.is_restricted ? 1 : 0,
       status: row.status || "scheduled",
@@ -1713,6 +1757,16 @@ const LiveClassesHub = () => {
     <div className="lead-header-actions">
       {activeTab === 0 && (
         <>
+            {/* Refresh button */}
+                <button
+                  type="button"
+                  className={`cv-btn-icon-refresh ${liveRefreshing || liveLoading ? "cv-spinning" : ""}`}
+                  onClick={handleRefreshLiveClasses}
+                  title="Refresh live classes & reset filters"
+                  aria-label="Refresh live classes"
+                >
+                  <RotateCw size={16} />
+                </button>
           <button
             type="button"
             className="btn-dash-refresh"
@@ -1929,24 +1983,6 @@ const LiveClassesHub = () => {
                   />
                 </div>
 
-                {/* Staff Instructor Select */}
-                <div className="cv-select-wrap">
-                  <Users size={13} className="cv-select-lead-icon cv-lead-purple" />
-                  <Select
-                    styles={toolbarFilterSelectStyles}
-                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                    isSearchable={true}
-                    options={[
-                      { value: "", label: "All Staff Instructors" },
-                      ...availableInstructors.map((insName) => ({ value: insName, label: insName })),
-                    ]}
-                    value={{
-                      value: liveTeacherFilter,
-                      label: liveTeacherFilter || "All Staff Instructors",
-                    }}
-                    onChange={(opt) => setLiveTeacherFilter(opt ? opt.value : "")}
-                  />
-                </div>
 
                 {/* Batch Filter Dropdown */}
                 <div className="cv-select-wrap">
@@ -1998,43 +2034,10 @@ const LiveClassesHub = () => {
                   />
                 </div>
 
-                {/* Access Level Filter */}
-                <div className="cv-select-wrap">
-                  <Shield size={13} className="cv-select-lead-icon cv-lead-amber" />
-                  <Select
-                    styles={toolbarFilterSelectStyles}
-                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                    isSearchable={false}
-                    options={[
-                      { value: "", label: "All Access Levels" },
-                      { value: "0", label: "Public (All Students)" },
-                      { value: "1", label: "Restricted Access" },
-                    ]}
-                    value={{
-                      value: liveAccessFilter,
-                      label:
-                        liveAccessFilter === "0"
-                          ? "Public (All Students)"
-                          : liveAccessFilter === "1"
-                          ? "Restricted Access"
-                          : "All Access Levels",
-                    }}
-                    onChange={(opt) => setLiveAccessFilter(opt ? opt.value : "")}
-                  />
-                </div>
 
 
 
-                {/* Refresh button */}
-                <button
-                  type="button"
-                  className={`cv-btn-icon-refresh ${liveRefreshing || liveLoading ? "cv-spinning" : ""}`}
-                  onClick={handleRefreshLiveClasses}
-                  title="Refresh live classes & reset filters"
-                  aria-label="Refresh live classes"
-                >
-                  <RotateCw size={16} />
-                </button>
+            
               </div>
 
               {/* Right: Search box */}
@@ -3308,17 +3311,84 @@ const LiveClassesHub = () => {
                   </div>
 
                   <div className="cv-form-row">
-                    <div className="cv-form-group">
-                      <label className="cv-form-label">Start Date & Time</label>
-                      <input
-                        type="datetime-local"
-                        className="cv-form-control"
-                        value={liveFormData.start_time}
-                        onChange={(e) => setLiveFormData({ ...liveFormData, start_time: e.target.value })}
-                        required
-                      />
+                    <div className="cv-form-group" style={{ gridColumn: "1 / -1" }}>
+                      <label className="cv-form-label">Start Date & Time (AM / PM)</label>
+                      {(() => {
+                        const parts = parseLocalDateTimeParts(liveFormData.start_time);
+                        const updatePart = (patch) =>
+                          setLiveFormData({
+                            ...liveFormData,
+                            start_time: buildLocalDateTimeStr({ ...parts, ...patch }),
+                          });
+                        const portalTarget = typeof document !== "undefined" ? document.body : undefined;
+                        return (
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "1.5fr 0.8fr 0.8fr 0.8fr",
+                              gap: "10px",
+                              alignItems: "end",
+                            }}
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <span style={{ display: "block", fontSize: "10.5px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>
+                                Date
+                              </span>
+                              <input
+                                type="date"
+                                className="cv-form-control"
+                                value={parts.date}
+                                onChange={(e) => updatePart({ date: e.target.value })}
+                                required
+                                style={{ width: "100%", minWidth: 0, height: "38px" }}
+                              />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <span style={{ display: "block", fontSize: "10.5px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>
+                                Hour
+                              </span>
+                              <Select
+                                styles={modalFormSelectStyles}
+                                menuPortalTarget={portalTarget}
+                                isSearchable={false}
+                                options={HOUR_OPTIONS}
+                                value={{ value: parts.hour, label: parts.hour }}
+                                onChange={(opt) => opt && updatePart({ hour: opt.value })}
+                              />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <span style={{ display: "block", fontSize: "10.5px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>
+                                Minute
+                              </span>
+                              <Select
+                                styles={modalFormSelectStyles}
+                                menuPortalTarget={portalTarget}
+                                isSearchable={false}
+                                options={MINUTE_OPTIONS}
+                                value={{ value: parts.minute, label: parts.minute }}
+                                onChange={(opt) => opt && updatePart({ minute: opt.value })}
+                              />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <span style={{ display: "block", fontSize: "10.5px", fontWeight: 600, color: "#64748b", marginBottom: "4px" }}>
+                                AM / PM
+                              </span>
+                              <Select
+                                styles={modalFormSelectStyles}
+                                menuPortalTarget={portalTarget}
+                                isSearchable={false}
+                                options={PERIOD_OPTIONS}
+                                value={{ value: parts.period, label: parts.period }}
+                                onChange={(opt) => opt && updatePart({ period: opt.value })}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
+                  </div>
 
+                  <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">Duration (Minutes)</label>
                       <input
@@ -3331,9 +3401,7 @@ const LiveClassesHub = () => {
                         required
                       />
                     </div>
-                  </div>
 
-                  <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">Max Students Capacity</label>
                       <input
@@ -3345,7 +3413,9 @@ const LiveClassesHub = () => {
                         onChange={(e) => setLiveFormData({ ...liveFormData, max_students: Number(e.target.value) })}
                       />
                     </div>
+                  </div>
 
+                  <div className="cv-form-row">
                     <div className="cv-form-group">
                       <label className="cv-form-label">Access Restriction</label>
                       <Select
@@ -3371,35 +3441,35 @@ const LiveClassesHub = () => {
                         }
                       />
                     </div>
-                  </div>
 
-                  <div className="cv-form-group">
-                    <label className="cv-form-label">Class Status</label>
-                    <Select
-                      styles={modalFormSelectStyles}
-                      menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                      isSearchable={false}
-                      options={[
-                        { value: "scheduled", label: "Scheduled" },
-                        { value: "in_progress", label: "Live Now (In Progress)" },
-                        { value: "completed", label: "Completed" },
-                        { value: "cancelled", label: "Cancelled" },
-                      ]}
-                      value={{
-                        value: liveFormData.status,
-                        label:
-                          liveFormData.status === "in_progress"
-                            ? "Live Now (In Progress)"
-                            : liveFormData.status === "completed"
-                            ? "Completed"
-                            : liveFormData.status === "cancelled"
-                            ? "Cancelled"
-                            : "Scheduled",
-                      }}
-                      onChange={(opt) =>
-                        setLiveFormData({ ...liveFormData, status: opt ? opt.value : "scheduled" })
-                      }
-                    />
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Class Status</label>
+                      <Select
+                        styles={modalFormSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={false}
+                        options={[
+                          { value: "scheduled", label: "Scheduled" },
+                          { value: "in_progress", label: "Live Now (In Progress)" },
+                          { value: "completed", label: "Completed" },
+                          { value: "cancelled", label: "Cancelled" },
+                        ]}
+                        value={{
+                          value: liveFormData.status,
+                          label:
+                            liveFormData.status === "in_progress"
+                              ? "Live Now (In Progress)"
+                              : liveFormData.status === "completed"
+                              ? "Completed"
+                              : liveFormData.status === "cancelled"
+                              ? "Cancelled"
+                              : "Scheduled",
+                        }}
+                        onChange={(opt) =>
+                          setLiveFormData({ ...liveFormData, status: opt ? opt.value : "scheduled" })
+                        }
+                      />
+                    </div>
                   </div>
 
                   {/* Capabilities Toggles */}

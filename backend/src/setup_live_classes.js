@@ -6,7 +6,7 @@ async function setup() {
       CREATE TABLE IF NOT EXISTS \`tutorarc_live_class\` (
           id INT AUTO_INCREMENT PRIMARY KEY,
           crm_class_id VARCHAR(255) NULL,
-          crm_teacher_id VARCHAR(255) NOT NULL,
+          crm_teacher_id VARCHAR(255) NULL,
           tutorarc_class_id INT NOT NULL,
           session_id VARCHAR(255) NOT NULL UNIQUE,
           teacher_link TEXT NOT NULL,

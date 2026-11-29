@@ -306,7 +306,7 @@ export const resolveClassBatchesAndStudents = async (rawBatch, rawCourse) => {
 // =========================================================================
 // WHITEBOARDZONE API CONFIGURATION & AUTO-MIGRATIONS
 // =========================================================================
-const WB_API_KEY = "036cfdf0da2d83f117b61ff0de255b5e085c499ae71f51ef";
+const WB_API_KEY = "58c70ca5a4a512aa4db28a27df9361b40711aef10717c452";
 const WB_BASE_URL = process.env.WHITEBOARDZONE_API_BASE || "https://api.whiteboardzone.com/api/v1";
 
 const whiteboardzoneFetch = async (endpoint, options = {}) => {
@@ -334,7 +334,7 @@ let tablesEnsured = false;
 const ensureAllLiveTables = async () => {
   if (tablesEnsured) return;
   tablesEnsured = true;
-
+ 
   // 1. Ensure all columns on tutorarc_live_class and online_classes exist
   const tlcCols = [
     "ALTER TABLE `tutorarc_live_class` ADD COLUMN `crm_class_id` VARCHAR(255) NULL",
@@ -708,13 +708,16 @@ export const createLiveClass = async (req, res) => {
     let wbError = null;
 
     try {
+      const wbStatus = status === "in_progress" ? "started" : (status || "scheduled");
       const wbPayload = {
         name: title.trim(),
         description: cleanBatch || crm_class_id || "Live Session",
+        isScheduled: status !== "in_progress",
         startDate: wbStartDate,
         startTime: wbStartTime,
         duration: Number(duration_minutes) || 60,
-        status: status || "scheduled",
+        maxStudents: Number(max_students) || 30,
+        status: wbStatus,
         isRestricted: Boolean(is_restricted),
         allowAudio: Boolean(allow_audio),
         allowVideo: Boolean(allow_video),
@@ -723,6 +726,8 @@ export const createLiveClass = async (req, res) => {
         allowQuiz: false, // Boolean(allow_quiz),
         allowChats: Boolean(allow_chats),
         allowScreenSharing: Boolean(allow_screen_sharing),
+        showWelcomeImage: false,
+        welcomeImageUrl: "",
       };
 
       const wbRes = await whiteboardzoneFetch("/class", {
@@ -747,9 +752,18 @@ export const createLiveClass = async (req, res) => {
         wbError = wbRes?.message || wbRes?.error || "WhiteboardZone API did not return room details";
         console.warn("WhiteboardZone API non-success response:", wbRes);
       }
+      if (!wbSynced) {
+        return res.status(502).json({
+          success: false,
+          message: `WhiteboardZone room creation failed: ${wbError || "Could not reach WhiteboardZone API"}`,
+        });
+      }
     } catch (apiErr) {
-      wbError = apiErr.message;
-      console.warn("WhiteboardZone API creation failed, using fallback room links:", apiErr.message);
+      console.error("WhiteboardZone API creation failed:", apiErr.message);
+      return res.status(502).json({
+        success: false,
+        message: `WhiteboardZone connection error: ${apiErr.message}`,
+      });
     }
 
     let result;
@@ -1034,11 +1048,13 @@ export const updateLiveClass = async (req, res) => {
         }
         if (start_time !== undefined) {
           const d = new Date(start_time);
-          patchPayload.startDate = d.toISOString().slice(0, 10);
-          patchPayload.startTime = d.toTimeString().slice(0, 5);
+          const pad2 = (n) => String(n).padStart(2, "0");
+          patchPayload.startDate = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+          patchPayload.startTime = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
         }
         if (duration_minutes !== undefined) patchPayload.duration = Number(duration_minutes);
-        if (status !== undefined) patchPayload.status = status;
+        if (max_students !== undefined) patchPayload.maxStudents = Number(max_students);
+        if (status !== undefined) patchPayload.status = status === "in_progress" ? "started" : status;
         if (is_restricted !== undefined) patchPayload.isRestricted = Boolean(is_restricted);
         if (allow_audio !== undefined) patchPayload.allowAudio = Boolean(allow_audio);
         if (allow_video !== undefined) patchPayload.allowVideo = Boolean(allow_video);

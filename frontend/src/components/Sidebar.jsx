@@ -331,24 +331,15 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
     submenus: [],
   },
   {
-    id: 160,
-    name: "Enquiry Details",
-    url: "/enquiry-details",
-    icon: "fa fa-bar-chart",
-    sort: "1.60",
-    category: 1,
-    isSection: false,
-    submenus: [],
-  },
-  {
     id: 170,
-    name: "Lead Manager",
+    name: "CRM & Lead Management",
     url: "#",
     icon: "fa fa-line-chart",
     sort: "1.70",
     category: 1,
     isSection: false,
     submenus: [
+      { id: 160, name: "Enquiry Details", url: "/enquiry-details", icon: "fa fa-circle-o", sort: "1.60" },
       { id: 171, name: "Manage Lead", url: "/lead-details", icon: "fa fa-circle-o", sort: "1.71" },
       { id: 172, name: "College Lead", url: "/college-leads", icon: "fa fa-circle-o", sort: "1.72" },
       { id: 173, name: "Download Question Lead", url: "/download-question-lead", icon: "fa fa-circle-o", sort: "1.73" },
@@ -358,29 +349,7 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
       { id: 177, name: "Scholarship Test", url: "/scholarship-test", icon: "fa fa-circle-o", sort: "1.77" },
       { id: 178, name: "Contact Form Query", url: "/contact-us", icon: "fa fa-circle-o", sort: "1.78" },
       { id: 179, name: "Lead Integration", url: "/integration", icon: "fa fa-circle-o", sort: "1.79" },
-    ],
-  },
-  {
-    id: 180,
-    name: "User Access Control",
-    url: "#",
-    icon: "fa fa-user-plus",
-    sort: "1.80",
-    category: 1,
-    isSection: false,
-    submenus: [
       { id: 181, name: "Staff & User Access", url: "/user-access", icon: "fa fa-circle-o", sort: "1.81" },
-    ],
-  },
-  {
-    id: 190,
-    name: "Operational Settings",
-    url: "#",
-    icon: "fa fa-cog",
-    sort: "1.90",
-    category: 1,
-    isSection: false,
-    submenus: [
       { id: 191, name: "Lead Source", url: "/settings?tab=lead-source", icon: "fa fa-circle-o", sort: "1.91" },
       { id: 192, name: "Lead Status", url: "/settings?tab=lead-status", icon: "fa fa-circle-o", sort: "1.92" },
       { id: 193, name: "Lead Sub Stage", url: "/settings?tab=lead-sub-stage", icon: "fa fa-circle-o", sort: "1.93" },
@@ -908,6 +877,7 @@ const Sidebar = ({
         )
         : DEFAULT_INACTIVE_SIDEBAR_ITEMS);
     const inactiveSet = new Set(inactiveSidebarList);
+    inactiveSet.delete("section:crm");
 
     // Admin permission check
     const isAdmin =

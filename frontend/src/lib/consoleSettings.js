@@ -488,20 +488,13 @@ export const DEFAULT_LMS_HIERARCHY = [
     description: "Inbound student enquiries, lead pipeline, college affiliations, and marketing forms",
     mainMenus: [
       {
-        id: "/enquiry-details",
-        name: "Enquiry Details",
-        url: "/enquiry-details",
-        icon: BarChart2,
-        description: "Direct walk-in inquiries, phone queries, and center admission counseling",
-        submenus: [],
-      },
-      {
         id: "menu:lead-manager",
-        name: "Lead Manager",
+        name: "CRM & Lead Management",
         url: "#",
         icon: TrendingUp,
-        description: "Centralized lead management, allocations, pipeline stages, and conversion tracking",
+        description: "Centralized enquiries, lead management, staff access, and CRM settings",
         submenus: [
+          { id: "/enquiry-details", name: "Enquiry Details", url: "/enquiry-details", icon: BarChart2, permission: "leads:read", description: "Direct walk-in inquiries, phone queries, and center admission counseling" },
           { id: "/lead-manager", name: "Manage Lead", url: "/lead-manager", icon: TrendingUp, permission: "leads:read", description: "Manage all student leads and pipeline" },
           { id: "/college-leads", name: "College Lead", url: "/college-leads", icon: Building, permission: "leads:read", description: "Partner college applicants and leads" },
           { id: "/download-question-lead", name: "Download Question Lead", url: "/download-question-lead", icon: FileQuestion, permission: "leads:read", description: "Inquiries from question paper downloads" },
@@ -511,25 +504,7 @@ export const DEFAULT_LMS_HIERARCHY = [
           { id: "/scholarship-test", name: "Scholarship Test", url: "/scholarship-test", icon: GraduationCap, permission: "scholarship:read", description: "Scholarship test entrance leads" },
           { id: "/contact-us", name: "Contact Form Query", url: "/contact-us", icon: Megaphone, permission: "leads:read", description: "General contact and query messages" },
           { id: "/integration", name: "Lead Integration", url: "/integration", icon: Settings, permission: "settings:manage", description: "Lead webhook and campaign integrations" },
-        ],
-      },
-      {
-        id: "menu:crm-user-access",
-        name: "User Access Control",
-        url: "#",
-        icon: UserPlus,
-        description: "Staff access control and role management",
-        submenus: [
           { id: "/user-access", name: "Staff & User Access", url: "/user-access", icon: ShieldCheck, permission: "users:manage", description: "Manage staff user accounts and permissions" },
-        ],
-      },
-      {
-        id: "menu:crm-operational-settings",
-        name: "Operational Settings",
-        url: "#",
-        icon: Settings,
-        description: "Lead sources, statuses, sub-stages, and CRM configurations",
-        submenus: [
           { id: "/settings?tab=lead-source", name: "Lead Source", url: "/settings?tab=lead-source", icon: Settings, permission: "settings:manage", description: "Configure lead sources" },
           { id: "/settings?tab=lead-status", name: "Lead Status", url: "/settings?tab=lead-status", icon: Settings, permission: "settings:manage", description: "Configure lead statuses" },
           { id: "/settings?tab=lead-sub-stage", name: "Lead Sub Stage", url: "/settings?tab=lead-sub-stage", icon: Settings, permission: "settings:manage", description: "Configure lead sub stages" },
@@ -728,7 +703,6 @@ export const DEFAULT_LMS_HIERARCHY = [
 ];
 
 export const DEFAULT_INACTIVE_SIDEBAR_ITEMS = [
-  "section:crm",
   "/user-dashboard",
   "/add-student",
   "/attendance",
@@ -811,6 +785,14 @@ export const hydrateHierarchy = (savedHierarchy) => {
 
   const hydrated = savedHierarchy.map((sec) => {
     const defSec = defaultSectionMap.get(sec.id) || {};
+    if (sec.id === "section:crm" && Array.isArray(defSec.mainMenus) && (sec.mainMenus || []).length > 1) {
+      return {
+        ...defSec,
+        ...sec,
+        icon: defSec.icon || sec.icon || Layers,
+        mainMenus: defSec.mainMenus,
+      };
+    }
     const hydratedMainMenus = (sec.mainMenus || []).map((m) => {
       const defMenu = defaultMainMenuMap.get(m.id) || {};
       const hydratedSubs = (m.submenus || [])
