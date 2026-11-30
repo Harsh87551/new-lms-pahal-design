@@ -18,9 +18,6 @@ import {
   Eye,
   MessageSquare,
   Send,
-  Trophy,
-  Clock,
-  ArrowUpDown,
 } from "lucide-react";
 import { lmsAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
@@ -59,49 +56,9 @@ export const TestReportsPage = () => {
   const debouncedSearch = useDebounce(search, 250);
   const [statusFilter, setStatusFilter] = useState("all");
 
-  // Breakdown Scorecard Modal & Sorting
-  const [sortBy, setSortBy] = useState("rank-asc");
+  // Breakdown Scorecard Modal
   const [showBreakdownModal, setShowBreakdownModal] = useState(false);
   const [selectedReport, setSelectedReport] = useState(null);
-
-  const formatDuration = (secs) => {
-    const s = Math.max(0, Number(secs || 0));
-    if (!s) return "—";
-    const mins = Math.floor(s / 60);
-    const rem = s % 60;
-    return mins > 0 ? `${mins}m ${rem}s` : `${rem}s`;
-  };
-
-  const sortedReports = useMemo(() => {
-    const list = [...reports];
-    list.sort((a, b) => {
-      if (sortBy === "rank-asc") {
-        const ra = Number(a.rank || 999999);
-        const rb = Number(b.rank || 999999);
-        if (ra !== rb) return ra - rb;
-        return Number(b.score || 0) - Number(a.score || 0);
-      }
-      if (sortBy === "score-desc") {
-        return Number(b.score || 0) - Number(a.score || 0);
-      }
-      if (sortBy === "fastest") {
-        const ta = Number(a.time_taken_seconds || 999999);
-        const tb = Number(b.time_taken_seconds || 999999);
-        return ta - tb;
-      }
-      const da = new Date(a.attempted_at || a.created_at || 0).getTime();
-      const db = new Date(b.attempted_at || b.created_at || 0).getTime();
-      return db - da;
-    });
-    return list;
-  }, [reports, sortBy]);
-
-  const topPerformers = useMemo(() => {
-    return [...reports]
-      .filter((r) => r.status === "Completed" && r.rank)
-      .sort((a, b) => Number(a.rank) - Number(b.rank) || Number(b.score || 0) - Number(a.score || 0))
-      .slice(0, 3);
-  }, [reports]);
 
   // Toast notifications
   const [toast, setToast] = useState(null);
@@ -394,11 +351,7 @@ export const TestReportsPage = () => {
           >
             <div className="cv-kpi-title-row">
               <span className="cv-kpi-label">COMPLETED</span>
-              <span className="cv-kpi-chip cv-chip-blue">
-                {reportStats.totalAttempts > 0
-                  ? `${Math.round((Number(reportStats.completed || 0) / Number(reportStats.totalAttempts)) * 100)}% Rate`
-                  : "Submitted"}
-              </span>
+              <span className="cv-kpi-chip cv-chip-blue">Submitted</span>
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value">{reportStats.completed}</div>
@@ -466,86 +419,7 @@ export const TestReportsPage = () => {
           </div>
         </div>
 
-        {/* Top 3 Leaderboard Podium Strip */}
-        {!loading && topPerformers.length > 0 && (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-              gap: "12px",
-              marginBottom: "16px",
-            }}
-          >
-            {topPerformers.map((top) => {
-              const r = Number(top.rank);
-              const theme =
-                r === 1
-                  ? { bg: "linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)", border: "#fcd34d", badgeBg: "#f59e0b", text: "#92400e", label: "1st Place" }
-                  : r === 2
-                  ? { bg: "linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)", border: "#cbd5e1", badgeBg: "#64748b", text: "#1e293b", label: "2nd Place" }
-                  : { bg: "linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)", border: "#fdba74", badgeBg: "#ea580c", text: "#9a3412", label: "3rd Place" };
-              return (
-                <div
-                  key={`podium-${top.id}`}
-                  onClick={() => openBreakdownModal(top)}
-                  role="button"
-                  tabIndex={0}
-                  title="Click to view scorecard breakdown"
-                  style={{
-                    background: theme.bg,
-                    border: `1px solid ${theme.border}`,
-                    borderRadius: "10px",
-                    padding: "12px 14px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "12px",
-                    cursor: "pointer",
-                    boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-                    <div
-                      style={{
-                        width: "34px",
-                        height: "34px",
-                        borderRadius: "9px",
-                        background: theme.badgeBg,
-                        color: "#ffffff",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontWeight: 800,
-                        fontSize: "13px",
-                        flexShrink: 0,
-                      }}
-                    >
-                      #{r}
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: "11px", fontWeight: 700, color: theme.text, display: "flex", alignItems: "center", gap: "4px" }}>
-                        <Trophy size={11} /> {theme.label}
-                      </div>
-                      <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#0f172a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {top.student_name}
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right", flexShrink: 0 }}>
-                    <div style={{ fontSize: "14px", fontWeight: 800, color: "#0f172a" }}>
-                      {Number(top.score || 0).toFixed(2)}
-                    </div>
-                    <div style={{ fontSize: "11px", fontWeight: 600, color: "#475569" }}>
-                      {Number(top.percentage || 0).toFixed(1)}% · {formatDuration(top.time_taken_seconds)}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Student Reports Table Card */}
+        {/* Student Reports Table Card (Matching Screenshot 3) */}
         <div className="cv-table-card">
           <div
             style={{
@@ -558,60 +432,17 @@ export const TestReportsPage = () => {
               gap: "10px",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
-              <div>
-                <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700, color: "#0f172a" }}>
-                  Student Rankings &amp; Reports
-                </h4>
-                <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
-                  Showing <strong>{sortedReports.length}</strong> attempts (ties share rank, next uses count rank)
-                </div>
-              </div>
-
-              <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "8px", gap: "2px" }}>
-                {[
-                  { key: "all", label: "All" },
-                  { key: "Completed", label: "Completed" },
-                  { key: "Incomplete", label: "Incomplete" },
-                ].map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setStatusFilter(tab.key)}
-                    style={{
-                      border: "none",
-                      borderRadius: "6px",
-                      padding: "4px 10px",
-                      fontSize: "12px",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      background: statusFilter === tab.key ? "#ffffff" : "transparent",
-                      color: statusFilter === tab.key ? "#0f172a" : "#64748b",
-                      boxShadow: statusFilter === tab.key ? "0 1px 2px rgba(0,0,0,0.06)" : "none",
-                    }}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+            <div>
+              <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700, color: "#0f172a" }}>
+                Student Reports
+              </h4>
+              <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                Record = <strong>{reports.length}</strong> attempts
               </div>
             </div>
 
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-              <div style={{ display: "inline-flex", alignItems: "center", gap: "5px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "6px", padding: "0 8px", height: "32px" }}>
-                <ArrowUpDown size={13} color="#64748b" />
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  style={{ border: "none", background: "transparent", fontSize: "12px", fontWeight: 600, color: "#334155", outline: "none", cursor: "pointer" }}
-                >
-                  <option value="rank-asc">Sort: Rank (Top First)</option>
-                  <option value="score-desc">Sort: Score (High to Low)</option>
-                  <option value="fastest">Sort: Fastest Time</option>
-                  <option value="latest">Sort: Latest Attempt</option>
-                </select>
-              </div>
-
-              <div className="cv-search-container" style={{ maxWidth: "240px" }}>
+            <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+              <div className="cv-search-container" style={{ maxWidth: "260px" }}>
                 <Search size={14} className="cv-search-magnifier" />
                 <input
                   type="text"
@@ -670,7 +501,7 @@ export const TestReportsPage = () => {
                       </div>
                     </td>
                   </tr>
-                ) : sortedReports.length === 0 ? (
+                ) : reports.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="cv-empty-cell">
                       <div className="cv-empty-state">
@@ -681,13 +512,8 @@ export const TestReportsPage = () => {
                     </td>
                   </tr>
                 ) : (
-                  sortedReports.map((rep, idx) => {
+                  reports.map((rep, idx) => {
                     const isCompleted = rep.status === "Completed";
-                    const maxM = Number(rep.total_marks || selectedTestObj?.total_marks || 100);
-                    const pct = rep.percentage !== undefined
-                      ? Number(rep.percentage)
-                      : maxM > 0 ? (Number(rep.score || 0) / maxM) * 100 : 0;
-                    const barColor = pct >= 75 ? "#10b981" : pct >= 50 ? "#3b82f6" : pct > 0 ? "#f59e0b" : "#ef4444";
                     return (
                       <tr key={rep.id} className="cv-table-row">
                         <td
@@ -804,42 +630,31 @@ export const TestReportsPage = () => {
                           )}
                         </td>
                         <td>
-                          <div className="ts-report-score-box" style={{ minWidth: "130px" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
-                              <span className="ts-report-score-val">
-                                {Number(rep.score || 0).toFixed(2)} / {maxM.toFixed(0)}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: "11px",
-                                  color: barColor,
-                                  fontWeight: 700,
-                                }}
-                              >
-                                {pct.toFixed(1)}%
-                              </span>
-                            </div>
-                            <div style={{ width: "100%", height: "5px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden", marginTop: "4px" }}>
-                              <div style={{ width: `${Math.min(100, Math.max(0, pct))}%`, height: "100%", background: barColor, borderRadius: "999px" }} />
-                            </div>
-                            {(rep.correct_count !== undefined || rep.incorrect_count !== undefined) && (
-                              <div style={{ fontSize: "10.5px", color: "#64748b", marginTop: "3px", display: "flex", gap: "8px" }}>
-                                <span style={{ color: "#059669", fontWeight: 600 }}>✓ {rep.correct_count || 0}</span>
-                                <span style={{ color: "#dc2626", fontWeight: 600 }}>✗ {rep.incorrect_count || 0}</span>
-                              </div>
-                            )}
+                          <div className="ts-report-score-box">
+                            <span className="ts-report-score-val">
+                              {Number(rep.score || 0).toFixed(2)} /{" "}
+                              {Number(rep.total_marks || selectedTestObj?.total_marks || 100).toFixed(2)}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: "11px",
+                                color: isCompleted ? "#059669" : "#dc2626",
+                                fontWeight: 600,
+                              }}
+                            >
+                              {rep.percentage !== undefined
+                                ? `${Number(rep.percentage).toFixed(1)}%`
+                                : `${(
+                                    (Number(rep.score || 0) /
+                                      Number(rep.total_marks || selectedTestObj?.total_marks || 100)) *
+                                    100
+                                  ).toFixed(1)}%`}
+                            </span>
                           </div>
                         </td>
                         <td style={{ fontSize: "12px", color: "#475569", whiteSpace: "nowrap" }}>
-                          <div>
-                            {formatReportDateTime(
-                              rep.attempted_at || rep.attempt_date || rep.created_at
-                            )}
-                          </div>
-                          {rep.time_taken_seconds > 0 && (
-                            <div style={{ fontSize: "11px", color: "#64748b", display: "inline-flex", alignItems: "center", gap: "4px", marginTop: "2px" }}>
-                              <Clock size={11} /> {formatDuration(rep.time_taken_seconds)}
-                            </div>
+                          {formatReportDateTime(
+                            rep.attempted_at || rep.attempt_date || rep.created_at
                           )}
                         </td>
                         <td style={{ textAlign: "right" }}>
