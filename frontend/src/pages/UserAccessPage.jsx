@@ -6,6 +6,8 @@ import UserNavTabs from "../components/common/UserNavTabs";
 import { useAuth } from "../context/AuthContext";
 import { crmAPI, dashboardAPI } from "../services/api";
 import { getUserMainLandingRoute } from "../utils/userNavigation";
+import { buildPermissionMenuTree } from "../utils/permissionUtils";
+import { DEFAULT_LMS_HIERARCHY, hydrateHierarchy } from "../lib/consoleSettings";
 import Select from "react-select";
 import { standard38SelectStyles, } from "../components/common/ReactSelectStyles";
 import useDebounce from "../hooks/useDebounce";
@@ -97,10 +99,10 @@ export const UserAccessPage = () => {
     const fetchUsers = async () => {
         setLoading(true);
         try {
-            const [userRes, branchRes, menuRes] = await Promise.allSettled([
+            const [userRes, branchRes, navRes] = await Promise.allSettled([
                 crmAPI.getUserAccess(),
                 dashboardAPI.getBranches(),
-                crmAPI.getSidebarMenu(undefined, true),
+                crmAPI.getConsoleNavigationOrder(),
             ]);
             if (userRes.status === "fulfilled" && userRes.value.data?.success && Array.isArray(userRes.value.data.users)) {
                 if (userRes.value.data.users.length > 0) {
@@ -118,8 +120,18 @@ export const UserAccessPage = () => {
                     setBranches(Array.from(new Set(branchNames)));
                 }
             }
-            if (menuRes.status === "fulfilled" && menuRes.value.data?.success) {
-                setMenuTree(menuRes.value.data.menu || []);
+            if (navRes.status === "fulfilled" && navRes.value.data?.order) {
+                const order = navRes.value.data.order;
+                const activeHierarchy = Array.isArray(order.hierarchy) && order.hierarchy.length > 0
+                    ? hydrateHierarchy(order.hierarchy, order.deletedSectionIds || [])
+                    : DEFAULT_LMS_HIERARCHY;
+                setMenuTree(buildPermissionMenuTree(
+                    activeHierarchy,
+                    order.inactiveSidebarItems || [],
+                    order.coderHiddenItems || []
+                ));
+            } else {
+                setMenuTree(buildPermissionMenuTree(DEFAULT_LMS_HIERARCHY, [], []));
             }
         }
         catch (e) {
@@ -644,12 +656,14 @@ export const UserAccessPage = () => {
                       </label>
                       <div style={{ display: "flex", gap: "8px" }}>
                         <button type="button" onClick={() => {
-                const allIds = [];
+                const allIds = new Set();
                 menuTree.forEach((m) => {
-                    allIds.push(m.id);
-                    m.submenus?.forEach((s) => allIds.push(s.id));
+                    if (typeof m.id === "number") allIds.add(m.id);
+                    m.submenus?.forEach((s) => {
+                        if (typeof s.id === "number") allIds.add(s.id);
+                    });
                 });
-                setFormPermissions(allIds);
+                setFormPermissions(Array.from(allIds));
             }} style={{
                 background: "#e0f2fe",
                 border: "1px solid #bae6fd",
@@ -676,47 +690,75 @@ export const UserAccessPage = () => {
                         </button>
                       </div>
                     </div>
-                    <div style={{ maxHeight: "300px", overflowY: "auto", border: "1px solid #eee", padding: "10px", borderRadius: "4px" }}>
-                      {menuTree.map((menu) => (<div key={menu.id} style={{ marginBottom: "10px" }}>
-                          <label style={{ display: "flex", alignItems: "center", fontWeight: "bold", fontSize: "13px", cursor: "pointer" }}>
-                            <input type="checkbox" style={{ marginRight: "8px" }} checked={formPermissions.includes(menu.id)} onChange={(e) => {
-                    const checked = e.target.checked;
-                    setFormPermissions((prev) => {
-                        let next = new Set(prev);
-                        if (checked) {
-                            next.add(menu.id);
-                            menu.submenus?.forEach((sub) => next.add(sub.id));
-                        }
-                        else {
-                            next.delete(menu.id);
-                            menu.submenus?.forEach((sub) => next.delete(sub.id));
-                        }
-                        return Array.from(next);
-                    });
-                }}/>
-                            {menu.name}
+                    <div style={{ maxHeight: "340px", overflowY: "auto", border: "1px solid #e2e8f0", padding: "12px", borderRadius: "6px", background: "#fafafa" }}>
+                      {menuTree.map((menu) => {
+                        const hasSubs = menu.submenus && menu.submenus.length > 0;
+                        const isSubPermitted = (sub) => {
+                            const aliases = Array.isArray(sub.permAliases) && sub.permAliases.length > 0 ? sub.permAliases : [sub.id];
+                            return aliases.some((pid) => formPermissions.includes(pid));
+                        };
+                        const checkedSubCount = hasSubs ? menu.submenus.filter(isSubPermitted).length : 0;
+                        const isParentChecked = hasSubs
+                            ? checkedSubCount > 0
+                            : (Array.isArray(menu.permAliases) && menu.permAliases.length > 0
+                                ? menu.permAliases.some((pid) => formPermissions.includes(pid))
+                                : formPermissions.includes(menu.id));
+
+                        return (<div key={menu.id} style={{ marginBottom: "12px", background: "#fff", border: "1px solid #e2e8f0", borderRadius: "6px", padding: "8px 10px" }}>
+                          <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontWeight: 700, fontSize: "13px", cursor: "pointer", color: "#0f172a" }}>
+                            <span style={{ display: "flex", alignItems: "center" }}>
+                              <input type="checkbox" style={{ marginRight: "8px" }} checked={isParentChecked} onChange={(e) => {
+                                const checked = e.target.checked;
+                                setFormPermissions((prev) => {
+                                    const next = new Set(prev);
+                                    if (checked) {
+                                        if (typeof menu.id === "number") next.add(menu.id);
+                                        menu.submenus?.forEach((sub) => {
+                                            if (typeof sub.id === "number") next.add(sub.id);
+                                        });
+                                    }
+                                    else {
+                                        if (typeof menu.id === "number") next.delete(menu.id);
+                                        menu.permAliases?.forEach((pid) => next.delete(pid));
+                                        menu.submenus?.forEach((sub) => {
+                                            next.delete(sub.id);
+                                            sub.permAliases?.forEach((pid) => next.delete(pid));
+                                        });
+                                    }
+                                    return Array.from(next);
+                                });
+                            }}/>
+                              {menu.name}
+                            </span>
+                            {hasSubs && (
+                              <span style={{ fontSize: "11px", fontWeight: 600, color: checkedSubCount > 0 ? "#0369a1" : "#94a3b8" }}>
+                                {checkedSubCount}/{menu.submenus.length}
+                              </span>
+                            )}
                           </label>
                           
-                          {menu.submenus && menu.submenus.length > 0 && (<div style={{ marginLeft: "24px", marginTop: "4px", display: "flex", flexDirection: "column", gap: "4px" }}>
-                              {menu.submenus.map((sub) => (<label key={sub.id} style={{ display: "flex", alignItems: "center", fontSize: "13px", cursor: "pointer" }}>
-                                  <input type="checkbox" style={{ marginRight: "8px" }} checked={formPermissions.includes(sub.id)} onChange={(e) => {
-                            const checked = e.target.checked;
-                            setFormPermissions((prev) => {
-                                let next = new Set(prev);
-                                if (checked) {
-                                    next.add(sub.id);
-                                    next.add(menu.id);
-                                }
-                                else {
-                                    next.delete(sub.id);
-                                }
-                                return Array.from(next);
-                            });
-                        }}/>
+                          {hasSubs && (<div style={{ marginLeft: "22px", marginTop: "6px", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: "6px 12px" }}>
+                              {menu.submenus.map((sub) => (<label key={sub.key || sub.id} style={{ display: "flex", alignItems: "center", fontSize: "12.5px", cursor: "pointer", color: "#334155" }}>
+                                  <input type="checkbox" style={{ marginRight: "7px" }} checked={isSubPermitted(sub)} onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setFormPermissions((prev) => {
+                                        const next = new Set(prev);
+                                        if (checked) {
+                                            if (typeof sub.id === "number") next.add(sub.id);
+                                            if (typeof menu.id === "number") next.add(menu.id);
+                                        }
+                                        else {
+                                            next.delete(sub.id);
+                                            sub.permAliases?.forEach((pid) => next.delete(pid));
+                                        }
+                                        return Array.from(next);
+                                    });
+                                }}/>
                                   {sub.name}
                                 </label>))}
                             </div>)}
-                        </div>))}
+                        </div>);
+                      })}
                     </div>
                   </div>
                   

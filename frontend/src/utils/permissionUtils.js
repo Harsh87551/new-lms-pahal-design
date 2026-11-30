@@ -16,9 +16,9 @@ export const ROUTE_PERMISSION_MAP = {
   "/enquiries": [55],
   "/enquiry": [55],
 
-  "/lead-manager": [22, 6, 10, 2, 15, 16, 18, 19, 21, 24, 64, 65, 66, 67, 68],
-  "/lead-details": [22, 6, 10, 2, 15, 16, 18, 19, 21, 24, 64, 65, 66, 67, 68],
-  "/leads": [22, 6, 10, 2, 15, 16, 18, 19, 21, 24, 64, 65, 66, 67, 68],
+  "/lead-manager": [22, 6, 10, 15, 16, 18, 19, 21, 24],
+  "/lead-details": [22, 6, 10, 15, 16, 18, 19, 21, 24],
+  "/leads": [22, 6, 10, 15, 16, 18, 19, 21, 24],
 
   "/college-leads": [50],
   "/college-lead": [50],
@@ -314,4 +314,117 @@ export const isMenuItemPermitted = (item, user, isImpersonating = false) => {
   }
 
   return false;
+};
+
+/**
+ * Resolve canonical permission ID and all legacy aliases for a sidebar route URL
+ */
+export const getPermissionMetaForUrl = (rawUrl) => {
+  const url = (rawUrl || "").trim();
+  const lower = url.toLowerCase();
+
+  if (lower.includes("?tab=")) {
+    const tabMatch = lower.match(/[?&]tab=([^&]+)/);
+    const tabName = tabMatch ? tabMatch[1] : "";
+    if (tabName === "lead-source") return { permId: 43, permAliases: [43] };
+    if (tabName === "lead-status") return { permId: 44, permAliases: [44] };
+    if (tabName === "lead-sub-stage") return { permId: 48, permAliases: [48] };
+    if (tabName === "branches" || tabName === "centre-details") return { permId: 2, permAliases: [2, 620] };
+    if (tabName === "courses") return { permId: 47, permAliases: [47, 211] };
+    if (tabName === "batches") return { permId: 69, permAliases: [69, 213] };
+    if (tabName === "website-settings") return { permId: 11, permAliases: [11, 712] };
+  }
+
+  const clean = lower.split("?")[0];
+  if (clean === "/dashboard") return { permId: 45, permAliases: [45, 101] };
+  if (clean === "/user-dashboard") return { permId: 46, permAliases: [46, 102, 1] };
+
+  const mapped = ROUTE_PERMISSION_MAP[clean];
+  if (Array.isArray(mapped) && mapped.length > 0) {
+    return { permId: mapped[0], permAliases: mapped };
+  }
+  return { permId: null, permAliases: [] };
+};
+
+/**
+ * Build the PANEL MODULE PERMISSIONS tree directly from the active sidebar hierarchy
+ * (so UserAccessPage matches the exact current sidebar structure & hierarchy).
+ */
+export const buildPermissionMenuTree = (
+  hierarchy = [],
+  inactiveSidebarItems = [],
+  coderHiddenItems = []
+) => {
+  const inactiveSet = new Set(Array.isArray(inactiveSidebarItems) ? inactiveSidebarItems : []);
+  inactiveSet.delete("section:crm");
+  const hiddenSet = new Set(Array.isArray(coderHiddenItems) ? coderHiddenItems : []);
+
+  const tree = [];
+
+  (hierarchy || []).forEach((sec) => {
+    if (!sec || sec.id === "group:account") return;
+    if (inactiveSet.has(sec.id) || hiddenSet.has(sec.id)) return;
+
+    (sec.mainMenus || []).forEach((menu) => {
+      if (!menu) return;
+      if (
+        inactiveSet.has(menu.id) ||
+        (menu.url && menu.url !== "#" && inactiveSet.has(menu.url)) ||
+        hiddenSet.has(menu.id) ||
+        (menu.url && menu.url !== "#" && hiddenSet.has(menu.url))
+      ) {
+        return;
+      }
+      const lowerMenuUrl = (menu.url || "").toLowerCase();
+      if (lowerMenuUrl === "/profile" || lowerMenuUrl === "/change-password" || lowerMenuUrl === "logout") {
+        return;
+      }
+
+      const submenus = [];
+      (menu.submenus || []).forEach((sub) => {
+        if (!sub) return;
+        if (
+          inactiveSet.has(sub.id) ||
+          (sub.url && inactiveSet.has(sub.url)) ||
+          hiddenSet.has(sub.id) ||
+          (sub.url && hiddenSet.has(sub.url))
+        ) {
+          return;
+        }
+        const meta = getPermissionMetaForUrl(sub.url || sub.id);
+        if (!meta.permId) return;
+        submenus.push({
+          id: meta.permId,
+          permAliases: meta.permAliases,
+          key: sub.id || sub.url,
+          name: sub.name,
+          url: sub.url,
+        });
+      });
+
+      if (submenus.length > 0) {
+        tree.push({
+          id: menu.id || menu.name,
+          sectionName: sec.name,
+          name: menu.name,
+          url: menu.url,
+          submenus,
+        });
+      } else if (menu.url && menu.url !== "#") {
+        const meta = getPermissionMetaForUrl(menu.url);
+        if (meta.permId) {
+          tree.push({
+            id: meta.permId,
+            permAliases: meta.permAliases,
+            sectionName: sec.name,
+            name: menu.name,
+            url: menu.url,
+            submenus: [],
+          });
+        }
+      }
+    });
+  });
+
+  return tree;
 };
