@@ -590,7 +590,7 @@ const EnquiriesPage = () => {
                 <th>COURSE &amp; CENTER</th>
                 <th>SOURCE / COUNSELOR</th>
                 <th>NEXT FOLLOW-UP</th>
-                <th>STATUS</th>
+                <th style={{ textAlign: "center" }}>STATUS</th>
                 <th style={{ textAlign: "center", width: "120px" }}>ACTION</th>
               </tr>
             </thead>
@@ -644,7 +644,7 @@ const EnquiriesPage = () => {
                       {enq.priority}
                     </span>)}
                   </td>
-                  <td>
+                  <td style={{ textAlign: "center" }}>
                     {getStatusBadge(enq.enquiry_status)}
                   </td>
                   <td style={{ textAlign: "center" }}>

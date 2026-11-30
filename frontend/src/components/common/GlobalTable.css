@@ -337,6 +337,7 @@ html body table th.text-center,
 html body table th.cv-th-select,
 html body table th[style*="center"],
 html body table th[align="center"],
+html body table thead tr.theader td[style*="center"],
 .global-table th.center,
 .cv-modern-table th.center,
 .students-clean-table th.center,
@@ -353,6 +354,7 @@ html body table th.text-left,
 html body table th.th-left,
 html body table th[style*="left"],
 html body table th[align="left"],
+html body table thead tr.theader td[style*="left"],
 .global-table th.text-left,
 .cv-modern-table th.text-left,
 .students-clean-table th.text-left,
@@ -511,6 +513,29 @@ table td {
   text-align: center !important;
   width: 45px !important;
   padding: 8px !important;
+}
+
+/* Table Body Cell Alignment Helpers */
+html body table td.center,
+html body table td.text-center,
+html body table td[style*="center"],
+html body table td[align="center"],
+.global-table td.center,
+.cv-modern-table td.center,
+table td.center,
+table td.text-center {
+  text-align: center !important;
+}
+
+html body table td.text-left,
+html body table td.td-left,
+html body table td[style*="left"],
+html body table td[align="left"],
+.global-table td.text-left,
+.cv-modern-table td.text-left,
+table td.text-left,
+table td.td-left {
+  text-align: left !important;
 }
 
 /* 5. ACTION PILLS & BUTTONS (Exact Matching Design Reference) */

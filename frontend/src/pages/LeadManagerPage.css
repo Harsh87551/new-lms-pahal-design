@@ -404,6 +404,7 @@ ul.breadcrumb>li+li::before {
   width: 45px !important;
   min-width: 45px !important;
   text-align: center !important;
+  text-align: center !important;
   font-weight: 700 !important;
   color: #222222 !important;
 }

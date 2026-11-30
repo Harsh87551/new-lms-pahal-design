@@ -424,7 +424,7 @@ const CollegeLeadsPage = () => {
             <table width="100%" border={0} cellPadding={0} cellSpacing={0} align="center" id="tblData" className="exact-college-table">
               <thead>
                 <tr className="theader" style={{ backgroundColor: "#bebebe", height: "36px" }}>
-                  <th style={{ width: "65px", padding: "8px 12px", textAlign: "left", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>SN</th>
+                  <th style={{ width: "65px", padding: "8px 12px", textAlign: "center", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>SN</th>
                   <th style={{ width: "220px", padding: "8px 12px", textAlign: "left", fontWeight: 700, color: "#222", borderBottom: "1px solid #999" }}>
                     <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", margin: 0, cursor: "pointer", fontWeight: 700, color: "#222" }}>
                       <input
@@ -460,7 +460,7 @@ const CollegeLeadsPage = () => {
                         backgroundColor: idx % 2 === 1 ? "#fafafa" : "#ffffff",
                       }}
                     >
-                      <td style={{ padding: "8px 12px", textAlign: "left" }}>
+                      <td style={{ padding: "8px 12px", textAlign: "center" }}>
                         <b>{snNumber}</b>
                       </td>
                       <td style={{ padding: "8px 12px", textAlign: "left" }}>

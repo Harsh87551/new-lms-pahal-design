@@ -2044,14 +2044,14 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
 
                       {/* 6. Delivery Mode */}
-                      <td className="cv-td-mode">
+                      <td className="cv-td-mode" style={{ textAlign: "center" }}>
                         <span style={{ whiteSpace: "nowrap", fontWeight: 600, color: "#475569", fontSize: "12px" }}>
                           {item.batch_type || "Classroom"}
                         </span>
                       </td>
 
                       {/* 7. Session / Year */}
-                      <td className="cv-td-year">
+                      <td className="cv-td-year" style={{ textAlign: "center" }}>
                         <span style={{ whiteSpace: "nowrap", fontWeight: 600, color: "#475569", fontSize: "12px" }}>
                           {item.year || "—"}
                         </span>
@@ -2078,7 +2078,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
 
                       {/* 11. Centre Campus */}
-                      <td className="cv-td-campus">
+                      <td className="cv-td-campus" style={{ textAlign: "center" }}>
                         <div className="cv-campus-row" style={{ whiteSpace: "nowrap", fontSize: "12.5px", display: "flex", justifyContent: "center", alignItems: "center" }} title="Centre Campus">
                           <Building size={13} className="cv-campus-icon" />
                           <span>{item.center_name || "Head Office"}</span>
@@ -2105,7 +2105,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
 
                       {/* 14. Web Status Toggle */}
-                      <td className="cv-td-web">
+                      <td className="cv-td-web" style={{ textAlign: "center" }}>
                         <button
                           type="button"
                           className={`cv-web-publish-badge ${(item.published_web || "Published").toLowerCase() === "published" ? "published" : "unpublished"}`}

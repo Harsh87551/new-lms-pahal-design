@@ -644,7 +644,7 @@ export const TestReportsPage = () => {
               <thead>
                 <tr>
                   <th style={{ width: "50px", textAlign: "center" }}>SN</th>
-                  <th style={{ width: "38px" }}>
+                  <th style={{ width: "38px", textAlign: "center" }}>
                     <input
                       type="checkbox"
                       className="cv-checkbox"
@@ -657,11 +657,11 @@ export const TestReportsPage = () => {
                     />
                   </th>
                   <th style={{ width: "80px", textAlign: "center" }}>RANK</th>
-                  <th style={{ width: "30%" }}>STUDENT DETAILS</th>
-                  <th style={{ width: "14%" }}>STATUS</th>
-                  <th style={{ width: "18%" }}>SCORE</th>
-                  <th style={{ width: "18%" }}>DATE &amp; TIME</th>
-                  <th style={{ width: "12%", textAlign: "right" }}>ACTION</th>
+                  <th style={{ width: "30%", textAlign: "left" }}>STUDENT DETAILS</th>
+                  <th style={{ width: "14%", textAlign: "center" }}>STATUS</th>
+                  <th style={{ width: "18%", textAlign: "left" }}>SCORE</th>
+                  <th style={{ width: "18%", textAlign: "left" }}>DATE &amp; TIME</th>
+                  <th style={{ width: "12%", textAlign: "center" }}>ACTION</th>
                 </tr>
               </thead>
               <tbody>
@@ -706,7 +706,7 @@ export const TestReportsPage = () => {
                         >
                           {rowSn}
                         </td>
-                        <td>
+                        <td style={{ textAlign: "center" }}>
                           <input
                             type="checkbox"
                             className="cv-checkbox"
@@ -803,7 +803,7 @@ export const TestReportsPage = () => {
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td style={{ textAlign: "center" }}>
                           {isCompleted ? (
                             <span className="ts-report-status-completed">
                               <CheckCircle2 size={11} /> Completed
@@ -853,7 +853,7 @@ export const TestReportsPage = () => {
                             </div>
                           )}
                         </td>
-                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                        <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
                           <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                             <button
                               type="button"

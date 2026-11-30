@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { Plus, Upload, MoreVertical, RefreshCw, X, Save, ExternalLink, } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import CustomDatePicker, { getTodayFormatted } from "../components/common/CustomDatePicker";
+import CollegeAllotmentModal from "../components/common/CollegeAllotmentModal";
 import { crmAPI } from "../services/api";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import Select, { components, } from "react-select";
@@ -280,7 +282,16 @@ const ContactUsPage = () => {
     const [stagesList, setStagesList] = useState([]);
     const [subStagesList, setSubStagesList] = useState([]);
     const [ownersList, setOwnersList] = useState([]);
+    const navigate = useNavigate();
     const [popupInfo, setPopupInfo] = useState(null);
+    const [availableColleges, setAvailableColleges] = useState([
+        { id: 21, name: "Nalanda College" },
+        { id: 22, name: "The Design Village Noida" },
+        { id: 23, name: "World University of Design" },
+        { id: 24, name: "FLAME University" },
+        { id: 25, name: "KRMU, Gurugram" },
+    ]);
+    const [editingCollegeLead, setEditingCollegeLead] = useState(null);
     // Filter Bar state
     const [startDate, setStartDate] = useState("01-01-2025");
     const [endDate, setEndDate] = useState(getTodayFormatted());
@@ -410,6 +421,9 @@ const ContactUsPage = () => {
             if (res.data?.success) {
                 setLeads(res.data.leads || []);
                 setTotal(res.data.total || 0);
+                if (Array.isArray(res.data.colleges) && res.data.colleges.length > 0) {
+                    setAvailableColleges(res.data.colleges.map((c) => ({ id: c.id, name: c.name })));
+                }
             }
         }
         catch (err) {
@@ -915,7 +929,18 @@ const ContactUsPage = () => {
                         <b title={row.utm_campaign || ""}>{snNumber}</b>
                       </td>
                       <td className="col-name">
-                        <a className="lead-name-link" onClick={() => setPopupInfo({ title: `Lead Details - ${row.name}`, content: `ID: ${row.ID}\nSession ID: ${row.sessionid || 'N/A'}\nCreated: ${row.createdon || row.rd}\nStatus: ${row.leadstatus || 'Untouched'}` })}>
+                        <a
+                          className="lead-name-link"
+                          onClick={() =>
+                            navigate(`/lead_history?id=${row.ID}`, {
+                              state: {
+                                from: "/contact-us",
+                                leadIds: leads.map((l) => l.ID),
+                              },
+                            })
+                          }
+                          title="Open Lead History & Report"
+                        >
                           {row.name || "N/A"}
                         </a>
                         <span className="lead-stage-text">
@@ -923,9 +948,21 @@ const ContactUsPage = () => {
                         </span>
                       </td>
                       <td className="col-alloted">
-                        <a className="alloted-college-badge" onClick={() => setPopupInfo({ title: `Alloted College - ${row.name}`, content: `State: ${row.state || 'N/A'}\nCity: ${row.city || 'N/A'}\nLocation Preference: ${row.location_preference || 'Not set'}` })}>
-                          Alloted College
-                        </a>
+                        {(() => {
+                          const allottedCount = (row.collegelist || "")
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean).length;
+                          return (
+                            <a
+                              className="alloted-college-badge"
+                              onClick={() => setEditingCollegeLead(row)}
+                              title="Click to allot or update colleges for this lead"
+                            >
+                              {allottedCount > 0 ? `Alloted College (${allottedCount})` : "Alloted College"}
+                            </a>
+                          );
+                        })()}
                       </td>
                       <td className="col-email">
                         {row.email || ""}
@@ -955,6 +992,9 @@ const ContactUsPage = () => {
                     }}>
                           <MoreVertical size={14} style={{ cursor: "pointer" }}/>
                           {activeActionDropdown === row.ID && (<div className="dropdown-menu-actions">
+                              <a onClick={() => navigate(`/lead_history?id=${row.ID}`, { state: { from: "/contact-us", leadIds: leads.map((l) => l.ID) } })}>
+                                View Lead History
+                              </a>
                               <a onClick={() => openEditDrawer(row)}>
                                 Edit Lead
                               </a>
@@ -1216,6 +1256,13 @@ const ContactUsPage = () => {
             </div>
           </div>
         </div>)}
+
+      <CollegeAllotmentModal
+        lead={editingCollegeLead}
+        availableColleges={availableColleges}
+        onClose={() => setEditingCollegeLead(null)}
+        onSuccess={fetchLeads}
+      />
 
       {/* Modal Popup for Alloted College or Lead History Details */}
       {popupInfo && (<div className="lead-drawer-overlay" onClick={() => setPopupInfo(null)} style={{ justifyContent: "center", alignItems: "center" }}>
