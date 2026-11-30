@@ -1396,29 +1396,9 @@ export const TestSeriesPage = () => {
 
             {/* Table Card */}
             <div className="cv-table-card">
-              <div className="global-table-topbar">
-                <div className="global-topbar-left">
-                  <button
-                    type="button"
-                    className="global-topbar-close"
-                    onClick={handleResetFilters}
-                    title="Reset all filters & selections"
-                  >
-                    ✕
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStatusFilter((prev) => (prev === "Published" ? "all" : "Published"))}
-                    className={`global-dot-active ${statusFilter === "Published" ? "is-active" : ""}`}
-                    title={statusFilter === "Published" ? "Published filter active (click to reset)" : "Filter Published tests"}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setStatusFilter((prev) => (prev === "Draft" ? "all" : "Draft"))}
-                    className={`global-dot-inactive ${statusFilter === "Draft" ? "is-active" : ""}`}
-                    title={statusFilter === "Draft" ? "Draft filter active (click to reset)" : "Filter Draft tests"}
-                  />
-                  <span className="global-record-count">
+              <div className="student-table-topbar">
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#1e293b", marginLeft: "4px" }}>
                     Record = <b>{filteredTests.length}</b>
                   </span>
                 </div>
@@ -1477,7 +1457,7 @@ export const TestSeriesPage = () => {
                   <thead>
                     <tr>
                       {/* Checkbox */}
-                      <th className="cv-th-select" style={{ width: "36px" }}>
+                      <th className="cv-th-select">
                         <input
                           type="checkbox"
                           className="cv-checkbox"
@@ -1491,17 +1471,15 @@ export const TestSeriesPage = () => {
                       </th>
 
                       {/* Test Series */}
-                      <th>
+                      <th className="cv-th-course-info">
                         <span className="cv-th-content">
-                          <Award size={13} className="cv-th-icon cv-icon-blue" />
                           TEST SERIES
                         </span>
                       </th>
 
                       {/* Course Name */}
-                      <th style={{ width: "170px" }}>
+                      <th className="cv-th-package" style={{ width: "170px" }}>
                         <span className="cv-th-content">
-                          <BookOpen size={13} className="cv-th-icon cv-icon-blue" />
                           COURSE NAME
                         </span>
                       </th>
@@ -1509,15 +1487,13 @@ export const TestSeriesPage = () => {
                       {/* Question */}
                       <th style={{ width: "115px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <CheckCircle2 size={13} className="cv-th-icon cv-icon-amber" />
                           QUESTION
                         </span>
                       </th>
 
                       {/* Creative (Test Type) */}
-                      <th style={{ width: "135px", textAlign: "center" }}>
+                      <th style={{ width: "140px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <Sparkles size={13} className="cv-th-icon cv-icon-rose" />
                           CREATIVE
                         </span>
                       </th>
@@ -1525,25 +1501,20 @@ export const TestSeriesPage = () => {
                       {/* QBank */}
                       <th style={{ width: "100px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <FileQuestion size={13} className="cv-th-icon cv-icon-blue" />
                           QBANK
                         </span>
                       </th>
 
                       {/* Test Results */}
-                      <th style={{ width: "120px", textAlign: "center" }}>
+                      <th style={{ width: "125px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <BarChart2 size={13} className="cv-th-icon cv-icon-purple" />
                           RESULTS
                         </span>
                       </th>
 
-                     
-
                       {/* Actions */}
-                      <th style={{ width: "110px", textAlign: "center" }}>
+                      <th className="cv-th-actions" style={{ width: "130px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <Activity size={13} className="cv-th-icon cv-icon-slate" />
                           ACTIONS
                         </span>
                       </th>
@@ -1601,8 +1572,15 @@ export const TestSeriesPage = () => {
                             key={item.id}
                             className={`cv-table-row compact-ts-row ${isSelected ? "cv-row-selected" : ""}`}
                           >
-                            {/* Checkbox */}
-                            <td className="cv-td-select">
+                            {/* Checkbox with Status Strip */}
+                            <td className="cv-td-select" style={{ position: "relative" }}>
+                              <span
+                                className="cv-row-status-strip"
+                                style={{
+                                  backgroundColor: isPublished ? "#10b981" : item.status === "Archived" ? "#f59e0b" : "#ef4444",
+                                }}
+                                title={`Status: ${item.status || "Draft"}`}
+                              />
                               <input
                                 type="checkbox"
                                 className="cv-checkbox"
@@ -1613,50 +1591,52 @@ export const TestSeriesPage = () => {
                             </td>
 
                             {/* 1. Test Series */}
-                            <td>
-                              <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
-
-                                <div className="ts-course-details-compact">
-                                  <span
-                                    className="ts-test-title"
-                                    onClick={() => openEditModal(item)}
-                                    title="Click to edit test"
-                                    style={{ cursor: "pointer", fontWeight: "600", fontSize: "13.5px", color: "#0f172a" }}
+                            <td className="cv-td-course-info">
+                              <div className="ts-course-details-compact">
+                                <span
+                                  className="ts-test-title"
+                                  onClick={() => openEditModal(item)}
+                                  title="Click to edit test"
+                                >
+                                  {item.test_name || item.title}
+                                  <sup
+                                    className={`cv-status-sup ${isPublished ? "cv-sup-active" : "cv-sup-inactive"}`}
                                   >
-                                    {item.test_name || item.title}
-                                  </span>
-                                  <div className="ts-meta-row-compact" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", marginTop: "3px" }}>
-                                    {item.start_date && (
-                                      <span style={{ fontSize: "11px", color: "#64748b" }}>
-                                        {item.start_date}{item.end_date ? ` ~ ${item.end_date}` : ""}
-                                      </span>
-                                    )}
-                                    <span className="cv-meta-separator">•</span>
-                                    <span style={{ fontSize: "11px", color: "#64748b" }}>
-                                      {item.time_min || item.duration_minutes || 0}m • Total: {item.total_marks || 0} Marks
+                                    {item.status || "Draft"}
+                                  </sup>
+                                </span>
+                                <div className="ts-meta-row-compact">
+                                  {item.start_date && (
+                                    <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                      {item.start_date}{item.end_date ? ` ~ ${item.end_date}` : ""}
                                     </span>
-                                    {Array.isArray(item.sections) && item.sections.length > 0 && (
-                                      <>
-                                        <span className="cv-meta-separator">•</span>
-                                        <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: "500" }}>
-                                          {item.sections.length} Section{item.sections.length > 1 ? "s" : ""}
-                                          <span style={{ color: "#64748b", marginLeft: "4px" }}>
-                                            ({item.sections.map((s) => s.section_name).filter(Boolean).join(", ")})
-                                          </span>
+                                  )}
+                                  <span className="cv-meta-separator">•</span>
+                                  <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                    {item.time_min || item.duration_minutes || 0}m • Total: {item.total_marks || 0} Marks
+                                  </span>
+                                  {Array.isArray(item.sections) && item.sections.length > 0 && (
+                                    <>
+                                      <span className="cv-meta-separator">•</span>
+                                      <span style={{ fontSize: "12px", color: "#2563eb", fontWeight: "500" }}>
+                                        {item.sections.length} Section{item.sections.length > 1 ? "s" : ""}
+                                        <span style={{ color: "#64748b", marginLeft: "4px" }}>
+                                          ({item.sections.map((s) => s.section_name).filter(Boolean).join(", ")})
                                         </span>
-                                      </>
-                                    )}
-                                  </div>
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             </td>
 
                             {/* 2. Course Name */}
-                            <td>
+                            <td className="cv-td-package">
                               <span
+                                className="cv-batch-name"
                                 style={{
                                   fontWeight: "600",
-                                  fontSize: "12px",
+                                  fontSize: "13px",
                                   color: "#0369a1",
                                   background: "#e0f2fe",
                                   border: "1px solid #bae6fd",
@@ -1679,9 +1659,10 @@ export const TestSeriesPage = () => {
                                   color: "#1e293b",
                                   background: "#f1f5f9",
                                   border: "1px solid #cbd5e1",
-                                  padding: "3px 9px",
+                                  padding: "3px 10px",
                                   borderRadius: "6px",
                                   display: "inline-block",
+                                  whiteSpace: "nowrap",
                                 }}
                               >
                                 {item.total_q || item.total_questions || 0} Qs
@@ -1692,14 +1673,10 @@ export const TestSeriesPage = () => {
                             <td style={{ textAlign: "center" }}>
                               <span
                                 style={{
-                                  padding: "3px 9px",
-                                  borderRadius: "6px",
-                                  fontSize: "11px",
-                                  fontWeight: "700",
-                                  // background: isCreative ? "#faf5ff" : "#f8fafc",
+                                  fontSize: "12.5px",
+                                  fontWeight: "600",
                                   color: isCreative ? "#7e22ce" : "#475569",
-                                  // border: isCreative ? "1.5px solid #d8b4fe" : "1.5px solid #cbd5e1",
-                                  display: "inline-block",
+                                  whiteSpace: "nowrap",
                                 }}
                               >
                                 {isCreative ? "Creative" : "Non-Creative"}
@@ -1736,9 +1713,9 @@ export const TestSeriesPage = () => {
                                 type="button"
                                 className="cv-btn-secondary"
                                 style={{
-                                  padding: "4px 10px",
-                                  height: "28px",
-                                  fontSize: "11.5px",
+                                  padding: "4px 12px",
+                                  height: "30px",
+                                  fontSize: "12.5px",
                                   fontWeight: 600,
                                   color: "#4338ca",
                                   background: "#eef2ff",
@@ -1750,23 +1727,21 @@ export const TestSeriesPage = () => {
                                 title={`View test results & rankings for ${item.title}`}
                                 onClick={() => handleOpenResults(item)}
                               >
-                                <BarChart2 size={13} />
+                                <BarChart2 size={14} />
                                 <span>Results</span>
                               </button>
                             </td>
 
-                      
-
                             {/* 7. Actions: Edit, Archive & Delete */}
-                            <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                            <td className="cv-td-actions" style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                              <div className="cv-actions-row" style={{ justifyContent: "center" }}>
                                 <button
                                   type="button"
                                   className="cv-action-btn cv-action-edit"
                                   onClick={() => openEditModal(item)}
                                   title="Edit test configuration"
                                 >
-                                  <Pencil size={13} />
+                                  <Pencil size={15} />
                                 </button>
 
                                 <button
@@ -1780,7 +1755,7 @@ export const TestSeriesPage = () => {
                                   onClick={() => handleToggleArchive(item)}
                                   title={item.status === "Archived" ? "Restore test from Archive" : "Archive test paper"}
                                 >
-                                  {item.status === "Archived" ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                                  {item.status === "Archived" ? <ArchiveRestore size={14} /> : <Archive size={14} />}
                                 </button>
 
                                 <button
@@ -1789,7 +1764,7 @@ export const TestSeriesPage = () => {
                                   onClick={() => handleDeleteSingle(item)}
                                   title="Delete test paper record"
                                 >
-                                  <Trash2 size={13} />
+                                  <Trash2 size={14} />
                                 </button>
                               </div>
                             </td>
