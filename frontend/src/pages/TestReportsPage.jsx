@@ -449,8 +449,8 @@ export const TestReportsPage = () => {
                 r === 1
                   ? { bg: "linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)", border: "#fcd34d", badgeBg: "#f59e0b", text: "#92400e", label: "1st Place" }
                   : r === 2
-                  ? { bg: "linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)", border: "#cbd5e1", badgeBg: "#64748b", text: "#1e293b", label: "2nd Place" }
-                  : { bg: "linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)", border: "#fdba74", badgeBg: "#ea580c", text: "#9a3412", label: "3rd Place" };
+                    ? { bg: "linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)", border: "#cbd5e1", badgeBg: "#64748b", text: "#1e293b", label: "2nd Place" }
+                    : { bg: "linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)", border: "#fdba74", badgeBg: "#ea580c", text: "#9a3412", label: "3rd Place" };
               return (
                 <div
                   key={`podium-${top.id}`}
@@ -576,7 +576,7 @@ export const TestReportsPage = () => {
 
           {/* Bulk Action Bar */}
           {selectedIds.length > 0 && (
-            <div className="cv-bulk-banner" style={{ margin: "12px 18px 0" }}>
+            <div className="cv-bulk-banner" style={{ margin: "12px 18px 12px" }}>
               <div className="cv-bulk-info">
                 <span className="cv-bulk-pill">{selectedIds.length}</span>
                 <span>Attempt(s) selected</span>
