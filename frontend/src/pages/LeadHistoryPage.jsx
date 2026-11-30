@@ -215,7 +215,7 @@ export const LeadHistoryPage = () => {
       leadstatus: lead.leadstatus || "Untouched",
       leadsubstage: lead.leadsubstage || "",
       owner: lead.owner || "",
-      remarks: lead.remarks || "",
+      remarks: mode === "edit" ? (lead.remarks || "") : "",
       followup_date: "",
     });
     setModalMode(mode);
@@ -246,13 +246,13 @@ export const LeadHistoryPage = () => {
         payload = {
           leadstatus: formState.leadstatus,
           leadsubstage: formState.leadsubstage,
-          remarks: formState.remarks,
+          remarks: formState.remarks.trim() || undefined,
           followup_date: formState.followup_date || null,
         };
       } else if (modalMode === "owner") {
         payload = {
           owner: formState.owner,
-          remarks: formState.remarks,
+          remarks: formState.remarks.trim() || undefined,
         };
       }
 
@@ -927,11 +927,13 @@ export const LeadHistoryPage = () => {
 
                 <div className="lh-field">
                   <label>Remarks</label>
-                  <input
+                  <textarea
+                    rows={3}
                     className="lh-input"
+                    style={{ height: "auto", resize: "vertical" }}
                     value={formState.remarks}
                     onChange={(e) => setFormState((s) => ({ ...s, remarks: e.target.value }))}
-                    placeholder="Optional remarks..."
+                    placeholder="Write remarks..."
                   />
                 </div>
               </div>

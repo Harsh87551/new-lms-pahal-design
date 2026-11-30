@@ -762,7 +762,7 @@ const LeadManagerPage = () => {
         setFormVerify(lead.verified === 1 ? "Verified" : "Unverified");
         setFormFeeBudget(lead.fee_budget || "");
         setFormLocation(lead.location || "");
-        setFormRemarks(lead.remarks || "");
+        setFormRemarks(mode === "edit" ? (lead.remarks || "") : "");
         setStageFollowup1(getTodayString());
         setStageFollowup2("");
         setShowDrawer(true);

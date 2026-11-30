@@ -657,7 +657,7 @@ const PartnerWithUsPage = () => {
         setStageOwner(lead.owner || (ownersList.length > 0 ? ownersList[0] : ""));
         setStageFollowup1(getTodayString());
         setStageFollowup2("");
-        setStageNote(lead.remarks || "");
+        setStageNote("");
         setShowStageModal(true);
     };
     const handleSaveQuickStage = async (e) => {
