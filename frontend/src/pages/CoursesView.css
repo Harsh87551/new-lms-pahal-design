@@ -1264,11 +1264,15 @@
 
 .cv-th-select {
   width: 44px;
+  min-width: 44px;
+  max-width: 44px;
   text-align: center;
 }
 
 .cv-th-sn {
   width: 65px;
+  min-width: 65px;
+  max-width: 65px;
   text-align: center;
   white-space: nowrap;
 }
@@ -1276,34 +1280,59 @@
 .cv-td-sn {
   text-align: center;
   width: 65px;
+  min-width: 65px;
+  max-width: 65px;
   padding: 10px 8px;
   white-space: nowrap;
 }
 
 .cv-th-course-info {
-  min-width: 200px;
+  width: auto;
+  min-width: 220px;
 }
 
 .cv-th-fees {
   width: 160px;
+  min-width: 160px;
+  max-width: 160px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cv-td-fees {
+  width: 160px;
+  min-width: 160px;
+  max-width: 160px;
+  text-align: center;
 }
 
 .cv-th-order {
   width: 100px;
+  min-width: 100px;
+  max-width: 100px;
   text-align: center;
 }
 
 .cv-th-status {
   width: 130px;
+  min-width: 130px;
+  max-width: 130px;
+  white-space: nowrap;
 }
 
 .cv-th-created {
   width: 190px;
+  min-width: 190px;
+  max-width: 190px;
+  white-space: nowrap;
 }
 
 .cv-th-actions {
   width: 130px;
+  min-width: 130px;
+  max-width: 130px;
   text-align: center;
+  white-space: nowrap;
   padding-right: 20px !important;
 }
 
@@ -2494,7 +2523,7 @@
   .cv-th-course-info,
   .cv-td-course-info {
     white-space: nowrap !important;
-    min-width: 300px !important;
+    /* min-width: 300px !important; */
   }
 
   .cv-modal-dialog {

@@ -761,7 +761,7 @@ body,
 .menu-icon {
   flex-shrink: 0;
   color: #8aa4af;
-  font-size: 14px;
+  font-size: 16px;
   width: 18px;
   text-align: center;
   display: inline-flex;
@@ -773,8 +773,8 @@ body,
 
 svg.menu-icon {
   font-family: inherit !important;
-  height: 15.5px;
-  width: 15.5px;
+  height: 18px;
+  width: 18px;
 }
 
 .menu-item:hover .menu-icon,
@@ -786,14 +786,14 @@ svg.menu-icon {
 
 .menu-label {
   white-space: nowrap;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .submenu-caret {
   color: #728a96;
   display: flex;
   align-items: center;
-  font-size: 11px;
+  font-size: 1px;
 }
 
 .submenu-caret i {
@@ -853,7 +853,7 @@ svg.menu-icon {
   border: none;
   color: #8aa4af;
   padding: 4.5px 10px 4.5px 24px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.42;
   cursor: pointer;
   text-align: left;

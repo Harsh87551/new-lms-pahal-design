@@ -1500,61 +1500,11 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         {/* Master Top Control Bar (Red X, Green Dot, Red Dot, Record Count, Top Pagination) */}
         <div className="student-table-topbar">
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedIds.length > 0) {
-                  handleBulkAction("Hide");
-                } else {
-                  handleReset();
-                }
-              }}
-              title={selectedIds.length > 0 ? `Delete ${selectedIds.length} selected course(s)` : "Reset all filters"}
-              style={{
-                background: "transparent",
-                border: "none",
-                color: "#ef4444",
-                fontSize: "17px",
-                fontWeight: 900,
-                cursor: "pointer",
-                lineHeight: 1,
-                padding: "2px",
-              }}
-            >
-              ✕
-            </button>
+          
 
-            <button
-              type="button"
-              onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}
-              title={statusFilter === "active" ? "Active filter applied (click to show all)" : "Filter Active courses"}
-              style={{
-                width: "12px",
-                height: "12px",
-                borderRadius: "50%",
-                background: "#22c55e",
-                border: statusFilter === "active" ? "2px solid #15803d" : "none",
-                boxShadow: statusFilter === "active" ? "0 0 0 2px rgba(34, 197, 94, 0.4)" : "none",
-                cursor: "pointer",
-                padding: 0,
-              }}
-            />
+           
 
-            <button
-              type="button"
-              onClick={() => setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))}
-              title={statusFilter === "inactive" ? "Inactive filter applied (click to show all)" : "Filter Inactive courses"}
-              style={{
-                width: "12px",
-                height: "12px",
-                borderRadius: "50%",
-                background: "#ef4444",
-                border: statusFilter === "inactive" ? "2px solid #b91c1c" : "none",
-                boxShadow: statusFilter === "inactive" ? "0 0 0 2px rgba(239, 68, 68, 0.4)" : "none",
-                cursor: "pointer",
-                padding: 0,
-              }}
-            />
+        
 
             <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#1e293b", marginLeft: "4px" }}>
               Record = <b>{filteredCourses.length}</b>
@@ -1896,9 +1846,15 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
 
                       {/* Fees & Collections */}
-                      <td className="cv-td-fees" style={{ justifyContent: "center" }}>
+                      <td className="cv-td-fees" style={{ textAlign: "center" }}>
                         <div
                           className="cv-fee-badge"
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
                         >
                           {formattedFee ? (
                             <div
