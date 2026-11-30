@@ -1530,13 +1530,15 @@ export const TestSeriesPage = () => {
                         </span>
                       </th>
 
-                      {/* Web Status */}
+                      {/* Test Results */}
                       <th style={{ width: "120px", textAlign: "center" }}>
                         <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          <Globe size={13} className="cv-th-icon cv-icon-green" />
-                          WEB STATUS
+                          <BarChart2 size={13} className="cv-th-icon cv-icon-purple" />
+                          RESULTS
                         </span>
                       </th>
+
+                     
 
                       {/* Actions */}
                       <th style={{ width: "110px", textAlign: "center" }}>
@@ -1551,7 +1553,7 @@ export const TestSeriesPage = () => {
                   <tbody>
                     {loading ? (
                       <tr>
-                        <td colSpan={8} className="cv-loading-cell">
+                        <td colSpan={9} className="cv-loading-cell">
                           <div className="cv-skeleton-loader">
                             <div className="cv-skeleton-row" />
                             <div className="cv-skeleton-row" />
@@ -1562,7 +1564,7 @@ export const TestSeriesPage = () => {
                       </tr>
                     ) : filteredTests.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="cv-empty-cell">
+                        <td colSpan={9} className="cv-empty-cell">
                           <div className="cv-empty-state">
                             <div className="cv-empty-icon-wrapper">
                               <Award size={36} className="cv-empty-icon" />
@@ -1728,40 +1730,32 @@ export const TestSeriesPage = () => {
                               </button>
                             </td>
 
-                            {/* 6. Web Status (Centered) */}
+                            {/* Test Results (Centered) */}
                             <td style={{ textAlign: "center" }}>
-                              {item.status === "Archived" ? (
-                                <span
-                                  className="ts-status-draft"
-                                  style={{ background: "#fffbeb", color: "#d97706", borderColor: "#fde68a", cursor: "pointer" }}
-                                  onClick={() => handleToggleArchive(item)}
-                                  title="Archived (Click to restore to Live)"
-                                >
-                                  <span className="ts-dot-draft" style={{ background: "#d97706" }} />
-                                  <span>Archived</span>
-                                </span>
-                              ) : isPublished ? (
-                                <span
-                                  className="ts-status-published"
-                                  onClick={() => handleToggleStatus(item)}
-                                  title="Click to hide from student web portal (set as Draft)"
-                                  style={{ cursor: "pointer" }}
-                                >
-                                  <span className="ts-dot-published" />
-                                  <span>Live</span>
-                                </span>
-                              ) : (
-                                <span
-                                  className="ts-status-draft"
-                                  onClick={() => handleToggleStatus(item)}
-                                  title="Click to publish live to student web portal"
-                                  style={{ cursor: "pointer" }}
-                                >
-                                  <span className="ts-dot-draft" />
-                                  <span>Draft</span>
-                                </span>
-                              )}
+                              <button
+                                type="button"
+                                className="cv-btn-secondary"
+                                style={{
+                                  padding: "4px 10px",
+                                  height: "28px",
+                                  fontSize: "11.5px",
+                                  fontWeight: 600,
+                                  color: "#4338ca",
+                                  background: "#eef2ff",
+                                  borderColor: "#c7d2fe",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "5px",
+                                }}
+                                title={`View test results & rankings for ${item.title}`}
+                                onClick={() => handleOpenResults(item)}
+                              >
+                                <BarChart2 size={13} />
+                                <span>Results</span>
+                              </button>
                             </td>
+
+                      
 
                             {/* 7. Actions: Edit, Archive & Delete */}
                             <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>

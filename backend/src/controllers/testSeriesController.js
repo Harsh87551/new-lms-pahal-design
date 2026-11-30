@@ -1528,35 +1528,55 @@ export const ensureAttemptsRankColumn = async (dbConn = pool) => {
   }
 };
 
+export const computeCompetitionRanks = (items = []) => {
+  const sorted = [...items].sort((a, b) => {
+    const sa = a.score === null || a.score === undefined || a.score === "" ? -Infinity : Number(a.score);
+    const sb = b.score === null || b.score === undefined || b.score === "" ? -Infinity : Number(b.score);
+    if (sb !== sa) return sb - sa;
+    const ta = Number(a.time_taken_seconds || 0);
+    const tb = Number(b.time_taken_seconds || 0);
+    if (ta !== tb) return ta - tb;
+    return Number(a.id || 0) - Number(b.id || 0);
+  });
+
+  return sorted.map((item, index, arr) => {
+    const raw = item.score;
+    const scoreNum = raw === null || raw === undefined || raw === "" ? NaN : Number(raw);
+    if (!Number.isFinite(scoreNum) || scoreNum <= 0) {
+      return { ...item, rank: null };
+    }
+    const prev = arr[index - 1];
+    const prevScore = prev && prev.score !== null && prev.score !== undefined && prev.score !== "" ? Number(prev.score) : NaN;
+    const rank =
+      index === 0 || !Number.isFinite(prevScore) || prevScore <= 0 || prevScore !== scoreNum
+        ? index + 1
+        : arr[index - 1]._computedRank;
+    item._computedRank = rank;
+    return { ...item, rank };
+  });
+};
+
 export const recalculateTestRanks = async (testId, dbConn = pool) => {
   if (!testId) return [];
   await ensureAttemptsRankColumn(dbConn);
 
   const [rows] = await dbConn.query(
-    `SELECT id, student_id, score, status
+    `SELECT id, student_id, score, time_taken_seconds, status
      FROM lms_test_attempts
      WHERE test_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)
-     ORDER BY (CASE WHEN status = 'Completed' THEN 0 ELSE 1 END) ASC, score DESC, time_taken_seconds ASC, id ASC`,
+     ORDER BY COALESCE(score, -1) DESC, time_taken_seconds ASC, id ASC`,
     [testId]
   );
 
-  let currentRank = 0;
-  let lastScore = null;
-  const ranked = [];
+  const ranked = computeCompetitionRanks(rows);
 
-  for (let i = 0; i < rows.length; i++) {
-    const scoreVal = Number(rows[i].score || 0);
-    if (lastScore === null || scoreVal !== lastScore) {
-      currentRank = i + 1;
-      lastScore = scoreVal;
-    }
-    ranked.push({ id: rows[i].id, student_id: rows[i].student_id, rank: currentRank, score: scoreVal });
-    await dbConn.query("UPDATE lms_test_attempts SET rank_num = ? WHERE id = ?", [currentRank, rows[i].id]);
-    if (rows[i].student_id) {
+  for (const r of ranked) {
+    await dbConn.query("UPDATE lms_test_attempts SET rank_num = ? WHERE id = ?", [r.rank, r.id]);
+    if (r.student_id) {
       try {
         await dbConn.query(
           "UPDATE lms_results SET rank = ? WHERE test_id = ? AND student_id = ?",
-          [currentRank, testId, rows[i].student_id]
+          [r.rank, testId, r.student_id]
         );
       } catch (_) {}
     }
@@ -1617,41 +1637,11 @@ export const getTestReports = async (req, res) => {
               unattempted_count, time_taken_seconds, attempted_at
        FROM lms_test_attempts
        WHERE ${whereClauses.join(" AND ")}
-       ORDER BY (CASE WHEN status = 'Completed' THEN 0 ELSE 1 END) ASC, score DESC, time_taken_seconds ASC, id DESC`,
+       ORDER BY COALESCE(score, -1) DESC, time_taken_seconds ASC, id DESC`,
       params
     );
 
-    // If test has no attempts yet, seed starter student attempt reports
-    if (attempts.length === 0 && (!search || search.trim() === "") && (!status || status === "all")) {
-      await pool.query(`
-        INSERT INTO lms_test_attempts (test_id, student_name, student_phone, student_email, status, score, total_marks, percentage, correct_count, incorrect_count, unattempted_count, time_taken_seconds, attempted_at) VALUES
-        (?, 'Ghanshyam Gurjar', '9784041394', 'ghanshyam.g@gmail.com', 'Completed', 92.26, 100.00, 92.26, 47, 3, 0, 2740, '2026-10-20 15:56:00'),
-        (?, 'R K Sharma', '9821547836', 'rk.sharma@yahoo.com', 'Completed', 73.58, 100.00, 73.58, 38, 8, 4, 3120, '2026-10-19 17:00:00'),
-        (?, 'Pinku Sagvaan', '9557760669', 'pinku.sagvaan@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 480, '2026-10-19 16:48:00'),
-        (?, 'Dharmendra Jadaw', '6377613292', 'dharmendra.j@outlook.com', 'Completed', 64.34, 100.00, 64.34, 34, 10, 6, 2980, '2026-10-19 13:33:00'),
-        (?, 'Gulshan Kumar', '9162219895', 'gulshan.k@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 620, '2026-10-17 20:55:00'),
-        (?, 'Dipendra Kumar', '9142210567', 'dipendra.patel@gmail.com', 'Completed', 55.38, 100.00, 55.38, 30, 14, 6, 3340, '2026-10-17 17:25:00'),
-        (?, 'Neha Singh', '7903458814', 'neha.singh24@gmail.com', 'Completed', 81.50, 100.00, 81.50, 42, 5, 3, 2650, '2026-10-17 15:04:00'),
-        (?, 'Amit Kushwaha', '6265073052', 'amit.kushwaha@hotmail.com', 'Completed', 92.26, 100.00, 92.26, 47, 3, 0, 2580, '2026-10-15 17:27:00'),
-        (?, 'Ananya Gupta', '6399747546', 'ananya.gupta@gmail.com', 'Completed', 86.00, 100.00, 86.00, 44, 4, 2, 2810, '2026-10-15 14:10:00'),
-        (?, 'Tejaswini Sanjay', '7507195511', 'tejaswini.bodhare@gmail.com', 'Incomplete', 0.00, 100.00, 0.00, 0, 0, 50, 510, '2026-10-14 11:20:00'),
-        (?, 'Hrishika Jaiswal', '7836868478', 'hrishika.j@gmail.com', 'Completed', 74.00, 100.00, 74.00, 39, 9, 2, 3050, '2026-10-14 09:45:00'),
-        (?, 'Aditya Verma', '9820987654', 'aditya.verma@gmail.com', 'Completed', 62.00, 100.00, 62.00, 33, 12, 5, 3210, '2026-10-13 16:30:00');
-      `, [testId, testId, testId, testId, testId, testId, testId, testId, testId, testId, testId, testId]);
-
-      const [freshAttempts] = await pool.query(
-        `SELECT id, test_id, student_id, student_name, student_phone, student_email,
-                status, score, total_marks, percentage, rank_num AS \`rank\`, correct_count, incorrect_count,
-                unattempted_count, time_taken_seconds, attempted_at
-         FROM lms_test_attempts
-         WHERE ${whereClauses.join(" AND ")}
-         ORDER BY (CASE WHEN status = 'Completed' THEN 0 ELSE 1 END) ASC, score DESC, time_taken_seconds ASC, id DESC`,
-        params
-      );
-      attempts = freshAttempts;
-    }
-
-    // Recalculate standard competition ranks (1, 1, 3, 4...) and attach to attempts
+    // Recalculate standard competition ranks (1, 1, 3, 4...) across all attempts for this test
     const rankedList = await recalculateTestRanks(testId);
     const rankById = new Map(rankedList.map((r) => [r.id, r.rank]));
     attempts = attempts.map((a) => ({
@@ -1659,7 +1649,7 @@ export const getTestReports = async (req, res) => {
       rank: rankById.get(a.id) ?? a.rank ?? null,
     }));
 
-    // 3. Compute 5 Stat Cards matching Screenshot 3
+    // 3. Compute 5 Stat Cards from live attempts
     const [[statsRow]] = await pool.query(
       `SELECT
          COUNT(*) AS totalAttempts,
@@ -1668,7 +1658,7 @@ export const getTestReports = async (req, res) => {
          MAX(score) AS highestScore,
          AVG(score) AS averageScore
        FROM lms_test_attempts
-       WHERE test_id = ?`,
+       WHERE test_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)`,
       [testId]
     );
 

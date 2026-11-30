@@ -534,8 +534,14 @@ export const getStudentTestsAndResults = async (req, res) => {
     const studentTests = await fetchCourseTestsFromDb(batchContext);
     const allowedTestIds = new Set(studentTests.map((t) => String(t.id)));
 
-    // 2. Fetch student's test attempts from DB
+    // 2. Fetch ONLY the logged-in student's own test attempts (strict student-level authorization)
     await ensureAttemptsRankColumn();
+    const hasStudentCode = Boolean(studentCode && String(studentCode).trim() !== "");
+    const ownerWhere = hasStudentCode
+      ? "(a.student_id = ? OR a.student_id = ?)"
+      : "a.student_id = ?";
+    const ownerParams = hasStudentCode ? [studentDbId, String(studentCode).trim()] : [studentDbId];
+
     let attempts = [];
     try {
       const [rows] = await pool.query(
@@ -545,30 +551,49 @@ export const getStudentTestsAndResults = async (req, res) => {
                 t.test_name as test_title, t.duration_minutes, t.course_name, t.batch_name
          FROM lms_test_attempts a
          LEFT JOIN lms_course_tests t ON a.test_id = t.id
-         WHERE (a.student_id = ? OR a.student_id = ?) 
+         WHERE ${ownerWhere}
            AND (a.is_hidden = 0 OR a.is_hidden IS NULL)
          ORDER BY a.attempted_at DESC, a.id DESC`,
-        [studentDbId, studentCode]
+        ownerParams
       );
-      // Filter attempts to only those for allowed tests (or existing past attempts)
       attempts = rows.filter((a) => allowedTestIds.has(String(a.test_id)) || studentTests.length === 0);
     } catch (err) {
       if (err.code === "ER_NO_SUCH_TABLE") {
         const [rows] = await pool.query(
           `SELECT id, test_id, student_id, student_name, status, score, 
-                  total_marks, percentage, correct_count, incorrect_count, 
+                  total_marks, percentage, rank_num AS \`rank\`, correct_count, incorrect_count, 
                   unattempted_count, time_taken_seconds, attempted_at
            FROM lms_test_attempts
-           WHERE (student_id = ? OR student_id = ?) 
+           WHERE ${hasStudentCode ? "(student_id = ? OR student_id = ?)" : "student_id = ?"}
              AND (is_hidden = 0 OR is_hidden IS NULL)
            ORDER BY attempted_at DESC, id DESC`,
-          [studentDbId, studentCode]
+          ownerParams
         );
         attempts = rows.filter((a) => allowedTestIds.has(String(a.test_id)));
       } else {
         throw err;
       }
     }
+
+    // Recalculate 1224 competition ranks across ALL eligible students per test (never across tests)
+    const distinctTestIds = Array.from(new Set(attempts.map((a) => a.test_id).filter(Boolean)));
+    const testTotalCandidatesMap = new Map();
+    const attemptRankMap = new Map();
+    for (const tId of distinctTestIds) {
+      const rankedList = await recalculateTestRanks(tId);
+      testTotalCandidatesMap.set(String(tId), rankedList.length);
+      rankedList.forEach((r) => attemptRankMap.set(r.id, r.rank));
+    }
+
+    attempts = attempts.map((a) => {
+      const scoreVal = a.score === null || a.score === undefined ? NaN : Number(a.score);
+      const computedRank = Number.isFinite(scoreVal) && scoreVal > 0 ? (attemptRankMap.get(a.id) ?? a.rank ?? null) : null;
+      return {
+        ...a,
+        rank: computedRank,
+        total_candidates: testTotalCandidatesMap.get(String(a.test_id)) || 0,
+      };
+    });
 
     // 3. Fetch published results
     let results = [];
@@ -602,11 +627,22 @@ export const getStudentTestsAndResults = async (req, res) => {
       });
     });
 
+    const completedAttempts = attempts.filter((a) => a.status === "Completed");
+    const incompleteAttempts = attempts.filter((a) => a.status !== "Completed");
+    const validRanks = completedAttempts.map((a) => Number(a.rank)).filter((r) => Number.isFinite(r) && r > 0);
+    const bestRank = validRanks.length > 0 ? Math.min(...validRanks) : null;
+
     return res.json({
       success: true,
       tests: studentTests,
       attempts,
       results,
+      myReportsSummary: {
+        totalAttempted: attempts.length,
+        completedCount: completedAttempts.length,
+        incompleteCount: incompleteAttempts.length,
+        bestRank,
+      },
       meta: {
         courses: Array.from(coursesMap.values()),
         sections: Array.from(sectionsSet).sort(),
@@ -1032,7 +1068,7 @@ export const submitTestAttempt = async (req, res) => {
     );
 
     const totalPeers = Number(rankStats?.total_attempts || 1);
-    const dynamicRank = Number(rankStats?.higher_scores || 0) + 1;
+    const dynamicRank = finalScore > 0 ? Number(rankStats?.higher_scores || 0) + 1 : null;
     const dynamicPercentile = totalPeers > 1
       ? Number((((Number(rankStats?.le_scores || 1)) / totalPeers) * 100).toFixed(2))
       : percentage;
@@ -1114,17 +1150,23 @@ export const getTestAttemptReport = async (req, res) => {
     const studentDbId = req.student.id;
     const studentCode = req.student.student_id;
 
+    const hasStudentCode = Boolean(studentCode && String(studentCode).trim() !== "");
+    const ownerWhere = hasStudentCode
+      ? "a.id = ? AND (a.student_id = ? OR a.student_id = ?) AND (a.is_hidden = 0 OR a.is_hidden IS NULL)"
+      : "a.id = ? AND a.student_id = ? AND (a.is_hidden = 0 OR a.is_hidden IS NULL)";
+    const ownerParams = hasStudentCode ? [attemptId, studentDbId, String(studentCode).trim()] : [attemptId, studentDbId];
+
     const [attempts] = await pool.query(
       `SELECT a.*, t.test_name as test_title, t.duration_minutes, t.course_name
        FROM lms_test_attempts a
        LEFT JOIN lms_course_tests t ON a.test_id = t.id
-       WHERE a.id = ? AND (a.student_id = ? OR a.student_id = ?)
+       WHERE ${ownerWhere}
        LIMIT 1`,
-      [attemptId, studentDbId, studentCode]
+      ownerParams
     );
 
     if (attempts.length === 0) {
-      return res.status(404).json({ success: false, message: "Attempt record not found." });
+      return res.status(404).json({ success: false, message: "Attempt record not found or access denied." });
     }
 
     const attempt = attempts[0];
@@ -1176,6 +1218,7 @@ export const getTestAttemptReport = async (req, res) => {
         score: Number(attempt.score),
         total_marks: totalMarks,
         percentage: Number(attempt.percentage),
+        rank: attempt.rank_num && Number(attempt.score) > 0 ? Number(attempt.rank_num) : null,
         passing_marks: passingMarks,
         passed: Number(attempt.score) >= passingMarks,
         accuracy,
