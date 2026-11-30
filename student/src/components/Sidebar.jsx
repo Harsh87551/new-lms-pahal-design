@@ -37,7 +37,7 @@ const Sidebar = ({ isOpen = true, onClose }) => {
     { to: "/materials", label: "Study Materials", icon: BookOpen },
     // { to: "/assignments", label: "Assignments", icon: FileText },
     { to: "/tests", label: "Tests & Quizzes", icon: Award },
-    { to: "/results", label: "My Reports & Rankings", icon: FileCheck },
+    { to: "/results", label: "My Reports", icon: FileCheck },
     { section: "FEES & PAYMENTS" },
     { to: "/fees", label: "Fee Details", icon: CreditCard },
     // { to: "/certificates", label: "Certificates", icon: Award },
