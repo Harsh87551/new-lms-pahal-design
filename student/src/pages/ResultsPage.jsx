@@ -44,7 +44,9 @@ const ResultsPage = () => {
             setSummary(res.data.myReportsSummary);
           } else {
             const completed = list.filter((a) => a.status === "Completed");
-            const ranks = completed.map((a) => Number(a.rank)).filter((r) => Number.isFinite(r) && r > 0);
+            const ranks = completed
+              .map((a) => Number(a.rank))
+              .filter((r) => Number.isFinite(r) && r > 0);
             setSummary({
               totalAttempted: list.length,
               completedCount: completed.length,
@@ -131,89 +133,91 @@ const ResultsPage = () => {
       />
 
       <div className="page-body">
-        {/* 4 Summary Stat Cards */}
+        {/* 4 Summary Stat Cards (Theme-aware via .kpi-grid & .kpi-card) */}
         <div
+          className="kpi-grid"
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
             gap: "14px",
-            marginBottom: "18px",
+            marginBottom: "20px",
           }}
         >
           <div
-            className="card"
+            className="kpi-card"
             onClick={() => setStatusFilter("all")}
+            role="button"
+            tabIndex={0}
             style={{
-              padding: "16px 18px",
               cursor: "pointer",
-              border: statusFilter === "all" ? "1.5px solid #4f46e5" : undefined,
+              borderColor: statusFilter === "all" ? "var(--primary)" : "var(--border)",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
-                Total Attempted
-              </span>
-              <BarChart2 size={18} color="#4f46e5" />
+            <div className="kpi-top">
+              <span className="kpi-label">Total Attempted</span>
+              <div className="kpi-icon icon-blue">
+                <BarChart2 size={17} />
+              </div>
             </div>
-            <div style={{ fontSize: "26px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>
-              {summary.totalAttempted}
-            </div>
-            <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>All recorded test attempts</div>
+            <div className="kpi-val">{summary.totalAttempted}</div>
+            <div className="kpi-sub">All recorded test attempts</div>
           </div>
 
           <div
-            className="card"
+            className="kpi-card"
             onClick={() => setStatusFilter((prev) => (prev === "Completed" ? "all" : "Completed"))}
+            role="button"
+            tabIndex={0}
             style={{
-              padding: "16px 18px",
               cursor: "pointer",
-              border: statusFilter === "Completed" ? "1.5px solid #16a34a" : undefined,
+              borderColor: statusFilter === "Completed" ? "var(--success)" : "var(--border)",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
-                Completed Attempts
-              </span>
-              <CheckCircle2 size={18} color="#16a34a" />
+            <div className="kpi-top">
+              <span className="kpi-label">Completed Attempts</span>
+              <div className="kpi-icon icon-green">
+                <CheckCircle2 size={17} />
+              </div>
             </div>
-            <div style={{ fontSize: "26px", fontWeight: 800, color: "#15803d", marginTop: "6px" }}>
+            <div className="kpi-val" style={{ color: "var(--success)" }}>
               {summary.completedCount}
             </div>
-            <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Submitted &amp; evaluated</div>
+            <div className="kpi-sub">Submitted &amp; evaluated</div>
           </div>
 
           <div
-            className="card"
+            className="kpi-card"
             onClick={() => setStatusFilter((prev) => (prev === "Incomplete" ? "all" : "Incomplete"))}
+            role="button"
+            tabIndex={0}
             style={{
-              padding: "16px 18px",
               cursor: "pointer",
-              border: statusFilter === "Incomplete" ? "1.5px solid #dc2626" : undefined,
+              borderColor: statusFilter === "Incomplete" ? "var(--danger)" : "var(--border)",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
-                Incomplete Attempts
-              </span>
-              <XCircle size={18} color="#dc2626" />
+            <div className="kpi-top">
+              <span className="kpi-label">Incomplete Attempts</span>
+              <div className="kpi-icon icon-red">
+                <XCircle size={17} />
+              </div>
             </div>
-            <div style={{ fontSize: "26px", fontWeight: 800, color: "#b91c1c", marginTop: "6px" }}>
+            <div className="kpi-val" style={{ color: "var(--danger)" }}>
               {summary.incompleteCount}
             </div>
-            <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>Not finished / abandoned</div>
+            <div className="kpi-sub">Not finished / abandoned</div>
           </div>
 
-          <div className="card" style={{ padding: "16px 18px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
-                Best Rank
-              </span>
-              <Trophy size={18} color="#d97706" />
+          <div className="kpi-card">
+            <div className="kpi-top">
+              <span className="kpi-label">Best Rank</span>
+              <div className="kpi-icon icon-orange">
+                <Trophy size={17} />
+              </div>
             </div>
-            <div style={{ fontSize: "26px", fontWeight: 800, color: "#b45309", marginTop: "6px" }}>
+            <div className="kpi-val" style={{ color: "var(--warning)" }}>
               {summary.bestRank ? `#${summary.bestRank}` : "—"}
             </div>
-            <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>1224 Competition Ranking</div>
+            <div className="kpi-sub">1224 Competition Ranking</div>
           </div>
         </div>
 
@@ -226,40 +230,53 @@ const ResultsPage = () => {
               justifyContent: "space-between",
               alignItems: "center",
               flexWrap: "wrap",
-              gap: "10px",
+              gap: "12px",
             }}
           >
             <div className="card-title">
-              <FileCheck size={18} color="#4f46e5" />
+              <FileCheck size={18} style={{ color: "var(--primary)" }} />
               <span>My Test Reports &amp; Rankings</span>
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
               {/* Status Filter Tabs */}
-              <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "8px", gap: "2px" }}>
+              <div
+                style={{
+                  display: "inline-flex",
+                  background: "var(--bg-subtle)",
+                  border: "1px solid var(--border)",
+                  padding: "3px",
+                  borderRadius: "8px",
+                  gap: "2px",
+                }}
+              >
                 {[
                   { key: "all", label: `All (${summary.totalAttempted})` },
                   { key: "Completed", label: `Completed (${summary.completedCount})` },
                   { key: "Incomplete", label: `Incomplete (${summary.incompleteCount})` },
-                ].map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setStatusFilter(tab.key)}
-                    style={{
-                      border: "none",
-                      borderRadius: "6px",
-                      padding: "5px 10px",
-                      fontSize: "12px",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      background: statusFilter === tab.key ? "#ffffff" : "transparent",
-                      color: statusFilter === tab.key ? "#0f172a" : "#64748b",
-                    }}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+                ].map((tab) => {
+                  const active = statusFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.key)}
+                      style={{
+                        border: "none",
+                        borderRadius: "6px",
+                        padding: "5px 10px",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        background: active ? "var(--bg-card)" : "transparent",
+                        color: active ? "var(--text-main)" : "var(--text-muted)",
+                        boxShadow: active ? "var(--shadow-sm)" : "none",
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Test Filter */}
@@ -267,13 +284,14 @@ const ResultsPage = () => {
                 value={testFilter}
                 onChange={(e) => setTestFilter(e.target.value)}
                 style={{
-                  height: "32px",
-                  borderRadius: "6px",
-                  border: "1px solid #cbd5e1",
+                  height: "34px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--border-input)",
                   padding: "0 10px",
-                  fontSize: "12px",
-                  color: "#334155",
-                  background: "#fff",
+                  fontSize: "12.5px",
+                  color: "var(--text-main)",
+                  background: "var(--bg-input)",
+                  outline: "none",
                 }}
               >
                 <option value="all">All Tests</option>
@@ -286,19 +304,25 @@ const ResultsPage = () => {
 
               {/* Search */}
               <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-                <Search size={14} color="#64748b" style={{ position: "absolute", left: "10px" }} />
+                <Search
+                  size={14}
+                  style={{ position: "absolute", left: "10px", color: "var(--text-muted)" }}
+                />
                 <input
                   type="text"
                   placeholder="Search test name..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   style={{
-                    height: "32px",
-                    borderRadius: "6px",
-                    border: "1px solid #cbd5e1",
+                    height: "34px",
+                    borderRadius: "8px",
+                    border: "1px solid var(--border-input)",
+                    background: "var(--bg-input)",
+                    color: "var(--text-main)",
                     padding: "0 10px 0 30px",
-                    fontSize: "12px",
-                    width: "180px",
+                    fontSize: "12.5px",
+                    width: "190px",
+                    outline: "none",
                   }}
                 />
               </div>
@@ -318,7 +342,7 @@ const ResultsPage = () => {
               </div>
             </div>
           ) : (
-            <div className="table-wrap">
+            <div className="table-responsive">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -343,14 +367,23 @@ const ResultsPage = () => {
                         ? (scoreVal / totalMarks) * 100
                         : 0;
                     const hasRank = a.rank && scoreVal > 0;
+                    const barColor =
+                      pct >= 75
+                        ? "var(--success)"
+                        : pct >= 50
+                        ? "var(--primary)"
+                        : "var(--warning)";
+
                     return (
                       <tr key={a.id}>
                         <td>
-                          <div style={{ fontWeight: 700, color: "#0f172a" }}>
+                          <div style={{ fontWeight: 700, color: "var(--text-main)" }}>
                             {a.test_title || `Test #${a.test_id}`}
                           </div>
                           {a.course_name && (
-                            <div style={{ fontSize: "11.5px", color: "#64748b" }}>{a.course_name}</div>
+                            <div style={{ fontSize: "11.5px", color: "var(--text-muted)", marginTop: "2px" }}>
+                              {a.course_name}
+                            </div>
                           )}
                         </td>
                         <td>
@@ -358,21 +391,32 @@ const ResultsPage = () => {
                             {isCompleted ? "Completed" : a.status || "Incomplete"}
                           </span>
                         </td>
-                        <td style={{ fontWeight: 700, color: "#0f172a" }}>
+                        <td style={{ fontWeight: 700, color: "var(--text-main)", whiteSpace: "nowrap" }}>
                           {scoreVal.toFixed(2)} / {totalMarks.toFixed(0)}
                         </td>
                         <td>
                           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <div style={{ width: "64px", height: "6px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden" }}>
+                            <div
+                              style={{
+                                width: "70px",
+                                height: "6px",
+                                background: "var(--bg-subtle)",
+                                borderRadius: "999px",
+                                overflow: "hidden",
+                                border: "1px solid var(--border)",
+                              }}
+                            >
                               <div
                                 style={{
                                   width: `${Math.min(100, Math.max(0, pct))}%`,
                                   height: "100%",
-                                  background: pct >= 75 ? "#10b981" : pct >= 50 ? "#3b82f6" : "#f59e0b",
+                                  background: barColor,
                                 }}
                               />
                             </div>
-                            <span style={{ fontWeight: 600, fontSize: "12.5px" }}>{pct.toFixed(1)}%</span>
+                            <span style={{ fontWeight: 600, fontSize: "12.5px", color: "var(--text-secondary)" }}>
+                              {pct.toFixed(1)}%
+                            </span>
                           </div>
                         </td>
                         <td>
@@ -380,28 +424,28 @@ const ResultsPage = () => {
                             <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                               <span
                                 style={{
-                                  padding: "2px 9px",
+                                  padding: "3px 10px",
                                   borderRadius: "999px",
                                   fontWeight: 700,
                                   fontSize: "12px",
-                                  background: a.rank === 1 ? "#fef3c7" : "#eef2ff",
-                                  color: a.rank === 1 ? "#b45309" : "#4338ca",
-                                  border: a.rank === 1 ? "1px solid #fcd34d" : "1px solid #c7d2fe",
+                                  background: a.rank === 1 ? "var(--warning-light)" : "var(--primary-light)",
+                                  color: a.rank === 1 ? "var(--warning)" : "var(--primary)",
+                                  border: `1px solid ${a.rank === 1 ? "var(--warning)" : "var(--primary)"}`,
                                 }}
                               >
                                 #{a.rank}
                               </span>
                               {a.total_candidates > 0 && (
-                                <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                <span style={{ fontSize: "11.5px", color: "var(--text-muted)" }}>
                                   / {a.total_candidates}
                                 </span>
                               )}
                             </div>
                           ) : (
-                            <span style={{ color: "#94a3b8", fontWeight: 600 }}>—</span>
+                            <span style={{ color: "var(--text-sub)", fontWeight: 600 }}>—</span>
                           )}
                         </td>
-                        <td style={{ fontSize: "12px", color: "#475569" }}>
+                        <td style={{ fontSize: "12px", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
                           <div>
                             {a.attempted_at
                               ? new Date(a.attempted_at).toLocaleString("en-IN", {
@@ -414,7 +458,16 @@ const ResultsPage = () => {
                               : "—"}
                           </div>
                           {a.time_taken_seconds > 0 && (
-                            <div style={{ fontSize: "11px", color: "#64748b", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                            <div
+                              style={{
+                                fontSize: "11px",
+                                color: "var(--text-muted)",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
+                                marginTop: "2px",
+                              }}
+                            >
                               <Clock size={11} /> {formatDuration(a.time_taken_seconds)}
                             </div>
                           )}
@@ -423,7 +476,13 @@ const ResultsPage = () => {
                           <button
                             type="button"
                             className="btn-secondary"
-                            style={{ padding: "5px 10px", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "5px" }}
+                            style={{
+                              padding: "6px 11px",
+                              fontSize: "12px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                            }}
                             onClick={() => handleViewBreakdown(a)}
                             disabled={breakdownLoading}
                           >
@@ -446,9 +505,9 @@ const ResultsPage = () => {
                 justifyContent: "space-between",
                 alignItems: "center",
                 padding: "12px 18px",
-                borderTop: "1px solid #e2e8f0",
+                borderTop: "1px solid var(--border)",
                 fontSize: "12px",
-                color: "#64748b",
+                color: "var(--text-muted)",
               }}
             >
               <span>
@@ -456,7 +515,7 @@ const ResultsPage = () => {
                 <strong>{Math.min(page * pageSize, filteredAttempts.length)}</strong> of{" "}
                 <strong>{filteredAttempts.length}</strong>
               </span>
-              <div style={{ display: "flex", gap: "4px" }}>
+              <div style={{ display: "flex", gap: "6px" }}>
                 <button
                   type="button"
                   className="btn-secondary"
@@ -479,13 +538,13 @@ const ResultsPage = () => {
         </div>
       </div>
 
-      {/* Attempt Breakdown Modal */}
+      {/* Attempt Breakdown Modal (Theme-aware) */}
       {selectedReport && (
         <div
           style={{
             position: "fixed",
             inset: 0,
-            background: "rgba(15, 23, 42, 0.55)",
+            background: "var(--bg-backdrop)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -496,52 +555,132 @@ const ResultsPage = () => {
         >
           <div
             className="card"
-            style={{ width: "100%", maxWidth: "500px", padding: "20px", position: "relative" }}
+            style={{
+              width: "100%",
+              maxWidth: "500px",
+              padding: "20px",
+              background: "var(--bg-modal)",
+              border: "1px solid var(--border)",
+              position: "relative",
+            }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "16px",
+                paddingBottom: "12px",
+                borderBottom: "1px solid var(--border)",
+              }}
+            >
               <div>
-                <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700 }}>{selectedReport.test_title}</h3>
-                <div style={{ fontSize: "12px", color: "#64748b" }}>{selectedReport.course_name}</div>
+                <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700, color: "var(--text-main)" }}>
+                  {selectedReport.test_title}
+                </h3>
+                <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
+                  {selectedReport.course_name}
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedReport(null)}
-                style={{ border: "none", background: "transparent", cursor: "pointer", color: "#64748b" }}
+                style={{
+                  border: "none",
+                  background: "var(--bg-subtle)",
+                  borderRadius: "8px",
+                  width: "30px",
+                  height: "30px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  color: "var(--text-muted)",
+                }}
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "14px" }}>
-              <div style={{ padding: "12px", background: "#f8fafc", borderRadius: "8px" }}>
-                <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>SCORE</div>
-                <div style={{ fontSize: "18px", fontWeight: 800, color: "#0f172a" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "16px" }}>
+              <div
+                style={{
+                  padding: "12px",
+                  background: "var(--bg-subtle)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "10px",
+                }}
+              >
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 700 }}>SCORE</div>
+                <div style={{ fontSize: "18px", fontWeight: 800, color: "var(--text-main)", marginTop: "2px" }}>
                   {Number(selectedReport.score || 0).toFixed(2)} / {selectedReport.total_marks}
                 </div>
               </div>
-              <div style={{ padding: "12px", background: "#eef2ff", borderRadius: "8px" }}>
-                <div style={{ fontSize: "11px", color: "#4338ca", fontWeight: 600 }}>MY RANK</div>
-                <div style={{ fontSize: "18px", fontWeight: 800, color: "#312e81" }}>
+              <div
+                style={{
+                  padding: "12px",
+                  background: "var(--primary-light)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "10px",
+                }}
+              >
+                <div style={{ fontSize: "11px", color: "var(--primary)", fontWeight: 700 }}>MY RANK</div>
+                <div style={{ fontSize: "18px", fontWeight: 800, color: "var(--primary)", marginTop: "2px" }}>
                   {selectedReport.rank && Number(selectedReport.score) > 0
-                    ? `#${selectedReport.rank}${selectedReport.total_candidates ? ` / ${selectedReport.total_candidates}` : ""}`
+                    ? `#${selectedReport.rank}${
+                        selectedReport.total_candidates ? ` / ${selectedReport.total_candidates}` : ""
+                      }`
                     : "—"}
                 </div>
               </div>
-              <div style={{ padding: "12px", background: "#ecfdf5", borderRadius: "8px" }}>
-                <div style={{ fontSize: "11px", color: "#047857", fontWeight: 600 }}>CORRECT</div>
-                <div style={{ fontSize: "16px", fontWeight: 700, color: "#065f46" }}>{selectedReport.correct_count}</div>
+              <div
+                style={{
+                  padding: "12px",
+                  background: "var(--success-light)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "10px",
+                }}
+              >
+                <div style={{ fontSize: "11px", color: "var(--success)", fontWeight: 700 }}>CORRECT</div>
+                <div style={{ fontSize: "17px", fontWeight: 700, color: "var(--success)", marginTop: "2px" }}>
+                  {selectedReport.correct_count}
+                </div>
               </div>
-              <div style={{ padding: "12px", background: "#fef2f2", borderRadius: "8px" }}>
-                <div style={{ fontSize: "11px", color: "#b91c1c", fontWeight: 600 }}>INCORRECT</div>
-                <div style={{ fontSize: "16px", fontWeight: 700, color: "#991b1b" }}>{selectedReport.incorrect_count}</div>
+              <div
+                style={{
+                  padding: "12px",
+                  background: "var(--danger-light)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "10px",
+                }}
+              >
+                <div style={{ fontSize: "11px", color: "var(--danger)", fontWeight: 700 }}>INCORRECT</div>
+                <div style={{ fontSize: "17px", fontWeight: 700, color: "var(--danger)", marginTop: "2px" }}>
+                  {selectedReport.incorrect_count}
+                </div>
               </div>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px", color: "#475569" }}>
-              <span>Accuracy: <strong>{selectedReport.accuracy}%</strong></span>
-              <span>Unattempted: <strong>{selectedReport.unattempted_count}</strong></span>
-              <span>Time: <strong>{formatDuration(selectedReport.time_taken_seconds)}</strong></span>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                fontSize: "12.5px",
+                color: "var(--text-secondary)",
+                paddingTop: "10px",
+                borderTop: "1px solid var(--border)",
+              }}
+            >
+              <span>
+                Accuracy: <strong style={{ color: "var(--text-main)" }}>{selectedReport.accuracy}%</strong>
+              </span>
+              <span>
+                Unattempted: <strong style={{ color: "var(--text-main)" }}>{selectedReport.unattempted_count}</strong>
+              </span>
+              <span>
+                Time: <strong style={{ color: "var(--text-main)" }}>{formatDuration(selectedReport.time_taken_seconds)}</strong>
+              </span>
             </div>
           </div>
         </div>
