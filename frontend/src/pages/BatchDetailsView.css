@@ -134,6 +134,22 @@
   min-width: 105px;
 }
 
+.cv-batches-table thead tr th,
+.cv-batches-table tbody tr.cv-table-row td {
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+  text-align: center !important;
+}
+
+.cv-batches-table thead tr th.cv-th-package,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-package,
+.cv-batches-table thead tr th.cv-th-course-info,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-course-info,
+.cv-batches-table thead tr th.cv-th-created,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-created {
+  text-align: left !important;
+}
+
 .cv-th-collections {
   min-width: 165px;
 }

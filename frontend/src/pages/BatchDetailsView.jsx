@@ -1816,7 +1816,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
         </div>
 
         <div className="cv-table-responsive">
-          <table className="cv-modern-table">
+          <table className="cv-modern-table cv-batches-table">
             <thead>
               <tr>
                 <th className="cv-th-select">
@@ -1856,12 +1856,12 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 </th>
 
                 <th className="cv-th-mode">
-                  <span className="cv-th-content">
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
                     MODE
                   </span>
                 </th>
                 <th className="cv-th-year">
-                  <span className="cv-th-content">
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
                     ACADEMIC YEAR
                   </span>
                 </th>
@@ -1870,8 +1870,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     STUDENTS
                   </span>
                 </th>
-                <th className="cv-th-campus" style={{ justifyContent: "center" }} >
-                  <span className="cv-th-content">
+                <th className="cv-th-campus">
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
                     CENTER
                   </span>
                 </th>
@@ -1882,7 +1882,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                 </th>
 
                 <th className="cv-th-web">
-                  <span className="cv-th-content">
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
                     WEB STATUS
                   </span>
                 </th>
@@ -2058,7 +2058,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       </td>
 
                       {/* 8. Students Enrolled */}
-                      <td className="cv-td-students" style={{ textAlign: "center" }}>
+                      <td className="cv-td-students">
                         <span
                           className="cv-meta-classes-pill"
                           onClick={(e) => {
@@ -2078,15 +2078,15 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
 
                       {/* 11. Centre Campus */}
-                      <td className="cv-td-campus" style={{ textAlign: "center" }}>
-                        <div className="cv-campus-row" style={{ whiteSpace: "nowrap", fontSize: "12.5px",display: "flex", justifyContent: "center", alignItems: "center" }} title="Centre Campus">
+                      <td className="cv-td-campus">
+                        <div className="cv-campus-row" style={{ whiteSpace: "nowrap", fontSize: "12.5px", display: "flex", justifyContent: "center", alignItems: "center" }} title="Centre Campus">
                           <Building size={13} className="cv-campus-icon" />
                           <span>{item.center_name || "Head Office"}</span>
                         </div>
                       </td>
 
                       {/* 12. Batch Fee */}
-                      <td className="cv-td-fees" style={{ textAlign: "center" }}>
+                      <td className="cv-td-fees">
                         <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
                           {formattedFee ? (
                             <div className="cv-fee-badge-paid" style={{ whiteSpace: "nowrap", fontSize: "12.5px" }}>
@@ -2121,7 +2121,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                       {/* 15. Date & Time */}
                       <td className="cv-td-created">
-                        <div className="cv-date-badge" style={{ whiteSpace: "nowrap" }}>
+                        <div className="cv-date-badge" style={{ whiteSpace: "nowrap", justifyContent: "flex-start" }}>
                           <Clock size={12} className="cv-date-icon cv-date-icon-colored" />
                           <span>{formatDateTime(item.createdon || item.created_at || item.start_date)}</span>
                         </div>
