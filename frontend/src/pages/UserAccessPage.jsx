@@ -6,7 +6,7 @@ import UserNavTabs from "../components/common/UserNavTabs";
 import { useAuth } from "../context/AuthContext";
 import { crmAPI, dashboardAPI, lmsAPI } from "../services/api";
 import { getUserMainLandingRoute } from "../utils/userNavigation";
-import { buildPermissionMenuTree } from "../utils/permissionUtils";
+import { buildPermissionMenuTree, DEFAULT_ACCOUNT_PERMISSION_IDS } from "../utils/permissionUtils";
 import { DEFAULT_LMS_HIERARCHY, hydrateHierarchy } from "../lib/consoleSettings";
 import Select from "react-select";
 import { standard38SelectStyles, } from "../components/common/ReactSelectStyles";
@@ -234,7 +234,7 @@ export const UserAccessPage = () => {
         setFormContact("");
         setFormCenter(branches[0] || "Delhi");
         setFormStatus(1);
-        setFormPermissions([]);
+        setFormPermissions([...DEFAULT_ACCOUNT_PERMISSION_IDS]);
         setShowDrawer(true);
     };
     // Open Edit Drawer
@@ -249,10 +249,16 @@ export const UserAccessPage = () => {
         setFormCenter(u.center || "Delhi");
         setFormStatus(Number(u.status !== undefined ? u.status : 1));
         if (u.permissions) {
-            setFormPermissions(u.permissions.split(",").map(Number).filter(Boolean));
+            const parsed = u.permissions.split(",").map(Number).filter(Boolean);
+            const hasAccountPerm = DEFAULT_ACCOUNT_PERMISSION_IDS.some((id) => parsed.includes(id));
+            setFormPermissions(
+                hasAccountPerm
+                    ? parsed
+                    : Array.from(new Set([...parsed, ...DEFAULT_ACCOUNT_PERMISSION_IDS]))
+            );
         }
         else {
-            setFormPermissions([]);
+            setFormPermissions([...DEFAULT_ACCOUNT_PERMISSION_IDS]);
         }
         setShowDrawer(true);
     };

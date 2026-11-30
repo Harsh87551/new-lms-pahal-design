@@ -42,6 +42,13 @@ export const getUserMainLandingRoute = (user, isImpersonating) => {
     if (isCollege) {
         return "/college-leads";
     }
+    // 1.5. Dashboard (Admin Dashboard: 45, 101, 1; User/Faculty Dashboard: 46, 102)
+    if (perms.includes("45") || perms.includes("101") || perms.includes("1")) {
+        return "/dashboard";
+    }
+    if (perms.includes("46") || perms.includes("102")) {
+        return "/user-dashboard";
+    }
     // 2. Lead Details / Lead Manager permissions (50 is college, 22/6/10 is lead manager)
     if (perms.includes("22") || perms.includes("6") || perms.includes("10") || perms.includes("2")) {
         return "/lead-details";

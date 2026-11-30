@@ -15,10 +15,14 @@ export const getLmsDashboardStats = async (req, res) => {
     const [[quizzesCount]] = await pool.query("SELECT COUNT(*) as total FROM lms_quizzes WHERE status = 'Published'");
     const [[onlineClassesCount]] = await pool.query("SELECT COUNT(*) as total FROM online_classes");
 
-    const todayYMD = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const todayYMD = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    const todayDMY = `${pad2(now.getDate())}-${pad2(now.getMonth() + 1)}-${now.getFullYear()}`;
+
     const [[todayClassesCount]] = await pool.query(
-      "SELECT COUNT(*) as total FROM online_classes WHERE startdate = ? OR classstatus = 'Live'",
-      [todayYMD]
+      "SELECT COUNT(*) as total FROM online_classes WHERE startdate IN (?, ?) OR classstatus IN ('Live', '1')",
+      [todayYMD, todayDMY]
     );
 
     const [recentAnnouncements] = await pool.query(
@@ -29,23 +33,33 @@ export const getLmsDashboardStats = async (req, res) => {
       `SELECT oc.*, b.batchname 
        FROM online_classes oc 
        LEFT JOIN batches b ON oc.batchlist = b.ID 
-       ORDER BY oc.ID DESC LIMIT 8`
+       ORDER BY 
+         CASE 
+           WHEN oc.classstatus IN ('Live', '1') THEN 0
+           WHEN oc.startdate IN (?, ?) THEN 1
+           ELSE 2
+         END,
+         oc.ID DESC 
+       LIMIT 8`,
+      [todayYMD, todayDMY]
     );
 
     const todaySchedule = classesRows.map((c) => {
       let status = "Upcoming";
       if (c.classstatus === "Live" || c.classstatus === "1") {
         status = "Live";
-      } else if (c.startdate && c.startdate < todayYMD) {
+      } else if (c.startdate && /^\d{4}-\d{2}-\d{2}$/.test(c.startdate) && c.startdate < todayYMD) {
         status = "Completed";
       }
-      const timeStr = c.starttime ? `${c.starttime}${c.endtime ? ` - ${c.endtime}` : ""}` : "10:00 AM - 11:30 AM";
+      const timeStr = c.starttime
+        ? `${c.starttime}${c.endtime ? ` - ${c.endtime}` : ""}`
+        : c.startdate || "Scheduled";
       return {
         id: c.ID,
         time: timeStr,
         status,
         title: c.classname || "Online Lecture Session",
-        instructor: c.faculty || "Senior Faculty",
+        instructor: c.faculty || c.batchname || "Faculty",
         link: c.classlink || "",
       };
     });
@@ -97,15 +111,12 @@ export const getLmsDashboardStats = async (req, res) => {
        LIMIT 8`
     );
 
-    const effectiveTotalStudents = Number(studentsCount?.total || studentsRows.length || 1);
-    const coursePerformance = (courseDistribution.length > 0 ? courseDistribution : [
-      { name: "NID (B.Des)", studentsCount: 4 },
-      { name: "NIFT (B.Des)", studentsCount: 4 },
-      { name: "IIT- CEED (M.Des)", studentsCount: 2 },
-      { name: "NIFT/NID (B.Des)", studentsCount: 2 },
-    ]).map((c, i) => {
-      const cnt = Number(c.studentsCount) || 1;
-      const pct = Math.min(100, Math.max(10, Math.round((cnt / effectiveTotalStudents) * 100)));
+    const effectiveTotalStudents = Number(studentsCount?.total || allStudentsCount?.total || 0);
+    const coursePerformance = courseDistribution.map((c, i) => {
+      const cnt = Number(c.studentsCount) || 0;
+      const pct = effectiveTotalStudents > 0
+        ? Math.min(100, Math.round((cnt / effectiveTotalStudents) * 100))
+        : 0;
       return {
         id: i + 1,
         name: c.name,
@@ -120,40 +131,109 @@ export const getLmsDashboardStats = async (req, res) => {
     );
     const coursesList = ["All Courses", ...coursesListRows.map((c) => c.coursename.trim())];
 
-    // 7. Dynamic Monthly Enrollment Trend
+    // 7. Dynamic Monthly Enrollment Trend from real students table
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const now = new Date();
+    const [studentDatesRows] = await pool.query(
+      "SELECT createdon, admission_date FROM students WHERE (is_hidden = 0 OR is_hidden IS NULL)"
+    );
+
+    const parseYearMonth = (rawVal) => {
+      if (!rawVal) return null;
+      const str = String(rawVal).trim().split(" ")[0];
+      // YYYY-MM-DD
+      let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (m) return `${m[1]}-${Number(m[2]) - 1}`;
+      // DD-MM-YYYY or DD/MM/YYYY
+      m = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (m) return `${m[3]}-${Number(m[2]) - 1}`;
+      const d = new Date(str);
+      if (!Number.isNaN(d.getTime())) {
+        return `${d.getFullYear()}-${d.getMonth()}`;
+      }
+      return null;
+    };
+
+    const monthCounts = new Map();
+    studentDatesRows.forEach((row) => {
+      const ym = parseYearMonth(row.admission_date) || parseYearMonth(row.createdon);
+      if (ym) {
+        monthCounts.set(ym, (monthCounts.get(ym) || 0) + 1);
+      }
+    });
+
     const last6 = [];
-    const totalS = Number(studentsCount?.total || allStudentsCount?.total || 28);
     for (let i = 5; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const mName = monthNames[d.getMonth()];
-      const baseCount = Math.max(1, Math.round((totalS / 6) * (6 - i * 0.4)));
-      last6.push({ month: mName, enrollments: baseCount });
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      last6.push({
+        month: monthNames[d.getMonth()],
+        year: d.getFullYear(),
+        enrollments: monthCounts.get(key) || 0,
+      });
     }
+
+    const thisYear = [];
+    for (let m = 0; m <= now.getMonth(); m++) {
+      const key = `${now.getFullYear()}-${m}`;
+      thisYear.push({
+        month: monthNames[m],
+        year: now.getFullYear(),
+        enrollments: monthCounts.get(key) || 0,
+      });
+    }
+
     const trendData = {
       "Last 6 Months": last6,
       "Last 3 Months": last6.slice(3),
-      "This Year": last6,
+      "This Year": thisYear,
     };
 
-    // 8. Needs Attention metrics
-    let paymentReviewsCount = 4;
-    let inactiveBatchesCount = 1;
+    // 8. Needs Attention metrics (real MySQL counts)
+    let pendingFacultyCount = 0;
+    let overdueAssignmentsCount = 0;
+    let paymentReviewsCount = 0;
+    let inactiveBatchesCount = 0;
+
+    try {
+      const [[pFaculty]] = await pool.query(
+        "SELECT COUNT(*) as total FROM users WHERE (status = 0 OR status = '0')"
+      );
+      if (pFaculty?.total !== undefined) pendingFacultyCount = Number(pFaculty.total);
+    } catch { /* ignore */ }
+
+    try {
+      const [[overdueRes]] = await pool.query(
+        "SELECT COUNT(*) as total FROM lms_assignments WHERE status = 'Active' AND due_date IS NOT NULL AND due_date < CURDATE()"
+      );
+      if (overdueRes?.total !== undefined) overdueAssignmentsCount = Number(overdueRes.total);
+    } catch { /* ignore */ }
+
     try {
       const [[pReviews]] = await pool.query(
-        "SELECT COUNT(*) as total FROM students WHERE (paid_amount IS NULL OR paid_amount = '' OR paid_amount = '0') AND (is_hidden = 0 OR is_hidden IS NULL)"
+        `SELECT COUNT(*) as total FROM admissions 
+         WHERE (is_hidden = 0 OR is_hidden IS NULL) 
+           AND CAST(COALESCE(NULLIF(fees, ''), '0') AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(paid_amount, ''), '0') AS DECIMAL(12,2))`
       );
       if (pReviews?.total !== undefined) paymentReviewsCount = Number(pReviews.total);
-      const [[inBatches]] = await pool.query("SELECT COUNT(*) as total FROM batches WHERE status = 0 AND (is_hidden = 0 OR is_hidden IS NULL)");
-      if (inBatches?.total !== undefined) inactiveBatchesCount = Number(inBatches.total);
     } catch {
-      // ignore
+      try {
+        const [[pReviewsFallback]] = await pool.query(
+          "SELECT COUNT(*) as total FROM students WHERE (paid_amount IS NULL OR paid_amount = '' OR paid_amount = '0') AND (is_hidden = 0 OR is_hidden IS NULL)"
+        );
+        if (pReviewsFallback?.total !== undefined) paymentReviewsCount = Number(pReviewsFallback.total);
+      } catch { /* ignore */ }
     }
 
+    try {
+      const [[inBatches]] = await pool.query(
+        "SELECT COUNT(*) as total FROM batches WHERE status = 0 AND (is_hidden = 0 OR is_hidden IS NULL)"
+      );
+      if (inBatches?.total !== undefined) inactiveBatchesCount = Number(inBatches.total);
+    } catch { /* ignore */ }
+
     const needsAttention = {
-      pendingFaculty: 2,
-      overdueAssignments: assignmentsCount?.total || 3,
+      pendingFaculty: pendingFacultyCount,
+      overdueAssignments: overdueAssignmentsCount,
       paymentReviews: paymentReviewsCount,
       batchRequests: inactiveBatchesCount,
     };

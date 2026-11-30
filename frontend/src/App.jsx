@@ -47,7 +47,7 @@ import ContactUsPage from "./pages/ContactUsPage";
 import LeadIntegrationPage from "./pages/LeadIntegrationPage";
 import HiddenItemsPage from "./pages/HiddenItemsPage";
 import { getUserMainLandingRoute } from "./utils/userNavigation";
-import { isRoutePermitted } from "./utils/permissionUtils";
+import { isRoutePermitted, getUserPermissionSet } from "./utils/permissionUtils";
 
 const ProtectedRoute = ({ children, requiredRoute }) => {
   const { user, loading, isImpersonating } = useAuth();
@@ -144,7 +144,15 @@ const DashboardRouteWrapper = () => {
       lowerType.includes("manager") ||
       lowerDesig.includes("manager"));
 
-  if (!isPrivilegedAdmin) {
+  const permSet = getUserPermissionSet(user);
+  const hasDashboardPerm =
+    permSet.has(1) ||
+    permSet.has(45) ||
+    permSet.has(101) ||
+    permSet.has(46) ||
+    permSet.has(102);
+
+  if (!isPrivilegedAdmin && !hasDashboardPerm) {
     const targetRoute = getUserMainLandingRoute(user, isImpersonating);
     if (targetRoute !== "/dashboard") {
       return <Navigate to={targetRoute} replace />;

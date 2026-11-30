@@ -57,10 +57,10 @@ export const DashboardPage = () => {
   const [todaySchedule, setTodaySchedule] = useState([]);
   const [dbTrendData, setDbTrendData] = useState({});
   const [needsAttention, setNeedsAttention] = useState({
-    pendingFaculty: 5,
-    overdueAssignments: 6,
-    paymentReviews: 8,
-    batchRequests: 3,
+    pendingFaculty: 0,
+    overdueAssignments: 0,
+    paymentReviews: 0,
+    batchRequests: 0,
   });
   const [availableCourses, setAvailableCourses] = useState(["All Courses"]);
   const [loading, setLoading] = useState(true);
@@ -135,36 +135,14 @@ export const DashboardPage = () => {
   const trendData = useMemo(() => {
     if (
       dbTrendData &&
-      dbTrendData[trendRange] &&
-      dbTrendData[trendRange].length > 0
+      Array.isArray(dbTrendData[trendRange])
     ) {
       return dbTrendData[trendRange];
     }
-    if (trendRange === "Last 3 Months") {
-      return [
-        { month: "Aug", enrollments: 260 },
-        { month: "Sep", enrollments: 280 },
-        { month: "Oct", enrollments: 320 },
-      ];
-    }
-    return [
-      { month: "May", enrollments: 180 },
-      { month: "Jun", enrollments: 210 },
-      { month: "Jul", enrollments: 240 },
-      { month: "Aug", enrollments: 260 },
-      { month: "Sep", enrollments: 280 },
-      { month: "Oct", enrollments: 320 },
-    ];
+    return [];
   }, [trendRange, dbTrendData]);
 
-  // Filtered Course Performance
-  const displayedCoursePerf = useMemo(() => {
-    if (coursePerfFilter === "Top Courses") {
-      return coursePerf.slice(0, 4);
-    }
-    return coursePerf;
-  }, [coursePerf, coursePerfFilter]);
-
+  
   // Filtered Enrollments for Modern Table using debounced search
   const filteredEnrollments = useMemo(() => {
     const q = debouncedStudentSearch.toLowerCase().trim();
@@ -319,9 +297,9 @@ export const DashboardPage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value">
-                {stats?.totalStudents
-                  ? stats.totalStudents.toLocaleString()
-                  : "2,480"}
+                {loading && !stats
+                  ? "..."
+                  : Number(stats?.totalStudents ?? 0).toLocaleString()}
               </div>
               <div className="cv-kpi-icon-box cv-box-blue">
                 <Users size={20} />
@@ -343,7 +321,7 @@ export const DashboardPage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-green">
-                {stats?.totalCourses || 36}
+                {loading && !stats ? "..." : (stats?.totalCourses ?? 0)}
               </div>
               <div className="cv-kpi-icon-box cv-box-green">
                 <BookOpen size={20} />
@@ -365,9 +343,9 @@ export const DashboardPage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-purple">
-                {stats?.liveClassesToday !== undefined
-                  ? stats.liveClassesToday
-                  : stats?.totalOnlineClasses || 8}
+                {loading && !stats
+                  ? "..."
+                  : (stats?.liveClassesToday ?? 0)}
               </div>
               <div className="cv-kpi-icon-box cv-box-purple">
                 <Video size={20} />
@@ -389,7 +367,7 @@ export const DashboardPage = () => {
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-red">
-                {stats?.pendingAssignments || 6}
+                {loading && !stats ? "..." : (stats?.pendingAssignments ?? 0)}
               </div>
               <div className="cv-kpi-icon-box cv-box-red">
                 <FileText size={20} />
@@ -454,6 +432,7 @@ export const DashboardPage = () => {
                     axisLine={{ stroke: "var(--theme-border, #e2e8f0)" }}
                   />
                   <YAxis
+                    allowDecimals={false}
                     stroke="#94a3b8"
                     fontSize={12}
                     tickLine={false}
@@ -464,7 +443,9 @@ export const DashboardPage = () => {
                       if (active && payload && payload.length) {
                         return (
                           <div className="admin-chart-tooltip">
-                            <div className="tooltip-month">{label} 2026</div>
+                            <div className="tooltip-month">
+                              {label} {payload[0]?.payload?.year || new Date().getFullYear()}
+                            </div>
                             <div className="tooltip-value">
                               {payload[0].value} enrollments
                             </div>
@@ -499,65 +480,7 @@ export const DashboardPage = () => {
             </div>
           </div>
 
-          {/* Box 2: Course Performance (Dynamic From MySQL) */}
-          <div className="admin-panel-card">
-            <div className="admin-panel-header">
-              <div className="admin-panel-title">
-                <Trophy size={18} color="#1681ff" />
-                <span>Course Performance</span>
-              </div>
-              <select
-                className="admin-panel-select"
-                value={coursePerfFilter}
-                onChange={(e) => setCoursePerfFilter(e.target.value)}
-              >
-                <option value="Top Courses">Top Courses</option>
-                <option value="All Courses">All Courses</option>
-              </select>
-            </div>
-
-            <div className="admin-course-performance-list">
-              {displayedCoursePerf.length > 0 ? (
-                displayedCoursePerf.map((course) => (
-                  <div
-                    key={course.id || course.name}
-                    className="course-perf-item"
-                    onClick={() => navigate("/courses")}
-                    style={{ cursor: "pointer" }}
-                    title={`View ${course.name} in courses`}
-                  >
-                    <div className="course-perf-top">
-                      <div>
-                        <div className="course-perf-name">{course.name}</div>
-                        <div className="course-perf-count">
-                          {course.studentsCount} students
-                        </div>
-                      </div>
-                      <div className="course-perf-pct">
-                        {course.percentage}%
-                      </div>
-                    </div>
-                    <div className="course-perf-track">
-                      <div
-                        className="course-perf-fill"
-                        style={{ width: `${course.percentage}%` }}
-                      />
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div
-                  style={{
-                    textAlign: "center",
-                    padding: "30px",
-                    color: "#94a3b8",
-                  }}
-                >
-                  Loading courses from database...
-                </div>
-              )}
-            </div>
-          </div>
+      
 
           {/* Box 3: Today's Schedule (Dynamic Online Classes From MySQL) */}
           <div className="admin-panel-card">
@@ -844,19 +767,19 @@ export const DashboardPage = () => {
               {/* Item 1: Faculty Approvals */}
               <div
                 className="attention-item-card"
-                onClick={() => navigate("/faculty")}
+                onClick={() => navigate("/user-access")}
                 style={{ cursor: "pointer" }}
-                title="Manage faculty registrations"
+                title="Manage staff & faculty accounts"
               >
                 <div className="attention-icon-wrap red">
                   <UserCheck size={18} color="#ef4444" />
                 </div>
                 <div className="attention-info-block">
                   <h4 className="attention-item-title">
-                    {needsAttention.pendingFaculty} Faculty Approvals Pending
+                    {needsAttention.pendingFaculty} Inactive Staff / Faculty
                   </h4>
                   <p className="attention-item-sub">
-                    New faculty registrations awaiting review.
+                    Staff or faculty accounts awaiting activation.
                   </p>
                 </div>
                 <ChevronRight size={18} color="#94a3b8" />
@@ -865,7 +788,7 @@ export const DashboardPage = () => {
               {/* Item 2: Overdue Assignments */}
               <div
                 className="attention-item-card"
-                onClick={() => navigate("/study-material")}
+                onClick={() => navigate("/assignments")}
                 style={{ cursor: "pointer" }}
                 title="View assignments"
               >
@@ -877,7 +800,7 @@ export const DashboardPage = () => {
                     {needsAttention.overdueAssignments} Overdue Assignments
                   </h4>
                   <p className="attention-item-sub">
-                    Assignments awaiting grading.
+                    Assignments past due date awaiting review.
                   </p>
                 </div>
                 <ChevronRight size={18} color="#94a3b8" />
@@ -886,9 +809,9 @@ export const DashboardPage = () => {
               {/* Item 3: Payment Reviews */}
               <div
                 className="attention-item-card"
-                onClick={() => navigate("/fees")}
+                onClick={() => navigate("/outstanding-fee")}
                 style={{ cursor: "pointer" }}
-                title="View fee records"
+                title="View outstanding fee records"
               >
                 <div className="attention-icon-wrap blue">
                   <CreditCard size={18} color="#2563eb" />

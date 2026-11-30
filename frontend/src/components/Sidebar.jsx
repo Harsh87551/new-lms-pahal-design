@@ -946,7 +946,7 @@ const Sidebar = ({
           ) {
             return;
           }
-          if (main.url !== "#" && !isMenuItemPermitted(main, user, isImpersonating)) {
+          if (visibleSubs.length === 0 && main.url !== "#" && !isMenuItemPermitted(main, user, isImpersonating)) {
             return;
           }
         }

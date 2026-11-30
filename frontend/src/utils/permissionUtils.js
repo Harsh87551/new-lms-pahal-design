@@ -148,7 +148,15 @@ export const ROUTE_PERMISSION_MAP = {
   "/hidden-items": [717],
   "/hidden_items": [717],
   "/hiddenitems": [717],
+
+  // Account & Profile
+  "/profile": [801],
+  "/change-password": [802],
+  "/logout": [803],
+  logout: [803],
 };
+
+export const DEFAULT_ACCOUNT_PERMISSION_IDS = [801, 802, 803];
 
 /**
  * Check if the active user is a Master Web Admin
@@ -362,7 +370,7 @@ export const buildPermissionMenuTree = (
   const tree = [];
 
   (hierarchy || []).forEach((sec) => {
-    if (!sec || sec.id === "group:account") return;
+    if (!sec) return;
     if (inactiveSet.has(sec.id) || hiddenSet.has(sec.id)) return;
 
     (sec.mainMenus || []).forEach((menu) => {
@@ -373,10 +381,6 @@ export const buildPermissionMenuTree = (
         hiddenSet.has(menu.id) ||
         (menu.url && menu.url !== "#" && hiddenSet.has(menu.url))
       ) {
-        return;
-      }
-      const lowerMenuUrl = (menu.url || "").toLowerCase();
-      if (lowerMenuUrl === "/profile" || lowerMenuUrl === "/change-password" || lowerMenuUrl === "logout") {
         return;
       }
 
@@ -424,6 +428,23 @@ export const buildPermissionMenuTree = (
         }
       }
     });
+  });
+
+  // Ensure bottom account items (My Profile, Change Password, Logout) are always visible in permissions tree
+  const existingUrls = new Set(tree.map((item) => (item.url || "").toLowerCase()));
+  const accountDefaults = [
+    { id: 801, permAliases: [801], sectionName: "Account", name: "My Profile", url: "/profile", submenus: [] },
+    { id: 802, permAliases: [802], sectionName: "Account", name: "Change Password", url: "/change-password", submenus: [] },
+    { id: 803, permAliases: [803], sectionName: "Account", name: "Logout", url: "logout", submenus: [] },
+  ];
+  accountDefaults.forEach((accItem) => {
+    if (
+      !existingUrls.has(accItem.url.toLowerCase()) &&
+      !inactiveSet.has(accItem.url) &&
+      !hiddenSet.has(accItem.url)
+    ) {
+      tree.push(accItem);
+    }
   });
 
   return tree;
