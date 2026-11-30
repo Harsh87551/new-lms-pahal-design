@@ -681,9 +681,8 @@ const BatchesPage = () => {
 
                         <button
                           type="button"
-                          className={`batch-banner-action-pill ${
-                            batch.isEnrolled ? "enrolled" : "open"
-                          }`}
+                          className={`batch-banner-action-pill ${batch.isEnrolled ? "enrolled" : "open"
+                            }`}
                           onClick={() => handleExploreBatch(batch)}
                         >
                           {batch.isEnrolled ? (

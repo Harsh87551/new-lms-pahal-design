@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import {
   Search,
   Plus,
@@ -661,29 +663,27 @@ export default function LmsMaterialsPage() {
               </div>
 
               {/* Batch Filter Dropdown */}
-              <div style={{ minWidth: "170px" }}>
-                <select
-                  value={batchFilter}
-                  onChange={(e) => setBatchFilter(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "7px 12px",
-                    fontSize: "13px",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: "6px",
-                    background: "#fff",
-                    color: "#334155",
-                    fontWeight: 500,
-                  }}
-                >
-                  <option value="all">All Target Batches</option>
-                  <option value="open">🌐 Open to All Batches</option>
-                  {batches.map((b) => (
-                    <option key={b.ID || b.batchname} value={b.batchname || b.name}>
-                      👥 {b.batchname || b.name}
-                    </option>
-                  ))}
-                </select>
+              <div style={{ minWidth: "185px" }}>
+                <Select
+                  options={[
+                    { value: "all", label: "All Target Batches" },
+                    { value: "open", label: "🌐 Open to All Batches" },
+                    ...batches.map((b) => ({
+                      value: b.batchname || b.name,
+                      label: `👥 ${b.batchname || b.name}`,
+                    })),
+                  ]}
+                  value={
+                    batchFilter === "all"
+                      ? { value: "all", label: "All Target Batches" }
+                      : batchFilter === "open"
+                        ? { value: "open", label: "🌐 Open to All Batches" }
+                        : { value: batchFilter, label: `👥 ${batchFilter}` }
+                  }
+                  onChange={(opt) => setBatchFilter(opt?.value || "all")}
+                  isSearchable
+                  styles={standard38SelectStyles}
+                />
               </div>
 
               {(search || batchFilter !== "all" || typeFilter !== "all" || statusFilter !== "all") && (
@@ -1365,24 +1365,35 @@ export default function LmsMaterialsPage() {
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       File Format
                     </label>
-                    <select
-                      value={formType}
-                      onChange={(e) => setFormType(e.target.value)}
-                      style={{
-                        width: "100%",
-                        padding: "8px 12px",
-                        fontSize: "13px",
-                        border: "1px solid #cbd5e1",
-                        borderRadius: "6px",
-                        boxSizing: "border-box",
+                    <Select
+                      options={[
+                        { value: "pdf", label: "PDF Document (.pdf)" },
+                        { value: "doc", label: "Word Document (.docx)" },
+                        { value: "ppt", label: "PowerPoint Presentation (.pptx)" },
+                        { value: "zip", label: "Archive / Question Bundle (.zip)" },
+                        { value: "image", label: "Image / Graphic (.png, .jpg)" },
+                      ]}
+                      value={{
+                        value: formType,
+                        label:
+                          formType === "doc"
+                            ? "Word Document (.docx)"
+                            : formType === "ppt"
+                              ? "PowerPoint Presentation (.pptx)"
+                              : formType === "zip"
+                                ? "Archive / Question Bundle (.zip)"
+                                : formType === "image"
+                                  ? "Image / Graphic (.png, .jpg)"
+                                  : "PDF Document (.pdf)",
                       }}
-                    >
-                      <option value="pdf">PDF Document (.pdf)</option>
-                      <option value="doc">Word Document (.docx)</option>
-                      <option value="ppt">PowerPoint Presentation (.pptx)</option>
-                      <option value="zip">Archive / Question Bundle (.zip)</option>
-                      <option value="image">Image / Graphic (.png, .jpg)</option>
-                    </select>
+                      onChange={(opt) => setFormType(opt?.value || "pdf")}
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
 
                   {/* Upload from PC */}

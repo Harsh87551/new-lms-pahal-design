@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import {
   CalendarCheck,
   Search,
@@ -462,52 +464,100 @@ export default function LmsAttendancePage() {
             {/* Center / Branch Filter */}
             <div className="att-filter-col">
               <label>Center:</label>
-              <select
-                className="att-input-compact"
-                value={selectedBranch}
-                onChange={(e) => handleBranchChange(e.target.value)}
-              >
-                <option value="all">All Centres ({branches.length})</option>
-                {branches.map((b) => (
-                  <option key={b.ID || b.branchname} value={b.branchname || b.ID}>
-                    {b.branchname}
-                  </option>
-                ))}
-              </select>
+              <Select
+                options={[
+                  { value: "all", label: `All Centres (${branches.length})` },
+                  ...branches.map((b) => ({
+                    value: b.branchname || b.ID,
+                    label: b.branchname,
+                  })),
+                ]}
+                value={
+                  selectedBranch === "all"
+                    ? { value: "all", label: `All Centres (${branches.length})` }
+                    : {
+                        value: selectedBranch,
+                        label:
+                          branches.find((b) => (b.branchname || b.ID) === selectedBranch)
+                            ?.branchname || selectedBranch,
+                      }
+                }
+                onChange={(opt) => handleBranchChange(opt?.value || "all")}
+                isSearchable
+                styles={{
+                  ...standard38SelectStyles,
+                  control: (base, state) => ({
+                    ...standard38SelectStyles.control(base, state),
+                    minWidth: "165px",
+                  }),
+                }}
+              />
             </div>
 
             {/* Course Filter */}
             <div className="att-filter-col">
               <label>Course:</label>
-              <select
-                className="att-input-compact"
-                value={selectedCourse}
-                onChange={(e) => handleCourseChange(e.target.value)}
-              >
-                <option value="all">All Courses ({courses.length})</option>
-                {courses.map((c) => (
-                  <option key={c.ID} value={c.ID}>
-                    {c.coursename}
-                  </option>
-                ))}
-              </select>
+              <Select
+                options={[
+                  { value: "all", label: `All Courses (${courses.length})` },
+                  ...courses.map((c) => ({
+                    value: String(c.ID),
+                    label: c.coursename,
+                  })),
+                ]}
+                value={
+                  selectedCourse === "all"
+                    ? { value: "all", label: `All Courses (${courses.length})` }
+                    : {
+                        value: String(selectedCourse),
+                        label:
+                          courses.find((c) => String(c.ID) === String(selectedCourse))
+                            ?.coursename || String(selectedCourse),
+                      }
+                }
+                onChange={(opt) => handleCourseChange(opt?.value || "all")}
+                isSearchable
+                styles={{
+                  ...standard38SelectStyles,
+                  control: (base, state) => ({
+                    ...standard38SelectStyles.control(base, state),
+                    minWidth: "175px",
+                  }),
+                }}
+              />
             </div>
 
             {/* Batch Filter */}
             <div className="att-filter-col">
               <label>Batch:</label>
-              <select
-                className="att-input-compact"
-                value={selectedBatch}
-                onChange={(e) => setSelectedBatch(e.target.value)}
-              >
-                <option value="all">All Batches ({availableBatches.length})</option>
-                {availableBatches.map((b) => (
-                  <option key={b.ID} value={b.ID}>
-                    {b.batchname}
-                  </option>
-                ))}
-              </select>
+              <Select
+                options={[
+                  { value: "all", label: `All Batches (${availableBatches.length})` },
+                  ...availableBatches.map((b) => ({
+                    value: String(b.ID),
+                    label: b.batchname,
+                  })),
+                ]}
+                value={
+                  selectedBatch === "all"
+                    ? { value: "all", label: `All Batches (${availableBatches.length})` }
+                    : {
+                        value: String(selectedBatch),
+                        label:
+                          availableBatches.find((b) => String(b.ID) === String(selectedBatch))
+                            ?.batchname || String(selectedBatch),
+                      }
+                }
+                onChange={(opt) => setSelectedBatch(opt?.value || "all")}
+                isSearchable
+                styles={{
+                  ...standard38SelectStyles,
+                  control: (base, state) => ({
+                    ...standard38SelectStyles.control(base, state),
+                    minWidth: "175px",
+                  }),
+                }}
+              />
             </div>
 
             {/* Date Stepper */}

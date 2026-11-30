@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
@@ -954,74 +956,51 @@ export const TestComprehensionsPage = () => {
           }}
         >
           {/* Select Test Dropdown */}
-          <div style={{ position: "relative", minWidth: "240px" }}>
-            <select
-              value={activeTestFilter}
-              onChange={(e) => setActiveTestFilter(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "7px 30px 7px 12px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                background: "#ffffff",
-                cursor: "pointer",
-                appearance: "none",
-                fontWeight: 600,
-                color: "#1e293b",
-              }}
-            >
-              <option value="all">Select test (All Tests)</option>
-              {tests.map((t) => (
-                <option key={t.id} value={t.id}>
-                  [{t.id}] {t.test_name} ({t.course_name || "General"})
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={13}
-              style={{
-                position: "absolute",
-                right: "10px",
-                top: "50%",
-                transform: "translateY(-50%)",
-                pointerEvents: "none",
-                color: "#64748b",
-              }}
+          <div style={{ minWidth: "250px" }}>
+            <Select
+              options={[
+                { value: "all", label: "Select test (All Tests)" },
+                ...tests.map((t) => ({
+                  value: String(t.id),
+                  label: `[${t.id}] ${t.test_name} (${t.course_name || "General"})`,
+                })),
+              ]}
+              value={(() => {
+                if (activeTestFilter === "all") {
+                  return { value: "all", label: "Select test (All Tests)" };
+                }
+                const match = tests.find((t) => String(t.id) === String(activeTestFilter));
+                return match
+                  ? {
+                      value: String(match.id),
+                      label: `[${match.id}] ${match.test_name} (${match.course_name || "General"})`,
+                    }
+                  : { value: "all", label: "Select test (All Tests)" };
+              })()}
+              onChange={(opt) => setActiveTestFilter(opt?.value || "all")}
+              isSearchable
+              styles={standard38SelectStyles}
             />
           </div>
 
           {/* Status Dropdown */}
-          <div style={{ position: "relative", minWidth: "150px" }}>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "7px 30px 7px 12px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                background: "#ffffff",
-                cursor: "pointer",
-                appearance: "none",
-                fontWeight: 500,
-              }}
-            >
-              <option value="all">All Status</option>
-              <option value="Active">Active Only</option>
-              <option value="Inactive">Inactive Only</option>
-            </select>
-            <ChevronDown
-              size={13}
-              style={{
-                position: "absolute",
-                right: "10px",
-                top: "50%",
-                transform: "translateY(-50%)",
-                pointerEvents: "none",
-                color: "#64748b",
-              }}
+          <div style={{ minWidth: "155px" }}>
+            <Select
+              options={[
+                { value: "all", label: "All Status" },
+                { value: "Active", label: "Active Only" },
+                { value: "Inactive", label: "Inactive Only" },
+              ]}
+              value={
+                statusFilter === "Active"
+                  ? { value: "Active", label: "Active Only" }
+                  : statusFilter === "Inactive"
+                    ? { value: "Inactive", label: "Inactive Only" }
+                    : { value: "all", label: "All Status" }
+              }
+              onChange={(opt) => setStatusFilter(opt?.value || "all")}
+              isSearchable={false}
+              styles={standard38SelectStyles}
             />
           </div>
 
@@ -1634,28 +1613,31 @@ export const TestComprehensionsPage = () => {
                   <label style={{ textAlign: "right", fontSize: "13px", fontWeight: 700, color: "#334155" }}>
                     Test : <span style={{ color: "#ef4444" }}>*</span>
                   </label>
-                  <select
-                    value={formTestId}
-                    onChange={(e) => setFormTestId(e.target.value)}
-                    required
-                    style={{
-                      width: "100%",
-                      padding: "8px 10px",
-                      borderRadius: "6px",
-                      border: "1.5px solid #cbd5e1",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      background: "#ffffff",
-                      boxSizing: "border-box",
+                  <Select
+                    options={[
+                      { value: "", label: "Select Test" },
+                      ...tests.map((t) => ({
+                        value: String(t.id),
+                        label: `[${t.id}] ${t.test_name} (${t.course_name || "General"})`,
+                      })),
+                    ]}
+                    value={(() => {
+                      const match = tests.find((t) => String(t.id) === String(formTestId));
+                      return match
+                        ? {
+                            value: String(match.id),
+                            label: `[${match.id}] ${match.test_name} (${match.course_name || "General"})`,
+                          }
+                        : { value: "", label: "Select Test" };
+                    })()}
+                    onChange={(opt) => setFormTestId(opt?.value || "")}
+                    isSearchable
+                    menuPortalTarget={document.body}
+                    styles={{
+                      ...standard38SelectStyles,
+                      menuPortal: (base) => ({ ...base, zIndex: 10050 }),
                     }}
-                  >
-                    <option value="">Select Test</option>
-                    {tests.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        [{t.id}] {t.test_name} ({t.course_name || "General"})
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 {/* Field 2: Title : * (Matching Screenshot 2) */}

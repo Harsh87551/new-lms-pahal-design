@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import {
   Search,
   Plus,
@@ -462,17 +464,27 @@ export default function LmsLessonsPage() {
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       Video Platform / Host
                     </label>
-                    <select
-                      value={formVideoType}
-                      onChange={(e) => setFormVideoType(e.target.value)}
-                      style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
-                    >
-                      <option value="YouTube">YouTube</option>
-                      <option value="WhiteboardZone">WhiteboardZone Recording</option>
-                      <option value="Vimeo">Vimeo</option>
-                      <option value="Google Drive">Google Drive</option>
-                      <option value="Live Recording">Live Recording</option>
-                    </select>
+                    <Select
+                      options={[
+                        { value: "YouTube", label: "YouTube" },
+                        { value: "WhiteboardZone", label: "WhiteboardZone Recording" },
+                        { value: "Vimeo", label: "Vimeo" },
+                        { value: "Google Drive", label: "Google Drive" },
+                        { value: "Live Recording", label: "Live Recording" },
+                      ]}
+                      value={
+                        formVideoType === "WhiteboardZone"
+                          ? { value: "WhiteboardZone", label: "WhiteboardZone Recording" }
+                          : { value: formVideoType, label: formVideoType }
+                      }
+                      onChange={(opt) => setFormVideoType(opt?.value || "YouTube")}
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
 
                   {formVideoType === "WhiteboardZone" && (
@@ -480,10 +492,37 @@ export default function LmsLessonsPage() {
                       <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                         Pick Recording from WhiteboardZone
                       </label>
-                      <select
-                        value={wbRecordings.some((r) => r.recording_url === formVideoUrl) ? formVideoUrl : ""}
-                        onChange={(e) => {
-                          const chosen = wbRecordings.find((r) => r.recording_url === e.target.value);
+                      <Select
+                        options={[
+                          {
+                            value: "",
+                            label:
+                              wbRecordings.length > 0
+                                ? "-- Select a WhiteboardZone recording --"
+                                : "No WhiteboardZone recordings available",
+                          },
+                          ...wbRecordings.map((r) => ({
+                            value: r.recording_url,
+                            label: `${r.title}${r.duration ? ` (${r.duration})` : ""}`,
+                          })),
+                        ]}
+                        value={(() => {
+                          const match = wbRecordings.find((r) => r.recording_url === formVideoUrl);
+                          return match
+                            ? {
+                                value: match.recording_url,
+                                label: `${match.title}${match.duration ? ` (${match.duration})` : ""}`,
+                              }
+                            : {
+                                value: "",
+                                label:
+                                  wbRecordings.length > 0
+                                    ? "-- Select a WhiteboardZone recording --"
+                                    : "No WhiteboardZone recordings available",
+                              };
+                        })()}
+                        onChange={(opt) => {
+                          const chosen = wbRecordings.find((r) => r.recording_url === opt?.value);
                           if (chosen) {
                             setFormVideoUrl(chosen.recording_url);
                             if (!formTitle.trim()) setFormTitle(chosen.title);
@@ -491,19 +530,13 @@ export default function LmsLessonsPage() {
                             if (!formDesc.trim() && chosen.description) setFormDesc(chosen.description);
                           }
                         }}
-                        style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
-                      >
-                        <option value="">
-                          {wbRecordings.length > 0
-                            ? "-- Select a WhiteboardZone recording --"
-                            : "No WhiteboardZone recordings available"}
-                        </option>
-                        {wbRecordings.map((r) => (
-                          <option key={r.id} value={r.recording_url}>
-                            {r.title} {r.duration ? `(${r.duration})` : ""}
-                          </option>
-                        ))}
-                      </select>
+                        isSearchable
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                        }}
+                      />
                     </div>
                   )}
 
@@ -554,14 +587,24 @@ export default function LmsLessonsPage() {
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       Publish Status
                     </label>
-                    <select
-                      value={formStatus}
-                      onChange={(e) => setFormStatus(e.target.value)}
-                      style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
-                    >
-                      <option value="Published">Published (Live to Students)</option>
-                      <option value="Draft">Draft / Scheduled</option>
-                    </select>
+                    <Select
+                      options={[
+                        { value: "Published", label: "Published (Live to Students)" },
+                        { value: "Draft", label: "Draft / Scheduled" },
+                      ]}
+                      value={
+                        formStatus === "Draft"
+                          ? { value: "Draft", label: "Draft / Scheduled" }
+                          : { value: "Published", label: "Published (Live to Students)" }
+                      }
+                      onChange={(opt) => setFormStatus(opt?.value || "Published")}
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
                 </div>
 

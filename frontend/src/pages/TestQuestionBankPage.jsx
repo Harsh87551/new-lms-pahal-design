@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Search,
@@ -1150,39 +1152,24 @@ export const TestQuestionBankPage = () => {
             </h2>
 
             {/* Test Selector Dropdown */}
-            <div style={{ position: "relative" }}>
-              <select
-                value={activeTestId || ""}
-                onChange={(e) => handleSwitchTest(e.target.value)}
-                style={{
-                  padding: "7px 32px 7px 12px",
-                  borderRadius: "6px",
-                  border: "1.5px solid #cbd5e1",
-                  background: "#ffffff",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  color: "#1e293b",
-                  cursor: "pointer",
-                  minWidth: "220px",
-                  appearance: "none",
-                }}
-              >
-                {tests.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.test_name} ({t.course_name || "General"})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                size={14}
-                style={{
-                  position: "absolute",
-                  right: "10px",
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  pointerEvents: "none",
-                  color: "#64748b",
-                }}
+            <div style={{ minWidth: "240px" }}>
+              <Select
+                options={tests.map((t) => ({
+                  value: String(t.id),
+                  label: `${t.test_name} (${t.course_name || "General"})`,
+                }))}
+                value={(() => {
+                  const match = tests.find((t) => String(t.id) === String(activeTestId));
+                  return match
+                    ? {
+                        value: String(match.id),
+                        label: `${match.test_name} (${match.course_name || "General"})`,
+                      }
+                    : null;
+                })()}
+                onChange={(opt) => opt && handleSwitchTest(opt.value)}
+                isSearchable
+                styles={standard38SelectStyles}
               />
             </div>
 
@@ -1284,109 +1271,75 @@ export const TestQuestionBankPage = () => {
           }}
         >
           {/* Select Section Dropdown */}
-          <div style={{ position: "relative", minWidth: "180px" }}>
-            <select
-              value={sectionFilter}
-              onChange={(e) => setSectionFilter(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "7px 30px 7px 12px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                background: "#ffffff",
-                cursor: "pointer",
-                appearance: "none",
-                fontWeight: 500,
-              }}
-            >
-              <option value="all">Select Section (All)</option>
-              {sections.map((sec) => (
-                <option key={sec.id} value={sec.id}>
-                  {sec.section_name} ({sec.marks_per_q} Marks)
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={13}
-              style={{
-                position: "absolute",
-                right: "10px",
-                top: "50%",
-                transform: "translateY(-50%)",
-                pointerEvents: "none",
-                color: "#64748b",
-              }}
+          <div style={{ minWidth: "195px" }}>
+            <Select
+              options={[
+                { value: "all", label: "Select Section (All)" },
+                ...sections.map((sec) => ({
+                  value: String(sec.id),
+                  label: `${sec.section_name} (${sec.marks_per_q} Marks)`,
+                })),
+              ]}
+              value={(() => {
+                if (sectionFilter === "all") return { value: "all", label: "Select Section (All)" };
+                const match = sections.find((sec) => String(sec.id) === String(sectionFilter));
+                return match
+                  ? { value: String(match.id), label: `${match.section_name} (${match.marks_per_q} Marks)` }
+                  : { value: "all", label: "Select Section (All)" };
+              })()}
+              onChange={(opt) => setSectionFilter(opt?.value || "all")}
+              isSearchable
+              styles={standard38SelectStyles}
             />
           </div>
 
           {/* Select Question Type Dropdown */}
-          <div style={{ position: "relative", minWidth: "160px" }}>
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "7px 30px 7px 12px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                background: "#ffffff",
-                cursor: "pointer",
-                appearance: "none",
-                fontWeight: 500,
+          <div style={{ minWidth: "175px" }}>
+            <Select
+              options={[
+                { value: "all", label: "All Forms / Types" },
+                { value: "MCQ", label: "MCQ (Single Choice)" },
+                { value: "MSQ", label: "MSQ (Multiple Select)" },
+                { value: "INTEGER", label: "Integer / NAT" },
+                { value: "ONE_WORD", label: "One Word" },
+              ]}
+              value={{
+                value: typeFilter,
+                label:
+                  typeFilter === "MCQ"
+                    ? "MCQ (Single Choice)"
+                    : typeFilter === "MSQ"
+                      ? "MSQ (Multiple Select)"
+                      : typeFilter === "INTEGER"
+                        ? "Integer / NAT"
+                        : typeFilter === "ONE_WORD"
+                          ? "One Word"
+                          : "All Forms / Types",
               }}
-            >
-              <option value="all">All Forms / Types</option>
-              <option value="MCQ">MCQ (Single Choice)</option>
-              <option value="MSQ">MSQ (Multiple Select)</option>
-              <option value="INTEGER">Integer / NAT</option>
-              <option value="ONE_WORD">One Word</option>
-            </select>
-            <ChevronDown
-              size={13}
-              style={{
-                position: "absolute",
-                right: "10px",
-                top: "50%",
-                transform: "translateY(-50%)",
-                pointerEvents: "none",
-                color: "#64748b",
-              }}
+              onChange={(opt) => setTypeFilter(opt?.value || "all")}
+              isSearchable={false}
+              styles={standard38SelectStyles}
             />
           </div>
 
           {/* Status Dropdown */}
-          <div style={{ position: "relative", minWidth: "140px" }}>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "7px 30px 7px 12px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                background: "#ffffff",
-                cursor: "pointer",
-                appearance: "none",
-                fontWeight: 500,
-              }}
-            >
-              <option value="all">All Status</option>
-              <option value="Active">Active Only</option>
-              <option value="Inactive">Inactive Only</option>
-            </select>
-            <ChevronDown
-              size={13}
-              style={{
-                position: "absolute",
-                right: "10px",
-                top: "50%",
-                transform: "translateY(-50%)",
-                pointerEvents: "none",
-                color: "#64748b",
-              }}
+          <div style={{ minWidth: "150px" }}>
+            <Select
+              options={[
+                { value: "all", label: "All Status" },
+                { value: "Active", label: "Active Only" },
+                { value: "Inactive", label: "Inactive Only" },
+              ]}
+              value={
+                statusFilter === "Active"
+                  ? { value: "Active", label: "Active Only" }
+                  : statusFilter === "Inactive"
+                    ? { value: "Inactive", label: "Inactive Only" }
+                    : { value: "all", label: "All Status" }
+              }
+              onChange={(opt) => setStatusFilter(opt?.value || "all")}
+              isSearchable={false}
+              styles={standard38SelectStyles}
             />
           </div>
 
@@ -2086,26 +2039,38 @@ export const TestQuestionBankPage = () => {
 
                 {/* Right: Question Type Selector Dropdown + Close X */}
                 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <select
-                    value={formQType}
-                    onChange={(e) => setFormQType(e.target.value)}
-                    style={{
-                      background: "#ffffff",
-                      color: "#0f172a",
-                      border: "none",
-                      borderRadius: "4px",
-                      padding: "5px 10px",
-                      fontSize: "13px",
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      outline: "none",
-                    }}
-                  >
-                    <option value="MCQ">MCQ</option>
-                    <option value="MSQ">MSQ</option>
-                    <option value="INTEGER">Integer Type</option>
-                    <option value="ONE_WORD">One Word</option>
-                  </select>
+                  <div style={{ minWidth: "135px" }}>
+                    <Select
+                      options={[
+                        { value: "MCQ", label: "MCQ" },
+                        { value: "MSQ", label: "MSQ" },
+                        { value: "INTEGER", label: "Integer Type" },
+                        { value: "ONE_WORD", label: "One Word" },
+                      ]}
+                      value={{
+                        value: formQType,
+                        label:
+                          formQType === "INTEGER"
+                            ? "Integer Type"
+                            : formQType === "ONE_WORD"
+                              ? "One Word"
+                              : formQType,
+                      }}
+                      onChange={(opt) => setFormQType(opt?.value || "MCQ")}
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        control: (base, state) => ({
+                          ...standard38SelectStyles.control(base, state),
+                          minHeight: "30px",
+                          height: "30px",
+                          fontWeight: 700,
+                        }),
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
+                  </div>
 
                   <button
                     type="button"
@@ -2152,27 +2117,31 @@ export const TestQuestionBankPage = () => {
                     <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>
                       Section : *
                     </label>
-                    <select
-                      value={formSectionId}
-                      onChange={(e) => handleFormSectionChange(e.target.value)}
-                      required
-                      style={{
-                        width: "100%",
-                        padding: "6px 8px",
-                        borderRadius: "4px",
-                        border: "1px solid #cbd5e1",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        background: "#ffffff",
+                    <Select
+                      options={[
+                        { value: "", label: "Select Section" },
+                        ...sections.map((sec) => ({
+                          value: String(sec.id),
+                          label: `${sec.section_name} (${Number(sec.marks_per_q).toFixed(2)} Marks)`,
+                        })),
+                      ]}
+                      value={(() => {
+                        const match = sections.find((sec) => String(sec.id) === String(formSectionId));
+                        return match
+                          ? {
+                              value: String(match.id),
+                              label: `${match.section_name} (${Number(match.marks_per_q).toFixed(2)} Marks)`,
+                            }
+                          : { value: "", label: "Select Section" };
+                      })()}
+                      onChange={(opt) => handleFormSectionChange(opt?.value || "")}
+                      isSearchable
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
                       }}
-                    >
-                      <option value="">Select Section</option>
-                      {sections.map((sec) => (
-                        <option key={sec.id} value={sec.id}>
-                          {sec.section_name} ({Number(sec.marks_per_q).toFixed(2)} Marks)
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
 
                   {/* Comprehension Selector */}
@@ -2180,25 +2149,30 @@ export const TestQuestionBankPage = () => {
                     <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>
                       Comprehension :
                     </label>
-                    <select
-                      value={formComprehensionId}
-                      onChange={(e) => setFormComprehensionId(e.target.value)}
-                      style={{
-                        width: "100%",
-                        padding: "6px 8px",
-                        borderRadius: "4px",
-                        border: "1px solid #cbd5e1",
-                        fontSize: "12px",
-                        background: "#ffffff",
+                    <Select
+                      options={[
+                        { value: "", label: "No Comprehension" },
+                        ...comprehensions.map((comp) => ({
+                          value: String(comp.id),
+                          label: comp.title,
+                        })),
+                      ]}
+                      value={(() => {
+                        const match = comprehensions.find(
+                          (comp) => String(comp.id) === String(formComprehensionId)
+                        );
+                        return match
+                          ? { value: String(match.id), label: match.title }
+                          : { value: "", label: "No Comprehension" };
+                      })()}
+                      onChange={(opt) => setFormComprehensionId(opt?.value || "")}
+                      isSearchable
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
                       }}
-                    >
-                      <option value="">No Comprehension</option>
-                      {comprehensions.map((comp) => (
-                        <option key={comp.id} value={comp.id}>
-                          {comp.title}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
 
                   {/* Dynamic Correct Answer Field based on formQType */}
@@ -2209,26 +2183,20 @@ export const TestQuestionBankPage = () => {
 
                     {/* 1. MCQ: Single Dropdown (A, B, C, D, E) */}
                     {formQType === "MCQ" && (
-                      <select
-                        value={formCorrectAnswerMCQ}
-                        onChange={(e) => setFormCorrectAnswerMCQ(e.target.value)}
-                        style={{
-                          width: "100%",
-                          padding: "6px 8px",
-                          borderRadius: "4px",
-                          border: "1px solid #cbd5e1",
-                          fontSize: "12px",
-                          fontWeight: 700,
-                          color: "#16a34a",
-                          background: "#ffffff",
+                      <Select
+                        options={["A", "B", "C", "D", "E"].map((opt) => ({
+                          value: opt,
+                          label: opt,
+                        }))}
+                        value={{ value: formCorrectAnswerMCQ, label: formCorrectAnswerMCQ }}
+                        onChange={(opt) => setFormCorrectAnswerMCQ(opt?.value || "A")}
+                        isSearchable={false}
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
                         }}
-                      >
-                        <option value="A">A</option>
-                        <option value="B">B</option>
-                        <option value="C">C</option>
-                        <option value="D">D</option>
-                        <option value="E">E</option>
-                      </select>
+                      />
                     )}
 
                     {/* 2. MSQ: Multi Checkboxes [A] [B] [C] [D] [E] */}
@@ -2833,45 +2801,67 @@ export const TestQuestionBankPage = () => {
                 />
 
                 {/* Question Type Filter */}
-                <select
-                  value={bankTypeFilter}
-                  onChange={(e) => setBankTypeFilter(e.target.value)}
-                  style={{
-                    padding: "6px 10px",
-                    borderRadius: "4px",
-                    border: "1px solid #cbd5e1",
-                    fontSize: "12px",
-                  }}
-                >
-                  <option value="all">All Question Types</option>
-                  <option value="MCQ">MCQ</option>
-                  <option value="MSQ">MSQ</option>
-                  <option value="INTEGER">Integer / NAT</option>
-                  <option value="ONE_WORD">One Word</option>
-                </select>
+                <div style={{ minWidth: "165px" }}>
+                  <Select
+                    options={[
+                      { value: "all", label: "All Question Types" },
+                      { value: "MCQ", label: "MCQ" },
+                      { value: "MSQ", label: "MSQ" },
+                      { value: "INTEGER", label: "Integer / NAT" },
+                      { value: "ONE_WORD", label: "One Word" },
+                    ]}
+                    value={{
+                      value: bankTypeFilter,
+                      label:
+                        bankTypeFilter === "INTEGER"
+                          ? "Integer / NAT"
+                          : bankTypeFilter === "ONE_WORD"
+                            ? "One Word"
+                            : bankTypeFilter === "all"
+                              ? "All Question Types"
+                              : bankTypeFilter,
+                    }}
+                    onChange={(opt) => setBankTypeFilter(opt?.value || "all")}
+                    isSearchable={false}
+                    menuPortalTarget={document.body}
+                    styles={{
+                      ...standard38SelectStyles,
+                      menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                    }}
+                  />
+                </div>
 
                 {/* Target Section Selector */}
                 <div style={{ display: "flex", alignItems: "center", gap: "6px", marginLeft: "auto" }}>
                   <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
                     Import into Section:
                   </label>
-                  <select
-                    value={importTargetSectionId}
-                    onChange={(e) => setImportTargetSectionId(e.target.value)}
-                    style={{
-                      padding: "6px 10px",
-                      borderRadius: "4px",
-                      border: "1.5px solid #16a34a",
-                      fontSize: "12px",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {sections.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.section_name} ({s.marks_per_q} Marks)
-                      </option>
-                    ))}
-                  </select>
+                  <div style={{ minWidth: "200px" }}>
+                    <Select
+                      options={sections.map((s) => ({
+                        value: String(s.id),
+                        label: `${s.section_name} (${s.marks_per_q} Marks)`,
+                      }))}
+                      value={(() => {
+                        const match = sections.find(
+                          (s) => String(s.id) === String(importTargetSectionId)
+                        );
+                        return match
+                          ? {
+                              value: String(match.id),
+                              label: `${match.section_name} (${match.marks_per_q} Marks)`,
+                            }
+                          : null;
+                      })()}
+                      onChange={(opt) => opt && setImportTargetSectionId(opt.value)}
+                      isSearchable
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
 

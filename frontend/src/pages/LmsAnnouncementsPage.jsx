@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import {
   Search,
   Plus,
@@ -299,15 +301,27 @@ export default function LmsAnnouncementsPage() {
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       Priority Level
                     </label>
-                    <select
-                      value={formPriority}
-                      onChange={(e) => setFormPriority(e.target.value)}
-                      style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
-                    >
-                      <option value="Normal">Normal (Standard Bulletin)</option>
-                      <option value="High">High (Important Academic Alert)</option>
-                      <option value="Urgent">Urgent (Immediate Attention Required)</option>
-                    </select>
+                    <Select
+                      options={[
+                        { value: "Normal", label: "Normal (Standard Bulletin)" },
+                        { value: "High", label: "High (Important Academic Alert)" },
+                        { value: "Urgent", label: "Urgent (Immediate Attention Required)" },
+                      ]}
+                      value={
+                        formPriority === "High"
+                          ? { value: "High", label: "High (Important Academic Alert)" }
+                          : formPriority === "Urgent"
+                            ? { value: "Urgent", label: "Urgent (Immediate Attention Required)" }
+                            : { value: "Normal", label: "Normal (Standard Bulletin)" }
+                      }
+                      onChange={(opt) => setFormPriority(opt?.value || "Normal")}
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
 
                   <div>

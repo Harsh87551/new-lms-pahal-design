@@ -499,15 +499,30 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
           {/* Status Dropdown */}
           <div className="cv-select-wrap">
             <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="all">All Status ({totalCount})</option>
-              <option value="active">Active Only ({activeCount})</option>
-              <option value="inactive">Inactive Only ({inactiveCount})</option>
-            </select>
+            <Select
+              options={[
+                { value: "all", label: `All Status (${totalCount})` },
+                { value: "active", label: `Active Only (${activeCount})` },
+                { value: "inactive", label: `Inactive Only (${inactiveCount})` },
+              ]}
+              value={
+                statusFilter === "active"
+                  ? { value: "active", label: `Active Only (${activeCount})` }
+                  : statusFilter === "inactive"
+                    ? { value: "inactive", label: `Inactive Only (${inactiveCount})` }
+                    : { value: "all", label: `All Status (${totalCount})` }
+              }
+              onChange={(opt) => setStatusFilter(opt?.value || "all")}
+              isSearchable={false}
+              styles={{
+                ...standard38SelectStyles,
+                control: (base, state) => ({
+                  ...standard38SelectStyles.control(base, state),
+                  minWidth: "165px",
+                  paddingLeft: "22px",
+                }),
+              }}
+            />
           </div>
 
           {/* Counselor Dropdown (React Select) */}
@@ -538,15 +553,30 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
           {/* Sort By Dropdown */}
           <div className="cv-select-wrap">
             <ArrowUpDown size={13} className="cv-select-lead-icon cv-lead-indigo" />
-            <select
-              className="cv-native-select cv-select-with-lead"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-            >
-              <option value="id-desc">Latest First (ID)</option>
-              <option value="name-asc">Centre Name (A-Z)</option>
-              <option value="batches-desc">Most Batches</option>
-            </select>
+            <Select
+              options={[
+                { value: "id-desc", label: "Latest First (ID)" },
+                { value: "name-asc", label: "Centre Name (A-Z)" },
+                { value: "batches-desc", label: "Most Batches" },
+              ]}
+              value={
+                sortBy === "name-asc"
+                  ? { value: "name-asc", label: "Centre Name (A-Z)" }
+                  : sortBy === "batches-desc"
+                    ? { value: "batches-desc", label: "Most Batches" }
+                    : { value: "id-desc", label: "Latest First (ID)" }
+              }
+              onChange={(opt) => setSortBy(opt?.value || "id-desc")}
+              isSearchable={false}
+              styles={{
+                ...standard38SelectStyles,
+                control: (base, state) => ({
+                  ...standard38SelectStyles.control(base, state),
+                  minWidth: "175px",
+                  paddingLeft: "22px",
+                }),
+              }}
+            />
           </div>
 
           {/* Reset Filters Button (Shown when filters differ from defaults) */}
@@ -960,19 +990,30 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
               </span>
               <div className="cv-page-size-selector">
                 <span>Per page:</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
+                <Select
+                  options={[
+                    { value: 10, label: "10" },
+                    { value: 15, label: "15" },
+                    { value: 25, label: "25" },
+                    { value: 50, label: "50" },
+                  ]}
+                  value={{ value: pageSize, label: String(pageSize) }}
+                  onChange={(opt) => {
+                    setPageSize(Number(opt?.value || 10));
                     setCurrentPage(1);
                   }}
-                  className="cv-page-select"
-                >
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                </select>
+                  isSearchable={false}
+                  menuPlacement="top"
+                  styles={{
+                    ...standard38SelectStyles,
+                    control: (base, state) => ({
+                      ...standard38SelectStyles.control(base, state),
+                      minHeight: "30px",
+                      height: "30px",
+                      minWidth: "72px",
+                    }),
+                  }}
+                />
               </div>
             </div>
 
@@ -1112,14 +1153,24 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
 
                 <div className="cv-form-group">
                   <label className="cv-form-label">Operational Status</label>
-                  <select
-                    className="cv-form-select"
-                    value={formStatus}
-                    onChange={(e) => setFormStatus(Number(e.target.value))}
-                  >
-                    <option value={1}>Active &amp; Operational</option>
-                    <option value={0}>Disabled / Archived</option>
-                  </select>
+                  <Select
+                    options={[
+                      { value: 1, label: "Active & Operational" },
+                      { value: 0, label: "Disabled / Archived" },
+                    ]}
+                    value={
+                      Number(formStatus) === 0
+                        ? { value: 0, label: "Disabled / Archived" }
+                        : { value: 1, label: "Active & Operational" }
+                    }
+                    onChange={(opt) => setFormStatus(Number(opt?.value ?? 1))}
+                    isSearchable={false}
+                    menuPortalTarget={document.body}
+                    styles={{
+                      ...standard38SelectStyles,
+                      menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                    }}
+                  />
                 </div>
               </div>
 

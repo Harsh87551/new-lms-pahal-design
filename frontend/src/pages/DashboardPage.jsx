@@ -29,6 +29,8 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import AdminLayout from "../components/layout/AdminLayout";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import { useAuth } from "../context/AuthContext";
 import { lmsAPI, crmAPI } from "../services/api";
 import { useDebounce } from "../hooks/useDebounce";
@@ -387,15 +389,25 @@ export const DashboardPage = () => {
                 <TrendingUp size={18} color="#1681ff" />
                 <span>Enrollment Trend</span>
               </div>
-              <select
-                className="admin-panel-select"
-                value={trendRange}
-                onChange={(e) => setTrendRange(e.target.value)}
-              >
-                <option value="Last 6 Months">Last 6 Months</option>
-                <option value="Last 3 Months">Last 3 Months</option>
-                <option value="This Year">This Year</option>
-              </select>
+              <Select
+                options={[
+                  { value: "Last 6 Months", label: "Last 6 Months" },
+                  { value: "Last 3 Months", label: "Last 3 Months" },
+                  { value: "This Year", label: "This Year" },
+                ]}
+                value={{ value: trendRange, label: trendRange }}
+                onChange={(opt) => setTrendRange(opt?.value || "Last 6 Months")}
+                isSearchable={false}
+                styles={{
+                  ...standard38SelectStyles,
+                  control: (base, state) => ({
+                    ...standard38SelectStyles.control(base, state),
+                    minHeight: "32px",
+                    height: "32px",
+                    minWidth: "145px",
+                  }),
+                }}
+              />
             </div>
 
             <div className="admin-chart-stage">
@@ -602,18 +614,22 @@ export const DashboardPage = () => {
                   />
                 </div>
 
-                <select
-                  className="admin-panel-select"
-                  value={courseFilter}
-                  onChange={(e) => setCourseFilter(e.target.value)}
-                  style={{ maxWidth: "190px" }}
-                >
-                  {availableCourses.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  options={availableCourses.map((c) => ({ value: c, label: c }))}
+                  value={{ value: courseFilter, label: courseFilter }}
+                  onChange={(opt) => setCourseFilter(opt?.value || "All Courses")}
+                  isSearchable
+                  styles={{
+                    ...standard38SelectStyles,
+                    control: (base, state) => ({
+                      ...standard38SelectStyles.control(base, state),
+                      minHeight: "34px",
+                      height: "34px",
+                      minWidth: "170px",
+                      maxWidth: "200px",
+                    }),
+                  }}
+                />
               </div>
             </div>
 
@@ -896,18 +912,24 @@ export const DashboardPage = () => {
               <div className="admin-modal-row">
                 <div>
                   <label className="admin-form-label">Category</label>
-                  <select
-                    className="admin-form-input"
-                    value={newCourseCategory}
-                    onChange={(e) => setNewCourseCategory(e.target.value)}
-                    disabled={isSubmittingCourse}
-                  >
-                    <option value="Design">Design</option>
-                    <option value="Business">Business</option>
-                    <option value="Development">Development</option>
-                    <option value="Architecture">Architecture</option>
-                    <option value="Fine Arts">Fine Arts</option>
-                  </select>
+                  <Select
+                    options={[
+                      { value: "Design", label: "Design" },
+                      { value: "Business", label: "Business" },
+                      { value: "Development", label: "Development" },
+                      { value: "Architecture", label: "Architecture" },
+                      { value: "Fine Arts", label: "Fine Arts" },
+                    ]}
+                    value={{ value: newCourseCategory, label: newCourseCategory }}
+                    onChange={(opt) => setNewCourseCategory(opt?.value || "Design")}
+                    isDisabled={isSubmittingCourse}
+                    isSearchable={false}
+                    menuPortalTarget={document.body}
+                    styles={{
+                      ...standard38SelectStyles,
+                      menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                    }}
+                  />
                 </div>
 
                 <div>

@@ -3831,18 +3831,24 @@ const StudentsPage = () => {
                         <Wallet size={13} style={{ color: "#2563eb" }} />
                         Payment Mode
                       </label>
-                      <select
-                        className="adm-form-control"
-                        value={newPaymentMode}
-                        onChange={(e) => setNewPaymentMode(e.target.value)}
-                      >
-                        <option value="Cash">Cash</option>
-                        <option value="UPI / Online">UPI / Online</option>
-                        <option value="Bank Transfer (NEFT/RTGS)">Bank Transfer (NEFT/RTGS)</option>
-                        <option value="Cheque">Cheque</option>
-                        <option value="Credit / Debit Card">Credit / Debit Card</option>
-                        <option value="Demand Draft">Demand Draft</option>
-                      </select>
+                      <Select
+                        options={[
+                          { value: "Cash", label: "Cash" },
+                          { value: "UPI / Online", label: "UPI / Online" },
+                          { value: "Bank Transfer (NEFT/RTGS)", label: "Bank Transfer (NEFT/RTGS)" },
+                          { value: "Cheque", label: "Cheque" },
+                          { value: "Credit / Debit Card", label: "Credit / Debit Card" },
+                          { value: "Demand Draft", label: "Demand Draft" },
+                        ]}
+                        value={{ value: newPaymentMode, label: newPaymentMode }}
+                        onChange={(opt) => setNewPaymentMode(opt?.value || "Cash")}
+                        isSearchable={false}
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                        }}
+                      />
                     </div>
 
                     {/* Remarks / Cheque Details */}

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import {
   Search,
   Plus,
@@ -446,14 +448,24 @@ export default function LmsSubjectsPage() {
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
                       Status
                     </label>
-                    <select
-                      value={formStatus}
-                      onChange={(e) => setFormStatus(Number(e.target.value))}
-                      style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
-                    >
-                      <option value={1}>Active</option>
-                      <option value={0}>Inactive / Archived</option>
-                    </select>
+                    <Select
+                      options={[
+                        { value: 1, label: "Active" },
+                        { value: 0, label: "Inactive / Archived" },
+                      ]}
+                      value={
+                        Number(formStatus) === 0
+                          ? { value: 0, label: "Inactive / Archived" }
+                          : { value: 1, label: "Active" }
+                      }
+                      onChange={(opt) => setFormStatus(Number(opt?.value ?? 1))}
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
                 </div>
 

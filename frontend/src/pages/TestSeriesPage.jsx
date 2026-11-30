@@ -1787,19 +1787,30 @@ export const TestSeriesPage = () => {
                     </span>
                     <div className="cv-page-size-selector">
                       <span>Per page:</span>
-                      <select
-                        className="cv-page-select"
-                        value={pageSize}
-                        onChange={(e) => {
-                          setPageSize(Number(e.target.value));
+                      <Select
+                        options={[
+                          { value: 10, label: "10" },
+                          { value: 15, label: "15" },
+                          { value: 25, label: "25" },
+                          { value: 50, label: "50" },
+                        ]}
+                        value={{ value: pageSize, label: String(pageSize) }}
+                        onChange={(opt) => {
+                          setPageSize(Number(opt?.value || 10));
                           setCurrentPage(1);
                         }}
-                      >
-                        <option value={10}>10</option>
-                        <option value={15}>15</option>
-                        <option value={25}>25</option>
-                        <option value={50}>50</option>
-                      </select>
+                        isSearchable={false}
+                        menuPlacement="top"
+                        styles={{
+                          ...standard38SelectStyles,
+                          control: (base, state) => ({
+                            ...standard38SelectStyles.control(base, state),
+                            minHeight: "30px",
+                            height: "30px",
+                            minWidth: "72px",
+                          }),
+                        }}
+                      />
                     </div>
                   </div>
 
@@ -2072,30 +2083,37 @@ export const TestSeriesPage = () => {
                     <label style={{ fontWeight: "700", fontSize: "14px", color: "#1e293b" }}>
                       Course :
                     </label>
-                    <select
-                      className="cv-form-input"
-                      style={{
-                        borderRadius: "4px",
-                        borderColor: "#94a3b8",
-                        padding: "7px 12px",
-                        fontSize: "14px",
-                      }}
-                      value={formCourseId}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                    <Select
+                      options={[
+                        { value: "", label: "-- Select Course --" },
+                        ...(options.courses || []).map((c) => ({
+                          value: String(c.id),
+                          label: c.name,
+                        })),
+                      ]}
+                      value={
+                        formCourseId
+                          ? {
+                              value: String(formCourseId),
+                              label:
+                                (options.courses || []).find((c) => String(c.id) === String(formCourseId))
+                                  ?.name || formCourseName || String(formCourseId),
+                            }
+                          : { value: "", label: "-- Select Course --" }
+                      }
+                      onChange={(opt) => {
+                        const val = opt?.value || "";
                         setFormCourseId(val);
                         const c = (options.courses || []).find((x) => String(x.id) === String(val));
                         if (c) setFormCourseName(c.name);
                       }}
-                      required
-                    >
-                      <option value="">-- Select Course --</option>
-                      {(options.courses || []).map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                      isSearchable
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
 
                   {/* Row 2: Test Type (Only 0: Non-Creative, 1: Creative) */}
@@ -2110,20 +2128,24 @@ export const TestSeriesPage = () => {
                     <label style={{ fontWeight: "700", fontSize: "14px", color: "#1e293b" }}>
                       Test Type :
                     </label>
-                    <select
-                      className="cv-form-input"
-                      style={{
-                        borderRadius: "4px",
-                        borderColor: "#94a3b8",
-                        padding: "7px 12px",
-                        fontSize: "14px",
+                    <Select
+                      options={[
+                        { value: 0, label: "Non Creative Test" },
+                        { value: 1, label: "Creative Test" },
+                      ]}
+                      value={
+                        Number(formTestType) === 1
+                          ? { value: 1, label: "Creative Test" }
+                          : { value: 0, label: "Non Creative Test" }
+                      }
+                      onChange={(opt) => setFormTestType(Number(opt?.value ?? 0))}
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
                       }}
-                      value={formTestType}
-                      onChange={(e) => setFormTestType(Number(e.target.value))}
-                    >
-                      <option value={0}>Non Creative Test</option>
-                      <option value={1}>Creative Test</option>
-                    </select>
+                    />
                   </div>
 
                   {/* Row 3: Test Name */}

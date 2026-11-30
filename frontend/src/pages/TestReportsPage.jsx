@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Search,
@@ -418,17 +420,30 @@ export const TestReportsPage = () => {
             <label style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>
               Switch Test:
             </label>
-            <select
-              className="ts-test-selector"
-              value={activeTestId || ""}
-              onChange={(e) => handleSwitchTest(e.target.value)}
-            >
-              {tests.map((t) => (
-                <option key={t.id} value={t.id}>
-                  #{t.id} - {t.title} ({t.subject_name || "General"})
-                </option>
-              ))}
-            </select>
+            <Select
+              options={tests.map((t) => ({
+                value: String(t.id),
+                label: `#${t.id} - ${t.title} (${t.subject_name || "General"})`,
+              }))}
+              value={(() => {
+                const match = tests.find((t) => String(t.id) === String(activeTestId));
+                return match
+                  ? {
+                      value: String(match.id),
+                      label: `#${match.id} - ${match.title} (${match.subject_name || "General"})`,
+                    }
+                  : null;
+              })()}
+              onChange={(opt) => opt && handleSwitchTest(opt.value)}
+              isSearchable
+              styles={{
+                ...standard38SelectStyles,
+                control: (base, state) => ({
+                  ...standard38SelectStyles.control(base, state),
+                  minWidth: "260px",
+                }),
+              }}
+            />
           </div>
         </div>
 
@@ -540,16 +555,39 @@ export const TestReportsPage = () => {
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
               <div style={{ display: "inline-flex", alignItems: "center", gap: "5px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "6px", padding: "0 8px", height: "32px" }}>
                 <ArrowUpDown size={13} color="#64748b" />
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  style={{ border: "none", background: "transparent", fontSize: "12px", fontWeight: 600, color: "#334155", outline: "none", cursor: "pointer" }}
-                >
-                  <option value="rank-asc">Sort: Rank (Top First)</option>
-                  <option value="score-desc">Sort: Score (High to Low)</option>
-                  <option value="fastest">Sort: Fastest Time</option>
-                  <option value="latest">Sort: Latest Attempt</option>
-                </select>
+                <Select
+                  options={[
+                    { value: "rank-asc", label: "Sort: Rank (Top First)" },
+                    { value: "score-desc", label: "Sort: Score (High to Low)" },
+                    { value: "fastest", label: "Sort: Fastest Time" },
+                    { value: "latest", label: "Sort: Latest Attempt" },
+                  ]}
+                  value={{
+                    value: sortBy,
+                    label:
+                      sortBy === "score-desc"
+                        ? "Sort: Score (High to Low)"
+                        : sortBy === "fastest"
+                          ? "Sort: Fastest Time"
+                          : sortBy === "latest"
+                            ? "Sort: Latest Attempt"
+                            : "Sort: Rank (Top First)",
+                  }}
+                  onChange={(opt) => setSortBy(opt?.value || "rank-asc")}
+                  isSearchable={false}
+                  styles={{
+                    ...standard38SelectStyles,
+                    control: (base, state) => ({
+                      ...standard38SelectStyles.control(base, state),
+                      minHeight: "32px",
+                      height: "32px",
+                      minWidth: "185px",
+                      border: "none",
+                      background: "transparent",
+                      boxShadow: "none",
+                    }),
+                  }}
+                />
               </div>
 
               <div className="cv-search-container" style={{ maxWidth: "240px" }}>

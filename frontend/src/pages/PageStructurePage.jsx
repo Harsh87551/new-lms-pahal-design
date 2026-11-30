@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import {
   SlidersHorizontal,
   LayoutDashboard,
@@ -3023,15 +3025,27 @@ export default function PageStructurePage({ coderMode = false }) {
                   </div>
                   <div className="exact-form-group">
                     <label>Category Type</label>
-                    <select
-                      className="exact-form-select"
-                      value={formCategory}
-                      onChange={(e) => setFormCategory(Number(e.target.value))}
-                    >
-                      <option value={2}>Section Header (Category 2)</option>
-                      <option value={1}>Main Menu (Category 1)</option>
-                      <option value={0}>Sub Menu (Category 0)</option>
-                    </select>
+                    <Select
+                      options={[
+                        { value: 2, label: "Section Header (Category 2)" },
+                        { value: 1, label: "Main Menu (Category 1)" },
+                        { value: 0, label: "Sub Menu (Category 0)" },
+                      ]}
+                      value={
+                        formCategory === 2
+                          ? { value: 2, label: "Section Header (Category 2)" }
+                          : formCategory === 0
+                            ? { value: 0, label: "Sub Menu (Category 0)" }
+                            : { value: 1, label: "Main Menu (Category 1)" }
+                      }
+                      onChange={(opt) => setFormCategory(Number(opt?.value ?? 2))}
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
                   <div className="exact-form-group">
                     <label>Sort Order</label>
@@ -3100,15 +3114,27 @@ export default function PageStructurePage({ coderMode = false }) {
                   </div>
                   <div className="exact-form-group">
                     <label>Category Type</label>
-                    <select
-                      className="exact-form-select"
-                      value={formCategory}
-                      onChange={(e) => setFormCategory(Number(e.target.value))}
-                    >
-                      <option value={1}>Main Menu (Category 1)</option>
-                      <option value={2}>Section Header (Category 2)</option>
-                      <option value={0}>Sub Menu (Category 0)</option>
-                    </select>
+                    <Select
+                      options={[
+                        { value: 1, label: "Main Menu (Category 1)" },
+                        { value: 2, label: "Section Header (Category 2)" },
+                        { value: 0, label: "Sub Menu (Category 0)" },
+                      ]}
+                      value={
+                        formCategory === 2
+                          ? { value: 2, label: "Section Header (Category 2)" }
+                          : formCategory === 0
+                            ? { value: 0, label: "Sub Menu (Category 0)" }
+                            : { value: 1, label: "Main Menu (Category 1)" }
+                      }
+                      onChange={(opt) => setFormCategory(Number(opt?.value ?? 1))}
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
                   <div className="exact-form-group">
                     <label>Sort Order</label>

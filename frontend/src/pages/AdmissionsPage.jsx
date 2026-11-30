@@ -3104,18 +3104,24 @@ const AdmissionsPage = () => {
                           <Wallet size={13} style={{ color: "#2563eb" }} />
                           Payment Mode
                         </label>
-                        <select
-                          className="adm-form-control"
-                          value={newPaymentMode}
-                          onChange={(e) => setNewPaymentMode(e.target.value)}
-                        >
-                          <option value="Cash">Cash</option>
-                          <option value="UPI / Online">UPI / Online</option>
-                          <option value="Bank Transfer (NEFT/RTGS)">Bank Transfer (NEFT/RTGS)</option>
-                          <option value="Cheque">Cheque</option>
-                          <option value="Credit / Debit Card">Credit / Debit Card</option>
-                          <option value="Demand Draft">Demand Draft</option>
-                        </select>
+                        <Select
+                          options={[
+                            { value: "Cash", label: "Cash" },
+                            { value: "UPI / Online", label: "UPI / Online" },
+                            { value: "Bank Transfer (NEFT/RTGS)", label: "Bank Transfer (NEFT/RTGS)" },
+                            { value: "Cheque", label: "Cheque" },
+                            { value: "Credit / Debit Card", label: "Credit / Debit Card" },
+                            { value: "Demand Draft", label: "Demand Draft" },
+                          ]}
+                          value={{ value: newPaymentMode, label: newPaymentMode }}
+                          onChange={(opt) => setNewPaymentMode(opt?.value || "Cash")}
+                          isSearchable={false}
+                          menuPortalTarget={document.body}
+                          styles={{
+                            ...standard38SelectStyles,
+                            menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                          }}
+                        />
                       </div>
 
                       {/* Remarks / Cheque Details */}
@@ -3397,18 +3403,34 @@ const AdmissionsPage = () => {
                       <Building2 size={13} style={{ color: "#2563eb" }} />
                       Branch / Centre
                     </label>
-                    <select
-                      className="adm-form-control"
-                      value={editForm.branchid}
-                      onChange={(e) => setEditForm({ ...editForm, branchid: e.target.value })}
-                    >
-                      <option value="">Select Branch</option>
-                      {branches.map((b) => (
-                        <option key={b.ID} value={String(b.ID)}>
-                          {b.branchname}
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      options={[
+                        { value: "", label: "Select Branch" },
+                        ...branches.map((b) => ({
+                          value: String(b.ID),
+                          label: b.branchname,
+                        })),
+                      ]}
+                      value={
+                        editForm.branchid
+                          ? {
+                              value: String(editForm.branchid),
+                              label:
+                                branches.find((b) => String(b.ID) === String(editForm.branchid))
+                                  ?.branchname || String(editForm.branchid),
+                            }
+                          : { value: "", label: "Select Branch" }
+                      }
+                      onChange={(opt) =>
+                        setEditForm({ ...editForm, branchid: opt?.value || "" })
+                      }
+                      isSearchable
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
 
                   {/* Course Name */}
@@ -3504,14 +3526,26 @@ const AdmissionsPage = () => {
                       <Activity size={13} style={{ color: "#2563eb" }} />
                       Admission Status
                     </label>
-                    <select
-                      className="adm-form-control"
-                      value={editForm.status}
-                      onChange={(e) => setEditForm({ ...editForm, status: Number(e.target.value) })}
-                    >
-                      <option value={1}>Active</option>
-                      <option value={0}>Inactive</option>
-                    </select>
+                    <Select
+                      options={[
+                        { value: 1, label: "Active" },
+                        { value: 0, label: "Inactive" },
+                      ]}
+                      value={
+                        Number(editForm.status) === 0
+                          ? { value: 0, label: "Inactive" }
+                          : { value: 1, label: "Active" }
+                      }
+                      onChange={(opt) =>
+                        setEditForm({ ...editForm, status: Number(opt?.value ?? 1) })
+                      }
+                      isSearchable={false}
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
                 </div>
               </div>
