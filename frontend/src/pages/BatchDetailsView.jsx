@@ -2528,7 +2528,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     {(reportData?.stats?.totalOutstanding ?? 0) > 0
                       ? `Pending from ${(reportData?.stats?.partialCount || 0) +
                       (reportData?.stats?.unpaidCount || 0)
-                      } student(s)`
+                      } student(s) (${reportData?.stats?.partialCount || 0} Partial, ${reportData?.stats?.unpaidCount || 0} Unpaid)`
                       : "All dues fully cleared ✓"}
                   </div>
                 </div>

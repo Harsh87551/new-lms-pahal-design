@@ -133,7 +133,7 @@ const LoginPage = () => {
               <input
                 type="text"
                 required
-                placeholder="e.g. 261121852901 or 9810123456"
+                placeholder="Enter your Email ID"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 style={{

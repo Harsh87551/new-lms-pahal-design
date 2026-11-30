@@ -9,6 +9,8 @@ import {
   createLesson,
   updateLesson,
   deleteLesson,
+  getWhiteboardZoneRecordings,
+  syncWhiteboardZoneRecordings,
   getMaterials,
   createMaterial,
   updateMaterial,
@@ -102,6 +104,8 @@ router.delete("/lms/subjects/:id", deleteSubject);
 
 // Lessons / Lectures
 router.get("/lms/lessons", getLessons);
+router.get("/lms/lessons/whiteboardzone-recordings", getWhiteboardZoneRecordings);
+router.post("/lms/lessons/sync-whiteboardzone", syncWhiteboardZoneRecordings);
 router.post("/lms/lessons", createLesson);
 router.put("/lms/lessons/:id", updateLesson);
 router.delete("/lms/lessons/:id", deleteLesson);

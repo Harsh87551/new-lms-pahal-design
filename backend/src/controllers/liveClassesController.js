@@ -309,7 +309,7 @@ export const resolveClassBatchesAndStudents = async (rawBatch, rawCourse) => {
 const WB_API_KEY = "58c70ca5a4a512aa4db28a27df9361b40711aef10717c452";
 const WB_BASE_URL = process.env.WHITEBOARDZONE_API_BASE || "https://api.whiteboardzone.com/api/v1";
 
-const whiteboardzoneFetch = async (endpoint, options = {}) => {
+export const whiteboardzoneFetch = async (endpoint, options = {}) => {
   const url = `${WB_BASE_URL}${endpoint}`;
   const headers = {
     "X-API-Key": WB_API_KEY,

@@ -5990,18 +5990,137 @@ export const getBatchReport = async (req, res) => {
       [batch.ID, batch.batchname, batch.ID]
     );
 
-    // Deduplicate students
+    // 2b. Also fetch admissions + verified student_payments for this batch
+    let admissionsRows = [];
+    let payments = [];
+    try {
+      const [admTable] = await pool.query("SHOW TABLES LIKE 'admissions'");
+      if (admTable.length > 0) {
+        const [admRows] = await pool.query(
+          `SELECT a.id AS admission_id,
+                  a.student_id,
+                  a.student_code,
+                  a.student_name,
+                  a.email,
+                  a.contact,
+                  a.batch_id AS batchid,
+                  a.batch_name AS batchname,
+                  a.course,
+                  a.admission_date,
+                  a.total_fee,
+                  a.additional_charges,
+                  a.discount,
+                  a.net_fee,
+                  COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))) AS paid_amount,
+                  a.status
+           FROM admissions a
+           LEFT JOIN (
+             SELECT admission_id, SUM(amount) AS actual_paid
+             FROM student_payments
+             WHERE (status = 'Success' OR status = '1' OR status = 'Verified')
+               AND (is_hidden = 0 OR is_hidden IS NULL)
+             GROUP BY admission_id
+           ) p ON a.id = p.admission_id
+           WHERE (a.is_hidden = 0 OR a.is_hidden IS NULL)
+             AND (a.batch_id = ? OR LOWER(TRIM(a.batch_name)) = LOWER(TRIM(?)))`,
+          [batch.ID, batch.batchname || ""]
+        );
+        admissionsRows = admRows || [];
+
+        const admIds = admissionsRows.map((a) => a.admission_id).filter(Boolean);
+        if (admIds.length > 0) {
+          const [payRows] = await pool.query(
+            `SELECT sp.id,
+                    sp.amount AS payment_amount,
+                    sp.payment_mode,
+                    sp.payment_date,
+                    sp.transaction_id,
+                    sp.status,
+                    COALESCE(a.student_name, 'Student') AS student_name,
+                    COALESCE(a.email, '') AS student_email
+             FROM student_payments sp
+             LEFT JOIN admissions a ON sp.admission_id = a.id
+             WHERE sp.admission_id IN (?)
+               AND (sp.is_hidden = 0 OR sp.is_hidden IS NULL)
+             ORDER BY sp.payment_date DESC, sp.id DESC`,
+            [admIds]
+          );
+          payments = payRows || [];
+        }
+      }
+    } catch (admErr) {
+      console.warn("getBatchReport admissions lookup warning:", admErr.message);
+    }
+
+    const admByStudentKey = new Map();
+    admissionsRows.forEach((a) => {
+      const k1 = a.student_id ? `id_${a.student_id}` : null;
+      const k2 = a.student_code ? `roll_${String(a.student_code).trim().toLowerCase()}` : null;
+      const gross = (parseFloat(a.total_fee) || 0) + (parseFloat(a.additional_charges) || 0);
+      const disc = parseFloat(a.discount) || 0;
+      const net = Math.max(0, gross - disc);
+      const paid = parseFloat(a.paid_amount) || 0;
+      const mergeInto = (k) => {
+        if (!k) return;
+        const prev = admByStudentKey.get(k) || { total_fee: 0, discount: 0, net_fee: 0, paid_amount: 0 };
+        admByStudentKey.set(k, {
+          total_fee: prev.total_fee + gross,
+          discount: prev.discount + disc,
+          net_fee: prev.net_fee + net,
+          paid_amount: prev.paid_amount + paid,
+        });
+      };
+      mergeInto(k1);
+      mergeInto(k2);
+    });
+
+    // Deduplicate students & merge admission fee totals
     const studentMap = new Map();
     (stuRows || []).forEach((st) => {
       if (!studentMap.has(st.id)) {
-        const fee = parseFloat(st.total_fee) || 0;
-        const disc = parseFloat(st.discount) || 0;
-        const net = Math.max(0, fee - disc);
-        const paid = parseFloat(st.paid_amount) || 0;
+        const rollKey = st.roll_number ? `roll_${String(st.roll_number).trim().toLowerCase()}` : null;
+        const admFee = (rollKey && admByStudentKey.get(rollKey)) || admByStudentKey.get(`id_${st.id}`);
+        const fee = admFee ? admFee.total_fee : (parseFloat(st.total_fee) || 0);
+        const disc = admFee ? admFee.discount : (parseFloat(st.discount) || 0);
+        const net = admFee ? admFee.net_fee : Math.max(0, fee - disc);
+        const paid = admFee ? admFee.paid_amount : (parseFloat(st.paid_amount) || 0);
         const due = Math.max(0, net - paid);
         studentMap.set(st.id, {
           ...st,
           fee,
+          total_fee: fee,
+          discount: disc,
+          net_fee: net,
+          paid_amount: paid,
+          outstanding: due,
+          computedPaymentStatus: net > 0 && paid >= net ? "Paid" : paid > 0 && due > 0 ? "Partial" : net === 0 ? "Complimentary" : "Unpaid",
+        });
+      }
+    });
+
+    admissionsRows.forEach((a) => {
+      const stuId = a.student_id || a.admission_id;
+      if (!studentMap.has(stuId)) {
+        const rollKey = a.student_code ? `roll_${String(a.student_code).trim().toLowerCase()}` : null;
+        const admFee = (rollKey && admByStudentKey.get(rollKey)) || admByStudentKey.get(`id_${stuId}`);
+        const fee = admFee ? admFee.total_fee : (parseFloat(a.total_fee) || 0);
+        const disc = admFee ? admFee.discount : (parseFloat(a.discount) || 0);
+        const net = admFee ? admFee.net_fee : Math.max(0, fee - disc);
+        const paid = admFee ? admFee.paid_amount : (parseFloat(a.paid_amount) || 0);
+        const due = Math.max(0, net - paid);
+        studentMap.set(stuId, {
+          id: stuId,
+          student_id: stuId,
+          name: a.student_name || "Student",
+          email: a.email || "",
+          contact: a.contact || "",
+          roll_number: a.student_code || `#${a.admission_id}`,
+          batchid: a.batchid,
+          batchname: a.batchname || batch.batchname,
+          course: a.course || "",
+          status: a.status ?? 1,
+          fee,
+          total_fee: fee,
           discount: disc,
           net_fee: net,
           paid_amount: paid,
@@ -6123,26 +6242,49 @@ export const getBatchReport = async (req, res) => {
     // 6. Aggregate Batch Stats
     let totalFee = 0;
     let totalPaid = 0;
+    let totalOutstanding = 0;
+    let paidCount = 0;
+    let partialCount = 0;
+    let unpaidCount = 0;
+
     enrolledStudents.forEach((st) => {
-      totalFee += st.net_fee || 0;
-      totalPaid += st.paid_amount || 0;
+      const net = st.net_fee || 0;
+      const paid = st.paid_amount || 0;
+      const out = st.outstanding || 0;
+      totalFee += net;
+      totalPaid += paid;
+      totalOutstanding += out;
+      if (out <= 0) {
+        paidCount += 1;
+      } else if (paid > 0) {
+        partialCount += 1;
+      } else {
+        unpaidCount += 1;
+      }
     });
 
     const conductedClasses = batchClasses.filter((c) => c.is_taken);
     const avgRate = conductedClasses.length > 0
       ? Math.round(conductedClasses.reduce((acc, c) => acc + (c.attendance_rate || 0), 0) / conductedClasses.length)
       : 0;
+    const collectionRate = totalFee > 0 ? Math.round((totalPaid / totalFee) * 100) : 100;
 
     return res.json({
       success: true,
       batch,
       students: enrolledStudents,
       classes: batchClasses,
+      payments,
       stats: {
         totalStudents: enrolledStudents.length,
+        paidCount,
+        partialCount,
+        unpaidCount,
+        outstandingCount: partialCount + unpaidCount,
         totalFee,
         totalPaid,
-        totalOutstanding: Math.max(0, totalFee - totalPaid),
+        totalOutstanding,
+        collectionRate,
         totalClasses: batchClasses.length,
         classesConducted: conductedClasses.length,
         avgAttendanceRate: avgRate,
@@ -7880,19 +8022,167 @@ export const getCourseReport = async (req, res) => {
       stuParams
     );
 
-    // Deduplicate students
+    // 3b. Also fetch admissions + verified student_payments for this course so paid & outstanding fees are exact
+    let admissionsRows = [];
+    let payments = [];
+    try {
+      const [admTable] = await pool.query("SHOW TABLES LIKE 'admissions'");
+      if (admTable.length > 0) {
+        const admOrs = ["a.course_id = ?", "LOWER(TRIM(a.course)) = LOWER(TRIM(?))"];
+        const admParams = [cId, cName];
+        if (batchIds.length > 0) {
+          admOrs.push("a.batch_id IN (?)");
+          admParams.push(batchIds);
+        }
+        if (batchNames.length > 0) {
+          admOrs.push("a.batch_name IN (?)");
+          admParams.push(batchNames);
+        }
+
+        const [admRows] = await pool.query(
+          `SELECT a.id AS admission_id,
+                  a.student_id,
+                  a.student_code,
+                  a.student_name,
+                  a.email,
+                  a.contact,
+                  a.batch_id AS batchid,
+                  a.batch_name AS batchname,
+                  a.course,
+                  a.admission_date,
+                  a.total_fee,
+                  a.additional_charges,
+                  a.discount,
+                  a.net_fee,
+                  COALESCE(p.actual_paid, CAST(COALESCE(a.paid_amount, 0) AS DECIMAL(10,2))) AS paid_amount,
+                  a.status
+           FROM admissions a
+           LEFT JOIN (
+             SELECT admission_id, SUM(amount) AS actual_paid
+             FROM student_payments
+             WHERE (status = 'Success' OR status = '1' OR status = 'Verified')
+               AND (is_hidden = 0 OR is_hidden IS NULL)
+             GROUP BY admission_id
+           ) p ON a.id = p.admission_id
+           WHERE (a.is_hidden = 0 OR a.is_hidden IS NULL)
+             AND (${admOrs.join(" OR ")})`,
+          admParams
+        );
+        admissionsRows = admRows || [];
+
+        const admIds = admissionsRows.map((a) => a.admission_id).filter(Boolean);
+        if (admIds.length > 0) {
+          const [payRows] = await pool.query(
+            `SELECT sp.id,
+                    sp.amount AS payment_amount,
+                    sp.payment_mode,
+                    sp.payment_date,
+                    sp.transaction_id,
+                    sp.status,
+                    COALESCE(a.student_name, 'Student') AS student_name,
+                    COALESCE(a.email, '') AS student_email
+             FROM student_payments sp
+             LEFT JOIN admissions a ON sp.admission_id = a.id
+             WHERE sp.admission_id IN (?)
+               AND (sp.is_hidden = 0 OR sp.is_hidden IS NULL)
+             ORDER BY sp.payment_date DESC, sp.id DESC`,
+            [admIds]
+          );
+          payments = payRows || [];
+        }
+      }
+    } catch (admErr) {
+      console.warn("getCourseReport admissions lookup warning:", admErr.message);
+    }
+
+    // Deduplicate students and merge admission fee totals
+    const admByStudentKey = new Map();
+    admissionsRows.forEach((a) => {
+      const k1 = a.student_id ? `id_${a.student_id}` : null;
+      const k2 = a.student_code ? `roll_${String(a.student_code).trim().toLowerCase()}` : null;
+      const gross = (parseFloat(a.total_fee) || 0) + (parseFloat(a.additional_charges) || 0);
+      const disc = parseFloat(a.discount) || 0;
+      const net = Math.max(0, gross - disc);
+      const paid = parseFloat(a.paid_amount) || 0;
+      const mergeInto = (k) => {
+        if (!k) return;
+        const prev = admByStudentKey.get(k) || { total_fee: 0, discount: 0, net_fee: 0, paid_amount: 0, row: a };
+        admByStudentKey.set(k, {
+          total_fee: prev.total_fee + gross,
+          discount: prev.discount + disc,
+          net_fee: prev.net_fee + net,
+          paid_amount: prev.paid_amount + paid,
+          row: prev.row,
+        });
+      };
+      mergeInto(k1);
+      mergeInto(k2);
+    });
+
     const uniqueStudentsMap = new Map();
     (students || []).forEach((st) => {
-      const key = st.rollno ? `roll_${st.rollno.trim().toLowerCase()}` : `id_${st.id}`;
+      const rollKey = st.rollno ? `roll_${String(st.rollno).trim().toLowerCase()}` : null;
+      const idKey = `id_${st.id}`;
+      const key = rollKey || idKey;
       if (!uniqueStudentsMap.has(key)) {
-        uniqueStudentsMap.set(key, st);
+        const admFee = (rollKey && admByStudentKey.get(rollKey)) || admByStudentKey.get(idKey);
+        const courseDefaultFee = parseFloat(courseItem.fees) || 0;
+        const gross = admFee
+          ? admFee.total_fee
+          : (parseFloat(st.total_fee) || courseDefaultFee);
+        const disc = admFee ? admFee.discount : (parseFloat(st.discount) || 0);
+        const net = admFee ? admFee.net_fee : Math.max(0, gross - disc);
+        const paid = admFee ? admFee.paid_amount : (parseFloat(st.paid_amount) || 0);
+        const outstanding = Math.max(0, net - paid);
+        uniqueStudentsMap.set(key, {
+          ...st,
+          total_fee: gross,
+          discount: disc,
+          net_fee: net,
+          paid_amount: paid,
+          outstanding,
+        });
       }
     });
+
+    // Include students who only exist in admissions for this course
+    admissionsRows.forEach((a) => {
+      const rollKey = a.student_code ? `roll_${String(a.student_code).trim().toLowerCase()}` : null;
+      const idKey = a.student_id ? `id_${a.student_id}` : `adm_${a.admission_id}`;
+      const key = rollKey || idKey;
+      if (!uniqueStudentsMap.has(key)) {
+        const admFee = (rollKey && admByStudentKey.get(rollKey)) || admByStudentKey.get(idKey);
+        const net = admFee ? admFee.net_fee : Math.max(0, (parseFloat(a.total_fee) || 0) - (parseFloat(a.discount) || 0));
+        const paid = admFee ? admFee.paid_amount : (parseFloat(a.paid_amount) || 0);
+        uniqueStudentsMap.set(key, {
+          id: a.student_id || a.admission_id,
+          rollno: a.student_code || `#${a.admission_id}`,
+          name: a.student_name || "Student",
+          email: a.email || "",
+          contact: a.contact || "",
+          batchid: a.batchid,
+          batchname: a.batchname || "",
+          course: a.course || cName,
+          admission_date: a.admission_date,
+          total_fee: admFee ? admFee.total_fee : (parseFloat(a.total_fee) || 0),
+          discount: admFee ? admFee.discount : (parseFloat(a.discount) || 0),
+          net_fee: net,
+          paid_amount: paid,
+          outstanding: Math.max(0, net - paid),
+          status: a.status ?? 1,
+        });
+      }
+    });
+
     const uniqueStudents = Array.from(uniqueStudentsMap.values());
 
     // Compute batch counts and fee aggregates
     let totalExpected = 0;
     let totalReceived = 0;
+    let totalOutstanding = 0;
+    let paidCount = 0;
+    let partialCount = 0;
+    let unpaidCount = 0;
 
     const batchesWithCounts = batches.map((b) => {
       const enrolled = uniqueStudents.filter(
@@ -7906,16 +8196,24 @@ export const getCourseReport = async (req, res) => {
     });
 
     uniqueStudents.forEach((st) => {
-      const f = parseFloat(st.total_fee) || 0;
-      const d = parseFloat(st.discount) || 0;
-      const net = Math.max(0, f - d);
+      const net = parseFloat(st.net_fee) || 0;
       const paid = parseFloat(st.paid_amount) || 0;
+      const out = parseFloat(st.outstanding) || 0;
       totalExpected += net;
       totalReceived += paid;
+      totalOutstanding += out;
+      if (out <= 0) {
+        paidCount += 1;
+      } else if (paid > 0) {
+        partialCount += 1;
+      } else {
+        unpaidCount += 1;
+      }
     });
 
     const activeBatchesCount = batches.filter((b) => Number(b.status) === 1).length;
     const activeStudents = uniqueStudents.filter((st) => Number(st.status) === 1).length;
+    const collectionRate = totalExpected > 0 ? Math.round((totalReceived / totalExpected) * 100) : 100;
 
     const modules = [
       { code: "MOD-01", title: "Freehand Sketching & Perspective Drawing", duration: "30 Hours", topics_count: 8, status: "Active" },
@@ -7933,13 +8231,19 @@ export const getCourseReport = async (req, res) => {
         activeBatchesCount,
         totalStudents: uniqueStudents.length,
         activeStudents,
+        paidCount,
+        partialCount,
+        unpaidCount,
+        outstandingCount: partialCount + unpaidCount,
         totalExpected,
         totalReceived,
-        totalOutstanding: Math.max(0, totalExpected - totalReceived),
+        totalOutstanding,
+        collectionRate,
         avgAttendanceRate: 85,
       },
       batches: batchesWithCounts,
       students: uniqueStudents,
+      payments,
       modules,
     });
   } catch (err) {

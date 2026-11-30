@@ -3022,7 +3022,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     {(reportData?.stats?.totalOutstanding ?? 0) > 0
                       ? `Pending from ${(reportData?.stats?.partialCount || 0) +
                       (reportData?.stats?.unpaidCount || 0)
-                      } student(s)`
+                      } student(s) (${reportData?.stats?.partialCount || 0} Partial, ${reportData?.stats?.unpaidCount || 0} Unpaid)`
                       : "All dues fully cleared ✓"}
                   </div>
                 </div>
@@ -3869,7 +3869,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       </div>
                       <div>
                         <div className="batch-class-stat-label">
-                          Total Outstanding
+                          Total Outstanding ({(reportData?.stats?.partialCount || 0) + (reportData?.stats?.unpaidCount || 0)} Students)
                         </div>
                         <div
                           className="batch-class-stat-val"

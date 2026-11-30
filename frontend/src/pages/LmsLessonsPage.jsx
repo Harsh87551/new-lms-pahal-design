@@ -39,6 +39,33 @@ export default function LmsLessonsPage() {
   const [formDesc, setFormDesc] = useState("");
   const [formStatus, setFormStatus] = useState("Published");
   const [submitting, setSubmitting] = useState(false);
+  const [wbRecordings, setWbRecordings] = useState([]);
+  const [wbSyncing, setWbSyncing] = useState(false);
+
+  const fetchWbRecordings = async () => {
+    try {
+      const res = await lmsAPI.getWhiteboardZoneRecordings();
+      if (res.data?.success && Array.isArray(res.data.recordings)) {
+        setWbRecordings(res.data.recordings);
+      }
+    } catch (err) {
+      console.warn("Could not fetch WhiteboardZone recordings:", err);
+    }
+  };
+
+  const handleSyncWhiteboardZone = async () => {
+    setWbSyncing(true);
+    try {
+      const res = await lmsAPI.syncWhiteboardZoneRecordings();
+      showSuccess(res.data?.message || "WhiteboardZone recordings synced.");
+      await fetchLessons();
+      await fetchWbRecordings();
+    } catch (err) {
+      showError(err?.response?.data?.message || "Failed to sync WhiteboardZone recordings.");
+    } finally {
+      setWbSyncing(false);
+    }
+  };
 
   const fetchLessons = async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -60,6 +87,7 @@ export default function LmsLessonsPage() {
 
   useEffect(() => {
     fetchLessons();
+    fetchWbRecordings();
   }, []);
 
   const filteredLessons = useMemo(() => {
@@ -258,8 +286,21 @@ export default function LmsLessonsPage() {
               <Search size={14} style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
             </div>
 
-            <div style={{ fontSize: "13px", color: "#64748b", fontWeight: "500" }}>
-              Showing <b>{filteredLessons.length}</b> lectures
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <button
+                type="button"
+                className="cv-btn-secondary"
+                onClick={handleSyncWhiteboardZone}
+                disabled={wbSyncing}
+                title="Fetch recorded classes from WhiteboardZone"
+                style={{ fontSize: "12.5px", padding: "6px 12px" }}
+              >
+                <RotateCw size={13} className={wbSyncing ? "cv-spinning" : ""} />
+                <span>{wbSyncing ? "Syncing..." : "Sync WhiteboardZone"}</span>
+              </button>
+              <div style={{ fontSize: "13px", color: "#64748b", fontWeight: "500" }}>
+                Showing <b>{filteredLessons.length}</b> lectures
+              </div>
             </div>
           </div>
 
@@ -427,19 +468,56 @@ export default function LmsLessonsPage() {
                       style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
                     >
                       <option value="YouTube">YouTube</option>
+                      <option value="WhiteboardZone">WhiteboardZone Recording</option>
                       <option value="Vimeo">Vimeo</option>
                       <option value="Google Drive">Google Drive</option>
                       <option value="Live Recording">Live Recording</option>
                     </select>
                   </div>
 
+                  {formVideoType === "WhiteboardZone" && (
+                    <div>
+                      <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
+                        Pick Recording from WhiteboardZone
+                      </label>
+                      <select
+                        value={wbRecordings.some((r) => r.recording_url === formVideoUrl) ? formVideoUrl : ""}
+                        onChange={(e) => {
+                          const chosen = wbRecordings.find((r) => r.recording_url === e.target.value);
+                          if (chosen) {
+                            setFormVideoUrl(chosen.recording_url);
+                            if (!formTitle.trim()) setFormTitle(chosen.title);
+                            if (!formDuration.trim() && chosen.duration) setFormDuration(chosen.duration);
+                            if (!formDesc.trim() && chosen.description) setFormDesc(chosen.description);
+                          }
+                        }}
+                        style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
+                      >
+                        <option value="">
+                          {wbRecordings.length > 0
+                            ? "-- Select a WhiteboardZone recording --"
+                            : "No WhiteboardZone recordings available"}
+                        </option>
+                        {wbRecordings.map((r) => (
+                          <option key={r.id} value={r.recording_url}>
+                            {r.title} {r.duration ? `(${r.duration})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   <div>
                     <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                      Video URL / Embed Link
+                      {formVideoType === "WhiteboardZone" ? "WhiteboardZone Recording URL" : "YouTube / Video URL"}
                     </label>
                     <input
                       type="text"
-                      placeholder="https://youtube.com/watch?v=..."
+                      placeholder={
+                        formVideoType === "WhiteboardZone"
+                          ? "https://board.whiteboardzone.com/recording/..."
+                          : "https://youtube.com/watch?v=..."
+                      }
                       value={formVideoUrl}
                       onChange={(e) => setFormVideoUrl(e.target.value)}
                       style={{ width: "100%", padding: "8px 12px", fontSize: "13px", border: "1px solid #cbd5e1", borderRadius: "6px" }}

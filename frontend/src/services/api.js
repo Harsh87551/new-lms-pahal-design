@@ -691,6 +691,8 @@ export const lmsAPI = {
   deleteSubject: (id) => api.delete(`/lms/subjects/${id}`),
   // Lessons
   getLessons: (params) => api.get("/lms/lessons", { params }),
+  getWhiteboardZoneRecordings: () => api.get("/lms/lessons/whiteboardzone-recordings"),
+  syncWhiteboardZoneRecordings: () => api.post("/lms/lessons/sync-whiteboardzone"),
   createLesson: (data) => api.post("/lms/lessons", data),
   updateLesson: (id, data) => api.put(`/lms/lessons/${id}`, data),
   deleteLesson: (id) => api.delete(`/lms/lessons/${id}`),

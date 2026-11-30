@@ -1,4 +1,5 @@
 import pool from "../config/db.js";
+import { whiteboardzoneFetch } from "./liveClassesController.js";
 
 // ==========================================
 // 1. LMS DASHBOARD STATS
@@ -359,6 +360,100 @@ export const deleteLesson = async (req, res) => {
     res.json({ success: true, message: "Lesson deleted successfully" });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Helper: Collect available WhiteboardZone recordings from live API + tutorarc_live_class
+const collectWhiteboardZoneRecordings = async () => {
+  const recMap = new Map();
+
+  try {
+    const wbRes = await whiteboardzoneFetch("/class");
+    const list = wbRes?.classes || wbRes?.data || [];
+    for (const c of list) {
+      const recUrl = (c.recordingUrl || c.recording_url || "").trim();
+      if (!recUrl) continue;
+      recMap.set(recUrl, {
+        id: c.id || c.sessionId || recUrl,
+        title: c.name || c.title || "WhiteboardZone Lecture",
+        recording_url: recUrl,
+        duration: c.duration ? `${c.duration} mins` : "",
+        description: c.description || "",
+        start_time: c.startTime || null,
+        source: "WhiteboardZone API",
+      });
+    }
+  } catch (wbErr) {
+    console.warn("WhiteboardZone recordings API fetch warning:", wbErr.message);
+  }
+
+  try {
+    const [dbRows] = await pool.query(
+      `SELECT id, tutorarc_class_id, session_id, title, batch_name, duration_minutes, recording_url, start_time
+       FROM tutorarc_live_class
+       WHERE recording_url IS NOT NULL AND TRIM(recording_url) != ''
+       ORDER BY start_time DESC, id DESC`
+    );
+    for (const row of dbRows || []) {
+      const recUrl = String(row.recording_url || "").trim();
+      if (!recUrl || recMap.has(recUrl)) continue;
+      recMap.set(recUrl, {
+        id: row.tutorarc_class_id || row.session_id || row.id,
+        title: row.title || "Recorded Live Class",
+        recording_url: recUrl,
+        duration: row.duration_minutes ? `${row.duration_minutes} mins` : "",
+        description: row.batch_name ? `Batch: ${row.batch_name}` : "",
+        start_time: row.start_time || null,
+        source: "Live Class DB",
+      });
+    }
+  } catch (dbErr) {
+    console.warn("tutorarc_live_class recordings lookup warning:", dbErr.message);
+  }
+
+  return Array.from(recMap.values());
+};
+
+// GET /api/lms/lessons/whiteboardzone-recordings
+export const getWhiteboardZoneRecordings = async (_req, res) => {
+  try {
+    const recordings = await collectWhiteboardZoneRecordings();
+    return res.json({ success: true, recordings });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/lms/lessons/sync-whiteboardzone
+export const syncWhiteboardZoneRecordings = async (_req, res) => {
+  try {
+    const recordings = await collectWhiteboardZoneRecordings();
+    const [existingRows] = await pool.query("SELECT video_url FROM lms_lessons WHERE video_url IS NOT NULL");
+    const existingUrls = new Set((existingRows || []).map((r) => String(r.video_url).trim()));
+
+    let addedCount = 0;
+    for (const rec of recordings) {
+      if (existingUrls.has(rec.recording_url)) continue;
+      await pool.query(
+        `INSERT INTO lms_lessons (
+          title, description, video_type, video_url, duration, status, created_by
+        ) VALUES (?, ?, 'WhiteboardZone', ?, ?, 'Published', 'WhiteboardZone Sync')`,
+        [rec.title, rec.description || null, rec.recording_url, rec.duration || null]
+      );
+      existingUrls.add(rec.recording_url);
+      addedCount += 1;
+    }
+
+    return res.json({
+      success: true,
+      addedCount,
+      totalFound: recordings.length,
+      message: addedCount > 0
+        ? `Synced ${addedCount} new WhiteboardZone recording(s) to Video Lectures.`
+        : `All ${recordings.length} WhiteboardZone recording(s) are already synced.`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 };
 
