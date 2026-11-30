@@ -60,6 +60,7 @@ export const LeadHistoryPage = () => {
   const [prevLead, setPrevLead] = useState(null);
   const [nextLead, setNextLead] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [activeTab, setActiveTab] = useState("details");
 
   // Dropdown metadata for actions
@@ -107,6 +108,7 @@ export const LeadHistoryPage = () => {
       return;
     }
     setLoading(true);
+    setLoadError("");
     try {
       const res = await crmAPI.getLeadHistory(leadId);
       if (res.data?.success) {
@@ -117,10 +119,16 @@ export const LeadHistoryPage = () => {
         setNextLead(res.data.nextLead || null);
       } else {
         setLead(null);
+        setLoadError(res.data?.message || "Lead not found.");
       }
     } catch (err) {
       console.error("Failed to load lead history:", err);
       setLead(null);
+      setLoadError(
+        err.response?.data?.message ||
+          err.message ||
+          "Lead not found or you do not have permission to view this lead."
+      );
     } finally {
       setLoading(false);
     }
@@ -335,7 +343,7 @@ export const LeadHistoryPage = () => {
           </div>
         ) : !lead ? (
           <div className="lh-summary-card" style={{ alignItems: "center", justifyContent: "center" }}>
-            Lead not found or you do not have permission to view this lead.
+            {loadError || "Lead not found or you do not have permission to view this lead."}
           </div>
         ) : (
           <>

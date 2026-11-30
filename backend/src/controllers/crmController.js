@@ -5111,13 +5111,27 @@ export const getLeadHistory = async (req, res) => {
       params
     );
 
+    let sourceTable = "tech_lead2";
     if (rows.length === 0) {
-      // Fallback to college leads table (tech_lead1)
-      const [collegeRows] = await pool.query(
-        `SELECT * FROM \`tech_lead1\` WHERE ${whereClauses.join(" AND ")} LIMIT 1`,
-        params
-      );
-      rows = collegeRows;
+      // Fallback to college leads table (tech_lead1 — does not have hide column)
+      const collegeWhere = ["(ID = ? OR sessionid = ?)"];
+      const collegeParams = [id, id];
+      if (leadScope.clause) {
+        collegeWhere.push(leadScope.clause);
+        collegeParams.push(...leadScope.params);
+      }
+      try {
+        const [collegeRows] = await pool.query(
+          `SELECT * FROM \`tech_lead1\` WHERE ${collegeWhere.join(" AND ")} LIMIT 1`,
+          collegeParams
+        );
+        if (collegeRows.length > 0) {
+          rows = collegeRows;
+          sourceTable = "tech_lead1";
+        }
+      } catch (colErr) {
+        console.warn("getLeadHistory tech_lead1 fallback warning:", colErr.message);
+      }
     }
 
     if (rows.length === 0) {
@@ -5127,14 +5141,14 @@ export const getLeadHistory = async (req, res) => {
     const lead = rows[0];
 
     // Fetch prev & next lead IDs within user's scope (ordered by rd DESC, ID DESC)
-    const navWhere = ["(hide = 0 OR hide IS NULL)"];
+    const navWhere = sourceTable === "tech_lead2" ? ["(hide = 0 OR hide IS NULL)"] : ["1=1"];
     const navParams = [];
     if (leadScope.clause) {
       navWhere.push(leadScope.clause);
       navParams.push(...leadScope.params);
     }
     const [orderedIds] = await pool.query(
-      `SELECT ID, name FROM tech_lead2 WHERE ${navWhere.join(" AND ")} ORDER BY rd DESC, ID DESC LIMIT 1000`,
+      `SELECT ID, name FROM \`${sourceTable}\` WHERE ${navWhere.join(" AND ")} ORDER BY rd DESC, ID DESC LIMIT 1000`,
       navParams
     );
     const idx = orderedIds.findIndex((r) => Number(r.ID) === Number(lead.ID));
