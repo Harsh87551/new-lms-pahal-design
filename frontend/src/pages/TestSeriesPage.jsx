@@ -60,6 +60,7 @@ import Select from "react-select";
 import {
   toolbarFilterSelectStyles,
   modalFormSelectStyles,
+  standard38SelectStyles,
 } from "../components/common/ReactSelectStyles";
 import "./CoursesView.css";
 import "./TestSeriesPage.css";
