@@ -790,10 +790,12 @@ svg.menu-icon {
 }
 
 .submenu-caret {
-  color: #728a96;
+  color: #9bb3be;
   display: flex;
   align-items: center;
-  font-size: 1px;
+  font-size: 14px;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
 .submenu-caret i {

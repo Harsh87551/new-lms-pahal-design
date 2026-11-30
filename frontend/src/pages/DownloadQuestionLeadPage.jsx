@@ -135,12 +135,12 @@ const DownloadQuestionLeadPage = () => {
                 <thead>
                   <tr className="theader" style={{ height: "33px", textAlign: "center" }}>
                     <td width="60" style={{ textAlign: "center" }}>SN</td>
-                    <td width="100" style={{ textAlign: "center" }}>Date</td>
-                    <td>Name</td>
-                    <td width="400">Email ID</td>
+                    <td width="100" style={{ textAlign: "left", paddingLeft: "10px" }}>Date</td>
+                    <td style={{ textAlign: "left", paddingLeft: "10px" }}>Name</td>
+                    <td width="400" style={{ textAlign: "left", paddingLeft: "10px" }}>Email ID</td>
                     <td width="110" style={{ textAlign: "center" }}>Phone No</td>
                     <td width="110" style={{ textAlign: "center" }}>Course</td>
-                    <td width="220">Created On</td>
+                    <td width="220" style={{ textAlign: "left", paddingLeft: "10px" }}>Created On</td>
                   </tr>
                 </thead>
                 <tbody>
@@ -159,13 +159,13 @@ const DownloadQuestionLeadPage = () => {
                           />
                           <b>{sn}</b>
                         </td>
-                        <td className="col-date" style={{ textAlign: "center" }}>
+                        <td className="col-date" style={{ textAlign: "left" }}>
                           {formatDate(lead.rd, lead.createdon)}
                         </td>
                         <td className="col-name" style={{ textAlign: "left", paddingLeft: "10px", lineHeight: "20px" }}>
                           <b>{lead.name || "-"}</b>
                         </td>
-                        <td className="col-email">
+                        <td className="col-email" style={{ textAlign: "left", paddingLeft: "10px", lineHeight: "20px" }}>
                           {lead.email ? (<a href={`mailto:${lead.email}`} style={{ color: "#0000FF", textDecoration: "none" }}>
                               {lead.email}
                             </a>) : ("-")}
@@ -176,7 +176,7 @@ const DownloadQuestionLeadPage = () => {
                         <td className="col-course" style={{ textAlign: "center" }}>
                           {lead.course || "-"}
                         </td>
-                        <td className="col-createdon">
+                        <td className="col-createdon" style={{ textAlign: "left", paddingLeft: "10px", lineHeight: "20px" }}>
                           {lead.createdon || lead.rd || "-"}
                         </td>
                       </tr>);
