@@ -33,6 +33,9 @@ import {
   updateOnlineClass,
   deleteOnlineClass,
   getLeadsManager,
+  getLeadHistory,
+  addLeadTimeline,
+  allotManagerLead,
   getCollegeLeads,
   allotCollegeLead,
   bulkAssignColleges,
@@ -234,8 +237,11 @@ router.get("/staff-instructors", getStaffInstructors);
 
 // Leads Routes
 router.get("/leads-manager", getLeadsManager);
+router.get("/leads-manager/:id/history", getLeadHistory);
+router.post("/leads-manager/:id/timeline", addLeadTimeline);
 router.post("/leads-manager", createLead);
 router.put("/leads-manager/:id", updateLead);
+router.put("/leads-manager/:id/allot", allotManagerLead);
 router.delete("/leads-manager/:id", deleteLead);
 router.post("/leads-manager/bulk", bulkLeadsAction);
 router.post("/leads-manager/import", importLeads);

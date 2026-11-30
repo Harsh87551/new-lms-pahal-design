@@ -2609,8 +2609,51 @@ export const deleteOnlineClass = async (req, res) => {
 };
 
 // GET /api/leads-manager
+let techLead2CollegeColChecked = false;
+const ensureTechLead2CollegeColumn = async () => {
+  if (techLead2CollegeColChecked) return;
+  try {
+    await pool.query("ALTER TABLE tech_lead2 ADD COLUMN collegelist TEXT DEFAULT NULL");
+  } catch (_) {}
+  techLead2CollegeColChecked = true;
+};
+
+const fetchAvailableColleges = async () => {
+  let colleges = [];
+  const collegeMap = new Map();
+  try {
+    const [collegeRows] = await pool.query(
+      "SELECT ID, name, collegename FROM `25_admin_sr` WHERE type = 'College' OR designation = 'College' OR (collegename IS NOT NULL AND collegename != '') ORDER BY ID ASC"
+    );
+    if (Array.isArray(collegeRows) && collegeRows.length > 0) {
+      colleges = collegeRows.map((c) => ({
+        id: c.ID,
+        name: c.collegename || c.name,
+        contactPerson: c.name,
+      }));
+      collegeRows.forEach((c) => {
+        collegeMap.set(String(c.ID), c.collegename || c.name);
+      });
+    }
+  } catch (colErr) {
+    console.warn("Colleges lookup warning:", colErr.message);
+  }
+  if (colleges.length === 0) {
+    colleges = [
+      { id: 21, name: "Nalanda College" },
+      { id: 22, name: "The Design Village Noida" },
+      { id: 23, name: "World University of Design" },
+      { id: 24, name: "FLAME University" },
+      { id: 25, name: "KRMU, Gurugram" },
+    ];
+    colleges.forEach((c) => collegeMap.set(String(c.id), c.name));
+  }
+  return { colleges, collegeMap };
+};
+
 export const getLeadsManager = async (req, res) => {
   try {
+    await ensureTechLead2CollegeColumn();
     const {
       search,
       source,
@@ -2771,15 +2814,18 @@ export const getLeadsManager = async (req, res) => {
     const offset = (pageNum - 1) * pageLimit;
 
     const [leads] = await pool.query(
-      `SELECT ID, status, sessionid, assignid, name, email, contact, acontact, city, state, utm_source, utm_campaign, leadstatus, leadsubstage, verified, course, centre, owner, grade, location_preference, course_preparation, preparing_for, fee_budget, location, createdon, rd, remarks FROM tech_lead2 ${whereSql} ORDER BY rd DESC, ID DESC LIMIT ? OFFSET ?`,
+      `SELECT ID, status, sessionid, assignid, name, email, contact, acontact, city, state, utm_source, utm_campaign, leadstatus, leadsubstage, verified, course, centre, owner, grade, location_preference, collegelist, course_preparation, preparing_for, fee_budget, location, createdon, rd, remarks FROM tech_lead2 ${whereSql} ORDER BY rd DESC, ID DESC LIMIT ? OFFSET ?`,
       [...params, pageLimit, offset]
     );
+
+    const { colleges } = await fetchAvailableColleges();
 
     return res.json({
       success: true,
       total,
       verifiedCount,
       unverifiedCount,
+      colleges,
       page: pageNum,
       limit: pageLimit,
       totalPages: Math.ceil(total / pageLimit),
@@ -4909,6 +4955,9 @@ export const updateLead = async (req, res) => {
       status,
     } = req.body;
 
+    const [prevRows] = await pool.query("SELECT * FROM tech_lead2 WHERE ID = ? LIMIT 1", [id]);
+    const prevLead = prevRows[0] || null;
+
     await pool.query(
       `UPDATE tech_lead2 SET
         name = COALESCE(?, name),
@@ -4960,6 +5009,51 @@ export const updateLead = async (req, res) => {
         id,
       ]
     );
+
+    // Record timeline entry for lead updates
+    try {
+      await ensureLeadTimelineTable();
+      const userCtx = await getUserContext(req);
+      const actor = userCtx?.name || req.user?.name || "Admin";
+      const changes = [];
+      if (prevLead) {
+        if (leadstatus !== undefined && leadstatus !== null && leadstatus !== prevLead.leadstatus) {
+          changes.push(`Stage changed from "${prevLead.leadstatus || "Untouched"}" to "${leadstatus}"`);
+        }
+        if (leadsubstage !== undefined && leadsubstage !== null && leadsubstage !== prevLead.leadsubstage) {
+          changes.push(`Sub Stage updated to "${leadsubstage}"`);
+        }
+        if (owner !== undefined && owner !== null && owner !== prevLead.owner) {
+          changes.push(`Owner assigned to "${owner || "Unassigned"}" (was "${prevLead.owner || "Not Yet"}")`);
+        }
+        if (remarks !== undefined && remarks !== null && remarks.trim() !== "" && remarks !== prevLead.remarks) {
+          changes.push(`Remarks: ${remarks.trim()}`);
+        }
+      }
+      if (changes.length === 0) {
+        changes.push("Lead details updated");
+      }
+      const actionType =
+        leadstatus !== undefined && prevLead && leadstatus !== prevLead.leadstatus
+          ? "stage_change"
+          : owner !== undefined && prevLead && owner !== prevLead.owner
+            ? "owner_change"
+            : "edit";
+      const title =
+        actionType === "stage_change"
+          ? "Lead Stage Updated"
+          : actionType === "owner_change"
+            ? "Assigned Owner Updated"
+            : "Lead Details Updated";
+      await pool.query(
+        `INSERT INTO lead_timeline (lead_id, action_type, title, description, followup_date, created_by)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [Number(id), actionType, title, changes.join(" • "), req.body?.followup_date || null, actor]
+      );
+    } catch (tlErr) {
+      console.warn("Timeline log skipped:", tlErr.message);
+    }
+
     return res.json({ success: true, message: "Lead updated successfully" });
   } catch (err) {
     console.error("updateLead error:", err);
@@ -4974,6 +5068,180 @@ export const deleteLead = async (req, res) => {
     return res.json({ success: true, message: "Lead deleted successfully" });
   } catch (err) {
     console.error("deleteLead error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+let leadTimelineTableChecked = false;
+export const ensureLeadTimelineTable = async () => {
+  if (leadTimelineTableChecked) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lead_timeline (
+      id INT(11) NOT NULL AUTO_INCREMENT,
+      lead_id INT(11) NOT NULL,
+      action_type VARCHAR(50) NOT NULL DEFAULT 'note',
+      title VARCHAR(255) NOT NULL,
+      description TEXT DEFAULT NULL,
+      followup_date VARCHAR(50) DEFAULT NULL,
+      created_by VARCHAR(150) DEFAULT 'Admin',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_lead_id (lead_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+  leadTimelineTableChecked = true;
+};
+
+export const getLeadHistory = async (req, res) => {
+  try {
+    await ensureLeadTimelineTable();
+    const { id } = req.params;
+    const userCtx = await getUserContext(req);
+    const leadScope = getLeadUserScope(userCtx);
+
+    const whereClauses = ["(ID = ? OR sessionid = ?)", "(hide = 0 OR hide IS NULL)"];
+    const params = [id, id];
+    if (leadScope.clause) {
+      whereClauses.push(leadScope.clause);
+      params.push(...leadScope.params);
+    }
+
+    let [rows] = await pool.query(
+      `SELECT * FROM tech_lead2 WHERE ${whereClauses.join(" AND ")} LIMIT 1`,
+      params
+    );
+
+    if (rows.length === 0) {
+      // Fallback to college leads table (tech_lead1)
+      const [collegeRows] = await pool.query(
+        `SELECT * FROM \`tech_lead1\` WHERE ${whereClauses.join(" AND ")} LIMIT 1`,
+        params
+      );
+      rows = collegeRows;
+    }
+
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Lead not found or access denied" });
+    }
+
+    const lead = rows[0];
+
+    // Fetch prev & next lead IDs within user's scope (ordered by rd DESC, ID DESC)
+    const navWhere = ["(hide = 0 OR hide IS NULL)"];
+    const navParams = [];
+    if (leadScope.clause) {
+      navWhere.push(leadScope.clause);
+      navParams.push(...leadScope.params);
+    }
+    const [orderedIds] = await pool.query(
+      `SELECT ID, name FROM tech_lead2 WHERE ${navWhere.join(" AND ")} ORDER BY rd DESC, ID DESC LIMIT 1000`,
+      navParams
+    );
+    const idx = orderedIds.findIndex((r) => Number(r.ID) === Number(lead.ID));
+    const prevLead = idx > 0 ? orderedIds[idx - 1] : null;
+    const nextLead = idx >= 0 && idx < orderedIds.length - 1 ? orderedIds[idx + 1] : null;
+
+    // Fetch timeline entries
+    const [timelineRows] = await pool.query(
+      `SELECT id, lead_id, action_type, title, description, followup_date, created_by, created_at
+       FROM lead_timeline
+       WHERE lead_id = ?
+       ORDER BY created_at DESC, id DESC`,
+      [lead.ID]
+    );
+
+    const timeline = [...timelineRows];
+    // Append Lead Created entry at the end
+    timeline.push({
+      id: `created-${lead.ID}`,
+      lead_id: lead.ID,
+      action_type: "created",
+      title: "Lead Created",
+      description: `Lead added via ${lead.utm_source || "Direct"}${lead.utm_campaign ? ` (${lead.utm_campaign})` : ""}`,
+      followup_date: null,
+      created_by: lead.owner || "System",
+      created_at: lead.createdon || lead.rd || new Date().toISOString(),
+    });
+
+    // Latest upcoming follow-up from timeline
+    const upcomingFollowup = timelineRows.find((t) => t.followup_date && t.followup_date.trim() !== "")?.followup_date || "";
+
+    return res.json({
+      success: true,
+      lead,
+      timeline,
+      upcomingFollowup,
+      prevLead: prevLead ? { id: prevLead.ID, name: prevLead.name } : null,
+      nextLead: nextLead ? { id: nextLead.ID, name: nextLead.name } : null,
+    });
+  } catch (err) {
+    console.error("getLeadHistory error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const addLeadTimeline = async (req, res) => {
+  try {
+    await ensureLeadTimelineTable();
+    const { id } = req.params;
+    const { action_type = "note", title = "Follow-up / Note", description = "", followup_date = null } = req.body || {};
+
+    if (!description.trim() && !followup_date) {
+      return res.status(400).json({ success: false, message: "Please enter a note or follow-up date" });
+    }
+
+    const userCtx = await getUserContext(req);
+    const actor = userCtx?.name || req.user?.name || "Admin";
+
+    const [result] = await pool.query(
+      `INSERT INTO lead_timeline (lead_id, action_type, title, description, followup_date, created_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [Number(id), action_type, title, description.trim(), followup_date || null, actor]
+    );
+
+    if (description.trim()) {
+      await pool.query("UPDATE tech_lead2 SET remarks = ? WHERE ID = ?", [description.trim(), id]);
+    }
+
+    return res.json({
+      success: true,
+      id: result.insertId,
+      message: "Timeline activity added",
+    });
+  } catch (err) {
+    console.error("addLeadTimeline error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const allotManagerLead = async (req, res) => {
+  try {
+    await ensureTechLead2CollegeColumn();
+    await ensureLeadTimelineTable();
+    const { id } = req.params;
+    const { college, collegelist } = req.body;
+    const val = college !== undefined ? college : (collegelist !== undefined ? collegelist : "");
+    const collegeStr = String(val || "").trim();
+
+    await pool.query("UPDATE tech_lead2 SET collegelist = ? WHERE ID = ?", [collegeStr, id]);
+
+    try {
+      const { collegeMap } = await fetchAvailableColleges();
+      const names = collegeStr
+        ? collegeStr.split(",").map((c) => collegeMap.get(c.trim()) || c.trim()).filter(Boolean).join(", ")
+        : "None";
+      const userCtx = await getUserContext(req);
+      const actor = userCtx?.name || req.user?.name || "Admin";
+      await pool.query(
+        `INSERT INTO lead_timeline (lead_id, action_type, title, description, created_by)
+         VALUES (?, 'college_allot', 'College Allotment Updated', ?, ?)`,
+        [Number(id), `Allotted Colleges: ${names}`, actor]
+      );
+    } catch (_) {}
+
+    return res.json({ success: true, message: "College allotment updated successfully." });
+  } catch (err) {
+    console.error("allotManagerLead error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };

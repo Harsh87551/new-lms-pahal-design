@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Pencil, X } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import CustomDatePicker from "../components/common/CustomDatePicker";
@@ -8,6 +9,7 @@ import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweet
 import "./LeadManagerPage.css";
 import "./CollegeLeadsPage.css";
 const CollegeLeadsPage = () => {
+    const navigate = useNavigate();
     const { user, isImpersonating } = useAuth();
     const userRole = (user?.role || "").toLowerCase().trim();
     const userDesig = (user?.designation || "").toLowerCase().trim();
@@ -470,11 +472,16 @@ const CollegeLeadsPage = () => {
                             onChange={() => toggleSelectRow(row.ID)}
                           />
                           <span
-                            style={{ color: "#337ab7", fontWeight: 500, cursor: isManager ? "pointer" : "default" }}
-                            onClick={() => {
-                              if (isManager) openSingleCollegeEdit(row);
-                            }}
-                            title={isManager ? `Click to view/edit college allotment (Assigned: ${row.collegeNames || 'None'})` : ""}
+                            style={{ color: "#337ab7", fontWeight: 500, cursor: "pointer" }}
+                            onClick={() =>
+                              navigate(`/lead_history?id=${row.ID}`, {
+                                state: {
+                                  from: "/college-leads",
+                                  leadIds: leads.map((l) => l.ID),
+                                },
+                              })
+                            }
+                            title="Open Lead History & Report"
                           >
                             {row.name || "N/A"}
                           </span>

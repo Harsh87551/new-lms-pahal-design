@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import { PlusSquare, Upload, MoreVertical, Save, Clock, CheckCircle, X, } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import CustomDatePicker, { getTodayFormatted } from "../components/common/CustomDatePicker";
@@ -9,6 +9,7 @@ import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweet
 import Select, { components, } from "react-select";
 import CreatableSelect from "react-select/creatable";
 import "./LeadManagerPage.css";
+import "./CollegeLeadsPage.css";
 const CheckboxOption = (props) => {
     return (<components.Option {...props}>
       <div style={{
@@ -429,6 +430,7 @@ const LeadManagerPage = () => {
     const initialCampaign = searchParams.get("campaign") || searchParams.get("utm_campaign") || searchParams.get("utm_campaign[]") || "";
     const initialStart = searchParams.get("startDate") || searchParams.get("from");
     const initialEnd = searchParams.get("endDate") || searchParams.get("to");
+    const navigate = useNavigate();
     // Filter Bar state matching User Screenshot
     const [startDate, setStartDate] = useState(initialStart || "01-01-2025");
     const [endDate, setEndDate] = useState(initialEnd || getTodayFormatted());
@@ -479,6 +481,18 @@ const LeadManagerPage = () => {
     const [importFile, setImportFile] = useState(null);
     // Popup Modal for Alloted College or Lead History
     const [popupInfo, setPopupInfo] = useState(null);
+    // College Allotment Modal state
+    const [availableColleges, setAvailableColleges] = useState([
+        { id: 21, name: "Nalanda College" },
+        { id: 22, name: "The Design Village Noida" },
+        { id: 23, name: "World University of Design" },
+        { id: 24, name: "FLAME University" },
+        { id: 25, name: "KRMU, Gurugram" },
+    ]);
+    const [editingCollegeLead, setEditingCollegeLead] = useState(null);
+    const [modalSelectedColleges, setModalSelectedColleges] = useState([]);
+    const [updatingCollege, setUpdatingCollege] = useState(false);
+    const [collegeSearch, setCollegeSearch] = useState("");
     // Load dynamic metadata from MySQL
     useEffect(() => {
         const loadMetadata = async () => {
@@ -544,6 +558,9 @@ const LeadManagerPage = () => {
             if (res.data.success) {
                 setLeads(res.data.leads || []);
                 setTotal(res.data.total || 0);
+                if (Array.isArray(res.data.colleges) && res.data.colleges.length > 0) {
+                    setAvailableColleges(res.data.colleges.map((c) => ({ id: c.id, name: c.name })));
+                }
             }
         }
         catch (e) {
@@ -1102,7 +1119,18 @@ const LeadManagerPage = () => {
                                   <input type="checkbox" className="td cv-checkbox" checked={selectedIds.includes(row.ID)} onChange={() => toggleSelect(row.ID)} style={{ cursor: "pointer" }}/>
                                 </td>
                                 <td className="col-name">
-                                  <a className="lead-name-link" onClick={() => setPopupInfo({ title: `Lead Details - ${row.name}`, content: `ID: ${row.ID}\nSession ID: ${row.sessionid || 'N/A'}\nCreated: ${row.createdon || row.rd}\nStatus: ${row.leadstatus || 'Untouched'}` })}>
+                                  <a
+                                    className="lead-name-link"
+                                    onClick={() =>
+                                      navigate(`/lead_history?id=${row.ID}`, {
+                                        state: {
+                                          from: "/lead-details",
+                                          leadIds: leads.map((l) => l.ID),
+                                        },
+                                      })
+                                    }
+                                    title="Open Lead History & Report"
+                                  >
                                     {row.name || "N/A"}
                                   </a>
                                   {(() => {
@@ -1129,9 +1157,30 @@ const LeadManagerPage = () => {
                                   })()}
                                 </td>
                                 <td className="col-alloted">
-                                  <a className="alloted-college-badge" onClick={() => setPopupInfo({ title: `Alloted College - ${row.name}`, content: `State: ${row.state || 'N/A'}\nCity: ${row.city || 'N/A'}\nLocation Preference: ${row.location_preference || 'Not set'}` })}>
-                                    Alloted College
-                                  </a>
+                                  {(() => {
+                                    const allottedCount = (row.collegelist || "")
+                                      .split(",")
+                                      .map((s) => s.trim())
+                                      .filter(Boolean).length;
+                                    return (
+                                      <a
+                                        className="alloted-college-badge"
+                                        onClick={() => {
+                                          setEditingCollegeLead(row);
+                                          setCollegeSearch("");
+                                          setModalSelectedColleges(
+                                            (row.collegelist || "")
+                                              .split(",")
+                                              .map((s) => s.trim())
+                                              .filter(Boolean)
+                                          );
+                                        }}
+                                        title="Click to allot or update colleges for this lead"
+                                      >
+                                        {allottedCount > 0 ? `Alloted College (${allottedCount})` : "Alloted College"}
+                                      </a>
+                                    );
+                                  })()}
                                 </td>
                                 <td className="col-email">
                                   {row.email || ""}
@@ -1161,6 +1210,9 @@ const LeadManagerPage = () => {
                     }}>
                                     <MoreVertical size={14} style={{ cursor: "pointer" }}/>
                                     {activeMenuId === row.ID && (<div className="dropdown-menu-actions">
+                                        <a onClick={() => navigate(`/lead_history?id=${row.ID}`, { state: { from: "/lead-details", leadIds: leads.map((l) => l.ID) } })}>
+                                          View Lead History
+                                        </a>
                                         <a onClick={() => openEditDrawer("edit", row)}>
                                           Edit
                                         </a>
@@ -1359,6 +1411,144 @@ const LeadManagerPage = () => {
               </div>
             </div>
           </div>)}
+
+        {/* College Details Allotment Modal */}
+        {editingCollegeLead && (
+          <div className="college-modal-overlay" onClick={() => setEditingCollegeLead(null)}>
+            <div className="college-modal-box" onClick={(e) => e.stopPropagation()}>
+              <div className="college-modal-header">
+                <div>
+                  <h3 style={{ margin: 0, fontSize: "15px" }}>College Details</h3>
+                  <div style={{ fontSize: "11px", color: "#ddd", marginTop: "2px" }}>
+                    Lead: <b>{editingCollegeLead.name || "Lead"}</b> (ID: {editingCollegeLead.ID})
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="college-modal-close-btn"
+                  onClick={() => setEditingCollegeLead(null)}
+                  title="Close"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!editingCollegeLead) return;
+                  setUpdatingCollege(true);
+                  const normalizedIds = modalSelectedColleges
+                    .map((sel) => {
+                      const selTrim = String(sel).trim();
+                      const found = availableColleges.find(
+                        (c) => String(c.id) === selTrim || c.name.toLowerCase() === selTrim.toLowerCase()
+                      );
+                      return found ? String(found.id) : selTrim;
+                    })
+                    .filter(Boolean);
+                  const collegeValue = Array.from(new Set(normalizedIds)).join(",");
+                  try {
+                    await crmAPI.allotManagerLead(editingCollegeLead.ID, collegeValue);
+                    setEditingCollegeLead(null);
+                    showSuccess("Updated", "College allotment updated successfully.");
+                    fetchLeads();
+                  } catch (err) {
+                    showError(err.response?.data?.message || "Failed to update college.");
+                  } finally {
+                    setUpdatingCollege(false);
+                  }
+                }}
+              >
+                <div style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", background: "#f8fafc" }}>
+                  <input
+                    type="text"
+                    placeholder="Search college..."
+                    value={collegeSearch}
+                    onChange={(e) => setCollegeSearch(e.target.value)}
+                    style={{
+                      flex: 1,
+                      height: "30px",
+                      padding: "4px 10px",
+                      borderRadius: "4px",
+                      border: "1px solid #cbd5e1",
+                      fontSize: "12.5px",
+                    }}
+                  />
+                  <span style={{ fontSize: "12px", fontWeight: 600, color: "#0b3d79", whiteSpace: "nowrap" }}>
+                    Selected: {modalSelectedColleges.length}
+                  </span>
+                </div>
+
+                <div className="college-modal-table-wrap">
+                  <table className="college-modal-table">
+                    <thead>
+                      <tr>
+                        <th className="center" style={{ width: "45px" }}>SN</th>
+                        <th className="center" style={{ width: "45px" }}>#</th>
+                        <th>College Name</th>
+                        <th style={{ width: "85px", textAlign: "center" }}>College ID</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {availableColleges
+                        .filter((c) => !collegeSearch.trim() || c.name.toLowerCase().includes(collegeSearch.toLowerCase()) || String(c.id).includes(collegeSearch.trim()))
+                        .map((col, index) => {
+                          const colIdStr = String(col.id).trim();
+                          const isChecked = modalSelectedColleges.some(
+                            (sel) =>
+                              String(sel).trim() === colIdStr ||
+                              String(sel).trim().toLowerCase() === col.name.toLowerCase()
+                          );
+                          const toggleCol = () => {
+                            const nameStr = col.name.toLowerCase();
+                            setModalSelectedColleges((prev) => {
+                              const exists = prev.some(
+                                (p) => String(p).trim() === colIdStr || String(p).trim().toLowerCase() === nameStr
+                              );
+                              if (exists) {
+                                return prev.filter(
+                                  (p) => String(p).trim() !== colIdStr && String(p).trim().toLowerCase() !== nameStr
+                                );
+                              }
+                              return [...prev, colIdStr];
+                            });
+                          };
+                          return (
+                            <tr
+                              key={colIdStr}
+                              onClick={toggleCol}
+                              style={{ cursor: "pointer", background: isChecked ? "#f0f8ff" : undefined }}
+                            >
+                              <td className="col-sn center">{index + 1}</td>
+                              <td className="col-check center" onClick={(e) => e.stopPropagation()}>
+                                <input type="checkbox" checked={isChecked} onChange={toggleCol} />
+                              </td>
+                              <td
+                                className="col-name"
+                                style={{ fontWeight: isChecked ? 600 : 400, color: isChecked ? "#0066cc" : "inherit" }}
+                              >
+                                {col.name}
+                              </td>
+                              <td style={{ textAlign: "center", fontWeight: 600, color: "#555" }}>
+                                {col.id}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="college-modal-footer">
+                  <button type="submit" className="btn-update-college-submit" disabled={updatingCollege}>
+                    {updatingCollege ? "Updating..." : "Update College"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* Modal Popup for Alloted College or Lead History Details */}
         {popupInfo && (<div className="lead-drawer-overlay" onClick={() => setPopupInfo(null)} style={{ justifyContent: "center", alignItems: "center" }}>

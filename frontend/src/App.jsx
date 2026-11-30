@@ -38,6 +38,7 @@ import LmsAttendancePage from "./pages/LmsAttendancePage";
 import LmsAnnouncementsPage from "./pages/LmsAnnouncementsPage";
 import EnquiriesPage from "./pages/EnquiriesPage";
 import LeadManagerPage from "./pages/LeadManagerPage";
+import LeadHistoryPage from "./pages/LeadHistoryPage";
 import CollegeLeadsPage from "./pages/CollegeLeadsPage";
 import DownloadQuestionLeadPage from "./pages/DownloadQuestionLeadPage";
 import WorkWithUsPage from "./pages/WorkWithUsPage";
@@ -304,6 +305,8 @@ const AppRoutes = () => {
       <Route path="/enquiry-details" element={<ProtectedRoute><EnquiriesPage /></ProtectedRoute>} />
       <Route path="/enquiry" element={<Navigate to="/enquiry-details" replace />} />
       <Route path="/lead-details" element={<ProtectedRoute><LeadManagerPage /></ProtectedRoute>} />
+      <Route path="/lead_history" element={<ProtectedRoute><LeadHistoryPage /></ProtectedRoute>} />
+      <Route path="/lead-history" element={<ProtectedRoute><LeadHistoryPage /></ProtectedRoute>} />
       <Route path="/lead-manager" element={<ProtectedRoute><LeadManagerPage /></ProtectedRoute>} />
       <Route path="/leads" element={<Navigate to="/lead-details" replace />} />
       <Route path="/college-leads" element={<ProtectedRoute><CollegeLeadsPage /></ProtectedRoute>} />
