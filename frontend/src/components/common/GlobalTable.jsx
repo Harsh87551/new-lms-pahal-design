@@ -135,59 +135,6 @@ const GlobalTable = ({
             customTopLeft
           ) : (
             <div className="global-topbar-left">
-              {/* Red X Button */}
-              {(onBulkDelete || onResetFilters) && (
-                <button
-                  type="button"
-                  className="global-topbar-close"
-                  onClick={() => {
-                    if (selectedCount > 0 && onBulkDelete) {
-                      onBulkDelete();
-                    } else if (onResetFilters) {
-                      onResetFilters();
-                    }
-                  }}
-                  title={
-                    selectedCount > 0
-                      ? `Delete ${selectedCount} selected record(s)`
-                      : "Reset all filters"
-                  }
-                >
-                  ✕
-                </button>
-              )}
-
-              {/* Green Dot (Filter Active) */}
-              {showStatusDots && onToggleStatusFilter && (
-                <button
-                  type="button"
-                  className={`global-dot-active ${activeStatusFilter === "1" ? "is-active" : ""}`}
-                  onClick={() =>
-                    onToggleStatusFilter(activeStatusFilter === "1" ? "" : "1")
-                  }
-                  title={
-                    activeStatusFilter === "1"
-                      ? "Active filter applied (click to show all)"
-                      : "Filter Active only"
-                  }
-                />
-              )}
-
-              {/* Red Dot (Filter Inactive) */}
-              {showStatusDots && onToggleStatusFilter && (
-                <button
-                  type="button"
-                  className={`global-dot-inactive ${activeStatusFilter === "0" ? "is-active" : ""}`}
-                  onClick={() =>
-                    onToggleStatusFilter(activeStatusFilter === "0" ? "" : "0")
-                  }
-                  title={
-                    activeStatusFilter === "0"
-                      ? "Inactive filter applied (click to show all)"
-                      : "Filter Inactive only"
-                  }
-                />
-              )}
 
               {/* Record Count */}
               <span className="global-record-count">
