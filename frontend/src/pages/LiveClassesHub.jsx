@@ -2422,12 +2422,13 @@ const LiveClassesHub = () => {
                             </td>
 
                             {/* Batch Column with Multi-Batch Badges & IDs */}
-                            <td className="cv-td-package" style={{ minWidth: "160px" }}>
+                            <td className="cv-td-package" style={{ width: "165px", minWidth: "160px", textAlign: "center" }}>
                               {batchList.length === 0 ? (
                                 <span style={{ color: "#94a3b8", fontSize: "11px", fontStyle: "italic" }}>No batch</span>
                               ) : (
                                 <div
                                   className="cv-batch-compact-container"
+                                  style={{ justifyContent: "center" }}
                                   title={`Assigned Batches (${batchList.length}):\n${batchList
                                     .map((bn) => {
                                       const matchedBatch = batches.find((b) => (b.batchname || "").toLowerCase() === bn.toLowerCase());
