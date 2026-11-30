@@ -49,6 +49,7 @@ import {
   Tag,
   FileText,
   Mail,
+  Archive,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import AdminLayout from "../components/layout/AdminLayout";
@@ -2338,12 +2339,12 @@ const StudentsPage = () => {
             title="Click to view and restore deleted students in Trash Console"
           >
             <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">DELETED STUDENTS</span>
+              <span className="cv-kpi-label">ARCHIVED STUDENTS</span>
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-deleted">{hiddenCount}</div>
               <div className="cv-kpi-icon-box cv-box-deleted">
-                <Trash2 size={20} />
+                <Archive size={20} />
               </div>
             </div>
           </div>

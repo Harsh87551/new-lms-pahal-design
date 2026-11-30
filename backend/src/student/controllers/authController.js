@@ -22,14 +22,15 @@ export const login = async (req, res) => {
     const cleanId = String(identifier).trim();
     const cleanPass = String(password).trim();
 
-    // Query student from students table
+    // Query matching active student accounts (newest first in case of duplicate email/contact)
     const [rows] = await pool.query(
       `SELECT ID, name, email, contact, gender, address, city, state, pincode, 
               father_name, mother_name, dob, student_id, admission_date, status, password 
        FROM students 
-       WHERE (student_id = ? OR contact = ? OR email = ? OR ID = ?) 
+       WHERE (TRIM(student_id) = ? OR TRIM(contact) = ? OR LOWER(TRIM(email)) = LOWER(?) OR ID = ?) 
          AND status = 1 
-       LIMIT 1`,
+       ORDER BY ID DESC
+       LIMIT 10`,
       [cleanId, cleanId, cleanId, isNaN(cleanId) ? -1 : Number(cleanId)]
     );
 
@@ -40,29 +41,40 @@ export const login = async (req, res) => {
       });
     }
 
-    const student = rows[0];
-
-    // Password verification logic:
+    // Password verification logic across matching rows:
     // 1) If password hash exists in DB, compare via bcrypt or direct match
-    // 2) If student has no password set yet, default password is their contact number or student_id
+    // 2) If student has no password set yet, default password is their contact number (or last 10 digits) or student_id
+    let student = null;
     let isMatch = false;
     let mustSetPassword = false;
 
-    if (student.password) {
-      // Check bcrypt hash or legacy plaintext match
-      if (student.password.startsWith("$2a$") || student.password.startsWith("$2b$")) {
-        isMatch = await bcrypt.compare(cleanPass, student.password);
+    const cleanPassDigits = cleanPass.replace(/\D/g, "");
+    for (const candidate of rows) {
+      if (candidate.password) {
+        if (candidate.password.startsWith("$2a$") || candidate.password.startsWith("$2b$")) {
+          isMatch = await bcrypt.compare(cleanPass, candidate.password);
+        } else {
+          isMatch = candidate.password === cleanPass;
+        }
       } else {
-        isMatch = student.password === cleanPass;
-      }
-    } else {
-      // First-time login: verify with registered contact number or student ID
-      const expectedContact = String(student.contact || "").trim();
-      const expectedCode = String(student.student_id || "").trim();
+        const expectedContact = String(candidate.contact || "").trim();
+        const expectedDigits = expectedContact.replace(/\D/g, "");
+        const expectedCode = String(candidate.student_id || "").trim();
 
-      if (cleanPass === expectedContact || cleanPass === expectedCode || cleanPass === "pahal123") {
-        isMatch = true;
-        mustSetPassword = true;
+        if (
+          cleanPass === expectedContact ||
+          (cleanPassDigits.length === 10 && expectedDigits.endsWith(cleanPassDigits)) ||
+          cleanPass === expectedCode ||
+          cleanPass === "pahal123"
+        ) {
+          isMatch = true;
+          mustSetPassword = true;
+        }
+      }
+
+      if (isMatch) {
+        student = candidate;
+        break;
       }
     }
 

@@ -164,6 +164,7 @@ export const TestReportsPage = () => {
     }
     const headers = [
       "SN",
+      "Rank",
       "Student Name",
       "Phone",
       "Email",
@@ -175,6 +176,7 @@ export const TestReportsPage = () => {
     ];
     const rows = reports.map((r, i) => [
       i + 1,
+      r.rank ? `#${r.rank}` : "—",
       `"${r.student_name || ""}"`,
       `"${r.student_phone || ""}"`,
       `"${r.student_email || ""}"`,
@@ -480,17 +482,18 @@ export const TestReportsPage = () => {
                   <th style={{ width: "38px" }}>
                     <input type="checkbox" className="cv-checkbox" />
                   </th>
-                  <th style={{ width: "34%" }}>STUDENT DETAILS</th>
-                  <th style={{ width: "16%" }}>STATUS</th>
+                  <th style={{ width: "80px", textAlign: "center" }}>RANK</th>
+                  <th style={{ width: "30%" }}>STUDENT DETAILS</th>
+                  <th style={{ width: "14%" }}>STATUS</th>
                   <th style={{ width: "18%" }}>SCORE</th>
-                  <th style={{ width: "20%" }}>DATE &amp; TIME</th>
+                  <th style={{ width: "18%" }}>DATE &amp; TIME</th>
                   <th style={{ width: "12%", textAlign: "right" }}>ACTION</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="cv-loading-cell">
+                    <td colSpan={8} className="cv-loading-cell">
                       <div className="cv-skeleton-loader">
                         <div className="cv-skeleton-row" />
                         <div className="cv-skeleton-row" />
@@ -500,7 +503,7 @@ export const TestReportsPage = () => {
                   </tr>
                 ) : reports.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="cv-empty-cell">
+                    <td colSpan={8} className="cv-empty-cell">
                       <div className="cv-empty-state">
                         <Users size={32} className="cv-empty-icon" />
                         <h4>No Student Attempts Found</h4>
@@ -525,6 +528,50 @@ export const TestReportsPage = () => {
                         </td>
                         <td>
                           <input type="checkbox" className="cv-checkbox" />
+                        </td>
+                        <td style={{ textAlign: "center" }}>
+                          {rep.rank ? (
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                minWidth: "34px",
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                                fontSize: "12px",
+                                fontWeight: 700,
+                                backgroundColor:
+                                  rep.rank === 1
+                                    ? "#fef3c7"
+                                    : rep.rank === 2
+                                    ? "#e2e8f0"
+                                    : rep.rank === 3
+                                    ? "#ffedd5"
+                                    : "#f1f5f9",
+                                color:
+                                  rep.rank === 1
+                                    ? "#b45309"
+                                    : rep.rank === 2
+                                    ? "#334155"
+                                    : rep.rank === 3
+                                    ? "#c2410c"
+                                    : "#475569",
+                                border:
+                                  rep.rank === 1
+                                    ? "1px solid #fcd34d"
+                                    : rep.rank === 2
+                                    ? "1px solid #cbd5e1"
+                                    : rep.rank === 3
+                                    ? "1px solid #fdba74"
+                                    : "1px solid #e2e8f0",
+                              }}
+                            >
+                              #{rep.rank}
+                            </span>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td>
                           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>

@@ -1,5 +1,6 @@
 import pool from "../config/db.js";
 import crypto from "crypto";
+import bcrypt from "bcryptjs";
 import {
   getUserContext,
   getLeadUserScope,
@@ -186,6 +187,7 @@ export const createStudent = async (req, res) => {
       counselor_id,
       category,
       remarks,
+      password,
       status = 1,
     } = req.body;
 
@@ -229,21 +231,34 @@ export const createStudent = async (req, res) => {
     const sessionid = crypto.randomBytes(10).toString("hex");
     const todayStr = now.toISOString().slice(0, 10);
     const createdon = `${dd}/${mm}/${now.getFullYear()}, ${now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+    const defaultPasswordPlain = password && String(password).trim() !== "" ? String(password).trim() : trimmedContact;
+    const hashedPassword = await bcrypt.hash(defaultPasswordPlain, 10);
+
+    // Ensure `password` column exists on `students` table before inserting
+    try {
+      const [pwdCol] = await pool.query("SHOW COLUMNS FROM `students` LIKE 'password'");
+      if (!pwdCol || pwdCol.length === 0) {
+        await pool.query("ALTER TABLE `students` ADD COLUMN `password` VARCHAR(255) NULL DEFAULT NULL");
+      }
+    } catch (colErr) {
+      console.warn("Could not ensure password column on students:", colErr.message);
+    }
 
     // 3. Create ONLY student profile (zero course, zero batch, zero fees, no admission)
     const [insertResult] = await pool.query(
       `INSERT INTO students (
-        student_id, name, email, contact, address, father_name, mother_name, dob,
+        student_id, name, email, contact, password, address, father_name, mother_name, dob,
         course, batchname, batchid, branchid, city, state, pincode, school_college,
         counselor_id, category, remarks, total_fee, paid_amount, net_fee,
         discount, discount_reason, payment_mode, transaction_id, admission_date,
         register_date, date, status, sessionid, createdon, adminid, is_hidden
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '', 'Cash', '', ?, ?, ?, ?, ?, ?, 1, 0)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '', 'Cash', '', ?, ?, ?, ?, ?, ?, 1, 0)`,
       [
         generatedId,
         trimmedName,
         trimmedEmail,
         trimmedContact,
+        hashedPassword,
         address ? String(address).trim() : "",
         father_name ? String(father_name).trim() : "",
         mother_name ? String(mother_name).trim() : "",
@@ -1851,7 +1866,7 @@ export const getFees = async (req, res) => {
         const [cnt] = await pool.query("SELECT COUNT(*) as c FROM admissions WHERE (is_hidden = 0 OR is_hidden IS NULL) AND CAST(COALESCE(paid_amount, 0) AS DECIMAL(10,2)) > 0");
         if (Number(cnt[0]?.c || 0) > 0) hasAdmissions = true;
       }
-    } catch (_) {}
+    } catch (_) { }
 
     if (hasAdmissions) {
       let whereClauses = [
@@ -2086,7 +2101,7 @@ export const getOutstandingFees = async (req, res) => {
         const [cnt] = await pool.query("SELECT COUNT(*) as c FROM admissions WHERE (is_hidden = 0 OR is_hidden IS NULL) AND CAST(COALESCE(balance_fee, GREATEST(0, COALESCE(net_fee, total_fee, 0) - COALESCE(paid_amount, 0))) AS DECIMAL(10,2)) > 0");
         if (Number(cnt[0]?.c || 0) > 0) hasAdmissions = true;
       }
-    } catch (_) {}
+    } catch (_) { }
 
     if (hasAdmissions) {
       let whereClauses = [
@@ -4057,16 +4072,16 @@ export const ensureAdmissionHiddenAtColumn = async () => {
     );
     const existing = new Set((cols || []).map((c) => c.COLUMN_NAME.toLowerCase()));
     if (!existing.has("is_hidden")) {
-      await pool.query("ALTER TABLE admissions ADD COLUMN is_hidden TINYINT(1) DEFAULT 0").catch(() => {});
+      await pool.query("ALTER TABLE admissions ADD COLUMN is_hidden TINYINT(1) DEFAULT 0").catch(() => { });
     }
     if (!existing.has("hidden_at")) {
-      await pool.query("ALTER TABLE admissions ADD COLUMN hidden_at DATETIME NULL").catch(() => {});
+      await pool.query("ALTER TABLE admissions ADD COLUMN hidden_at DATETIME NULL").catch(() => { });
     }
     if (!existing.has("hidden_reason")) {
-      await pool.query("ALTER TABLE admissions ADD COLUMN hidden_reason VARCHAR(50) DEFAULT NULL").catch(() => {});
+      await pool.query("ALTER TABLE admissions ADD COLUMN hidden_reason VARCHAR(50) DEFAULT NULL").catch(() => { });
     }
     if (!existing.has("hidden_parent_id")) {
-      await pool.query("ALTER TABLE admissions ADD COLUMN hidden_parent_id INT NULL").catch(() => {});
+      await pool.query("ALTER TABLE admissions ADD COLUMN hidden_parent_id INT NULL").catch(() => { });
     }
     admissionsHiddenAtChecked = true;
   } catch (e) {

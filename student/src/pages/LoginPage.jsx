@@ -117,7 +117,7 @@ const LoginPage = () => {
                 marginBottom: "6px",
               }}
             >
-              Student ID / Mobile / Email
+              Email ID
             </label>
             <div style={{ position: "relative" }}>
               <User

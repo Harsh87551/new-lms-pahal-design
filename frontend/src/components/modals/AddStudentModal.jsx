@@ -23,6 +23,10 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
       showWarning("Please enter Phone / Mobile Number");
       return;
     }
+    if (!email.trim()) {
+      showWarning("Please enter Email Address (used as default login username)");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -30,6 +34,8 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
         name: name.trim(),
         contact: contact.trim(),
         email: email.trim(),
+        username: email.trim(),
+        password: contact.trim(),
         address: address.trim(),
         course: "0",
         batchname: "0",
@@ -45,7 +51,7 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
         res.data?.student_id || res.data?.studentId || "Generated";
 
       showSuccess(
-        `Student "${name.trim()}" registered successfully! Generated Student ID: #${generatedId}`
+        `Student "${name.trim()}" registered successfully! Student ID: #${generatedId}. Default Student Panel login — Username: ${email.trim()}, Password: ${contact.trim()}`
       );
 
       // Reset form
@@ -160,12 +166,13 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
               <div className="adm-form-field">
                 <label className="adm-field-label">
                   <Mail size={13} style={{ color: "#2563eb" }} />
-                  Email Address
+                  Email Address <span style={{ color: "#ef4444" }}>*</span>
                 </label>
                 <input
                   type="email"
                   className="adm-form-control"
-                  placeholder="student@example.com"
+                  required
+                  placeholder="student@example.com (used as login username)"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
@@ -206,8 +213,9 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
               >
                 <Sparkles size={16} style={{ color: "#2563eb", flexShrink: 0 }} />
                 <span>
-                  <b>Auto-Generated ID:</b> A permanent Student ID will be generated
-                  automatically after saving.
+                  <b>Auto-Generated ID &amp; Default Login:</b> A Student ID will be generated
+                  automatically. Student Panel login defaults to <b>Email</b> as username and{" "}
+                  <b>Phone Number</b> as password (changeable later in Student Panel Profile).
                 </span>
               </div>
             </div>

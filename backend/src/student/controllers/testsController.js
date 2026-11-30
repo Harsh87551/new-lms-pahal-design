@@ -1,4 +1,5 @@
 import pool from "../config/db.js";
+import { ensureAttemptsRankColumn, recalculateTestRanks } from "../../controllers/testSeriesController.js";
 
 /**
  * Helper: Parse test start/end date + time into a valid Date object (or null)
@@ -534,11 +535,12 @@ export const getStudentTestsAndResults = async (req, res) => {
     const allowedTestIds = new Set(studentTests.map((t) => String(t.id)));
 
     // 2. Fetch student's test attempts from DB
+    await ensureAttemptsRankColumn();
     let attempts = [];
     try {
       const [rows] = await pool.query(
         `SELECT a.id, a.test_id, a.student_id, a.student_name, a.status, a.score, 
-                a.total_marks, a.percentage, a.correct_count, a.incorrect_count, 
+                a.total_marks, a.percentage, a.rank_num AS \`rank\`, a.correct_count, a.incorrect_count, 
                 a.unattempted_count, a.time_taken_seconds, a.attempted_at,
                 t.test_name as test_title, t.duration_minutes, t.course_name, t.batch_name
          FROM lms_test_attempts a
@@ -1057,6 +1059,8 @@ export const submitTestAttempt = async (req, res) => {
     } catch (_resErr) {
       // Non-blocking if lms_results insert fails
     }
+
+    await recalculateTestRanks(testId, conn);
 
     await conn.commit();
 

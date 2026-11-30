@@ -1511,9 +1511,64 @@ export const batchTestComprehensionActions = async (req, res) => {
 };
 
 // GET /api/test-series/tests/:id/reports (Fetch Student Reports & Attempts matching Screenshot 3)
+// Helper: Ensure `rank_num` column exists on `lms_test_attempts` and recalculate
+// Standard Competition Ranking ("1224" / count rank): equal scores share the same rank,
+// and the next distinct score receives the 1-based position count rank.
+let attemptsRankColChecked = false;
+export const ensureAttemptsRankColumn = async (dbConn = pool) => {
+  if (attemptsRankColChecked) return;
+  try {
+    const [cols] = await dbConn.query("SHOW COLUMNS FROM lms_test_attempts LIKE 'rank_num'");
+    if (!cols || cols.length === 0) {
+      await dbConn.query("ALTER TABLE lms_test_attempts ADD COLUMN rank_num INT NULL DEFAULT NULL AFTER percentage");
+    }
+    attemptsRankColChecked = true;
+  } catch (err) {
+    console.warn("Could not ensure rank_num column on lms_test_attempts:", err.message);
+  }
+};
+
+export const recalculateTestRanks = async (testId, dbConn = pool) => {
+  if (!testId) return [];
+  await ensureAttemptsRankColumn(dbConn);
+
+  const [rows] = await dbConn.query(
+    `SELECT id, student_id, score, status
+     FROM lms_test_attempts
+     WHERE test_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)
+     ORDER BY (CASE WHEN status = 'Completed' THEN 0 ELSE 1 END) ASC, score DESC, time_taken_seconds ASC, id ASC`,
+    [testId]
+  );
+
+  let currentRank = 0;
+  let lastScore = null;
+  const ranked = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const scoreVal = Number(rows[i].score || 0);
+    if (lastScore === null || scoreVal !== lastScore) {
+      currentRank = i + 1;
+      lastScore = scoreVal;
+    }
+    ranked.push({ id: rows[i].id, student_id: rows[i].student_id, rank: currentRank, score: scoreVal });
+    await dbConn.query("UPDATE lms_test_attempts SET rank_num = ? WHERE id = ?", [currentRank, rows[i].id]);
+    if (rows[i].student_id) {
+      try {
+        await dbConn.query(
+          "UPDATE lms_results SET rank = ? WHERE test_id = ? AND student_id = ?",
+          [currentRank, testId, rows[i].student_id]
+        );
+      } catch (_) {}
+    }
+  }
+
+  return ranked;
+};
+
 export const getTestReports = async (req, res) => {
   try {
     await ensureTestSeriesTables();
+    await ensureAttemptsRankColumn();
     let testId = req.params.id || req.query.test_id;
 
     if (!testId || testId === "all") {
@@ -1558,11 +1613,11 @@ export const getTestReports = async (req, res) => {
 
     let [attempts] = await pool.query(
       `SELECT id, test_id, student_id, student_name, student_phone, student_email,
-              status, score, total_marks, percentage, correct_count, incorrect_count,
+              status, score, total_marks, percentage, rank_num AS \`rank\`, correct_count, incorrect_count,
               unattempted_count, time_taken_seconds, attempted_at
        FROM lms_test_attempts
        WHERE ${whereClauses.join(" AND ")}
-       ORDER BY attempted_at DESC, id DESC`,
+       ORDER BY (CASE WHEN status = 'Completed' THEN 0 ELSE 1 END) ASC, score DESC, time_taken_seconds ASC, id DESC`,
       params
     );
 
@@ -1586,15 +1641,23 @@ export const getTestReports = async (req, res) => {
 
       const [freshAttempts] = await pool.query(
         `SELECT id, test_id, student_id, student_name, student_phone, student_email,
-                status, score, total_marks, percentage, correct_count, incorrect_count,
+                status, score, total_marks, percentage, rank_num AS \`rank\`, correct_count, incorrect_count,
                 unattempted_count, time_taken_seconds, attempted_at
          FROM lms_test_attempts
          WHERE ${whereClauses.join(" AND ")}
-         ORDER BY attempted_at DESC, id DESC`,
+         ORDER BY (CASE WHEN status = 'Completed' THEN 0 ELSE 1 END) ASC, score DESC, time_taken_seconds ASC, id DESC`,
         params
       );
       attempts = freshAttempts;
     }
+
+    // Recalculate standard competition ranks (1, 1, 3, 4...) and attach to attempts
+    const rankedList = await recalculateTestRanks(testId);
+    const rankById = new Map(rankedList.map((r) => [r.id, r.rank]));
+    attempts = attempts.map((a) => ({
+      ...a,
+      rank: rankById.get(a.id) ?? a.rank ?? null,
+    }));
 
     // 3. Compute 5 Stat Cards matching Screenshot 3
     const [[statsRow]] = await pool.query(
@@ -1672,6 +1735,8 @@ export const createTestReport = async (req, res) => {
       ]
     );
 
+    await recalculateTestRanks(testId);
+
     return res.status(201).json({ success: true, message: "Test attempt recorded successfully", id: result.insertId });
   } catch (error) {
     console.error("Error in createTestReport:", error);
@@ -1684,7 +1749,11 @@ export const deleteTestReport = async (req, res) => {
   try {
     await ensureTestSeriesTables();
     const { id } = req.params;
+    const [[existing]] = await pool.query("SELECT test_id FROM lms_test_attempts WHERE id = ? LIMIT 1", [id]);
     await pool.query("DELETE FROM lms_test_attempts WHERE id = ?", [id]);
+    if (existing?.test_id) {
+      await recalculateTestRanks(existing.test_id);
+    }
     return res.json({ success: true, message: "Attempt report record deleted." });
   } catch (error) {
     console.error("Error in deleteTestReport:", error);
