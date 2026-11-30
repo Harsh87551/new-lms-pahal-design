@@ -1870,7 +1870,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                     STUDENTS
                   </span>
                 </th>
-                <th className="cv-th-campus">
+                <th className="cv-th-campus" style={{ justifyContent: "center" }} >
                   <span className="cv-th-content">
                     CENTER
                   </span>
@@ -2078,8 +2078,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
 
                       {/* 11. Centre Campus */}
-                      <td className="cv-td-campus">
-                        <div className="cv-campus-row" style={{ whiteSpace: "nowrap", fontSize: "12.5px" }} title="Centre Campus">
+                      <td className="cv-td-campus" style={{ textAlign: "center" }}>
+                        <div className="cv-campus-row" style={{ whiteSpace: "nowrap", fontSize: "12.5px",display: "flex", justifyContent: "center", alignItems: "center" }} title="Centre Campus">
                           <Building size={13} className="cv-campus-icon" />
                           <span>{item.center_name || "Head Office"}</span>
                         </div>
