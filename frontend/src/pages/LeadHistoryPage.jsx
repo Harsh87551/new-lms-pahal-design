@@ -15,6 +15,8 @@ import {
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
 import { showSuccess, showError } from "../utils/sweetalert";
+import Select from "react-select";
+import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
 import "./LeadHistoryPage.css";
 
 const formatDisplayDate = (raw) => {
@@ -748,33 +750,63 @@ export const LeadHistoryPage = () => {
                     </div>
                     <div className="lh-field">
                       <label>Course</label>
-                      <select
-                        className="lh-input"
-                        value={formState.course}
-                        onChange={(e) => setFormState((s) => ({ ...s, course: e.target.value }))}
-                      >
-                        <option value="">Select Course</option>
-                        {courses.map((c) => (
-                          <option key={c.ID || c.coursename} value={c.coursename}>
-                            {c.coursename}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        options={[
+                          { value: "", label: "Select Course" },
+                          ...(formState.course &&
+                          !courses.some((c) => (c.coursename || c.name) === formState.course)
+                            ? [{ value: formState.course, label: formState.course }]
+                            : []),
+                          ...courses.map((c) => {
+                            const val = c.coursename || c.name || "";
+                            return { value: val, label: val };
+                          }),
+                        ]}
+                        value={
+                          formState.course
+                            ? { value: formState.course, label: formState.course }
+                            : { value: "", label: "Select Course" }
+                        }
+                        onChange={(opt) =>
+                          setFormState((s) => ({ ...s, course: opt?.value || "" }))
+                        }
+                        isSearchable
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                        }}
+                      />
                     </div>
                     <div className="lh-field">
                       <label>Campus / Centre</label>
-                      <select
-                        className="lh-input"
-                        value={formState.centre}
-                        onChange={(e) => setFormState((s) => ({ ...s, centre: e.target.value }))}
-                      >
-                        <option value="">Select Centre</option>
-                        {branches.map((b) => (
-                          <option key={b.ID || b.branchname} value={b.branchname}>
-                            {b.branchname}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        options={[
+                          { value: "", label: "Select Centre" },
+                          ...(formState.centre &&
+                          !branches.some((b) => (b.branchname || b.name) === formState.centre)
+                            ? [{ value: formState.centre, label: formState.centre }]
+                            : []),
+                          ...branches.map((b) => {
+                            const val = b.branchname || b.name || "";
+                            return { value: val, label: val };
+                          }),
+                        ]}
+                        value={
+                          formState.centre
+                            ? { value: formState.centre, label: formState.centre }
+                            : { value: "", label: "Select Centre" }
+                        }
+                        onChange={(opt) =>
+                          setFormState((s) => ({ ...s, centre: opt?.value || "" }))
+                        }
+                        isSearchable
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                        }}
+                      />
                     </div>
                   </div>
                 )}
@@ -783,42 +815,64 @@ export const LeadHistoryPage = () => {
                   <>
                     <div className="lh-field">
                       <label>Lead Stage</label>
-                      <select
-                        className="lh-input"
-                        value={formState.leadstatus}
-                        onChange={(e) => setFormState((s) => ({ ...s, leadstatus: e.target.value }))}
-                      >
-                        <option value="Untouched">Untouched</option>
-                        {formState.leadstatus &&
+                      <Select
+                        options={[
+                          { value: "Untouched", label: "Untouched" },
+                          ...(formState.leadstatus &&
                           formState.leadstatus !== "Untouched" &&
-                          !statuses.some((st) => st.statusname === formState.leadstatus) && (
-                            <option value={formState.leadstatus}>{formState.leadstatus}</option>
-                          )}
-                        {statuses.map((st) => (
-                          <option key={st.ID || st.statusname} value={st.statusname}>
-                            {st.statusname}
-                          </option>
-                        ))}
-                      </select>
+                          !statuses.some((st) => st.statusname === formState.leadstatus)
+                            ? [{ value: formState.leadstatus, label: formState.leadstatus }]
+                            : []),
+                          ...statuses.map((st) => ({
+                            value: st.statusname,
+                            label: st.statusname,
+                          })),
+                        ]}
+                        value={
+                          formState.leadstatus
+                            ? { value: formState.leadstatus, label: formState.leadstatus }
+                            : { value: "Untouched", label: "Untouched" }
+                        }
+                        onChange={(opt) =>
+                          setFormState((s) => ({ ...s, leadstatus: opt?.value || "Untouched" }))
+                        }
+                        isSearchable
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                        }}
+                      />
                     </div>
                     <div className="lh-field">
                       <label>Lead Sub Stage</label>
-                      <select
-                        className="lh-input"
-                        value={formState.leadsubstage}
-                        onChange={(e) => setFormState((s) => ({ ...s, leadsubstage: e.target.value }))}
-                      >
-                        <option value="">Select Sub Stage</option>
-                        {formState.leadsubstage &&
-                          !substages.some((sub) => sub.substage === formState.leadsubstage) && (
-                            <option value={formState.leadsubstage}>{formState.leadsubstage}</option>
-                          )}
-                        {substages.map((sub) => (
-                          <option key={sub.ID || sub.substage} value={sub.substage}>
-                            {sub.substage}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        options={[
+                          { value: "", label: "Select Sub Stage" },
+                          ...(formState.leadsubstage &&
+                          !substages.some((sub) => sub.substage === formState.leadsubstage)
+                            ? [{ value: formState.leadsubstage, label: formState.leadsubstage }]
+                            : []),
+                          ...substages.map((sub) => ({
+                            value: sub.substage,
+                            label: sub.substage,
+                          })),
+                        ]}
+                        value={
+                          formState.leadsubstage
+                            ? { value: formState.leadsubstage, label: formState.leadsubstage }
+                            : { value: "", label: "Select Sub Stage" }
+                        }
+                        onChange={(opt) =>
+                          setFormState((s) => ({ ...s, leadsubstage: opt?.value || "" }))
+                        }
+                        isSearchable
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                        }}
+                      />
                     </div>
                     <div className="lh-field">
                       <label>Follow-up Date</label>
@@ -835,22 +889,39 @@ export const LeadHistoryPage = () => {
                 {modalMode === "owner" && (
                   <div className="lh-field">
                     <label>Assigned Owner</label>
-                    <select
-                      className="lh-input"
-                      value={formState.owner}
-                      onChange={(e) => setFormState((s) => ({ ...s, owner: e.target.value }))}
-                    >
-                      <option value="">Unassigned</option>
-                      {formState.owner &&
-                        !users.some((u) => u.name === formState.owner) && (
-                          <option value={formState.owner}>{formState.owner}</option>
-                        )}
-                      {users.map((u) => (
-                        <option key={u.ID || u.name} value={u.name}>
-                          {u.name} ({u.role || "Staff"})
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      options={[
+                        { value: "", label: "Unassigned" },
+                        ...(formState.owner &&
+                        !users.some((u) => u.name === formState.owner)
+                          ? [{ value: formState.owner, label: formState.owner }]
+                          : []),
+                        ...users.map((u) => ({
+                          value: u.name,
+                          label: `${u.name} (${u.role || "Staff"})`,
+                        })),
+                      ]}
+                      value={
+                        formState.owner
+                          ? {
+                              value: formState.owner,
+                              label: (() => {
+                                const match = users.find((u) => u.name === formState.owner);
+                                return match ? `${match.name} (${match.role || "Staff"})` : formState.owner;
+                              })(),
+                            }
+                          : { value: "", label: "Unassigned" }
+                      }
+                      onChange={(opt) =>
+                        setFormState((s) => ({ ...s, owner: opt?.value || "" }))
+                      }
+                      isSearchable
+                      menuPortalTarget={document.body}
+                      styles={{
+                        ...standard38SelectStyles,
+                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                      }}
+                    />
                   </div>
                 )}
 

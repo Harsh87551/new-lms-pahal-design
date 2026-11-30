@@ -773,7 +773,7 @@ export const CentreDetailsView = ({ onRefresh, embedded = false }) => {
                 <th style={{ textAlign: "center", width: "140px" }}>BATCHES RUNNING</th>
                 <th style={{ textAlign: "center", width: "120px" }}>STATUS</th>
                 <th style={{ textAlign: "center", width: "130px" }}>CREATED DATE</th>
-                <th style={{ textAlign: "right", width: "130px", paddingRight: "20px" }}>ACTIONS</th>
+                <th style={{ textAlign: "center", width: "130px" }}>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
