@@ -4,7 +4,7 @@ import { PlusSquare, Pencil, Search, User, Play, X, CheckCircle, AlertCircle, } 
 import AdminLayout from "../components/layout/AdminLayout";
 import UserNavTabs from "../components/common/UserNavTabs";
 import { useAuth } from "../context/AuthContext";
-import { crmAPI, dashboardAPI } from "../services/api";
+import { crmAPI, dashboardAPI, lmsAPI } from "../services/api";
 import { getUserMainLandingRoute } from "../utils/userNavigation";
 import { buildPermissionMenuTree } from "../utils/permissionUtils";
 import { DEFAULT_LMS_HIERARCHY, hydrateHierarchy } from "../lib/consoleSettings";
@@ -102,7 +102,7 @@ export const UserAccessPage = () => {
             const [userRes, branchRes, navRes] = await Promise.allSettled([
                 crmAPI.getUserAccess(),
                 dashboardAPI.getBranches(),
-                crmAPI.getConsoleNavigationOrder(),
+                lmsAPI.getConsoleNavigationOrder(),
             ]);
             if (userRes.status === "fulfilled" && userRes.value.data?.success && Array.isArray(userRes.value.data.users)) {
                 if (userRes.value.data.users.length > 0) {
