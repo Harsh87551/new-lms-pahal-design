@@ -478,16 +478,10 @@
   font-weight: 600;
   color: #1e293b;
   line-height: 1.35;
-  cursor: pointer;
-  transition: color 0.15s ease;
   word-break: break-word;
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
-}
-
-.ts-test-title:hover {
-  color: #2563eb;
 }
 
 .ts-meta-row-compact {
@@ -555,7 +549,7 @@
   white-space: nowrap;
 }
 
-/* Compact KPI Cards */
+/* KPI Grid Responsiveness */
 .cv-kpi-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
@@ -572,40 +566,6 @@
   .cv-kpi-grid {
     grid-template-columns: 1fr !important;
   }
-}
-
-.cv-kpi-card {
-  padding: 11px 14px !important;
-  min-height: 80px !important;
-}
-
-.cv-kpi-value {
-  font-size: 20px !important;
-}
-
-.cv-kpi-icon-box {
-  width: 36px !important;
-  height: 36px !important;
-  border-radius: 10px !important;
-}
-
-.cv-kpi-icon-box svg {
-  width: 17px !important;
-  height: 17px !important;
-}
-
-
-
-/* Compact Action Buttons in Table */
-.cv-action-btn {
-  width: 28px !important;
-  height: 28px !important;
-  border-radius: 6px !important;
-}
-
-.cv-action-btn svg {
-  width: 13px !important;
-  height: 13px !important;
 }
 
 /* ==========================================================================
@@ -1021,8 +981,13 @@
 }
 
 .compact-ts-table thead tr th {
-  padding: 10px 10px !important;
+  padding: 4px 10px !important;
+  height: 33px !important;
   white-space: nowrap !important;
+  font-size: 14px !important;
+}
+
+.compact-ts-table thead tr th .cv-th-content {
   font-size: 14px !important;
 }
 

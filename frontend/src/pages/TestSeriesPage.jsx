@@ -61,6 +61,7 @@ import {
   toolbarFilterSelectStyles,
   modalFormSelectStyles,
   standard38SelectStyles,
+  paginationSelectStyles,
 } from "../components/common/ReactSelectStyles";
 import "./CoursesView.css";
 import "./TestSeriesPage.css";
@@ -1594,11 +1595,7 @@ export const TestSeriesPage = () => {
                             {/* 1. Test Series */}
                             <td className="cv-td-course-info">
                               <div className="ts-course-details-compact">
-                                <span
-                                  className="ts-test-title"
-                                  onClick={() => openEditModal(item)}
-                                  title="Click to edit test"
-                                >
+                                <span className="ts-test-title">
                                   {item.test_name || item.title}
                                   <sup
                                     className={`cv-status-sup ${isPublished ? "cv-sup-active" : "cv-sup-inactive"}`}
@@ -1608,18 +1605,18 @@ export const TestSeriesPage = () => {
                                 </span>
                                 <div className="ts-meta-row-compact">
                                   {item.start_date && (
-                                    <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                    <span style={{ fontSize: "12.5px", color: "#64748b" }}>
                                       {item.start_date}{item.end_date ? ` ~ ${item.end_date}` : ""}
                                     </span>
                                   )}
                                   <span className="cv-meta-separator">•</span>
-                                  <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                  <span style={{ fontSize: "12.5px", color: "#64748b" }}>
                                     {item.time_min || item.duration_minutes || 0}m • Total: {item.total_marks || 0} Marks
                                   </span>
                                   {Array.isArray(item.sections) && item.sections.length > 0 && (
                                     <>
                                       <span className="cv-meta-separator">•</span>
-                                      <span style={{ fontSize: "12px", color: "#2563eb", fontWeight: "500" }}>
+                                      <span style={{ fontSize: "12.5px", color: "#2563eb", fontWeight: "500" }}>
                                         {item.sections.length} Section{item.sections.length > 1 ? "s" : ""}
                                         <span style={{ color: "#64748b", marginLeft: "4px" }}>
                                           ({item.sections.map((s) => s.section_name).filter(Boolean).join(", ")})
@@ -1655,8 +1652,8 @@ export const TestSeriesPage = () => {
                             <td style={{ textAlign: "center" }}>
                               <span
                                 style={{
-                                  fontWeight: "700",
-                                  fontSize: "12.5px",
+                                  fontWeight: "600",
+                                  fontSize: "13px",
                                   color: "#1e293b",
                                   background: "#f1f5f9",
                                   border: "1px solid #cbd5e1",
@@ -1674,7 +1671,7 @@ export const TestSeriesPage = () => {
                             <td style={{ textAlign: "center" }}>
                               <span
                                 style={{
-                                  fontSize: "12.5px",
+                                  fontSize: "13px",
                                   fontWeight: "600",
                                   color: isCreative ? "#7e22ce" : "#475569",
                                   whiteSpace: "nowrap",
@@ -1716,7 +1713,7 @@ export const TestSeriesPage = () => {
                                 style={{
                                   padding: "4px 12px",
                                   height: "30px",
-                                  fontSize: "12.5px",
+                                  fontSize: "13px",
                                   fontWeight: 600,
                                   color: "#4338ca",
                                   background: "#eef2ff",
@@ -1787,8 +1784,10 @@ export const TestSeriesPage = () => {
                       <b>{filteredTests.length}</b> records
                     </span>
                     <div className="cv-page-size-selector">
-                      <span>Per page:</span>
+                      <span style={{ whiteSpace: "nowrap" }}>Per page:</span>
                       <Select
+                        styles={paginationSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
                         options={[
                           { value: 10, label: "10" },
                           { value: 15, label: "15" },
@@ -1802,15 +1801,6 @@ export const TestSeriesPage = () => {
                         }}
                         isSearchable={false}
                         menuPlacement="top"
-                        styles={{
-                          ...standard38SelectStyles,
-                          control: (base, state) => ({
-                            ...standard38SelectStyles.control(base, state),
-                            minHeight: "30px",
-                            height: "30px",
-                            minWidth: "72px",
-                          }),
-                        }}
                       />
                     </div>
                   </div>
