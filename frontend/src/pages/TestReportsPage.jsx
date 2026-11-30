@@ -21,9 +21,11 @@ import {
   Trophy,
   Clock,
   ArrowUpDown,
+  Trash2,
 } from "lucide-react";
 import { lmsAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
+import { showConfirm } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
 import "./TestSeriesPage.css";
 
@@ -60,6 +62,8 @@ export const TestReportsPage = () => {
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortBy, setSortBy] = useState("rank-asc");
   const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const pageSize = 10;
 
   // Breakdown Scorecard Modal
@@ -106,7 +110,81 @@ export const TestReportsPage = () => {
 
   useEffect(() => {
     setPage(1);
+    setSelectedIds([]);
   }, [activeTestId, debouncedSearch, statusFilter, sortBy]);
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    const visibleIds = paginatedReports.map((r) => r.id);
+    if (visibleIds.length === 0) return;
+    const allSelected = visibleIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    const confirmed = await showConfirm(
+      `Are you sure you want to delete ${selectedIds.length} selected attempt report(s)? Ranks will be recalculated automatically.`,
+      {
+        title: "Confirm Delete",
+        confirmButtonText: "Yes, Delete",
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+
+    setBulkDeleting(true);
+    try {
+      try {
+        await lmsAPI.bulkDeleteTestReports(selectedIds);
+      } catch (bulkErr) {
+        if (bulkErr?.response?.status === 404) {
+          await Promise.all(selectedIds.map((id) => lmsAPI.deleteTestReport(id)));
+        } else {
+          throw bulkErr;
+        }
+      }
+      showToast("success", `Deleted ${selectedIds.length} attempt report(s) and updated ranks.`);
+      setSelectedIds([]);
+      fetchReports();
+    } catch (err) {
+      console.error("Bulk delete test reports error:", err);
+      showToast("error", err?.response?.data?.message || "Failed to delete selected reports.");
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const handleDeleteSingle = async (rep) => {
+    const confirmed = await showConfirm(
+      `Delete attempt report for "${rep.student_name || "Student"}"? Ranks will be recalculated automatically.`,
+      {
+        title: "Confirm Delete",
+        confirmButtonText: "Yes, Delete",
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      await lmsAPI.deleteTestReport(rep.id);
+      showToast("success", `Deleted attempt report for ${rep.student_name || "student"}.`);
+      setSelectedIds((prev) => prev.filter((id) => id !== rep.id));
+      fetchReports();
+    } catch (err) {
+      console.error("Delete test report error:", err);
+      showToast("error", err?.response?.data?.message || "Failed to delete attempt report.");
+    }
+  };
 
   const topPerformers = useMemo(() => {
     return [...reports]
@@ -496,13 +574,49 @@ export const TestReportsPage = () => {
             </div>
           </div>
 
+          {/* Bulk Action Bar */}
+          {selectedIds.length > 0 && (
+            <div className="cv-bulk-banner" style={{ margin: "12px 18px 0" }}>
+              <div className="cv-bulk-info">
+                <span className="cv-bulk-pill">{selectedIds.length}</span>
+                <span>Attempt(s) selected</span>
+              </div>
+              <div className="cv-bulk-buttons">
+                <button
+                  type="button"
+                  className="cv-btn-bulk cv-btn-bulk-delete"
+                  onClick={handleBulkDelete}
+                  disabled={bulkDeleting}
+                >
+                  <Trash2 size={14} /> {bulkDeleting ? "Deleting..." : "Delete Selected"}
+                </button>
+                <button
+                  type="button"
+                  className="cv-btn-bulk-clear"
+                  onClick={() => setSelectedIds([])}
+                >
+                  Deselect All
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="cv-table-responsive">
             <table className="cv-modern-table">
               <thead>
                 <tr>
                   <th style={{ width: "50px", textAlign: "center" }}>SN</th>
                   <th style={{ width: "38px" }}>
-                    <input type="checkbox" className="cv-checkbox" />
+                    <input
+                      type="checkbox"
+                      className="cv-checkbox"
+                      checked={
+                        paginatedReports.length > 0 &&
+                        paginatedReports.every((r) => selectedIds.includes(r.id))
+                      }
+                      onChange={toggleSelectAll}
+                      title="Select all visible attempts"
+                    />
                   </th>
                   <th style={{ width: "80px", textAlign: "center" }}>RANK</th>
                   <th style={{ width: "30%" }}>STUDENT DETAILS</th>
@@ -555,7 +669,12 @@ export const TestReportsPage = () => {
                           {rowSn}
                         </td>
                         <td>
-                          <input type="checkbox" className="cv-checkbox" />
+                          <input
+                            type="checkbox"
+                            className="cv-checkbox"
+                            checked={selectedIds.includes(rep.id)}
+                            onChange={() => toggleSelect(rep.id)}
+                          />
                         </td>
                         <td style={{ textAlign: "center" }}>
                           {rep.rank && Number(rep.score) > 0 ? (
@@ -696,17 +815,27 @@ export const TestReportsPage = () => {
                             </div>
                           )}
                         </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button
-                            type="button"
-                            className="cv-btn-secondary"
-                            style={{ padding: "4px 8px", fontSize: "11.5px", height: "28px" }}
-                            onClick={() => openBreakdownModal(rep)}
-                            title="View performance breakdown"
-                          >
-                            <Eye size={12} />
-                            <span>Breakdown</span>
-                          </button>
+                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                            <button
+                              type="button"
+                              className="cv-btn-secondary"
+                              style={{ padding: "4px 8px", fontSize: "11.5px", height: "28px" }}
+                              onClick={() => openBreakdownModal(rep)}
+                              title="View performance breakdown"
+                            >
+                              <Eye size={12} />
+                              <span>Breakdown</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="cv-action-btn cv-action-delete"
+                              onClick={() => handleDeleteSingle(rep)}
+                              title="Delete attempt report"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

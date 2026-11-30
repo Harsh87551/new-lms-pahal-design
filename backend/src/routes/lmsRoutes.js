@@ -68,6 +68,7 @@ import {
   getTestReports,
   createTestReport,
   deleteTestReport,
+  bulkDeleteTestReports,
   getExamDetailsForStudent,
   getStudentDashboardData,
   getOnlineClasses,
@@ -175,6 +176,7 @@ router.get("/test-series/tests/:id/reports", getTestReports);
 router.post("/test-series/tests/:id/reports", createTestReport);
 router.get("/test-series/reports", getTestReports);
 router.delete("/test-series/reports/:id", deleteTestReport);
+router.post("/test-series/reports/bulk-delete", bulkDeleteTestReports);
 
 // Also support prefixed /lms/test-series
 router.get("/lms/test-series", getTestSeriesStructure);
@@ -201,6 +203,7 @@ router.get("/lms/test-series/tests/:id/reports", getTestReports);
 router.post("/lms/test-series/tests/:id/reports", createTestReport);
 router.get("/lms/test-series/reports", getTestReports);
 router.delete("/lms/test-series/reports/:id", deleteTestReport);
+router.post("/lms/test-series/reports/bulk-delete", bulkDeleteTestReports);
 
 // Student Exam & Dashboard APIs for Test-frontend-web
 router.get("/lms/exams/:id", getExamDetailsForStudent);

@@ -1751,6 +1751,37 @@ export const deleteTestReport = async (req, res) => {
   }
 };
 
+// POST /api/test-series/reports/bulk-delete (Bulk Delete Attempts)
+export const bulkDeleteTestReports = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Boolean) : [];
+    if (ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No attempt IDs provided." });
+    }
+
+    const [existingRows] = await pool.query(
+      "SELECT DISTINCT test_id FROM lms_test_attempts WHERE id IN (?)",
+      [ids]
+    );
+    await pool.query("DELETE FROM lms_test_attempts WHERE id IN (?)", [ids]);
+
+    for (const row of existingRows) {
+      if (row.test_id) {
+        await recalculateTestRanks(row.test_id);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: `${ids.length} attempt report record(s) deleted.`,
+    });
+  } catch (error) {
+    console.error("Error in bulkDeleteTestReports:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 // GET /api/lms/exams/:id (Full exam paper & questions for student test taking)
 export const getExamDetailsForStudent = async (req, res) => {
   try {

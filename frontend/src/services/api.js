@@ -763,6 +763,7 @@ export const lmsAPI = {
   getTestReports: (testId, params) => api.get(`/test-series/tests/${testId}/reports`, { params }),
   createTestReport: (testId, data) => api.post(`/test-series/tests/${testId}/reports`, data),
   deleteTestReport: (id) => api.delete(`/test-series/reports/${id}`),
+  bulkDeleteTestReports: (ids) => api.post("/test-series/reports/bulk-delete", { ids }),
   // Scholarship Entrance Exams, Slabs & Applicant Scorecards
   getScholarshipApplicants: (params) => api.get("/scholarship/applicants", { params }),
   createScholarshipApplicant: (data) => api.post("/scholarship/applicants", data),
