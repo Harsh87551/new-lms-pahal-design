@@ -39,6 +39,7 @@ import {
   getCollegeLeads,
   allotCollegeLead,
   bulkAssignColleges,
+  importCollegeLeads,
   getDownloadQuestionLeads,
   createLead,
   updateLead,
@@ -250,6 +251,7 @@ router.post("/leads-manager/import", importLeads);
 router.get("/college-leads", getCollegeLeads);
 router.put("/college-leads/:id/allot", allotCollegeLead);
 router.post("/college-leads/bulk-assign", bulkAssignColleges);
+router.post("/college-leads/import", importCollegeLeads);
 
 // Download Question Leads Routes
 router.get("/download-question-leads", getDownloadQuestionLeads);

@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Upload, MoreVertical, RefreshCw, ExternalLink, X, Save, } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import CustomDatePicker, { getTodayFormatted } from "../components/common/CustomDatePicker";
+import LeadImportDrawer from "../components/common/LeadImportDrawer";
 import { crmAPI } from "../services/api";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import Select, { components, } from "react-select";
@@ -446,11 +447,6 @@ const WorkWithUsPage = () => {
     const [formFeeBudget, setFormFeeBudget] = useState("");
     const [formLocation, setFormLocation] = useState("");
     const [formRemarks, setFormRemarks] = useState("");
-    // Import Leads state
-    const [importFile, setImportFile] = useState(null);
-    const [importPreview, setImportPreview] = useState([]);
-    const [importing, setImporting] = useState(false);
-    const fileInputRef = useRef(null);
     // Load dynamic dropdown options from MySQL settings and user access
     useEffect(() => {
         const loadMetadata = async () => {
@@ -1353,138 +1349,16 @@ const WorkWithUsPage = () => {
             </div>
           </div>)}
 
-        {/* ================= MODAL 4: IMPORT LEADS CSV ================= */}
-        {showImportModal && (<div className="import-modal-overlay" onClick={() => setShowImportModal(false)}>
-            <div className="import-modal-box" onClick={(e) => e.stopPropagation()}>
-              <div className="import-modal-header">
-                <h3>
-                  <Upload size={18} color="#3c8dbc"/> Import Leads to MySQL
-                </h3>
-                <button type="button" className="lead-drawer-close" onClick={() => setShowImportModal(false)}>
-                  <X size={18}/>
-                </button>
-              </div>
-
-              <div style={{ padding: "20px" }}>
-                <p style={{ fontSize: "13px", color: "#555", marginBottom: "15px" }}>
-                  Upload a CSV file containing applicant records. Supported columns: <code>Name, Mobile, Email, City, State, Remarks/Resume URL</code>.
-                </p>
-
-                <div className="import-dropzone" onClick={() => fileInputRef.current?.click()}>
-                  <Upload size={32} color="#3c8dbc" style={{ marginBottom: "8px" }}/>
-                  <div style={{ fontSize: "14px", fontWeight: 600, color: "#333" }}>
-                    {importFile ? importFile.name : "Click to select CSV File"}
-                  </div>
-                  <div style={{ fontSize: "12px", color: "#888", marginTop: "4px" }}>
-                    {importFile
-                ? `${(importFile.size / 1024).toFixed(1)} KB - Ready to Import`
-                : "Supports standard comma-separated (.csv) format"}
-                  </div>
-                  <input type="file" ref={fileInputRef} accept=".csv,text/csv" style={{ display: "none" }} onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file)
-                    return;
-                setImportFile(file);
-                const reader = new FileReader();
-                reader.onload = (evt) => {
-                    const text = evt.target?.result;
-                    if (!text)
-                        return;
-                    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-                    if (lines.length < 2)
-                        return;
-                    const headers = lines[0].split(",").map((h) => h.trim().toLowerCase().replace(/['"]/g, ""));
-                    const parsed = [];
-                    for (let i = 1; i < lines.length; i++) {
-                        const line = lines[i];
-                        if (!line.trim())
-                            continue;
-                        const values = line.split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
-                        const rowObj = {};
-                        headers.forEach((h, idx) => {
-                            const val = values[idx] || "";
-                            if (h.includes("name"))
-                                rowObj.name = val;
-                            else if (h.includes("mobile") || h.includes("phone") || h.includes("contact"))
-                                rowObj.contact = val;
-                            else if (h.includes("email"))
-                                rowObj.email = val;
-                            else if (h.includes("city"))
-                                rowObj.city = val;
-                            else if (h.includes("state"))
-                                rowObj.state = val;
-                            else if (h.includes("remark") || h.includes("resume"))
-                                rowObj.remarks = val;
-                        });
-                        if (rowObj.name || rowObj.contact)
-                            parsed.push(rowObj);
-                    }
-                    setImportPreview(parsed);
-                };
-                reader.readAsText(file);
-            }}/>
-                </div>
-
-                {importPreview.length > 0 && (<div style={{ fontSize: "12px", color: "#00a65a", fontWeight: 600, marginTop: "8px" }}>
-                    ✓ {importPreview.length} valid applicant records detected
-                  </div>)}
-              </div>
-
-              <div style={{
-                padding: "12px 20px",
-                background: "#f8f9fb",
-                borderTop: "1px solid #e2e5e8",
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: "10px",
-            }}>
-                <button type="button" onClick={() => setShowImportModal(false)} style={{
-                padding: "6px 14px",
-                fontSize: "12px",
-                border: "1px solid #ddd",
-                background: "#fff",
-                borderRadius: "3px",
-                cursor: "pointer",
-            }}>
-                  Cancel
-                </button>
-                <button type="button" disabled={importPreview.length === 0 || importing} onClick={async () => {
-                if (importPreview.length === 0)
-                    return;
-                setImporting(true);
-                try {
-                    await crmAPI.importLeads(importPreview.map((r) => ({
-                        ...r,
-                        utm_campaign: "work-with-us",
-                        utm_source: "Website",
-                    })));
-                    alert(`Successfully imported ${importPreview.length} applicant records!`);
-                    setShowImportModal(false);
-                    setImportFile(null);
-                    setImportPreview([]);
-                    fetchLeads();
-                }
-                catch (err) {
-                    alert(err.response?.data?.message || "Failed to import leads.");
-                }
-                finally {
-                    setImporting(false);
-                }
-            }} style={{
-                padding: "6px 18px",
-                fontSize: "12px",
-                fontWeight: 600,
-                border: "none",
-                background: importPreview.length === 0 ? "#ccc" : "#00a65a",
-                color: "#fff",
-                borderRadius: "3px",
-                cursor: importPreview.length === 0 || importing ? "not-allowed" : "pointer",
-            }}>
-                  {importing ? "Importing..." : `Import ${importPreview.length} Leads`}
-                </button>
-              </div>
-            </div>
-          </div>)}
+        {/* ================= MODAL 4: IMPORT LEADS ================= */}
+        <LeadImportDrawer
+          isOpen={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          onSuccess={fetchLeads}
+          availableColleges={availableColleges}
+          selectedIds={selectedIds}
+          defaultUtmCampaign="work-with-us"
+          defaultSource="Website"
+        />
 
         {/* College Details Allotment Modal */}
         {editingCollegeLead && (

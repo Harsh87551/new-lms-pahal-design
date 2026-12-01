@@ -6,6 +6,7 @@ import CustomDatePicker from "../components/common/CustomDatePicker";
 import { useAuth } from "../context/AuthContext";
 import { crmAPI } from "../services/api";
 import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweetalert";
+import LeadImportDrawer from "../components/common/LeadImportDrawer";
 import "./LeadManagerPage.css";
 import "./CollegeLeadsPage.css";
 const CollegeLeadsPage = () => {
@@ -63,6 +64,7 @@ const CollegeLeadsPage = () => {
     const [editingCollegeLead, setEditingCollegeLead] = useState(null);
     const [modalSelectedColleges, setModalSelectedColleges] = useState([]);
     const [updatingCollege, setUpdatingCollege] = useState(false);
+    const [showImportDrawer, setShowImportDrawer] = useState(false);
     // Fetch dynamic leads from API / Database
     const fetchLeads = async (overrideParams = null) => {
         setLoading(true);
@@ -309,7 +311,7 @@ const CollegeLeadsPage = () => {
         document.body.removeChild(link);
     };
     const handleImportData = () => {
-        alert("Import feature triggered. Select CSV file to upload leads.");
+        setShowImportDrawer(true);
     };
     return (<AdminLayout pageName="College Lead" onImportData={handleImportData} onExportData={handleExportData}>
       <div className="college-lead-container">
@@ -584,6 +586,16 @@ const CollegeLeadsPage = () => {
               </form>
             </div>
           </div>)}
+
+        <LeadImportDrawer
+          isOpen={showImportDrawer}
+          onClose={() => setShowImportDrawer(false)}
+          onSuccess={fetchLeads}
+          availableColleges={availableColleges}
+          selectedIds={selectedIds}
+          onImportApi={crmAPI.importCollegeLeads}
+          onSetCollegeApi={crmAPI.bulkAssignColleges}
+        />
       </div>
     </AdminLayout>);
 };

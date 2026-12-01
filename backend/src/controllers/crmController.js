@@ -5262,7 +5262,7 @@ export const allotManagerLead = async (req, res) => {
 
 export const bulkLeadsAction = async (req, res) => {
   try {
-    const { ids, action, owner } = req.body;
+    const { ids, action, owner, college, collegelist } = req.body;
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ success: false, message: "No leads selected" });
     }
@@ -5281,6 +5281,14 @@ export const bulkLeadsAction = async (req, res) => {
       }
       await pool.query("UPDATE tech_lead2 SET owner = ? WHERE ID IN (?)", [owner, ids]);
       return res.json({ success: true, message: `${ids.length} lead(s) successfully assigned to ${owner}` });
+    } else if (action === "SetCollege") {
+      await ensureTechLead2CollegeColumn();
+      const targetCollege = String(collegelist ?? college ?? owner ?? "").trim();
+      if (!targetCollege) {
+        return res.status(400).json({ success: false, message: "Please select a college to assign" });
+      }
+      await pool.query("UPDATE tech_lead2 SET collegelist = ? WHERE ID IN (?)", [targetCollege, ids]);
+      return res.json({ success: true, message: `College assigned to ${ids.length} lead(s) successfully` });
     }
     return res.status(400).json({ success: false, message: "Invalid action" });
   } catch (err) {
@@ -5292,64 +5300,159 @@ export const bulkLeadsAction = async (req, res) => {
 // POST /api/leads-manager/import
 export const importLeads = async (req, res) => {
   try {
-    const { leads } = req.body;
+    await ensureTechLead2CollegeColumn();
+    const { leads, collegelist: batchCollege = "" } = req.body;
     if (!Array.isArray(leads) || leads.length === 0) {
       return res.status(400).json({ success: false, message: "No lead records provided for import" });
     }
 
-    let insertedCount = 0;
     const now = new Date();
-    const rd = now.toISOString().slice(0, 10);
-    const createdon = now.toISOString().slice(0, 19).replace("T", " ");
+    const defaultRd = now.toISOString().slice(0, 10);
+    const defaultCreatedon = now.toISOString().slice(0, 19).replace("T", " ");
+    const defaultCollege = String(batchCollege || "").trim();
 
+    const rows = [];
     for (const lead of leads) {
-      if (!lead.name && !lead.contact && !lead.email) continue;
-      const sessionid = crypto.randomBytes(10).toString("hex");
+      const name = String(lead.name || "").trim().slice(0, 50);
+      const contact = String(lead.contact || "").trim().slice(0, 20);
+      const email = String(lead.email || "").trim().slice(0, 75);
+      if (!name && !contact && !email) continue;
 
+      const sessionid = crypto.randomBytes(10).toString("hex");
+      const leadCollege = String(lead.collegelist ?? defaultCollege).trim() || null;
+
+      rows.push([
+        name || "Imported Lead",
+        contact,
+        String(lead.acontact || "").trim().slice(0, 25),
+        email,
+        String(lead.city || "").trim().slice(0, 40),
+        String(lead.state || "").trim().slice(0, 40),
+        String(lead.utm_source || lead.source || "Imported").trim().slice(0, 155),
+        String(lead.utm_campaign || lead.campaign || "").trim().slice(0, 155),
+        String(lead.course || "").trim().slice(0, 155),
+        String(lead.centre || lead.center || "").trim().slice(0, 75),
+        String(lead.leadstatus || lead.status || "Untouched").trim().slice(0, 25),
+        String(lead.leadsubstage || "").trim().slice(0, 75),
+        String(lead.owner || "").trim().slice(0, 255),
+        String(lead.grade || "").trim().slice(0, 155),
+        String(lead.location_preference || "").trim().slice(0, 455),
+        String(lead.course_preparation || "").trim().slice(0, 855),
+        String(lead.preparing_for || "").trim().slice(0, 855),
+        String(lead.fee_budget || "").trim().slice(0, 155),
+        String(lead.location || "").trim().slice(0, 255),
+        String(lead.remarks || "Imported via CRM bulk import").trim().slice(0, 155),
+        lead.verified !== undefined ? Number(lead.verified) : 1,
+        leadCollege,
+        1,
+        0,
+        String(lead.rd || defaultRd).trim().slice(0, 20),
+        String(lead.createdon || defaultCreatedon).trim().slice(0, 25),
+        sessionid,
+        1,
+      ]);
+    }
+
+    if (rows.length === 0) {
+      return res.status(400).json({ success: false, message: "No valid lead rows found in the uploaded file." });
+    }
+
+    const CHUNK_SIZE = 200;
+    for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+      const chunk = rows.slice(i, i + CHUNK_SIZE);
       await pool.query(
         `INSERT INTO tech_lead2 (
           name, contact, acontact, email, city, state, utm_source, utm_campaign,
           course, centre, leadstatus, leadsubstage, owner, grade, location_preference,
           course_preparation, preparing_for, fee_budget, location, remarks, verified,
-          status, hide, rd, createdon, sessionid, adminid
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, 1)`,
-        [
-          lead.name || "Imported Lead",
-          lead.contact || "",
-          lead.acontact || "",
-          lead.email || "",
-          lead.city || "",
-          lead.state || "",
-          lead.utm_source || lead.source || "Imported",
-          lead.utm_campaign || lead.campaign || "",
-          lead.course || "",
-          lead.centre || lead.center || "",
-          lead.leadstatus || lead.status || "Untouched",
-          lead.leadsubstage || "",
-          lead.owner || "",
-          lead.grade || "",
-          lead.location_preference || "",
-          lead.course_preparation || "",
-          lead.preparing_for || "",
-          lead.fee_budget || "",
-          lead.location || "",
-          lead.remarks || "Imported via CRM bulk import",
-          lead.verified !== undefined ? Number(lead.verified) : 1,
-          lead.rd || rd,
-          lead.createdon || createdon,
-          sessionid,
-        ]
+          collegelist, status, hide, rd, createdon, sessionid, adminid
+        ) VALUES ?`,
+        [chunk]
       );
-      insertedCount++;
     }
 
     return res.json({
       success: true,
-      message: `Successfully imported ${insertedCount} leads into database!`,
-      count: insertedCount,
+      message: `Successfully imported ${rows.length} lead(s) into database!`,
+      count: rows.length,
     });
   } catch (err) {
     console.error("importLeads error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/college-leads/import
+export const importCollegeLeads = async (req, res) => {
+  try {
+    const { leads, collegelist: batchCollege = "" } = req.body;
+    if (!Array.isArray(leads) || leads.length === 0) {
+      return res.status(400).json({ success: false, message: "No lead records provided for import" });
+    }
+
+    const now = new Date();
+    const defaultRd = now.toISOString().slice(0, 10);
+    const defaultCreatedon = now.toISOString().slice(0, 19).replace("T", " ");
+    const defaultCollege = String(batchCollege || "").trim();
+
+    const rows = [];
+    for (const lead of leads) {
+      const name = String(lead.name || "").trim().slice(0, 50);
+      const contact = String(lead.contact || "").trim().slice(0, 75);
+      const email = String(lead.email || "").trim().slice(0, 75);
+      if (!name && !contact && !email) continue;
+
+      const sessionid = crypto.randomBytes(10).toString("hex");
+      const leadCollege = String(lead.collegelist ?? defaultCollege).trim().slice(0, 255) || null;
+
+      rows.push([
+        name || "Imported Lead",
+        email,
+        contact || null,
+        String(lead.acontact || "").trim().slice(0, 25),
+        String(lead.city || "").trim().slice(0, 40),
+        String(lead.state || "").trim().slice(0, 40),
+        String(lead.utm_source || lead.source || "Imported").trim().slice(0, 155),
+        String(lead.utm_campaign || lead.campaign || "").trim().slice(0, 155),
+        String(lead.course || "").trim().slice(0, 155),
+        String(lead.centre || lead.center || "").trim().slice(0, 75),
+        String(lead.leadstatus || lead.status || "Untouched").trim().slice(0, 25),
+        String(lead.remarks || "Imported via College Lead bulk import").trim().slice(0, 155),
+        leadCollege,
+        0,
+        0,
+        String(lead.rd || defaultRd).trim().slice(0, 20),
+        String(lead.createdon || defaultCreatedon).trim().slice(0, 25),
+        sessionid,
+        1,
+      ]);
+    }
+
+    if (rows.length === 0) {
+      return res.status(400).json({ success: false, message: "No valid lead rows found in the uploaded file." });
+    }
+
+    let insertedTotal = 0;
+    const CHUNK_SIZE = 200;
+    for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+      const chunk = rows.slice(i, i + CHUNK_SIZE);
+      const [result] = await pool.query(
+        `INSERT IGNORE INTO tech_lead1 (
+          name, email, contact, acontact, city, state, utm_source, utm_campaign,
+          course, centre, leadstatus, remarks, collegelist, status, hide, rd, createdon, sessionid, adminid
+        ) VALUES ?`,
+        [chunk]
+      );
+      insertedTotal += Number(result?.affectedRows || 0);
+    }
+
+    return res.json({
+      success: true,
+      message: `Successfully imported ${insertedTotal} college lead(s)${insertedTotal < rows.length ? ` (${rows.length - insertedTotal} duplicate contacts skipped)` : ""}!`,
+      count: insertedTotal,
+    });
+  } catch (err) {
+    console.error("importCollegeLeads error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };

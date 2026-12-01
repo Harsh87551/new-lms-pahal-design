@@ -4,6 +4,7 @@ import { Plus, Upload, MoreVertical, RefreshCw, X, Save, ExternalLink, } from "l
 import AdminLayout from "../components/layout/AdminLayout";
 import CustomDatePicker, { getTodayFormatted } from "../components/common/CustomDatePicker";
 import CollegeAllotmentModal from "../components/common/CollegeAllotmentModal";
+import LeadImportDrawer from "../components/common/LeadImportDrawer";
 import { crmAPI } from "../services/api";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import Select, { components, } from "react-select";
@@ -1226,36 +1227,16 @@ const ContactUsPage = () => {
           </div>
         </div>)}
 
-      {/* Modal: Import CSV */}
-      {showImportModal && (<div className="lead-drawer-overlay" onClick={() => setShowImportModal(false)}>
-          <div className="lead-drawer-container" onClick={(e) => e.stopPropagation()}>
-            <div className="lead-drawer-header">
-              <h3>Import Leads CSV</h3>
-              <button className="lead-drawer-close" onClick={() => setShowImportModal(false)}>
-                <X size={18}/>
-              </button>
-            </div>
-            <div className="lead-drawer-body">
-              <div style={{ padding: "15px" }}>
-                <p style={{ fontSize: "13px", color: "#555", marginBottom: "15px" }}>
-                  Select a CSV file to bulk import leads into Contact Us table. Ensure the file contains headers:
-                  Name, Email, Contact, City, Course, Centre, Owner.
-                </p>
-                <input type="file" accept=".csv" className="lead-form-control" style={{ display: "block", marginBottom: "15px" }}/>
-              </div>
-              
-              <div className="lead-drawer-footer">
-                <button className="btn-save-drawer" onClick={() => {
-                alert("CSV Import simulated successfully!");
-                setShowImportModal(false);
-                fetchLeads();
-            }}>
-                  <Upload size={14} style={{ marginRight: "4px" }}/> Upload & Import
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>)}
+      {/* Slide Drawer: Import Leads */}
+      <LeadImportDrawer
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onSuccess={fetchLeads}
+        availableColleges={availableColleges}
+        selectedIds={selectedIds}
+        defaultUtmCampaign="contact-us"
+        defaultSource="Website"
+      />
 
       <CollegeAllotmentModal
         lead={editingCollegeLead}

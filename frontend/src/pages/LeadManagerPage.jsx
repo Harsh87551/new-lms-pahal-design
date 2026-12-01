@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { PlusSquare, Upload, MoreVertical, Save, Clock, CheckCircle, X, } from "lucide-react";
+import LeadImportDrawer from "../components/common/LeadImportDrawer";
 import AdminLayout from "../components/layout/AdminLayout";
 import CustomDatePicker, { getTodayFormatted } from "../components/common/CustomDatePicker";
 import { useAuth } from "../context/AuthContext";
@@ -478,7 +479,6 @@ const LeadManagerPage = () => {
     const [stageFollowup2, setStageFollowup2] = useState("");
     // Import Leads state
     const [showImportDrawer, setShowImportDrawer] = useState(false);
-    const [importFile, setImportFile] = useState(null);
     // Popup Modal for Alloted College or Lead History
     const [popupInfo, setPopupInfo] = useState(null);
     // College Allotment Modal state
@@ -1381,36 +1381,13 @@ const LeadManagerPage = () => {
           </div>)}
 
         {/* Slide Drawer for Import Leads */}
-        {showImportDrawer && (<div className="lead-drawer-overlay" onClick={() => setShowImportDrawer(false)}>
-            <div className="lead-drawer-container" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
-              <div className="lead-drawer-header">
-                <h3>Import Lead Details</h3>
-                <button type="button" className="lead-drawer-close" onClick={() => setShowImportDrawer(false)}>
-                  &times;
-                </button>
-              </div>
-              <div className="lead-drawer-body">
-                <p style={{ fontSize: "12px", color: "#555" }}>
-                  Upload a CSV file containing lead records (Name, Mobile, Email, State, City, Source).
-                </p>
-                <input type="file" accept=".csv" onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file)
-                    setImportFile(file);
-            }} style={{ margin: "15px 0" }}/>
-                <button type="button" className="btn-drawer-primary" onClick={() => {
-                if (!importFile) {
-                    alert("Please select a CSV file to import.");
-                    return;
-                }
-                alert(`Importing leads from ${importFile.name}...`);
-                setShowImportDrawer(false);
-            }}>
-                  <Upload size={14} style={{ display: "inline-block", marginRight: "4px" }}/> Execute Import
-                </button>
-              </div>
-            </div>
-          </div>)}
+        <LeadImportDrawer
+          isOpen={showImportDrawer}
+          onClose={() => setShowImportDrawer(false)}
+          onSuccess={fetchLeads}
+          availableColleges={availableColleges}
+          selectedIds={selectedIds}
+        />
 
         {/* College Details Allotment Modal */}
         {editingCollegeLead && (

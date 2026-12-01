@@ -571,12 +571,13 @@ export const crmAPI = {
   getLeadHistory: (id) => api.get(`/leads-manager/${id}/history`),
   addLeadTimeline: (id, data) => api.post(`/leads-manager/${id}/timeline`, data),
   deleteLead: (id) => api.delete(`/leads-manager/${id}`),
-  bulkLeads: (ids, action, owner) => api.post("/leads-manager/bulk", { ids, action, owner }),
-  importLeads: (leads) => api.post("/leads-manager/import", { leads }),
+  bulkLeads: (ids, action, owner, extra = {}) => api.post("/leads-manager/bulk", { ids, action, owner, ...extra }),
+  importLeads: (leads, collegelist = "") => api.post("/leads-manager/import", { leads, collegelist }),
   // College Leads
   getCollegeLeads: (params) => api.get("/college-leads", { params }),
   allotCollegeLead: (id, college) => api.put(`/college-leads/${id}/allot`, { college }),
   bulkAssignColleges: (ids, colleges) => api.post("/college-leads/bulk-assign", { ids, colleges }),
+  importCollegeLeads: (leads, collegelist = "") => api.post("/college-leads/import", { leads, collegelist }),
   // Download Question Leads
   getDownloadQuestionLeads: (params) => api.get("/download-question-leads", { params }),
   // User Access
