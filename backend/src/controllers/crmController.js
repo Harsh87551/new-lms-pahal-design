@@ -386,7 +386,7 @@ export const createStudent = async (req, res) => {
         counselor_id, category, remarks, total_fee, paid_amount, net_fee,
         discount, discount_reason, payment_mode, transaction_id, admission_date,
         register_date, date, status, sessionid, createdon, adminid, is_hidden
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '', 'Cash', '', ?, ?, ?, ?, ?, ?, 1, 0)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '', 'Cash', '', ?, ?, ?, ?, ?, ?, 1, 0)`,
       [
         generatedId,
         resolvedAttendanceId,
