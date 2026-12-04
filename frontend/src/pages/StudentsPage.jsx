@@ -621,6 +621,7 @@ const StudentsPage = () => {
         if (!group.primary.student_id && rec.student_id) group.primary.student_id = rec.student_id;
         if (!group.primary.contact && rec.contact) group.primary.contact = rec.contact;
         if (!group.primary.email && rec.email) group.primary.email = rec.email;
+        if (!group.primary.branchid && rec.branchid) group.primary.branchid = rec.branchid;
         if (!group.primary.branchname && rec.branchname) group.primary.branchname = rec.branchname;
       }
     });
@@ -1107,9 +1108,8 @@ const StudentsPage = () => {
     try {
       const finalRemarks = paymentRemarksInput.trim()
         ? paymentRemarksInput.trim()
-        : `Fee payment for ${selectedFeeCourseRecord.course || "Course"}${
-            isRealBatchName(selectedFeeCourseRecord.batchname) ? ` (${selectedFeeCourseRecord.batchname})` : ""
-          }`;
+        : `Fee payment for ${selectedFeeCourseRecord.course || "Course"}${isRealBatchName(selectedFeeCourseRecord.batchname) ? ` (${selectedFeeCourseRecord.batchname})` : ""
+        }`;
 
       const payload = {
         admission_id: targetAdmissionId,
@@ -1128,8 +1128,7 @@ const StudentsPage = () => {
       await crmAPI.recordFeeReceipt(payload);
 
       showSuccess(
-        `Payment of ₹${payAmount.toLocaleString()} recorded successfully for ${
-          selectedFeeCourseRecord.course || "course"
+        `Payment of ₹${payAmount.toLocaleString()} recorded successfully for ${selectedFeeCourseRecord.course || "course"
         }.`
       );
       setPaymentAmount("");
@@ -1147,7 +1146,7 @@ const StudentsPage = () => {
         if (repRes?.data?.payments) {
           setStudentPaymentHistory(repRes.data.payments);
         }
-      } catch (_) {}
+      } catch (_) { }
     } catch (err) {
       console.error("Payment submission failed:", err);
       // Fallback: update student table record directly
@@ -1375,7 +1374,7 @@ const StudentsPage = () => {
       if (rep?.data?.courseBreakdown) {
         setCourseStudentReportBreakdown(rep.data.courseBreakdown);
       }
-    } catch (_err) {}
+    } catch (_err) { }
 
     let freshBatches = batchesList;
     let freshCourses = coursesList;
@@ -2009,16 +2008,30 @@ const StudentsPage = () => {
       return `"${str}"`;
     };
 
+    const resolveBranchName = (s) => {
+      const explicit = s.branchname && s.branchname !== "0" ? String(s.branchname).trim() : "";
+      if (explicit) return explicit;
+      const rawId = s.branchid && s.branchid !== "0" ? String(s.branchid).trim() : "";
+      if (!rawId) return "";
+      const found = branches.find(
+        (b) =>
+          String(b.ID) === rawId ||
+          String(b.branchname || "").trim().toLowerCase() === rawId.toLowerCase()
+      );
+      return found ? found.branchname : rawId;
+    };
+
     const rows = list.map((s) => {
       const loginId = getCanonicalStudentId(s) || s.student_id || s.ID || "";
       const regDate = formatDateDisplay(s.date || s.register_date || s.admission_date || s.createdon || "");
       const isActive = s.status === 1 || s.status === "1" || s.status === undefined;
+      const branchLabel = resolveBranchName(s);
       return [
         escapeCsv(loginId),
         escapeCsv(s.name || ""),
         escapeCsv(s.contact || ""),
         escapeCsv(s.email || ""),
-        escapeCsv(s.branchname || ""),
+        escapeCsv(branchLabel),
         escapeCsv(s.course || ""),
         escapeCsv(s.batchname || ""),
         Number(s.total_fee || 0),
@@ -2048,16 +2061,23 @@ const StudentsPage = () => {
   const mapStudentImportRow = (row) => {
     const mapped = {
       student_id: "",
+      attendance_id: "",
       name: "",
       contact: "",
       email: "",
+      gender: "",
+      academic_session: "",
       course: "",
       batchname: "",
       branchid: "",
       father_name: "",
+      father_contact: "",
       mother_name: "",
+      mother_contact: "",
       dob: "",
       address: "",
+      address1: "",
+      address2: "",
       city: "",
       state: "",
       pincode: "",
@@ -2073,26 +2093,36 @@ const StudentsPage = () => {
       const k = String(key || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
       const v = String(val !== undefined && val !== null ? val : "").trim();
 
-      if (k.includes("loginid") || k.includes("studentid") || k === "id" || k.includes("rollno") || k.includes("regno")) {
+      if (k.includes("attendance")) {
+        mapped.attendance_id = v;
+      } else if (k.includes("loginid") || k.includes("studentid") || k === "id" || k.includes("rollno") || k.includes("regno")) {
         mapped.student_id = v;
       } else if (k.includes("studentname") || k === "name" || k.includes("fullname") || k.includes("candidatename")) {
         mapped.name = v;
-      } else if (k.includes("contact") || k.includes("mobile") || k.includes("phone")) {
-        mapped.contact = v;
-      } else if (k.includes("email") || k.includes("mail")) {
-        mapped.email = v;
-      } else if (k.includes("course") || k.includes("program") || k.includes("package")) {
-        mapped.course = v;
-      } else if (k.includes("batch")) {
-        mapped.batchname = v;
-      } else if (k.includes("branch") || k.includes("centre") || k.includes("center") || k.includes("campus")) {
-        mapped.branchid = v;
+      } else if (k.includes("father") && (k.includes("mobile") || k.includes("contact") || k.includes("phone"))) {
+        mapped.father_contact = v;
+      } else if (k.includes("mother") && (k.includes("mobile") || k.includes("contact") || k.includes("phone"))) {
+        mapped.mother_contact = v;
       } else if (k.includes("father")) {
         mapped.father_name = v;
       } else if (k.includes("mother")) {
         mapped.mother_name = v;
+      } else if (k === "mobile" || k === "contact" || k === "phone" || k.includes("phonenumber") || k.includes("mobileno") || k.includes("contactno")) {
+        mapped.contact = v;
+      } else if (k.includes("email") || k.includes("mail")) {
+        mapped.email = v;
+      } else if (k === "gender" || k.includes("sex")) {
+        mapped.gender = v;
+      } else if (k.includes("academicsession") || k === "session") {
+        mapped.academic_session = v;
+      } else if (k.includes("branch") || k.includes("centre") || k.includes("center") || k.includes("campus")) {
+        mapped.branchid = v;
       } else if (k === "dob" || k.includes("birth")) {
         mapped.dob = v;
+      } else if (k === "address1") {
+        mapped.address1 = v;
+      } else if (k === "address2") {
+        mapped.address2 = v;
       } else if (k.includes("address")) {
         mapped.address = v;
       } else if (k.includes("city")) {
@@ -2109,12 +2139,16 @@ const StudentsPage = () => {
         mapped.discount = v.replace(/[^0-9.]/g, "") || "0";
       } else if (k.includes("paymentmode") || k === "mode") {
         mapped.payment_mode = v;
-      } else if (k.includes("admissiondate") || k.includes("registerdate") || k.includes("registrationdate") || k === "date") {
+      } else if (k.includes("enrollmentdate") || k.includes("admissiondate") || k.includes("registerdate") || k.includes("registrationdate") || k === "date") {
         mapped.admission_date = v;
       } else if (k.includes("status")) {
         mapped.status = v.toLowerCase().includes("inact") || v === "0" ? 0 : 1;
       }
     });
+
+    if (!mapped.address && (mapped.address1 || mapped.address2)) {
+      mapped.address = [mapped.address1, mapped.address2].filter(Boolean).join(", ");
+    }
 
     return mapped;
   };
@@ -2138,7 +2172,7 @@ const StudentsPage = () => {
             return;
           }
           const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-          const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+          const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: "", raw: false });
 
           if (!rawRows || rawRows.length === 0) {
             showWarning("Uploaded file contains no data rows.");
@@ -2155,9 +2189,18 @@ const StudentsPage = () => {
           let validCount = 0;
           let dupCount = 0;
           let invalidCount = 0;
+          let activeBranchGroup = "";
 
-          const parsedList = rawRows.map((rawRow, idx) => {
+          const parsedList = [];
+          rawRows.forEach((rawRow, idx) => {
             const mapped = mapStudentImportRow(rawRow);
+            if (mapped.name && /^branch\s*:/i.test(mapped.name) && !mapped.contact && !mapped.attendance_id) {
+              activeBranchGroup = mapped.name.replace(/^branch\s*:\s*/i, "").trim();
+              return;
+            }
+            if (!mapped.branchid && activeBranchGroup) {
+              mapped.branchid = activeBranchGroup;
+            }
             const hasEssential = Boolean(mapped.name || mapped.contact || mapped.email);
             const isDup = Boolean(mapped.contact && existingContacts.has(mapped.contact));
             const isValid = hasEssential && !isDup;
@@ -2166,19 +2209,19 @@ const StudentsPage = () => {
             else if (isDup) dupCount++;
             else validCount++;
 
-            return {
+            parsedList.push({
               ...mapped,
-              _rowId: idx + 1,
+              _rowId: parsedList.length + 1,
               _isValid: isValid,
               _isDup: isDup,
               _isInvalid: !hasEssential,
-            };
+            });
           });
 
           setImportFileName(file.name);
           setImportRecords(parsedList);
           setImportStats({
-            total: rawRows.length,
+            total: parsedList.length,
             valid: validCount,
             duplicates: dupCount,
             invalid: invalidCount,
@@ -2233,7 +2276,7 @@ const StudentsPage = () => {
         <span>Export</span>
       </button>
 
-     <button
+      <button
         type="button"
         className="btn-dash-refresh"
         onClick={handleImportStudentsList}
@@ -2242,7 +2285,7 @@ const StudentsPage = () => {
         <Upload size={14} style={{ color: "#059669" }} />
         <span>Import</span>
       </button>
-    
+
       <button
         type="button"
         className="btn-dash-create"
@@ -2793,6 +2836,27 @@ const StudentsPage = () => {
                                 >
                                   <Pencil size={12} />
                                 </button>
+                                {(() => {
+                                  const bName =
+                                    (row.branchname && row.branchname !== "0" ? row.branchname : "") ||
+                                    branches.find((b) => String(b.ID) === String(row.branchid))?.branchname ||
+                                    (row.branchid && row.branchid !== "0" ? String(row.branchid) : "");
+                                  return bName ? (
+                                    <span
+                                      style={{
+                                        fontSize: "11px",
+                                        fontWeight: 600,
+                                        padding: "1px 7px",
+                                        borderRadius: "10px",
+                                        background: "#f1f5f9",
+                                        color: "#475569",
+                                        border: "1px solid #e2e8f0",
+                                      }}
+                                    >
+                                      {bName}
+                                    </span>
+                                  ) : null;
+                                })()}
                               </div>
 
                               {/* Fee & Admission Pills */}
@@ -3102,11 +3166,10 @@ const StudentsPage = () => {
                         })}
                         value={{
                           value: String(selectedFeeCourseRecord?.ID || ""),
-                          label: `${selectedFeeCourseRecord?.course || "Course Record"} (${
-                            isRealBatchName(selectedFeeCourseRecord?.batchname)
-                              ? selectedFeeCourseRecord.batchname
-                              : "Unassigned Batch"
-                          }) — Due: ₹${selectedCourseRemainingFee.toLocaleString()}`,
+                          label: `${selectedFeeCourseRecord?.course || "Course Record"} (${isRealBatchName(selectedFeeCourseRecord?.batchname)
+                            ? selectedFeeCourseRecord.batchname
+                            : "Unassigned Batch"
+                            }) — Due: ₹${selectedCourseRemainingFee.toLocaleString()}`,
                         }}
                         onChange={(opt) => {
                           if (opt) {
@@ -3354,8 +3417,8 @@ const StudentsPage = () => {
                         {isSubmittingFeePayment
                           ? "Recording Payment..."
                           : isCourseFullyPaid
-                          ? "Update Payment"
-                          : "Record Fee Receipt"}
+                            ? "Update Payment"
+                            : "Record Fee Receipt"}
                       </span>
                     </button>
                   </div>
@@ -3374,7 +3437,7 @@ const StudentsPage = () => {
         {/* Modal: Import Students Preview */}
         {showImportModal && (
           <div className="students-drawer-overlay" onClick={() => !isImporting && setShowImportModal(false)}>
-            <div className="students-drawer-panel" style={{ maxWidth: "840px" }} onClick={(e) => e.stopPropagation()}>
+            <div className="students-drawer-panel" style={{ maxWidth: "96vw", width: "1260px" }} onClick={(e) => e.stopPropagation()}>
               <div className="students-drawer-header students-drawer-header-course">
                 <span className="students-drawer-title">
                   <Upload size={18} /> Import Students Preview — {importFileName}
@@ -3428,15 +3491,24 @@ const StudentsPage = () => {
                     </span>
                   </div>
 
-                  <div style={{ maxHeight: "300px", overflowY: "auto" }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                  <div style={{ maxHeight: "340px", overflowY: "auto", overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", whiteSpace: "nowrap" }}>
                       <thead>
                         <tr style={{ background: "#f1f5f9", color: "#475569", textAlign: "left", position: "sticky", top: 0, zIndex: 1 }}>
                           <th style={{ padding: "7px 10px", fontWeight: 600 }}>#</th>
-                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Name</th>
-                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Contact</th>
-                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Email</th>
-                          <th style={{ padding: "7px 10px", fontWeight: 600, textAlign: "right" }}>Total Fee</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Student Name</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Attendance Id</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>DOB</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Gender</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Enrollment Date</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Academic Session</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Mobile</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Address 1</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Address 2</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Father Name</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Father Mobile</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Mother Name</th>
+                          <th style={{ padding: "7px 10px", fontWeight: 600 }}>Mother Mobile</th>
                           <th style={{ padding: "7px 10px", fontWeight: 600, textAlign: "center" }}>Status</th>
                         </tr>
                       </thead>
@@ -3454,14 +3526,25 @@ const StudentsPage = () => {
                               {r.name || <span style={{ color: "#dc2626" }}>Missing</span>}
                             </td>
                             <td style={{ padding: "7px 10px", color: "#334155" }}>
+                              {r.attendance_id || <span style={{ color: "#94a3b8" }}>Auto</span>}
+                            </td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>{r.dob || "-"}</td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>{r.gender || "-"}</td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>{r.admission_date || "-"}</td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>{r.academic_session || "-"}</td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>
                               {r.contact || <span style={{ color: "#94a3b8" }}>-</span>}
                             </td>
-                            <td style={{ padding: "7px 10px", color: "#334155" }}>
-                              {r.email || <span style={{ color: "#94a3b8" }}>-</span>}
+                            <td style={{ padding: "7px 10px", color: "#334155", maxWidth: "180px", overflow: "hidden", textOverflow: "ellipsis" }} title={r.address1}>
+                              {r.address1 || "-"}
                             </td>
-                            <td style={{ padding: "7px 10px", textAlign: "right", fontWeight: 600 }}>
-                              ₹{Number(r.total_fee || 0).toLocaleString()}
+                            <td style={{ padding: "7px 10px", color: "#334155", maxWidth: "220px", overflow: "hidden", textOverflow: "ellipsis" }} title={r.address2 || r.address}>
+                              {r.address2 || r.address || "-"}
                             </td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>{r.father_name || "-"}</td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>{r.father_contact || "-"}</td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>{r.mother_name || "-"}</td>
+                            <td style={{ padding: "7px 10px", color: "#334155" }}>{r.mother_contact || "-"}</td>
                             <td style={{ padding: "7px 10px", textAlign: "center" }}>
                               {r._isValid ? (
                                 <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "10px", background: "#dcfce7", color: "#15803d" }}>

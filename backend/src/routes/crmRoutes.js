@@ -2,6 +2,7 @@ import express from "express";
 import {
   getStudents,
   createStudent,
+  getNextAttendanceId,
   importStudents,
   getStudentReport,
   updateStudent,
@@ -160,6 +161,7 @@ router.post("/institutes/bulk", bulkInstitutesAction);
 
 // Students Routes
 router.get("/students", getStudents);
+router.get("/students/next-attendance-id", getNextAttendanceId);
 router.post("/students/import", importStudents);
 router.post("/students", createStudent);
 router.get("/students/:id/report", getStudentReport);

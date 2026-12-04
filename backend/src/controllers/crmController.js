@@ -105,7 +105,9 @@ export const getStudents = async (req, res) => {
       const [admTable] = await pool.query("SHOW TABLES LIKE 'admissions'");
       if (admTable.length > 0 && students.length > 0) {
         const studentIds = students.map((s) => s.ID);
-        const studentCodes = students.map((s) => s.student_id).filter(Boolean);
+        const studentCodes = students
+          .map((s) => String(s.student_id || "").trim())
+          .filter((v) => v && v !== "0");
         const [admissionsList] = await pool.query(
           `SELECT id, admission_no, student_id, student_code, course, batch_name, total_fee, discount, net_fee, paid_amount, balance_fee, payment_status, payment_mode, remarks, admission_date, status
            FROM admissions 
@@ -115,11 +117,17 @@ export const getStudents = async (req, res) => {
         );
 
         const admByStudent = new Map();
+        const isValidKey = (val) => {
+          const str = String(val ?? "").trim();
+          return str !== "" && str !== "0" && str !== "null" && str !== "undefined";
+        };
         admissionsList.forEach((a) => {
-          const k1 = String(a.student_id);
-          const k2 = a.student_code ? String(a.student_code).trim() : null;
-          if (!admByStudent.has(k1)) admByStudent.set(k1, []);
-          admByStudent.get(k1).push(a);
+          const k1 = isValidKey(a.student_id) ? String(a.student_id).trim() : null;
+          const k2 = isValidKey(a.student_code) ? String(a.student_code).trim() : null;
+          if (k1) {
+            if (!admByStudent.has(k1)) admByStudent.set(k1, []);
+            admByStudent.get(k1).push(a);
+          }
           if (k2 && k2 !== k1) {
             if (!admByStudent.has(k2)) admByStudent.set(k2, []);
             admByStudent.get(k2).push(a);
@@ -127,7 +135,18 @@ export const getStudents = async (req, res) => {
         });
 
         students.forEach((s) => {
-          const matched = admByStudent.get(String(s.ID)) || (s.student_id ? admByStudent.get(String(s.student_id)) : []) || [];
+          const sIdKey = isValidKey(s.ID) ? String(s.ID).trim() : null;
+          const sCodeKey = isValidKey(s.student_id) ? String(s.student_id).trim() : null;
+          const byId = sIdKey ? admByStudent.get(sIdKey) || [] : [];
+          const byCode = sCodeKey && sCodeKey !== sIdKey ? admByStudent.get(sCodeKey) || [] : [];
+          const seenAdmIds = new Set();
+          const matched = [];
+          [...byId, ...byCode].forEach((a) => {
+            if (!seenAdmIds.has(a.id)) {
+              seenAdmIds.add(a.id);
+              matched.push(a);
+            }
+          });
           if (matched.length > 0) {
             s.admissions = matched;
             const courseNames = [...new Set(matched.map((m) => m.course).filter((c) => c && c !== "0" && c.toLowerCase() !== "general design"))];
@@ -153,6 +172,40 @@ export const getStudents = async (req, res) => {
       console.warn("Could not enrich students with admissions:", _err.message);
     }
 
+    // Enrich students with branchname from branches table
+    try {
+      const [branchRows] = await pool.query("SELECT ID, branchname FROM branches");
+      const branchById = new Map();
+      const branchByLowerName = new Map();
+      branchRows.forEach((b) => {
+        const idStr = String(b.ID);
+        const nameStr = String(b.branchname || "").trim();
+        if (nameStr) {
+          branchById.set(idStr, nameStr);
+          branchByLowerName.set(nameStr.toLowerCase(), { id: idStr, name: nameStr });
+        }
+      });
+
+      students.forEach((s) => {
+        const rawBr = String(s.branchid || "").trim();
+        if (!rawBr || rawBr === "0") {
+          s.branchname = "";
+          return;
+        }
+        if (branchById.has(rawBr)) {
+          s.branchname = branchById.get(rawBr);
+        } else if (branchByLowerName.has(rawBr.toLowerCase())) {
+          const matchedBr = branchByLowerName.get(rawBr.toLowerCase());
+          s.branchid = matchedBr.id;
+          s.branchname = matchedBr.name;
+        } else {
+          s.branchname = rawBr;
+        }
+      });
+    } catch (_brErr) {
+      console.warn("Could not enrich students with branchname:", _brErr.message);
+    }
+
     return res.json({
       success: true,
       total,
@@ -168,16 +221,56 @@ export const getStudents = async (req, res) => {
 };
 
 // POST /api/students - Register New Student Profile ONLY
+const generateNextAttendanceId = async () => {
+  try {
+    const [col] = await pool.query("SHOW COLUMNS FROM `students` LIKE 'attendance_id'");
+    if (!col || col.length === 0) {
+      await pool.query("ALTER TABLE `students` ADD COLUMN `attendance_id` VARCHAR(50) NULL DEFAULT NULL");
+    }
+    const [rows] = await pool.query(
+      "SELECT attendance_id FROM students WHERE attendance_id LIKE 'PD6000%'"
+    );
+    let maxNum = 1;
+    for (const r of rows) {
+      const suffix = String(r.attendance_id || "").replace(/^PD6000/i, "").trim();
+      const parsed = parseInt(suffix, 10);
+      if (Number.isFinite(parsed) && parsed > maxNum) {
+        maxNum = parsed;
+      }
+    }
+    return `PD6000${String(maxNum + 1).padStart(3, "0")}`;
+  } catch (err) {
+    console.warn("generateNextAttendanceId warning:", err.message);
+    return `PD6000${String(Math.floor(100 + Math.random() * 900))}`;
+  }
+};
+
+export const getNextAttendanceId = async (req, res) => {
+  try {
+    const nextId = await generateNextAttendanceId();
+    return res.json({ success: true, attendance_id: nextId });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
 export const createStudent = async (req, res) => {
   try {
     const {
       student_id,
+      attendance_id,
+      academic_session,
+      gender,
       name,
       email,
       contact,
       address,
+      address1,
+      address2,
       father_name,
       mother_name,
+      father_contact,
+      mother_contact,
       dob,
       branchid,
       city,
@@ -234,36 +327,84 @@ export const createStudent = async (req, res) => {
     const defaultPasswordPlain = password && String(password).trim() !== "" ? String(password).trim() : trimmedContact;
     const hashedPassword = await bcrypt.hash(defaultPasswordPlain, 10);
 
-    // Ensure `password` column exists on `students` table before inserting
-    try {
-      const [pwdCol] = await pool.query("SHOW COLUMNS FROM `students` LIKE 'password'");
-      if (!pwdCol || pwdCol.length === 0) {
-        await pool.query("ALTER TABLE `students` ADD COLUMN `password` VARCHAR(255) NULL DEFAULT NULL");
+    // Ensure `password` and extended registration columns exist on `students` table before inserting
+    const requiredCols = [
+      { name: "password", def: "VARCHAR(255) NULL DEFAULT NULL" },
+      { name: "attendance_id", def: "VARCHAR(50) NULL DEFAULT NULL" },
+      { name: "academic_session", def: "VARCHAR(50) NULL DEFAULT NULL" },
+      { name: "gender", def: "VARCHAR(20) NULL DEFAULT NULL" },
+      { name: "father_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
+      { name: "mother_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
+      { name: "address1", def: "TEXT NULL DEFAULT NULL" },
+      { name: "address2", def: "TEXT NULL DEFAULT NULL" },
+    ];
+    for (const col of requiredCols) {
+      try {
+        const [existingCol] = await pool.query(`SHOW COLUMNS FROM \`students\` LIKE ?`, [col.name]);
+        if (!existingCol || existingCol.length === 0) {
+          await pool.query(`ALTER TABLE \`students\` ADD COLUMN \`${col.name}\` ${col.def}`);
+        }
+      } catch (colErr) {
+        console.warn(`Could not ensure ${col.name} column on students:`, colErr.message);
       }
-    } catch (colErr) {
-      console.warn("Could not ensure password column on students:", colErr.message);
+    }
+
+    const rawAttId = attendance_id ? String(attendance_id).trim() : "";
+    const resolvedAttendanceId =
+      rawAttId && rawAttId.toUpperCase() !== "PD6000"
+        ? (rawAttId.toUpperCase().startsWith("PD6000") ? rawAttId : `PD6000${rawAttId}`)
+        : await generateNextAttendanceId();
+    const combinedAddress =
+      address && String(address).trim() !== ""
+        ? String(address).trim()
+        : [address1, address2].map((v) => (v ? String(v).trim() : "")).filter(Boolean).join(", ");
+
+    // Resolve branchid & branchname if provided
+    let resolvedBranchId = branchid ? String(branchid).trim() : "";
+    let resolvedBranchName = "";
+    if (resolvedBranchId && resolvedBranchId !== "0") {
+      try {
+        const [bRows] = await pool.query(
+          "SELECT ID, branchname FROM branches WHERE CAST(ID AS CHAR) = ? OR LOWER(TRIM(branchname)) = LOWER(?) LIMIT 1",
+          [resolvedBranchId, resolvedBranchId]
+        );
+        if (bRows.length > 0) {
+          resolvedBranchId = String(bRows[0].ID);
+          resolvedBranchName = String(bRows[0].branchname || "").trim();
+        } else {
+          resolvedBranchName = resolvedBranchId;
+        }
+      } catch (_) {}
     }
 
     // 3. Create ONLY student profile (zero course, zero batch, zero fees, no admission)
     const [insertResult] = await pool.query(
       `INSERT INTO students (
-        student_id, name, email, contact, password, address, father_name, mother_name, dob,
+        student_id, attendance_id, academic_session, gender, name, email, contact, password,
+        address, address1, address2, father_name, mother_name, father_contact, mother_contact, dob,
         course, batchname, batchid, branchid, city, state, pincode, school_college,
         counselor_id, category, remarks, total_fee, paid_amount, net_fee,
         discount, discount_reason, payment_mode, transaction_id, admission_date,
         register_date, date, status, sessionid, createdon, adminid, is_hidden
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '', 'Cash', '', ?, ?, ?, ?, ?, ?, 1, 0)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '', 'Cash', '', ?, ?, ?, ?, ?, ?, 1, 0)`,
       [
         generatedId,
+        resolvedAttendanceId,
+        academic_session ? String(academic_session).trim() : "2026-27",
+        gender ? String(gender).trim() : "",
         trimmedName,
         trimmedEmail,
         trimmedContact,
         hashedPassword,
-        address ? String(address).trim() : "",
+        combinedAddress,
+        address1 ? String(address1).trim() : "",
+        address2 ? String(address2).trim() : "",
         father_name ? String(father_name).trim() : "",
         mother_name ? String(mother_name).trim() : "",
+        father_contact ? String(father_contact).trim() : "",
+        mother_contact ? String(mother_contact).trim() : "",
         dob || "",
-        branchid || "",
+        resolvedBranchId,
         city || "Delhi",
         state || "Delhi",
         pincode || "",
@@ -285,6 +426,9 @@ export const createStudent = async (req, res) => {
       message: `Student "${trimmedName}" registered successfully! Generated Student ID: #${generatedId}`,
       studentId: insertResult.insertId,
       student_id: generatedId,
+      attendance_id: resolvedAttendanceId,
+      branchid: resolvedBranchId,
+      branchname: resolvedBranchName,
     });
   } catch (err) {
     console.error("createStudent error:", err);
@@ -315,19 +459,17 @@ export const importStudents = async (req, res) => {
       const name = (s.name || s.studentname || "").trim();
       const contact = (s.contact || s.phonenumber || "").trim();
       const email = (s.email || "").trim();
-      const course = (s.course || "").trim();
-      const batchname = (s.batchname || "").trim();
 
       if (!name && !contact && !email) {
         skippedCount++;
         continue;
       }
 
-      // Check for duplicate student record in database (same contact and same course)
-      if (contact && course) {
+      // Check for duplicate student record in database by contact
+      if (contact) {
         const [existing] = await pool.query(
-          "SELECT ID FROM students WHERE contact = ? AND LOWER(TRIM(course)) = LOWER(TRIM(?)) LIMIT 1",
-          [contact, course]
+          "SELECT ID FROM students WHERE contact = ? AND (is_hidden = 0 OR is_hidden IS NULL) LIMIT 1",
+          [contact]
         );
         if (existing.length > 0) {
           duplicateCount++;
@@ -335,39 +477,17 @@ export const importStudents = async (req, res) => {
         }
       }
 
-      // Determine or generate student_id
+      // Always generate a fresh unique student_id (or use explicit non-colliding student_id from row)
       let generatedId = (s.student_id || "").trim();
-      if (!generatedId && contact) {
-        const [existStu] = await pool.query(
-          "SELECT student_id FROM students WHERE contact = ? AND student_id IS NOT NULL AND TRIM(student_id) != '' ORDER BY ID ASC LIMIT 1",
-          [contact]
-        );
-        if (existStu.length > 0 && existStu[0].student_id) {
-          generatedId = String(existStu[0].student_id).trim();
-        }
-      }
       if (!generatedId) {
         const randPart = String(Math.floor(100000 + Math.random() * 900000));
         generatedId = `${yy}${mm}${dd}${randPart}`;
       }
 
-      // Resolve batch and course
-      let resolvedBatchId = "0";
-      let resolvedBatchName = batchname || "0";
-      let resolvedCourse = course || "0";
-
-      if (batchname && batchname !== "0") {
-        const [bRows] = await pool.query(
-          "SELECT ID, batchname, course, package FROM batches WHERE LOWER(TRIM(batchname)) = LOWER(TRIM(?)) LIMIT 1",
-          [batchname]
-        );
-        if (bRows.length > 0) {
-          resolvedBatchId = String(bRows[0].ID);
-          if (!resolvedCourse || resolvedCourse === "0") {
-            resolvedCourse = bRows[0].package || "0";
-          }
-        }
-      }
+      // Profile-only import: never assign course/batch or create admissions
+      const resolvedBatchId = "0";
+      const resolvedBatchName = "0";
+      const resolvedCourse = "0";
 
       const totalFee = parseFloat(s.total_fee) || 0;
       const discount = parseFloat(s.discount) || 0;
@@ -375,22 +495,55 @@ export const importStudents = async (req, res) => {
       const paidAmount = parseFloat(s.paid_amount) || 0;
       const sessionid = crypto.randomBytes(10).toString("hex");
 
+      const requiredImportCols = [
+        { name: "attendance_id", def: "VARCHAR(50) NULL DEFAULT NULL" },
+        { name: "academic_session", def: "VARCHAR(50) NULL DEFAULT NULL" },
+        { name: "gender", def: "VARCHAR(20) NULL DEFAULT NULL" },
+        { name: "father_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
+        { name: "mother_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
+        { name: "address1", def: "TEXT NULL DEFAULT NULL" },
+        { name: "address2", def: "TEXT NULL DEFAULT NULL" },
+      ];
+      if (insertedCount === 0 && duplicateCount === 0 && skippedCount === 0) {
+        for (const col of requiredImportCols) {
+          try {
+            const [existingCol] = await pool.query(`SHOW COLUMNS FROM \`students\` LIKE ?`, [col.name]);
+            if (!existingCol || existingCol.length === 0) {
+              await pool.query(`ALTER TABLE \`students\` ADD COLUMN \`${col.name}\` ${col.def}`);
+            }
+          } catch (_) { }
+        }
+      }
+
+      const impAttId = (s.attendance_id || "").trim() || await generateNextAttendanceId();
+      const impAddr1 = (s.address1 || "").trim();
+      const impAddr2 = (s.address2 || "").trim();
+      const impAddress = (s.address || "").trim() || [impAddr1, impAddr2].filter(Boolean).join(", ");
+
       const [insertResult] = await pool.query(
         `INSERT INTO students (
-          student_id, name, email, contact, address, father_name, mother_name, dob, course,
-          batchname, batchid, branchid, city, state, pincode, school_college,
+          student_id, attendance_id, academic_session, gender, name, email, contact,
+          address, address1, address2, father_name, mother_name, father_contact, mother_contact,
+          dob, course, batchname, batchid, branchid, city, state, pincode, school_college,
           counselor_id, category, remarks, total_fee, paid_amount, net_fee,
           discount, discount_reason, payment_mode, transaction_id, admission_date,
           register_date, date, status, sessionid, createdon, adminid
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           generatedId,
+          impAttId,
+          (s.academic_session || "").trim(),
+          (s.gender || "").trim(),
           name,
           email,
           contact,
-          s.address || "",
+          impAddress,
+          impAddr1,
+          impAddr2,
           s.father_name || "",
           s.mother_name || "",
+          (s.father_contact || "").trim(),
+          (s.mother_contact || "").trim(),
           s.dob || "",
           resolvedCourse,
           resolvedBatchName,
@@ -420,21 +573,7 @@ export const importStudents = async (req, res) => {
         ]
       );
 
-      // Record enrollment in course_enrollments if course provided
-      if (resolvedCourse && resolvedCourse !== "0") {
-        try {
-          let courseNumId = null;
-          const [cRows] = await pool.query("SELECT ID FROM course WHERE coursename = ? OR ID = ? LIMIT 1", [resolvedCourse, resolvedCourse]);
-          if (cRows.length > 0) courseNumId = cRows[0].ID;
-
-          await pool.query(
-            `INSERT INTO course_enrollments (student_id, course_id, batch_id, enrollment_date, status)
-             VALUES (?, ?, ?, ?, 1)
-             ON DUPLICATE KEY UPDATE status = 1`,
-            [insertResult.insertId, courseNumId, resolvedBatchId !== "0" ? resolvedBatchId : null, s.admission_date || todayStr]
-          );
-        } catch (_) { }
-      }
+      // Profile-only import: do not create course_enrollments or admissions
 
       // If initial paid_amount provided, log into student_payments
       if (paidAmount > 0) {
@@ -2614,7 +2753,7 @@ const ensureTechLead2CollegeColumn = async () => {
   if (techLead2CollegeColChecked) return;
   try {
     await pool.query("ALTER TABLE tech_lead2 ADD COLUMN collegelist TEXT DEFAULT NULL");
-  } catch (_) {}
+  } catch (_) { }
   techLead2CollegeColChecked = true;
 };
 
@@ -5251,7 +5390,7 @@ export const allotManagerLead = async (req, res) => {
          VALUES (?, 'college_allot', 'College Allotment Updated', ?, ?)`,
         [Number(id), `Allotted Colleges: ${names}`, actor]
       );
-    } catch (_) {}
+    } catch (_) { }
 
     return res.json({ success: true, message: "College allotment updated successfully." });
   } catch (err) {

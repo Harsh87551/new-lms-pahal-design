@@ -215,6 +215,7 @@ export const crmAPI = {
   // Students
   getStudents: (params) => api.get("/students", { params }),
   getStudentReport: (id) => api.get(`/students/${id}/report`),
+  getNextAttendanceId: () => api.get("/students/next-attendance-id"),
   createStudent: (data) => api.post("/students", data),
   importStudents: async (students) => {
     try {
