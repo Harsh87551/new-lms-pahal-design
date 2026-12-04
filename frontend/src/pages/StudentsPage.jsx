@@ -1036,7 +1036,6 @@ const StudentsPage = () => {
       const payload = {
         name: editFormData.name.trim(),
         student_id: editFormData.student_id.trim() || undefined,
-        attendance_id: editFormData.attendance_id.trim(),
         academic_session: editFormData.academic_session,
         gender: editFormData.gender,
         contact: editFormData.contact.trim() || undefined,
@@ -4363,7 +4362,7 @@ const StudentsPage = () => {
                       />
                     </div>
 
-                    {/* Attendance ID */}
+                    {/* Attendance ID (Locked in Edit Mode) */}
                     <div>
                       <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
                         ATTENDANCE ID
@@ -4372,7 +4371,14 @@ const StudentsPage = () => {
                         type="text"
                         className="students-filter-control"
                         value={editFormData.attendance_id}
-                        onChange={(e) => setEditFormData({ ...editFormData, attendance_id: e.target.value })}
+                        disabled
+                        readOnly
+                        title="Attendance ID cannot be edited"
+                        style={{
+                          backgroundColor: "#f1f5f9",
+                          color: "#64748b",
+                          cursor: "not-allowed",
+                        }}
                         placeholder="PD6000..."
                       />
                     </div>
