@@ -10,9 +10,32 @@ import {
 } from "../utils/userContext.js";
 import { resolveClassBatchesAndStudents } from "./liveClassesController.js";
 
+let studentExtendedColsEnsured = false;
+const ensureStudentExtendedCols = async () => {
+  if (studentExtendedColsEnsured) return;
+  const cols = [
+    { name: "attendance_id", def: "VARCHAR(50) NULL DEFAULT NULL" },
+    { name: "academic_session", def: "VARCHAR(50) NULL DEFAULT NULL" },
+    { name: "father_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
+    { name: "mother_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
+    { name: "address1", def: "TEXT NULL DEFAULT NULL" },
+    { name: "address2", def: "TEXT NULL DEFAULT NULL" },
+  ];
+  for (const col of cols) {
+    try {
+      const [existing] = await pool.query(`SHOW COLUMNS FROM \`students\` LIKE ?`, [col.name]);
+      if (!existing || existing.length === 0) {
+        await pool.query(`ALTER TABLE \`students\` ADD COLUMN \`${col.name}\` ${col.def}`);
+      }
+    } catch (_) {}
+  }
+  studentExtendedColsEnsured = true;
+};
+
 // GET /api/students
 export const getStudents = async (req, res) => {
   try {
+    await ensureStudentExtendedCols();
     const { search, course, branchid, status, startdate, enddate, page = 1, limit = 100 } = req.query;
     const userCtx = await getUserContext(req);
 
@@ -74,13 +97,13 @@ export const getStudents = async (req, res) => {
     if (search && search.trim() !== "") {
       const s = `%${search.trim()}%`;
       whereClauses.push(`(
-        name LIKE ? OR contact LIKE ? OR email LIKE ? OR student_id LIKE ? OR batchname LIKE ? OR course LIKE ? OR city LIKE ?
+        name LIKE ? OR contact LIKE ? OR email LIKE ? OR student_id LIKE ? OR attendance_id LIKE ? OR batchname LIKE ? OR course LIKE ? OR city LIKE ?
         OR ID IN (
           SELECT student_id FROM admissions 
           WHERE (course LIKE ? OR batch_name LIKE ? OR admission_no LIKE ?) AND (is_hidden = 0 OR is_hidden IS NULL)
         )
       )`);
-      params.push(s, s, s, s, s, s, s, s, s, s);
+      params.push(s, s, s, s, s, s, s, s, s, s, s);
     }
 
     const whereSql = "WHERE " + whereClauses.join(" AND ");
@@ -96,7 +119,7 @@ export const getStudents = async (req, res) => {
     const offset = (pageNum - 1) * pageLimit;
 
     const [students] = await pool.query(
-      `SELECT ID, status, adminid, name, email, contact, batchid, branchid, acontact, gender, address, state, city, sessionid, createdon, father_name, mother_name, dob, category, course, total_fee, discount, net_fee, paid_amount, payment_mode, transaction_id, admission_date, remarks, admission_type, pincode, school_college, counselor_id, student_id, register_date, batchname, feetype, paymentstatus, date, amount, discount_reason FROM students ${whereSql} ORDER BY ID DESC LIMIT ? OFFSET ?`,
+      `SELECT ID, status, adminid, name, email, contact, batchid, branchid, acontact, gender, address, address1, address2, state, city, sessionid, createdon, father_name, mother_name, father_contact, mother_contact, dob, category, course, total_fee, discount, net_fee, paid_amount, payment_mode, transaction_id, admission_date, remarks, admission_type, pincode, school_college, counselor_id, student_id, attendance_id, academic_session, register_date, batchname, feetype, paymentstatus, date, amount, discount_reason FROM students ${whereSql} ORDER BY ID DESC LIMIT ? OFFSET ?`,
       [...params, pageLimit, offset]
     );
 

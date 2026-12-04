@@ -630,6 +630,7 @@ const StudentsPage = () => {
         group.enrollments.push(rec);
         // Enrich primary with more complete fields if any were missing
         if (!group.primary.student_id && rec.student_id) group.primary.student_id = rec.student_id;
+        if (!group.primary.attendance_id && rec.attendance_id) group.primary.attendance_id = rec.attendance_id;
         if (!group.primary.contact && rec.contact) group.primary.contact = rec.contact;
         if (!group.primary.email && rec.email) group.primary.email = rec.email;
         if (!group.primary.branchid && rec.branchid) group.primary.branchid = rec.branchid;
@@ -750,7 +751,7 @@ const StudentsPage = () => {
         const s = debouncedSearchKeyword.toLowerCase();
         const matchesName = (item.name || "").toLowerCase().includes(s);
         const matchesContact = (item.contact || "").toLowerCase().includes(s);
-        const matchesId = (item.student_id || "").toLowerCase().includes(s);
+        const matchesId = (item.student_id || "").toLowerCase().includes(s) || (item.attendance_id || "").toLowerCase().includes(s);
         const matchesCourse =
           (item.course || "").toLowerCase().includes(s) ||
           (Array.isArray(item.courses) && item.courses.some((c) => c.toLowerCase().includes(s)));
@@ -2747,8 +2748,8 @@ const StudentsPage = () => {
                   <th style={{ width: "130px", textAlign: "center" }}>
                     Mobile
                   </th>
-                  <th style={{ width: "130px", textAlign: "center" }}>
-                    Login Id
+                  <th style={{ width: "140px", textAlign: "center" }}>
+                    Attendance ID
                   </th>
                   <th style={{ width: "110px", textAlign: "center" }}>
                     Date
@@ -2801,6 +2802,7 @@ const StudentsPage = () => {
                     const hasValidCategory = row.category && !row.category.toLowerCase().includes("website");
                     const sourceTag = hasValidCategory ? row.category.toUpperCase() : (row.category || null);
                     const loginId = getCanonicalStudentId(row) || row.student_id || row.contact || "-";
+                    const attendanceId = row.attendance_id ? String(row.attendance_id).trim() : "-";
                     const courseTitle = row.course || "";
                     const batchTitle = row.batchname || "";
                     const mobileNo = row.contact || "-";
@@ -2957,14 +2959,14 @@ const StudentsPage = () => {
                           )}
                         </td>
 
-                        {/* 6. Login Id */}
+                        {/* 6. Attendance ID */}
                         <td style={{ textAlign: "center" }}>
                           <span
                             style={{ color: "#1d4ed8", fontWeight: 600, fontSize: "14px", cursor: "pointer" }}
                             onClick={() => handleOpenStudentReport(row, "attendance")}
                             title="Click to view 360° Academic & Attendance Report"
                           >
-                            {loginId}
+                            {attendanceId}
                           </span>
                         </td>
 
