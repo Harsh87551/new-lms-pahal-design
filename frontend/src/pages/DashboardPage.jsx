@@ -759,51 +759,65 @@ export const DashboardPage = () => {
         </div>
 
         {/* ====================================================================
-            ROW 3: TOP PERFORMING CHANNELS & LEAD FUNNEL
+            ROW 3: TOP PERFORMING CHANNELS & FUNNEL
             ==================================================================== */}
         <div className="admin-middle-tri-grid" style={{ marginTop: "20px" }}>
-          {/* Box 1: Top Performing Channels */}
+          {/* Box 1: Top Performing Channels Table */}
           <div className="admin-panel-card">
-            <div className="admin-panel-header">
-              <div className="admin-panel-title" style={{ whiteSpace: "nowrap" }}>
-                <BarChart3 size={18} color="#1681ff" />
-                <span>Top Performing Channels</span>
+            <div className="admin-panel-header" style={{ marginBottom: "12px" }}>
+              <div>
+                <div className="admin-panel-title" style={{ whiteSpace: "nowrap" }}>
+                  <BarChart3 size={18} color="#1681ff" />
+                  <span>Top Performing Channels</span>
+                </div>
+                <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                  Lead distribution by traffic channel / publisher
+                </div>
               </div>
-              <span style={{ fontSize: "12px", fontWeight: 600, color: "#64748b" }}>
-                By Lead Volume
-              </span>
             </div>
 
             {topChannels.length > 0 ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                {topChannels.map((ch, idx) => {
-                  const barColors = ["#2563eb", "#10b981", "#8b5cf6", "#f59e0b", "#ec4899", "#06b6d4"];
-                  const barColor = barColors[idx % barColors.length];
-                  return (
-                    <div key={`${ch.source}-${idx}`} style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px" }}>
-                        <span style={{ fontWeight: 600, color: "#1e293b" }}>{ch.source}</span>
-                        <span style={{ fontWeight: 700, color: "#334155" }}>
-                          {ch.count.toLocaleString()}{" "}
-                          <span style={{ fontSize: "11.5px", fontWeight: 500, color: "#64748b" }}>
-                            ({ch.percentage}%)
-                          </span>
-                        </span>
-                      </div>
-                      <div style={{ width: "100%", height: "8px", background: "#f1f5f9", borderRadius: "999px", overflow: "hidden" }}>
-                        <div
-                          style={{
-                            width: `${Math.max(4, Math.min(100, ch.percentage))}%`,
-                            height: "100%",
-                            background: barColor,
-                            borderRadius: "999px",
-                            transition: "width 0.4s ease",
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="admin-table-container" style={{ maxHeight: "360px", overflowY: "auto" }}>
+                <table className="admin-modern-table" style={{ width: "100%" }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: "left" }}>Traffic Channel/Publisher</th>
+                      <th style={{ textAlign: "right" }}>Lead</th>
+                      <th style={{ textAlign: "right" }}>Lead %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {topChannels.map((ch, idx) => (
+                      <tr key={`${ch.source}-${idx}`}>
+                        <td style={{ fontWeight: 500, color: "#1e293b" }}>
+                          <span>{ch.source}</span>{" "}
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/leads-manager?source=${encodeURIComponent(ch.source)}`)}
+                            style={{
+                              background: "transparent",
+                              border: "none",
+                              color: "#2563eb",
+                              fontSize: "11px",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              padding: "0 4px",
+                              verticalAlign: "super",
+                            }}
+                          >
+                            View
+                          </button>
+                        </td>
+                        <td style={{ textAlign: "right", fontWeight: 600, color: "#334155" }}>
+                          {Number(ch.count || 0).toLocaleString()}
+                        </td>
+                        <td style={{ textAlign: "right", fontWeight: 600, color: "#475569" }}>
+                          {Number(ch.percentage || 0).toFixed(2)}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             ) : (
               <div style={{ padding: "28px 12px", textAlign: "center", color: "#94a3b8", fontSize: "13px" }}>
@@ -812,72 +826,117 @@ export const DashboardPage = () => {
             )}
           </div>
 
-          {/* Box 2: Lead Conversion Funnel */}
+          {/* Box 2: Visual Trapezoid Funnel */}
           <div className="admin-panel-card">
-            <div className="admin-panel-header">
-              <div className="admin-panel-title" style={{ whiteSpace: "nowrap" }}>
-                <Filter size={18} color="#8b5cf6" />
-                <span>Lead Funnel</span>
+            <div className="admin-panel-header" style={{ marginBottom: "12px" }}>
+              <div>
+                <div className="admin-panel-title" style={{ whiteSpace: "nowrap" }}>
+                  <Filter size={18} color="#1681ff" />
+                  <span>Funnel</span>
+                </div>
+                <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                  Lead stage conversion overview
+                </div>
               </div>
-              <span style={{ fontSize: "12px", fontWeight: 600, color: "#64748b" }}>
-                Stage Breakdown
-              </span>
             </div>
 
-            {leadFunnel.length > 0 ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                {leadFunnel.map((item, idx) => {
-                  const stageColors = ["#3b82f6", "#6366f1", "#8b5cf6", "#10b981", "#f59e0b", "#ef4444", "#06b6d4"];
-                  const color = stageColors[idx % stageColors.length];
-                  return (
-                    <div
-                      key={`${item.stage}-${idx}`}
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "150px 1fr 80px",
-                        alignItems: "center",
-                        gap: "12px",
-                        fontSize: "13px",
-                      }}
-                    >
-                      <span
+            {(() => {
+              const stageColorMap = {
+                "total leads": "#1565c0",
+                "hot lead": "#007bff",
+                "hot": "#007bff",
+                "warm lead": "#f5b800",
+                "warm": "#f5b800",
+                "untouched": "#008000",
+                "untouched lead": "#008000",
+                "cold lead": "#6f42c1",
+                "cold": "#6f42c1",
+                "admission done": "#2e9e66",
+                "enrolled": "#2e9e66",
+                "next year": "#ff0000",
+                "not interested": "#dc2626",
+              };
+              const fallbackColors = ["#007bff", "#f5b800", "#008000", "#6f42c1", "#2e9e66", "#ff0000", "#0891b2"];
+
+              const funnelItems = [
+                {
+                  stage: "Total Leads",
+                  count: Number(stats?.totalLeads ?? 0),
+                  color: "#1565c0",
+                  onClick: () => navigate("/leads-manager"),
+                },
+                ...leadFunnel.slice(0, 7).map((item, i) => {
+                  const key = String(item.stage || "").trim().toLowerCase();
+                  return {
+                    stage: item.stage,
+                    count: Number(item.count || 0),
+                    color: stageColorMap[key] || fallbackColors[i % fallbackColors.length],
+                    onClick: () => navigate(`/leads-manager?status=${encodeURIComponent(item.stage)}`),
+                  };
+                }),
+              ];
+
+              const totalSegs = funnelItems.length;
+              return (
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "2px",
+                    padding: "6px 8px 10px 8px",
+                    width: "100%",
+                  }}
+                >
+                  {funnelItems.map((seg, idx) => {
+                    const topWidth = 92 - idx * (52 / Math.max(totalSegs, 1));
+                    const bottomWidth =
+                      idx === totalSegs - 1
+                        ? topWidth
+                        : 92 - (idx + 1) * (52 / Math.max(totalSegs, 1));
+                    const insetBottom = ((topWidth - bottomWidth) / topWidth) * 50;
+                    const clipPath =
+                      idx === totalSegs - 1
+                        ? "none"
+                        : `polygon(0% 0%, 100% 0%, ${100 - insetBottom}% 100%, ${insetBottom}% 100%)`;
+
+                    return (
+                      <div
+                        key={`${seg.stage}-${idx}`}
+                        onClick={seg.onClick}
+                        role="button"
+                        tabIndex={0}
+                        title={`${seg.stage}: ${seg.count.toLocaleString()} (Click to view)`}
                         style={{
-                          fontWeight: 600,
-                          color: "#1e293b",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
+                          width: `${topWidth}%`,
+                          minWidth: "170px",
+                          height: "46px",
+                          backgroundColor: seg.color,
+                          clipPath,
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          color: "#ffffff",
+                          fontWeight: 700,
+                          fontSize: "12.5px",
+                          lineHeight: 1.2,
+                          cursor: "pointer",
+                          userSelect: "none",
+                          transition: "filter 0.15s ease",
                         }}
-                        title={item.stage}
                       >
-                        {item.stage}
-                      </span>
-                      <div style={{ width: "100%", height: "18px", background: "#f8fafc", borderRadius: "6px", overflow: "hidden", border: "1px solid #e2e8f0" }}>
-                        <div
-                          style={{
-                            width: `${Math.max(6, Math.min(100, item.percentage))}%`,
-                            height: "100%",
-                            background: color,
-                            borderRadius: "5px",
-                            transition: "width 0.4s ease",
-                          }}
-                        />
-                      </div>
-                      <span style={{ textAlign: "right", fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
-                        {item.count.toLocaleString()}{" "}
-                        <span style={{ fontSize: "11px", fontWeight: 500, color: "#64748b" }}>
-                          ({item.percentage}%)
+                        <span style={{ textShadow: "0 1px 2px rgba(0,0,0,0.25)" }}>{seg.stage}</span>
+                        <span style={{ fontSize: "13px", fontWeight: 800, textShadow: "0 1px 2px rgba(0,0,0,0.25)" }}>
+                          {seg.count.toLocaleString()}
                         </span>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div style={{ padding: "28px 12px", textAlign: "center", color: "#94a3b8", fontSize: "13px" }}>
-                {loading ? "Loading funnel..." : "No funnel stage data available yet."}
-              </div>
-            )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
 

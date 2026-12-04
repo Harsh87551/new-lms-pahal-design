@@ -90,29 +90,28 @@ export const getLmsDashboardStats = async (req, res) => {
       todayUntouchedLeadsCount = Number(tduRow?.total || 0);
 
       const [channelRows] = await pool.query(
-        `SELECT COALESCE(NULLIF(TRIM(utm_source), ''), 'Direct / Organic') as source, COUNT(*) as count 
+        `SELECT COALESCE(NULLIF(TRIM(utm_source), ''), 'Not Mapped') as source, COUNT(*) as count 
          FROM tech_lead2 WHERE hide = 0 
          GROUP BY source 
          ORDER BY count DESC 
-         LIMIT 8`
+         LIMIT 15`
       );
       topChannels = channelRows.map((row) => ({
         source: row.source,
         count: Number(row.count || 0),
-        percentage: totalLeadsCount > 0 ? Number(((Number(row.count) / totalLeadsCount) * 100).toFixed(1)) : 0,
+        percentage: totalLeadsCount > 0 ? Number(((Number(row.count) / totalLeadsCount) * 100).toFixed(2)) : 0,
       }));
 
       const [funnelRows] = await pool.query(
         `SELECT COALESCE(NULLIF(TRIM(leadstatus), ''), 'Untouched') as stage, COUNT(*) as count 
          FROM tech_lead2 WHERE hide = 0 
          GROUP BY stage 
-         ORDER BY count DESC 
-         LIMIT 8`
+         ORDER BY count DESC`
       );
       leadFunnel = funnelRows.map((row) => ({
         stage: row.stage,
         count: Number(row.count || 0),
-        percentage: totalLeadsCount > 0 ? Number(((Number(row.count) / totalLeadsCount) * 100).toFixed(1)) : 0,
+        percentage: totalLeadsCount > 0 ? Number(((Number(row.count) / totalLeadsCount) * 100).toFixed(2)) : 0,
       }));
     } catch (leadErr) {
       console.warn("Could not fetch lead stats for dashboard:", leadErr.message);
