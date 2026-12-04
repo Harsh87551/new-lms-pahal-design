@@ -25,6 +25,33 @@ const resolveApiBase = () => {
   return "http://localhost:5001/api";
 };
 export const API_BASE = resolveApiBase();
+let activeApiBase = API_BASE;
+
+export const getBackendOrigin = () => activeApiBase.replace(/\/api\/?$/, "");
+
+export const resolveUploadUrl = (url) => {
+  if (!url) return "";
+  const trimmed = String(url).trim();
+  const origin = getBackendOrigin();
+  // Rewrite relative /uploads/... or localhost/stale-port upload URLs to the active backend origin
+  if (trimmed.startsWith("/uploads/")) {
+    return `${origin}${trimmed}`;
+  }
+  const localhostUploadMatch = trimmed.match(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/uploads\/.+)$/i);
+  if (localhostUploadMatch) {
+    return `${origin}${localhostUploadMatch[1]}`;
+  }
+  return trimmed;
+};
+
+export const resolveRichMediaUrls = (html) => {
+  if (!html) return "";
+  const origin = getBackendOrigin();
+  return String(html)
+    .replace(/src=(["'])(\/uploads\/[^"']+)\1/gi, `src=$1${origin}$2$1`)
+    .replace(/src=(["'])https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/uploads\/[^"']+)\1/gi, `src=$1${origin}$2$1`);
+};
+
 const api = axios.create({
   baseURL: API_BASE,
   withCredentials: true,
@@ -33,7 +60,11 @@ const api = axios.create({
 
 // Auto-recover between port 5001 and 3009 on localhost if one port is offline
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const reqBase = response?.config?.baseURL;
+    if (reqBase) activeApiBase = reqBase;
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
     if (
@@ -47,12 +78,18 @@ api.interceptors.response.use(
 
     if (error.code === "ERR_NETWORK" || error.message?.includes("Network Error") || !error.response) {
       originalRequest._retry = true;
-      const currentBase = originalRequest.baseURL || API_BASE;
+      const currentBase = originalRequest.baseURL || activeApiBase || API_BASE;
       if (currentBase.includes("3009")) {
-        originalRequest.baseURL = currentBase.replace("3009", "5001");
+        const nextBase = currentBase.replace("3009", "5001");
+        activeApiBase = nextBase;
+        api.defaults.baseURL = nextBase;
+        originalRequest.baseURL = nextBase;
         return api(originalRequest);
       } else if (currentBase.includes("5001")) {
-        originalRequest.baseURL = currentBase.replace("5001", "3009");
+        const nextBase = currentBase.replace("5001", "3009");
+        activeApiBase = nextBase;
+        api.defaults.baseURL = nextBase;
+        originalRequest.baseURL = nextBase;
         return api(originalRequest);
       }
     }

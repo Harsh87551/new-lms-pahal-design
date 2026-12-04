@@ -1500,11 +1500,11 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         {/* Master Top Control Bar (Red X, Green Dot, Red Dot, Record Count, Top Pagination) */}
         <div className="student-table-topbar">
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          
 
-           
 
-        
+
+
+
 
             <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#1e293b", marginLeft: "4px" }}>
               Record = <b>{filteredCourses.length}</b>
@@ -1613,7 +1613,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   </span>
                 </th>
                 <th className="cv-th-status">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                  <span className="cv-th-content">
                     Status
                   </span>
                 </th>
@@ -1625,7 +1625,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                 <th className="cv-th-actions">
                   <span
                     className="cv-th-content"
-                    style={{ justifyContent: "center" }}
                   >
                     ACTIONS
                   </span>
@@ -1633,7 +1632,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                 <th className="cv-th-fees">
                   <span className="cv-th-content"
-                   style={{ justifyContent: "center" }}>
+                    style={{ justifyContent: "center" }}>
                     COURSE FEE
                   </span>
                 </th>
@@ -1728,7 +1727,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       </td>
 
                       {/* Status Column */}
-                      <td className="cv-td-status" style={{ textAlign: "center" }}>
+                      <td className="cv-td-status">
                         <span
                           style={{
                             display: "inline-flex",
@@ -1808,6 +1807,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                           </div>
                         </div>
                       </td>
+                      
                       {/* Actions Buttons: Toggle, Report Modal, Edit, Delete */}
                       <td className="cv-td-actions">
                         <div className="cv-actions-row">

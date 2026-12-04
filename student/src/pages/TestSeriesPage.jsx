@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import Header from "../components/Header";
-import API from "../services/api";
+import API, { resolveRichMediaUrls } from "../services/api";
 import {
   Award,
   Clock,
@@ -567,7 +567,7 @@ const TestSeriesPage = () => {
         {/* Question Text Statement (supports HTML & inline images) */}
         <div
           className="exam-question-text exam-html-content"
-          dangerouslySetInnerHTML={{ __html: currentQ?.text || "" }}
+          dangerouslySetInnerHTML={{ __html: resolveRichMediaUrls(currentQ?.text || "") }}
         />
 
         {/* Question Input Controls by Type */}
@@ -606,7 +606,7 @@ const TestSeriesPage = () => {
 
                   <div
                     className="exam-option-text exam-html-content"
-                    dangerouslySetInnerHTML={{ __html: optText }}
+                    dangerouslySetInnerHTML={{ __html: resolveRichMediaUrls(optText) }}
                   />
                 </div>
               );
@@ -892,7 +892,7 @@ const TestSeriesPage = () => {
                       </div>
                       <div
                         className="exam-comprehension-body exam-html-content"
-                        dangerouslySetInnerHTML={{ __html: currentQ.comprehension_passage }}
+                        dangerouslySetInnerHTML={{ __html: resolveRichMediaUrls(currentQ.comprehension_passage) }}
                       />
                     </div>
                   </div>
@@ -1571,7 +1571,7 @@ const TestSeriesPage = () => {
                           </div>
                           <div
                             className="exam-comprehension-body exam-html-content"
-                            dangerouslySetInnerHTML={{ __html: q.comprehension_passage }}
+                            dangerouslySetInnerHTML={{ __html: resolveRichMediaUrls(q.comprehension_passage) }}
                           />
                         </div>
                       )}
@@ -1595,7 +1595,7 @@ const TestSeriesPage = () => {
                       <div
                         className="exam-html-content"
                         style={{ fontSize: "14.5px", fontWeight: 600, color: "var(--text-main)", marginBottom: "16px", lineHeight: 1.5 }}
-                        dangerouslySetInnerHTML={{ __html: q.question_text || "" }}
+                        dangerouslySetInnerHTML={{ __html: resolveRichMediaUrls(q.question_text || "") }}
                       />
 
                       {/* Options for MCQ / MSQ / True False */}
@@ -1643,7 +1643,7 @@ const TestSeriesPage = () => {
                                   <span
                                     className="exam-html-content"
                                     style={{ color: "var(--text-main)" }}
-                                    dangerouslySetInnerHTML={{ __html: optText }}
+                                    dangerouslySetInnerHTML={{ __html: resolveRichMediaUrls(optText) }}
                                   />
                                 </div>
 
@@ -1755,7 +1755,7 @@ const TestSeriesPage = () => {
                           <div
                             className="exam-html-content"
                             style={{ marginTop: "4px" }}
-                            dangerouslySetInnerHTML={{ __html: q.explanation }}
+                            dangerouslySetInnerHTML={{ __html: resolveRichMediaUrls(q.explanation) }}
                           />
                         </div>
                       )}

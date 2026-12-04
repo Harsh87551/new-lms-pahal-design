@@ -28,6 +28,16 @@ const resolveApiBase = () => {
 
 export const API_BASE = resolveApiBase();
 
+export const getBackendOrigin = () => API_BASE.replace(/\/api\/student\/?$/, "").replace(/\/api\/?$/, "");
+
+export const resolveRichMediaUrls = (html) => {
+  if (!html) return "";
+  const origin = getBackendOrigin();
+  return String(html)
+    .replace(/src=(["'])(\/uploads\/[^"']+)\1/gi, `src=$1${origin}$2$1`)
+    .replace(/src=(["'])https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/uploads\/[^"']+)\1/gi, `src=$1${origin}$2$1`);
+};
+
 const API = axios.create({
   baseURL: API_BASE,
   withCredentials: true,
