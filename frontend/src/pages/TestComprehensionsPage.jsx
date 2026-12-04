@@ -28,7 +28,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { lmsAPI } from "../services/api";
+import { lmsAPI, resolveRichMediaUrls } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
@@ -39,13 +39,7 @@ import "./TestSeriesPage.css";
 const sanitizeRichContent = (html) => {
   if (!html) return "";
   let content = String(html).replace(/(<\/(?:p|div|li|tr|h[1-6])>|<br\s*\/?>)\s*\n/gi, "$1");
-  const backendBase =
-    typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
-      ? "http://localhost:5001"
-      : "";
-  if (backendBase) {
-    content = content.replace(/src=["'](\/uploads\/[^"']+)["']/gi, `src="${backendBase}$1"`);
-  }
+  content = resolveRichMediaUrls(content);
   // Standardize all <img> tags to compact, professional dimensions matching AFA reference
   content = content.replace(/<img\b([^>]*)>/gi, (match, attrs) => {
     let cleanAttrs = attrs
@@ -238,11 +232,11 @@ const ComprehensionRichEditor = ({
   const isInternalChange = useRef(false);
   const savedRangeRef = useRef(null);
 
-  // Sync external value to contentEditable innerHTML
+  // Sync external value to contentEditable innerHTML (resolving /uploads and stale localhost ports)
   useEffect(() => {
     if (contentRef.current && !isInternalChange.current && !showCodeView) {
       const current = contentRef.current.innerHTML;
-      const next = value || "";
+      const next = resolveRichMediaUrls(value || "");
       if (current !== next) {
         contentRef.current.innerHTML = next;
       }
@@ -331,20 +325,21 @@ const ComprehensionRichEditor = ({
   };
 
   const handleInsertImageHtml = (imgHtml) => {
+    const resolvedHtml = resolveRichMediaUrls(imgHtml);
     if (!showCodeView && contentRef.current) {
       contentRef.current.focus();
       restoreSelection();
-      document.execCommand("insertHTML", false, imgHtml);
+      document.execCommand("insertHTML", false, resolvedHtml);
       saveSelection();
       handleInput();
     } else {
       const textarea = textareaRef.current;
       if (!textarea) {
-        onChange((value || "") + imgHtml);
+        onChange((value || "") + resolvedHtml);
       } else {
         const start = textarea.selectionStart ?? (value || "").length;
         const prev = value || "";
-        const updated = prev.substring(0, start) + imgHtml + prev.substring(start);
+        const updated = prev.substring(0, start) + resolvedHtml + prev.substring(start);
         onChange(updated);
       }
     }

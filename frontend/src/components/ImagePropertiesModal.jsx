@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { X, Upload, Image as ImageIcon, Link as LinkIcon, Check, Loader2, AlertCircle } from "lucide-react";
-import { lmsAPI } from "../services/api";
+import { lmsAPI, resolveUploadUrl } from "../services/api";
 
 /**
  * ImagePropertiesModal
@@ -44,11 +44,12 @@ export const ImagePropertiesModal = ({ isOpen, onClose, onInsertImage }) => {
 
   // When image URL changes or loads, calculate natural dimensions
   const handleUrlChange = (newUrl) => {
-    setImageUrl(newUrl);
-    if (!newUrl) return;
+    const resolved = resolveUploadUrl(newUrl);
+    setImageUrl(resolved || newUrl);
+    if (!resolved) return;
 
     const img = new Image();
-    img.src = newUrl;
+    img.src = resolved;
     img.onload = () => {
       const w = img.naturalWidth;
       const h = img.naturalHeight;
@@ -107,7 +108,7 @@ export const ImagePropertiesModal = ({ isOpen, onClose, onInsertImage }) => {
 
       const res = await lmsAPI.uploadTestImage(formData);
       if (res.data?.success && res.data?.url) {
-        const fullUrl = res.data.url;
+        const fullUrl = resolveUploadUrl(res.data.url);
         setImageUrl(fullUrl);
         setUploadSuccess(true);
         handleUrlChange(fullUrl);
@@ -134,7 +135,7 @@ export const ImagePropertiesModal = ({ isOpen, onClose, onInsertImage }) => {
       return;
     }
 
-    const cleanUrl = imageUrl.trim();
+    const cleanUrl = resolveUploadUrl(imageUrl.trim());
     const cleanAlt = altText.trim() || "Image";
     const w = width ? `${parseInt(width, 10)}px` : "";
     const h = height ? `${parseInt(height, 10)}px` : "";
@@ -539,7 +540,7 @@ export const ImagePropertiesModal = ({ isOpen, onClose, onInsertImage }) => {
                       {alignment === "center" ? (
                         <div style={{ textAlign: "center" }}>
                           <img
-                            src={imageUrl}
+                            src={resolveUploadUrl(imageUrl)}
                             alt={altText || "Preview"}
                             style={{
                               maxWidth: "100%",
@@ -553,7 +554,7 @@ export const ImagePropertiesModal = ({ isOpen, onClose, onInsertImage }) => {
                       ) : (
                         <div>
                           <img
-                            src={imageUrl}
+                            src={resolveUploadUrl(imageUrl)}
                             alt={altText || "Preview"}
                             style={{
                               maxWidth: "100%",

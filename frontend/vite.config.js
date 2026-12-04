@@ -6,6 +6,7 @@ export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd(), '');
     // Configured for root domain deployment: https://lms.pahaldesign.com/
     const base = env.VITE_BASE_PATH || '/';
+    const backendTarget = env.VITE_BACKEND_URL || 'http://localhost:3009';
 
     return {
         base,
@@ -18,11 +19,11 @@ export default defineConfig(({ mode }) => {
             host: true,
             proxy: {
                 '/api': {
-                    target: 'http://localhost:5001',
+                    target: backendTarget,
                     changeOrigin: true,
                 },
                 '/uploads': {
-                    target: 'http://localhost:5001',
+                    target: backendTarget,
                     changeOrigin: true,
                 },
             },

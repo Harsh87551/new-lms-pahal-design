@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useSearchParams, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import ScrollToTop from "./components/common/ScrollToTop";
 import LoginPage from "./pages/LoginPage";
@@ -49,6 +49,7 @@ import LeadIntegrationPage from "./pages/LeadIntegrationPage";
 import HiddenItemsPage from "./pages/HiddenItemsPage";
 import { getUserMainLandingRoute } from "./utils/userNavigation";
 import { isRoutePermitted, getUserPermissionSet } from "./utils/permissionUtils";
+import { useEffect } from "react";
 
 const ProtectedRoute = ({ children, requiredRoute }) => {
   const { user, loading, isImpersonating } = useAuth();
