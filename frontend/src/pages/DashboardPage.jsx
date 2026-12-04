@@ -288,7 +288,7 @@ export const DashboardPage = () => {
           {/* Card 1: Total Lead & Today Lead */}
           <div
             className="cv-kpi-card cv-card-blue admin-dash-kpi-card"
-            onClick={() => navigate("/leads-manager")}
+            onClick={() => navigate("/lead-details")}
             role="button"
             tabIndex={0}
             title="Click to view all leads"
@@ -315,7 +315,7 @@ export const DashboardPage = () => {
           {/* Card 2: Total Untouched Lead & Today Untouched Lead */}
           <div
             className="cv-kpi-card cv-card-red admin-dash-kpi-card"
-            onClick={() => navigate("/leads-manager?status=Untouched")}
+            onClick={() => navigate("/lead-details?status=Untouched")}
             role="button"
             tabIndex={0}
             title="Click to view untouched leads"

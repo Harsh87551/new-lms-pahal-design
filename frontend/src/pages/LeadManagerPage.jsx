@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { PlusSquare, Upload, MoreVertical, Save, Clock, CheckCircle, X, } from "lucide-react";
 import LeadImportDrawer from "../components/common/LeadImportDrawer";
@@ -429,6 +429,7 @@ const LeadManagerPage = () => {
         ...ownersList.map((ow) => ({ value: String(ow.id), label: ow.name })),
     ];
     const initialCampaign = searchParams.get("campaign") || searchParams.get("utm_campaign") || searchParams.get("utm_campaign[]") || "";
+    const initialStageParam = searchParams.get("status") || searchParams.get("stage") || searchParams.get("leadStage") || "";
     const initialStart = searchParams.get("startDate") || searchParams.get("from");
     const initialEnd = searchParams.get("endDate") || searchParams.get("to");
     const navigate = useNavigate();
@@ -436,7 +437,12 @@ const LeadManagerPage = () => {
     const [startDate, setStartDate] = useState(initialStart || "01-01-2025");
     const [endDate, setEndDate] = useState(initialEnd || getTodayFormatted());
     // Filter Dropdown selections (multi-select arrays)
-    const [selectedLeadStatuses, setSelectedLeadStatuses] = useState([]);
+    const [selectedLeadStatuses, setSelectedLeadStatuses] = useState(() => {
+        if (initialStageParam && initialStageParam.trim()) {
+            return initialStageParam.split(",").map((s) => s.trim()).filter(Boolean);
+        }
+        return [];
+    });
     const [selectedAssignIds, setSelectedAssignIds] = useState([]);
     const [selectedSources, setSelectedSources] = useState([]);
 
@@ -542,13 +548,14 @@ const LeadManagerPage = () => {
         loadMetadata();
     }, []);
     // Fetch Leads from MySQL database
-    const fetchLeads = async () => {
+    const fetchLeads = async (overrideLeadStatuses) => {
         setLoading(true);
+        const activeLeadStatuses = Array.isArray(overrideLeadStatuses) ? overrideLeadStatuses : selectedLeadStatuses;
         try {
             const res = await crmAPI.getLeadsManager({
                 startDate: toISODate(startDate),
                 endDate: toISODate(endDate),
-                leadStage: selectedLeadStatuses.length > 0 ? selectedLeadStatuses.join(",") : undefined,
+                leadStage: activeLeadStatuses.length > 0 ? activeLeadStatuses.join(",") : undefined,
                 owner: selectedAssignIds.length > 0 ? selectedAssignIds.join(",") : undefined,
                 source: selectedSources.length > 0 ? selectedSources.join(",") : undefined,
                 campaign: selectedCampaigns.length > 0 ? selectedCampaigns.join(",") : undefined,
@@ -570,7 +577,23 @@ const LeadManagerPage = () => {
             setLoading(false);
         }
     };
+    const isFirstPageEffect = useRef(true);
     useEffect(() => {
+        const nextStatuses = initialStageParam && initialStageParam.trim()
+            ? initialStageParam.split(",").map((s) => s.trim()).filter(Boolean)
+            : [];
+        setSelectedLeadStatuses(nextStatuses);
+        if (page !== 1) {
+            setPage(1);
+        } else {
+            fetchLeads(nextStatuses);
+        }
+    }, [initialStageParam]);
+    useEffect(() => {
+        if (isFirstPageEffect.current) {
+            isFirstPageEffect.current = false;
+            return;
+        }
         fetchLeads();
     }, [page]);
     const handleApplyFilters = (e) => {

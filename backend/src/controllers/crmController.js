@@ -2913,17 +2913,27 @@ export const getLeadsManager = async (req, res) => {
     }
     if (leadStage && leadStage.trim() !== "" && leadStage !== "all") {
       const stages = Array.isArray(leadStage) ? leadStage : leadStage.split(",").map(s => s.trim()).filter(Boolean);
+      const buildStageCondition = (stageName) => {
+        if (stageName.toLowerCase() === "untouched") {
+          return {
+            clause: "(leadstatus IS NULL OR TRIM(leadstatus) = '' OR LOWER(TRIM(leadstatus)) = 'untouched' OR leadsubstage LIKE ?)",
+            values: ["%Untouched%"],
+          };
+        }
+        const ls = `%${stageName}%`;
+        return {
+          clause: "(leadstatus LIKE ? OR leadsubstage LIKE ?)",
+          values: [ls, ls],
+        };
+      };
       if (stages.length === 1) {
-        const ls = `%${stages[0]}%`;
-        whereClauses.push("(leadstatus LIKE ? OR leadsubstage LIKE ?)");
-        params.push(ls, ls);
+        const cond = buildStageCondition(stages[0]);
+        whereClauses.push(cond.clause);
+        params.push(...cond.values);
       } else if (stages.length > 1) {
-        const stageOrs = stages.map(() => "(leadstatus LIKE ? OR leadsubstage LIKE ?)").join(" OR ");
-        whereClauses.push(`(${stageOrs})`);
-        stages.forEach(s => {
-          const ls = `%${s}%`;
-          params.push(ls, ls);
-        });
+        const built = stages.map(buildStageCondition);
+        whereClauses.push(`(${built.map((c) => c.clause).join(" OR ")})`);
+        built.forEach((c) => params.push(...c.values));
       }
     }
     if (owner && owner.trim() !== "" && owner !== "all") {
