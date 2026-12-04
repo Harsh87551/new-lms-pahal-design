@@ -1327,12 +1327,19 @@ export const updateStudent = async (req, res) => {
     const { id } = req.params;
     const {
       student_id,
+      attendance_id,
+      academic_session,
+      gender,
       name,
       email,
       contact,
       address,
+      address1,
+      address2,
       father_name,
       mother_name,
+      father_contact,
+      mother_contact,
       dob,
       course,
       batchname,
@@ -1358,14 +1365,47 @@ export const updateStudent = async (req, res) => {
       status,
     } = req.body;
 
+    // Ensure extended profile columns exist before updating
+    for (const col of [
+      { name: "attendance_id", def: "VARCHAR(50) NULL DEFAULT NULL" },
+      { name: "academic_session", def: "VARCHAR(50) NULL DEFAULT NULL" },
+      { name: "gender", def: "VARCHAR(20) NULL DEFAULT NULL" },
+      { name: "father_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
+      { name: "mother_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
+      { name: "address1", def: "TEXT NULL DEFAULT NULL" },
+      { name: "address2", def: "TEXT NULL DEFAULT NULL" },
+    ]) {
+      try {
+        const [existingCol] = await pool.query(`SHOW COLUMNS FROM \`students\` LIKE ?`, [col.name]);
+        if (!existingCol || existingCol.length === 0) {
+          await pool.query(`ALTER TABLE \`students\` ADD COLUMN \`${col.name}\` ${col.def}`);
+        }
+      } catch (_) {}
+    }
+
+    const combinedAddress =
+      address !== undefined && address !== null && String(address).trim() !== ""
+        ? String(address).trim()
+        : address1 !== undefined || address2 !== undefined
+        ? [address1, address2].map((v) => (v ? String(v).trim() : "")).filter(Boolean).join(", ")
+        : undefined;
+
     await pool.query(
       `UPDATE students SET
         student_id = COALESCE(?, student_id),
+        attendance_id = COALESCE(?, attendance_id),
+        academic_session = COALESCE(?, academic_session),
+        gender = COALESCE(?, gender),
         name = COALESCE(?, name),
         email = COALESCE(?, email),
         contact = COALESCE(?, contact),
+        address = COALESCE(?, address),
+        address1 = COALESCE(?, address1),
+        address2 = COALESCE(?, address2),
         father_name = COALESCE(?, father_name),
         mother_name = COALESCE(?, mother_name),
+        father_contact = COALESCE(?, father_contact),
+        mother_contact = COALESCE(?, mother_contact),
         dob = COALESCE(?, dob),
         course = COALESCE(?, course),
         batchname = COALESCE(?, batchname),
@@ -1392,11 +1432,19 @@ export const updateStudent = async (req, res) => {
       WHERE ID = ?`,
       [
         student_id,
+        attendance_id,
+        academic_session,
+        gender,
         name,
         email,
         contact,
+        combinedAddress,
+        address1,
+        address2,
         father_name,
         mother_name,
+        father_contact,
+        mother_contact,
         dob,
         course,
         batchname,

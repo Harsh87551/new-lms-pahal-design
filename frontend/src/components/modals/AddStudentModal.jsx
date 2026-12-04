@@ -475,24 +475,6 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
                   }}
                 />
               </div>
-
-              <div className="adm-form-field" style={{ gridColumn: "span 2" }}>
-                <label className="adm-field-label">
-                  <MapPin size={13} style={{ color: "#2563eb" }} />
-                  Address
-                </label>
-                <textarea
-                  className="adm-form-control"
-                  style={{
-                    height: "54px",
-                    padding: "8px 12px",
-                    resize: "none",
-                  }}
-                  placeholder="Enter complete address (optional if Address 1 / Address 2 provided)"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                />
-              </div>
             </div>
 
             {/* Notice that Student ID will be generated */}

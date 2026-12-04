@@ -342,6 +342,9 @@ const StudentsPage = () => {
   const [editFormData, setEditFormData] = useState({
     name: "",
     student_id: "",
+    attendance_id: "",
+    academic_session: "2026-27",
+    gender: "Female",
     contact: "",
     email: "",
     branchid: "",
@@ -350,7 +353,12 @@ const StudentsPage = () => {
     batchname: "",
     status: 1,
     father_name: "",
+    father_contact: "",
     mother_name: "",
+    mother_contact: "",
+    address1: "",
+    address2: "",
+    address: "",
     dob: "",
     city: "",
     state: "",
@@ -792,7 +800,11 @@ const StudentsPage = () => {
     } else if (sortBy === "fee-desc") {
       list.sort((a, b) => Number(b.total_fee || 0) - Number(a.total_fee || 0));
     } else {
-      list.sort((a, b) => Number(b.student_id || b.ID || 0) - Number(a.student_id || a.ID || 0));
+      list.sort((a, b) => {
+        const idDiff = Number(b.ID || 0) - Number(a.ID || 0);
+        if (idDiff !== 0) return idDiff;
+        return Number(b.student_id || 0) - Number(a.student_id || 0);
+      });
     }
     return list;
   }, [filteredStudents, sortBy]);
@@ -980,6 +992,9 @@ const StudentsPage = () => {
     setEditFormData({
       name: student.name || "",
       student_id: student.student_id ? String(student.student_id) : "",
+      attendance_id: student.attendance_id ? String(student.attendance_id) : "",
+      academic_session: student.academic_session || "2026-27",
+      gender: student.gender || "Female",
       contact: student.contact || "",
       email: student.email || "",
       branchid: String(student.branchid || ""),
@@ -988,7 +1003,12 @@ const StudentsPage = () => {
       batchname: student.batchname || (Array.isArray(student.batches) && student.batches[0]) || "",
       status: student.status !== undefined && student.status !== null ? Number(student.status) : 1,
       father_name: student.father_name || "",
+      father_contact: student.father_contact || "",
       mother_name: student.mother_name || "",
+      mother_contact: student.mother_contact || "",
+      address1: student.address1 || "",
+      address2: student.address2 || "",
+      address: student.address || "",
       dob: student.dob ? String(student.dob).slice(0, 10) : "",
       city: student.city || "",
       state: student.state || "",
@@ -1007,18 +1027,29 @@ const StudentsPage = () => {
     }
     setEditSaving(true);
     try {
+      const combinedAddress =
+        editFormData.address.trim() ||
+        [editFormData.address1.trim(), editFormData.address2.trim()].filter(Boolean).join(", ");
       const payload = {
         name: editFormData.name.trim(),
         student_id: editFormData.student_id.trim() || undefined,
+        attendance_id: editFormData.attendance_id.trim(),
+        academic_session: editFormData.academic_session,
+        gender: editFormData.gender,
         contact: editFormData.contact.trim() || undefined,
         email: editFormData.email.trim() || undefined,
-        branchid: editFormData.branchid || undefined,
+        branchid: editFormData.branchid || "",
         course: editFormData.course || undefined,
         batchid: editFormData.batchid || undefined,
         batchname: editFormData.batchname || undefined,
         status: Number(editFormData.status),
-        father_name: editFormData.father_name.trim() || undefined,
-        mother_name: editFormData.mother_name.trim() || undefined,
+        father_name: editFormData.father_name.trim(),
+        father_contact: editFormData.father_contact.trim(),
+        mother_name: editFormData.mother_name.trim(),
+        mother_contact: editFormData.mother_contact.trim(),
+        address1: editFormData.address1.trim(),
+        address2: editFormData.address2.trim(),
+        address: combinedAddress,
         dob: editFormData.dob || undefined,
         city: editFormData.city.trim() || undefined,
         state: editFormData.state.trim() || undefined,
@@ -4048,7 +4079,7 @@ const StudentsPage = () => {
           >
             <div
               className="students-drawer-panel"
-              style={{ maxWidth: "680px", borderRadius: "14px" }}
+              style={{ maxWidth: "960px", width: "95%", borderRadius: "14px" }}
               onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
@@ -4067,8 +4098,8 @@ const StudentsPage = () => {
               </div>
 
               <form onSubmit={handleSaveStudentEdit}>
-                <div className="students-drawer-body" style={{ maxHeight: "72vh", overflowY: "auto", padding: "18px 24px" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                <div className="students-drawer-body" style={{ maxHeight: "74vh", overflowY: "auto", padding: "18px 24px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: "14px 16px" }}>
                     {/* Full Name */}
                     <div>
                       <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
@@ -4081,20 +4112,6 @@ const StudentsPage = () => {
                         value={editFormData.name}
                         onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
                         placeholder="e.g. Rahul Sharma"
-                      />
-                    </div>
-
-                    {/* Student Login ID */}
-                    <div>
-                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
-                        STUDENT LOGIN ID
-                      </label>
-                      <input
-                        type="text"
-                        className="students-filter-control"
-                        value={editFormData.student_id}
-                        onChange={(e) => setEditFormData({ ...editFormData, student_id: e.target.value })}
-                        placeholder="Unique Student ID"
                       />
                     </div>
 
@@ -4126,17 +4143,122 @@ const StudentsPage = () => {
                       />
                     </div>
 
+                    {/* Student Login ID */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        STUDENT LOGIN ID
+                      </label>
+                      <input
+                        type="text"
+                        className="students-filter-control"
+                        value={editFormData.student_id}
+                        onChange={(e) => setEditFormData({ ...editFormData, student_id: e.target.value })}
+                        placeholder="Unique Student ID"
+                      />
+                    </div>
+
+                    {/* Attendance ID */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        ATTENDANCE ID
+                      </label>
+                      <input
+                        type="text"
+                        className="students-filter-control"
+                        value={editFormData.attendance_id}
+                        onChange={(e) => setEditFormData({ ...editFormData, attendance_id: e.target.value })}
+                        placeholder="PD6000..."
+                      />
+                    </div>
+
+                    {/* Gender */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        GENDER
+                      </label>
+                      <Select
+                        options={[
+                          { value: "Female", label: "Female" },
+                          { value: "Male", label: "Male" },
+                          { value: "Other", label: "Other" },
+                        ]}
+                        value={
+                          [
+                            { value: "Female", label: "Female" },
+                            { value: "Male", label: "Male" },
+                            { value: "Other", label: "Other" },
+                          ].find((g) => g.value === editFormData.gender) || {
+                            value: editFormData.gender || "Female",
+                            label: editFormData.gender || "Female",
+                          }
+                        }
+                        onChange={(opt) => setEditFormData({ ...editFormData, gender: opt ? opt.value : "Female" })}
+                        isSearchable={false}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        menuPosition="fixed"
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 999999 }),
+                        }}
+                      />
+                    </div>
+
+                    {/* Academic Session */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        ACADEMIC SESSION
+                      </label>
+                      <Select
+                        options={[
+                          { value: "2025-26", label: "2025-26" },
+                          { value: "2026-27", label: "2026-27" },
+                          { value: "2027-28", label: "2027-28" },
+                          { value: "2028-29", label: "2028-29" },
+                        ]}
+                        value={
+                          [
+                            { value: "2025-26", label: "2025-26" },
+                            { value: "2026-27", label: "2026-27" },
+                            { value: "2027-28", label: "2027-28" },
+                            { value: "2028-29", label: "2028-29" },
+                          ].find((s) => s.value === editFormData.academic_session) || {
+                            value: editFormData.academic_session || "2026-27",
+                            label: editFormData.academic_session || "2026-27",
+                          }
+                        }
+                        onChange={(opt) => setEditFormData({ ...editFormData, academic_session: opt ? opt.value : "2026-27" })}
+                        isSearchable
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        menuPosition="fixed"
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 999999 }),
+                        }}
+                      />
+                    </div>
+
                     {/* Center / Campus */}
                     <div>
                       <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
                         CAMPUS / BRANCH
                       </label>
                       <Select
-                        options={branchOptions}
-                        value={branchOptions.find((opt) => opt.value === String(editFormData.branchid)) || branchOptions[0]}
+                        options={branches.map((b) => ({ value: String(b.ID), label: b.branchname }))}
+                        value={
+                          branches
+                            .map((b) => ({ value: String(b.ID), label: b.branchname }))
+                            .find((opt) => opt.value === String(editFormData.branchid)) || null
+                        }
                         onChange={(opt) => setEditFormData({ ...editFormData, branchid: opt ? opt.value : "" })}
-                        styles={standard38SelectStyles}
+                        placeholder="Select branch / centre"
+                        isClearable
+                        isSearchable
                         menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        menuPosition="fixed"
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 999999 }),
+                        }}
                       />
                     </div>
 
@@ -4155,12 +4277,15 @@ const StudentsPage = () => {
                           label: Number(editFormData.status) === 1 ? "Active" : "Inactive",
                         }}
                         onChange={(opt) => setEditFormData({ ...editFormData, status: opt ? opt.value : 1 })}
-                        styles={standard38SelectStyles}
+                        isSearchable={false}
                         menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        menuPosition="fixed"
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 999999 }),
+                        }}
                       />
                     </div>
-
-
 
                     {/* Father's Name */}
                     <div>
@@ -4173,6 +4298,20 @@ const StudentsPage = () => {
                         value={editFormData.father_name}
                         onChange={(e) => setEditFormData({ ...editFormData, father_name: e.target.value })}
                         placeholder="Father's full name"
+                      />
+                    </div>
+
+                    {/* Father's Contact */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        FATHER'S CONTACT
+                      </label>
+                      <input
+                        type="tel"
+                        className="students-filter-control"
+                        value={editFormData.father_contact}
+                        onChange={(e) => setEditFormData({ ...editFormData, father_contact: e.target.value })}
+                        placeholder="Father's mobile number"
                       />
                     </div>
 
@@ -4190,6 +4329,20 @@ const StudentsPage = () => {
                       />
                     </div>
 
+                    {/* Mother's Contact */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        MOTHER'S CONTACT
+                      </label>
+                      <input
+                        type="tel"
+                        className="students-filter-control"
+                        value={editFormData.mother_contact}
+                        onChange={(e) => setEditFormData({ ...editFormData, mother_contact: e.target.value })}
+                        placeholder="Mother's mobile number"
+                      />
+                    </div>
+
                     {/* Date of Birth */}
                     <div>
                       <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
@@ -4200,6 +4353,48 @@ const StudentsPage = () => {
                         className="students-filter-control"
                         value={editFormData.dob}
                         onChange={(e) => setEditFormData({ ...editFormData, dob: e.target.value })}
+                      />
+                    </div>
+
+                    {/* Address 1 */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        ADDRESS 1
+                      </label>
+                      <input
+                        type="text"
+                        className="students-filter-control"
+                        value={editFormData.address1}
+                        onChange={(e) => setEditFormData({ ...editFormData, address1: e.target.value })}
+                        placeholder="House / Flat / Street"
+                      />
+                    </div>
+
+                    {/* Address 2 */}
+                    <div>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        ADDRESS 2
+                      </label>
+                      <input
+                        type="text"
+                        className="students-filter-control"
+                        value={editFormData.address2}
+                        onChange={(e) => setEditFormData({ ...editFormData, address2: e.target.value })}
+                        placeholder="Locality / City / Pincode / State"
+                      />
+                    </div>
+
+                    {/* Full Address */}
+                    <div style={{ gridColumn: "1 / -1" }}>
+                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                        COMPLETE ADDRESS
+                      </label>
+                      <textarea
+                        className="students-filter-control"
+                        style={{ height: "54px", padding: "8px 12px", resize: "none" }}
+                        value={editFormData.address}
+                        onChange={(e) => setEditFormData({ ...editFormData, address: e.target.value })}
+                        placeholder="Enter complete address (optional if Address 1 / Address 2 provided)"
                       />
                     </div>
 
