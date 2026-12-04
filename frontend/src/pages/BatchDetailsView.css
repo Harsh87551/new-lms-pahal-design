@@ -148,13 +148,12 @@
 
 .cv-batches-table thead tr th.cv-th-package,
 .cv-batches-table tbody tr.cv-table-row td.cv-td-package {
-  width: 90px;
-  min-width: 90px;
-  max-width: 90px;
+  width: auto;
+  min-width: 115px;
   white-space: nowrap;
 }
 
-/* Only large column in Batches table: flexible width without a fixed pixel width */
+/* Batch Name stays flexible without a fixed pixel width */
 .cv-batches-table thead tr th.cv-th-course-info,
 .cv-batches-table tbody tr.cv-table-row td.cv-td-course-info {
   width: auto;
