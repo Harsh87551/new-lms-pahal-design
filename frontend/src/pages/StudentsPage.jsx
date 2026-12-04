@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 
 import {
@@ -313,7 +313,10 @@ const StudentsPage = () => {
   const [paymentModeInput, setPaymentModeInput] = useState("Cash");
   const [paymentRemarksInput, setPaymentRemarksInput] = useState("");
 
-  // Modal: Import Students Preview
+  // Modal: Import Students Upload & Preview
+  const [showImportUploadModal, setShowImportUploadModal] = useState(false);
+  const [isDraggingImportFile, setIsDraggingImportFile] = useState(false);
+  const importFileInputRef = useRef(null);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importFileName, setImportFileName] = useState("");
   const [importRecords, setImportRecords] = useState([]);
@@ -2184,88 +2187,111 @@ const StudentsPage = () => {
     return mapped;
   };
 
-  // Import students from CSV and Excel (.xlsx, .xls) files
-  const handleImportStudentsList = () => {
-    const fileInput = document.createElement("input");
-    fileInput.type = "file";
-    fileInput.accept = ".csv, .xlsx, .xls";
-    fileInput.onchange = (e) => {
-      const file = e.target?.files?.[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        try {
-          const data = new Uint8Array(evt.target.result);
-          const workbook = XLSX.read(data, { type: "array" });
-          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
-            showError("Uploaded spreadsheet contains no sheets.");
-            return;
-          }
-          const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-          const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: "", raw: false });
-
-          if (!rawRows || rawRows.length === 0) {
-            showWarning("Uploaded file contains no data rows.");
-            return;
-          }
-
-          // Build existing student contacts map for duplicate detection
-          const existingContacts = new Set(
-            (students || [])
-              .map((s) => (s.contact ? String(s.contact).trim() : ""))
-              .filter(Boolean)
-          );
-
-          let validCount = 0;
-          let dupCount = 0;
-          let invalidCount = 0;
-          let activeBranchGroup = "";
-
-          const parsedList = [];
-          rawRows.forEach((rawRow, idx) => {
-            const mapped = mapStudentImportRow(rawRow);
-            if (mapped.name && /^branch\s*:/i.test(mapped.name) && !mapped.contact && !mapped.attendance_id) {
-              activeBranchGroup = mapped.name.replace(/^branch\s*:\s*/i, "").trim();
-              return;
-            }
-            if (!mapped.branchid && activeBranchGroup) {
-              mapped.branchid = activeBranchGroup;
-            }
-            const hasEssential = Boolean(mapped.name || mapped.contact || mapped.email);
-            const isDup = Boolean(mapped.contact && existingContacts.has(mapped.contact));
-            const isValid = hasEssential && !isDup;
-
-            if (!hasEssential) invalidCount++;
-            else if (isDup) dupCount++;
-            else validCount++;
-
-            parsedList.push({
-              ...mapped,
-              _rowId: parsedList.length + 1,
-              _isValid: isValid,
-              _isDup: isDup,
-              _isInvalid: !hasEssential,
-            });
-          });
-
-          setImportFileName(file.name);
-          setImportRecords(parsedList);
-          setImportStats({
-            total: parsedList.length,
-            valid: validCount,
-            duplicates: dupCount,
-            invalid: invalidCount,
-          });
-          setShowImportModal(true);
-        } catch (err) {
-          console.error("Error parsing student spreadsheet:", err);
-          showError("Failed to parse file. Please upload a valid CSV or Excel (.xlsx, .xls) file.");
+  // Parse uploaded CSV / Excel file and open Preview Modal
+  const processImportFile = (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const data = new Uint8Array(evt.target.result);
+        const workbook = XLSX.read(data, { type: "array" });
+        if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+          showError("Uploaded spreadsheet contains no sheets.");
+          return;
         }
-      };
-      reader.readAsArrayBuffer(file);
+        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: "", raw: false });
+
+        if (!rawRows || rawRows.length === 0) {
+          showWarning("Uploaded file contains no data rows.");
+          return;
+        }
+
+        // Build existing student contacts map for duplicate detection
+        const existingContacts = new Set(
+          (students || [])
+            .map((s) => (s.contact ? String(s.contact).trim() : ""))
+            .filter(Boolean)
+        );
+
+        let validCount = 0;
+        let dupCount = 0;
+        let invalidCount = 0;
+        let activeBranchGroup = "";
+
+        const parsedList = [];
+        rawRows.forEach((rawRow) => {
+          const mapped = mapStudentImportRow(rawRow);
+          if (mapped.name && /^branch\s*:/i.test(mapped.name) && !mapped.contact && !mapped.attendance_id) {
+            activeBranchGroup = mapped.name.replace(/^branch\s*:\s*/i, "").trim();
+            return;
+          }
+          if (!mapped.branchid && activeBranchGroup) {
+            mapped.branchid = activeBranchGroup;
+          }
+          const hasEssential = Boolean(mapped.name || mapped.contact || mapped.email);
+          const isDup = Boolean(mapped.contact && existingContacts.has(mapped.contact));
+          const isValid = hasEssential && !isDup;
+
+          if (!hasEssential) invalidCount++;
+          else if (isDup) dupCount++;
+          else validCount++;
+
+          parsedList.push({
+            ...mapped,
+            _rowId: parsedList.length + 1,
+            _isValid: isValid,
+            _isDup: isDup,
+            _isInvalid: !hasEssential,
+          });
+        });
+
+        setImportFileName(file.name);
+        setImportRecords(parsedList);
+        setImportStats({
+          total: parsedList.length,
+          valid: validCount,
+          duplicates: dupCount,
+          invalid: invalidCount,
+        });
+        setShowImportUploadModal(false);
+        setShowImportModal(true);
+      } catch (err) {
+        console.error("Error parsing student spreadsheet:", err);
+        showError("Failed to parse file. Please upload a valid CSV or Excel (.xlsx, .xls) file.");
+      }
     };
-    fileInput.click();
+    reader.readAsArrayBuffer(file);
+  };
+
+  // Download pre-formatted Excel template for Student Import
+  const handleDownloadStudentTemplate = () => {
+    const sampleRows = [
+      {
+        "Student Name": "Aarav Sharma",
+        "Mobile": "9876543210",
+        "Email": "aarav.sharma@example.com",
+        "Attendance ID": "PD6000123",
+        "Academic Session": "2026-27",
+        "Gender": "Male",
+        "Branch": "Head Office",
+        "Father Name": "Rajesh Sharma",
+        "Father Mobile": "9876543211",
+        "City": "New Delhi",
+        "State": "Delhi",
+        "Status": "Active",
+      },
+    ];
+    const ws = XLSX.utils.json_to_sheet(sampleRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Students_Template");
+    XLSX.writeFile(wb, "Students_Import_Template.xlsx");
+  };
+
+  // Open Import Students Upload Modal first
+  const handleImportStudentsList = () => {
+    setIsDraggingImportFile(false);
+    setShowImportUploadModal(true);
   };
 
   const handleConfirmImport = async () => {
@@ -3466,6 +3492,186 @@ const StudentsPage = () => {
         )}
 
         {/* Modal: Import Students Preview */}
+        {/* MODAL: IMPORT STUDENTS UPLOAD & TEMPLATE */}
+        {showImportUploadModal && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15, 23, 42, 0.55)",
+              backdropFilter: "blur(3px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 10050,
+              padding: "16px",
+            }}
+            onClick={() => setShowImportUploadModal(false)}
+          >
+            <div
+              style={{
+                maxWidth: "560px",
+                width: "100%",
+                borderRadius: "14px",
+                overflow: "hidden",
+                background: "#ffffff",
+                boxShadow: "0 20px 50px rgba(15, 23, 42, 0.25)",
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "18px 22px",
+                  borderBottom: "1px solid #f1f5f9",
+                  background: "linear-gradient(135deg, #f8fafc 0%, #f0fdf4 100%)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  <div
+                    style={{
+                      width: "36px",
+                      height: "36px",
+                      borderRadius: "9px",
+                      background: "#dcfce7",
+                      color: "#16a34a",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <FileSpreadsheet size={18} />
+                  </div>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>
+                      Import Students
+                    </h3>
+                    <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
+                      Upload Excel (.xlsx, .xls) or CSV to import students into your directory
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowImportUploadModal(false)}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#ef4444",
+                    cursor: "pointer",
+                    padding: "4px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                  title="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div style={{ padding: "20px 22px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                {/* Hidden File Input */}
+                <input
+                  ref={importFileInputRef}
+                  type="file"
+                  accept=".csv, .xlsx, .xls"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const file = e.target?.files?.[0];
+                    if (file) processImportFile(file);
+                    e.target.value = "";
+                  }}
+                />
+
+                {/* Drag & Drop / Click Zone */}
+                <div
+                  onClick={() => importFileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingImportFile(true);
+                  }}
+                  onDragLeave={() => setIsDraggingImportFile(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingImportFile(false);
+                    const file = e.dataTransfer?.files?.[0];
+                    if (file) processImportFile(file);
+                  }}
+                  style={{
+                    border: `1.5px dashed ${isDraggingImportFile ? "#2563eb" : "#cbd5e1"}`,
+                    background: isDraggingImportFile ? "#eff6ff" : "#ffffff",
+                    borderRadius: "10px",
+                    padding: "32px 20px",
+                    textAlign: "center",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: "10px",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "42px",
+                      height: "42px",
+                      borderRadius: "10px",
+                      background: "#eff6ff",
+                      color: "#2563eb",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Upload size={20} />
+                  </div>
+                  <div style={{ fontSize: "14px", fontWeight: 700, color: "#0f172a" }}>
+                    Click to upload or drag &amp; drop spreadsheet
+                  </div>
+                  <div style={{ fontSize: "12px", color: "#64748b" }}>
+                    Supports .xlsx, .xls, and .csv files
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  padding: "12px 22px 18px",
+                  borderTop: "1px solid #f1f5f9",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowImportUploadModal(false)}
+                  style={{
+                    padding: "8px 18px",
+                    borderRadius: "7px",
+                    border: "none",
+                    background: "#ef4444",
+                    color: "#ffffff",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    letterSpacing: "0.03em",
+                  }}
+                >
+                  CANCEL
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: IMPORT STUDENTS PREVIEW */}
         {showImportModal && (
           <div className="students-drawer-overlay" onClick={() => !isImporting && setShowImportModal(false)}>
             <div className="students-drawer-panel" style={{ maxWidth: "96vw", width: "1260px" }} onClick={(e) => e.stopPropagation()}>
