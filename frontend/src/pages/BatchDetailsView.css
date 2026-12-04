@@ -112,13 +112,53 @@
   font-weight: 500;
 }
 
-/* Column Header width adjustments for batches table */
+/* Column width adjustments for batches table: ONLY BATCH NAME is flexible (no fixed width); all other columns have fixed compact widths and uniform left alignment (except Select & SN) */
+.cv-batches-table {
+  width: 100%;
+  table-layout: auto;
+}
+
+.cv-batches-table thead tr th,
+.cv-batches-table tbody tr.cv-table-row td {
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+  text-align: left !important;
+}
+
+.cv-batches-table thead tr th.cv-th-select,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-select {
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  text-align: center !important;
+}
+
+.cv-batches-table thead tr th.cv-th-sn,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-sn {
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+  text-align: center !important;
+  white-space: nowrap;
+}
+
 .cv-th-batch-info {
   min-width: 200px;
 }
 
-.cv-th-package {
-  min-width: 130px;
+.cv-batches-table thead tr th.cv-th-package,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-package {
+  width: 90px;
+  min-width: 90px;
+  max-width: 90px;
+  white-space: nowrap;
+}
+
+/* Only large column in Batches table: flexible width without a fixed pixel width */
+.cv-batches-table thead tr th.cv-th-course-info,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-course-info {
+  width: auto;
+  min-width: 240px;
 }
 
 .cv-th-mentor-campus {
@@ -129,25 +169,60 @@
   min-width: 130px;
 }
 
-.cv-th-fees {
-  text-align: center !important;
-  min-width: 105px;
+.cv-batches-table thead tr th.cv-th-mode,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-mode {
+  width: 100px;
+  min-width: 100px;
+  max-width: 100px;
+  white-space: nowrap;
 }
 
-.cv-batches-table thead tr th,
-.cv-batches-table tbody tr.cv-table-row td {
-  padding-left: 10px !important;
-  padding-right: 10px !important;
-  text-align: center !important;
+.cv-batches-table thead tr th.cv-th-year,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-year {
+  width: 128px;
+  min-width: 128px;
+  max-width: 128px;
+  white-space: nowrap;
 }
 
-.cv-batches-table thead tr th.cv-th-package,
-.cv-batches-table tbody tr.cv-table-row td.cv-td-package,
-.cv-batches-table thead tr th.cv-th-course-info,
-.cv-batches-table tbody tr.cv-table-row td.cv-td-course-info,
+.cv-batches-table thead tr th.cv-th-students,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-students {
+  width: 95px;
+  min-width: 95px;
+  max-width: 95px;
+  white-space: nowrap;
+}
+
+.cv-batches-table thead tr th.cv-th-campus,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-campus {
+  width: 115px;
+  min-width: 115px;
+  max-width: 115px;
+  white-space: nowrap;
+}
+
+.cv-batches-table thead tr th.cv-th-fees,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-fees {
+  width: 130px;
+  min-width: 130px;
+  max-width: 130px;
+  white-space: nowrap;
+}
+
+.cv-batches-table thead tr th.cv-th-web,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-web {
+  width: 126px;
+  min-width: 126px;
+  max-width: 126px;
+  white-space: nowrap;
+}
+
 .cv-batches-table thead tr th.cv-th-created,
 .cv-batches-table tbody tr.cv-table-row td.cv-td-created {
-  text-align: left !important;
+  width: 178px;
+  min-width: 178px;
+  max-width: 178px;
+  white-space: nowrap;
 }
 
 .cv-th-collections {
@@ -158,15 +233,18 @@
   min-width: 75px;
 }
 
-.cv-th-actions,
-.cv-td-actions {
-  min-width: 195px;
-  width: 195px;
-  text-align: center;
+.cv-batches-table thead tr th.cv-th-actions,
+.cv-batches-table tbody tr.cv-table-row td.cv-td-actions {
+  min-width: 180px;
+  width: 180px;
+  max-width: 180px;
+  text-align: left !important;
+  white-space: nowrap;
 }
 
-.cv-td-actions .cv-actions-row {
-  justify-content: center;
+.cv-batches-table .cv-td-actions .cv-actions-row {
+  justify-content: flex-start;
+  gap: 5px;
 }
 
 /* Compact table row height for Batches Table */

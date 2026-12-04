@@ -2130,10 +2130,10 @@ const LiveClassesHub = () => {
               </div>
 
               <div className="cv-table-responsive">
-                <table className="cv-modern-table">
+                <table className="cv-modern-table cv-classes-table">
                   <thead>
                     <tr>
-                      <th className="cv-th-select" style={{ width: "36px", textAlign: "center" }}>
+                      <th className="cv-th-select">
                         <input
                           type="checkbox"
                           className="cv-checkbox"
@@ -2148,7 +2148,7 @@ const LiveClassesHub = () => {
                           aria-label="Select all classes"
                         />
                       </th>
-                      <th className="cv-th-status" style={{ width: "125px" }}>
+                      <th className="cv-th-status">
                         <span className="cv-th-content">
                           STATUS
                         </span>
@@ -2158,24 +2158,24 @@ const LiveClassesHub = () => {
                           CLASS / TOPIC
                         </span>
                       </th>
-                      <th className="cv-th-actions" style={{ width: "115px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                      <th className="cv-th-actions">
+                        <span className="cv-th-content">
                           ACTIONS
                         </span>
                       </th>
-                      <th className="cv-th-package" style={{ width: "165px" , textAlign: "center"}}>
-                        <span className="cv-th-content"style={{ justifyContent: "center" }}>
+                      <th className="cv-th-package">
+                        <span className="cv-th-content">
                           BATCH
                         </span>
                       </th>
                   
-                      <th className="cv-th-created" style={{ width: "170px" }}>
+                      <th className="cv-th-created">
                         <span className="cv-th-content">
                           SCHEDULE &amp; TIME
                         </span>
                       </th>
-                      <th className="cv-th-mode" style={{ width: "140px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                      <th className="cv-th-mode">
+                        <span className="cv-th-content">
                           LIVE ACCESS
                         </span>
                       </th>
@@ -2268,7 +2268,7 @@ const LiveClassesHub = () => {
                             </td>
 
                             {/* Status: Powered by React Select only */}
-                            <td className="cv-td-status" style={{ width: "125px", minWidth: "125px" }}>
+                            <td className="cv-td-status">
                               <Select
                                 styles={tableStatusSelectStyles}
                                 menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
@@ -2390,8 +2390,8 @@ const LiveClassesHub = () => {
                             </td>
 
                               {/* Action Buttons: Report, Edit, Delete */}
-                            <td className="cv-td-actions" style={{ textAlign: "center", width: "115px" }}>
-                              <div className="cv-actions-row" style={{ justifyContent: "center", gap: "5px" }}>
+                            <td className="cv-td-actions">
+                              <div className="cv-actions-row" style={{ justifyContent: "flex-start", gap: "5px" }}>
                                     <button
                                   type="button"
                                   className="cv-action-btn cv-action-edit"
@@ -2422,13 +2422,13 @@ const LiveClassesHub = () => {
                             </td>
 
                             {/* Batch Column with Multi-Batch Badges & IDs */}
-                            <td className="cv-td-package" style={{ width: "165px", minWidth: "160px", textAlign: "center" }}>
+                            <td className="cv-td-package">
                               {batchList.length === 0 ? (
                                 <span style={{ color: "#94a3b8", fontSize: "11px", fontStyle: "italic" }}>No batch</span>
                               ) : (
                                 <div
                                   className="cv-batch-compact-container"
-                                  style={{ justifyContent: "center" }}
+                                  style={{ justifyContent: "flex-start" }}
                                   title={`Assigned Batches (${batchList.length}):\n${batchList
                                     .map((bn) => {
                                       const matchedBatch = batches.find((b) => (b.batchname || "").toLowerCase() === bn.toLowerCase());
@@ -2479,7 +2479,7 @@ const LiveClassesHub = () => {
                        
 
                             {/* Scheduled Time & Duration */}
-                            <td className="cv-td-created" style={{ width: "170px", whiteSpace: "nowrap" }}>
+                            <td className="cv-td-created">
                               <div style={{ fontSize: "12.5px", color: "#334155", fontWeight: 600, whiteSpace: "nowrap" }}>
                                 <Clock size={12} style={{ display: "inline", marginRight: "4px", color: "#2563eb", verticalAlign: "middle" }} />
                                 {startTimeFormatted}
@@ -2490,8 +2490,8 @@ const LiveClassesHub = () => {
                             </td>
 
                             {/* Live Access (Teacher Host, Student Join, Recording Watch) */}
-                            <td className="cv-td-mode" style={{ width: "140px", textAlign: "center" }}>
-                              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", justifyContent: "center" }}>
+                            <td className="cv-td-mode">
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", justifyContent: "flex-start" }}>
                                 {isCompleted ? (
                                   row.recording_url ? (
                                     <a

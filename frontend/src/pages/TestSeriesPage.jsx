@@ -53,6 +53,8 @@ import {
   ArrowDown,
 } from "lucide-react";
 import { lmsAPI, crmAPI } from "../services/api";
+import tsQbankIcon from "../assets/ts-qbank-icon.png";
+import tsResultsIcon from "../assets/ts-results-icon.png";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
@@ -1100,7 +1102,7 @@ export const TestSeriesPage = () => {
       subtitle="Admin control table to upload, configure, and publish mock tests across subjects and batches for the student web portal."
       actions={headerActions}
     >
-      <div className="cv-modern-container">
+      <div className="cv-modern-container ts-page-container">
         {/* Toast Notification */}
         {toast && (
           <div className={`cv-toast cv-toast-${toast.type}`}>
@@ -1480,43 +1482,43 @@ export const TestSeriesPage = () => {
                       </th>
 
                       {/* Course Name */}
-                      <th className="cv-th-package" style={{ width: "170px" }}>
+                      <th className="cv-th-package">
                         <span className="cv-th-content">
                           COURSE NAME
                         </span>
                       </th>
 
-                      {/* Question */}
-                      <th style={{ width: "115px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          QUESTION
+                      {/* TQ (Total Questions) */}
+                      <th className="ts-col-tq">
+                        <span className="cv-th-content">
+                          TQ
                         </span>
                       </th>
 
-                      {/* Creative (Test Type) */}
-                      <th style={{ width: "140px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
-                          CREATIVE
+                      {/* Type */}
+                      <th className="ts-col-type">
+                        <span className="cv-th-content">
+                          TYPE
                         </span>
                       </th>
 
                       {/* QBank */}
-                      <th style={{ width: "100px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                      <th className="ts-col-qbank">
+                        <span className="cv-th-content">
                           QBANK
                         </span>
                       </th>
 
                       {/* Test Results */}
-                      <th style={{ width: "125px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                      <th className="ts-col-results">
+                        <span className="cv-th-content">
                           RESULTS
                         </span>
                       </th>
 
                       {/* Actions */}
-                      <th className="cv-th-actions" style={{ width: "130px", textAlign: "center" }}>
-                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                      <th className="cv-th-actions">
+                        <span className="cv-th-content">
                           ACTIONS
                         </span>
                       </th>
@@ -1603,7 +1605,7 @@ export const TestSeriesPage = () => {
                                     {item.status || "Draft"}
                                   </sup>
                                 </span>
-                                <div className="ts-meta-row-compact">
+                                {/* <div className="ts-meta-row-compact">
                                   {item.start_date && (
                                     <span style={{ fontSize: "12.5px", color: "#64748b" }}>
                                       {item.start_date}{item.end_date ? ` ~ ${item.end_date}` : ""}
@@ -1624,23 +1626,17 @@ export const TestSeriesPage = () => {
                                       </span>
                                     </>
                                   )}
-                                </div>
+                                </div> */}
                               </div>
                             </td>
 
                             {/* 2. Course Name */}
                             <td className="cv-td-package">
                               <span
-                                className="cv-batch-name"
                                 style={{
                                   fontWeight: "600",
-                                  fontSize: "13px",
+                                  fontSize: "15px",
                                   color: "#0369a1",
-                                  background: "#e0f2fe",
-                                  border: "1px solid #bae6fd",
-                                  padding: "3px 10px",
-                                  borderRadius: "6px",
-                                  display: "inline-block",
                                   whiteSpace: "nowrap",
                                 }}
                               >
@@ -1648,31 +1644,26 @@ export const TestSeriesPage = () => {
                               </span>
                             </td>
 
-                            {/* 3. Question (Total Q) */}
-                            <td style={{ textAlign: "center" }}>
+                            {/* 3. TQ (Total Questions - numeric only) */}
+                            <td className="ts-col-tq">
                               <span
                                 style={{
                                   fontWeight: "600",
-                                  fontSize: "13px",
+                                  fontSize: "15px",
                                   color: "#1e293b",
-                                  background: "#f1f5f9",
-                                  border: "1px solid #cbd5e1",
-                                  padding: "3px 10px",
-                                  borderRadius: "6px",
-                                  display: "inline-block",
                                   whiteSpace: "nowrap",
                                 }}
                               >
-                                {item.total_q || item.total_questions || 0} Qs
+                                {item.total_q || item.total_questions || 0}
                               </span>
                             </td>
 
-                            {/* 4. Creative (Test Type) */}
-                            <td style={{ textAlign: "center" }}>
+                            {/* 4. Type */}
+                            <td className="ts-col-type">
                               <span
                                 style={{
-                                  fontSize: "13px",
-                                  fontWeight: "600",
+                                  fontSize: "15px",
+                                  fontWeight: "500",
                                   color: isCreative ? "#7e22ce" : "#475569",
                                   whiteSpace: "nowrap",
                                 }}
@@ -1682,57 +1673,58 @@ export const TestSeriesPage = () => {
                             </td>
 
                             {/* 5. QBank Icon */}
-                            <td style={{ textAlign: "center" }}>
+                            <td className="ts-col-qbank">
                               <button
                                 type="button"
                                 style={{
-                                  background: "#eff6ff",
-                                  border: "1.5px solid #93c5fd",
-                                  color: "#2563eb",
-                                  width: "32px",
-                                  height: "32px",
-                                  borderRadius: "7px",
+                                  background: "transparent",
+                                  border: "none",
+                                  padding: "2px 0",
                                   display: "inline-flex",
                                   alignItems: "center",
-                                  justifyContent: "center",
+                                  justifyContent: "flex-start",
                                   cursor: "pointer",
-                                  transition: "all 0.2s ease",
+                                  transition: "transform 0.15s ease",
                                 }}
                                 title={`Open Question Bank for ${item.test_name}`}
                                 onClick={() => navigate(`/test-series/questions/${item.id}`)}
                               >
-                                <FileQuestion size={16} strokeWidth={2.2} />
+                                <img
+                                  src={tsQbankIcon}
+                                  alt="QBank"
+                                  style={{ height: "25px", width: "auto", objectFit: "contain", display: "block" }}
+                                />
                               </button>
                             </td>
 
-                            {/* Test Results (Centered) */}
-                            <td style={{ textAlign: "center" }}>
+                            {/* Test Results */}
+                            <td className="ts-col-results">
                               <button
                                 type="button"
-                                className="cv-btn-secondary"
                                 style={{
-                                  padding: "4px 12px",
-                                  height: "30px",
-                                  fontSize: "13px",
-                                  fontWeight: 600,
-                                  color: "#4338ca",
-                                  background: "#eef2ff",
-                                  borderColor: "#c7d2fe",
+                                  padding: "2px 0",
+                                  background: "transparent",
+                                  border: "none",
+                                  cursor: "pointer",
                                   display: "inline-flex",
                                   alignItems: "center",
-                                  gap: "5px",
+                                  justifyContent: "flex-start",
+                                  transition: "transform 0.15s ease",
                                 }}
                                 title={`View test results & rankings for ${item.title}`}
                                 onClick={() => handleOpenResults(item)}
                               >
-                                <BarChart2 size={14} />
-                                <span>Results</span>
+                                <img
+                                  src={tsResultsIcon}
+                                  alt="Results"
+                                  style={{ height: "24px", width: "auto", objectFit: "contain", display: "block" }}
+                                />
                               </button>
                             </td>
 
                             {/* 7. Actions: Edit, Archive & Delete */}
-                            <td className="cv-td-actions" style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                              <div className="cv-actions-row" style={{ justifyContent: "center" }}>
+                            <td className="cv-td-actions">
+                              <div className="cv-actions-row">
                                 <button
                                   type="button"
                                   className="cv-action-btn cv-action-edit"

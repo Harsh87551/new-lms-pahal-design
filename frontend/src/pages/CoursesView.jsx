@@ -1592,7 +1592,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         </div>
 
         <div className="cv-table-responsive">
-          <table className="cv-modern-table">
+          <table className="cv-modern-table cv-courses-table">
             <thead>
               <tr>
                 <th className="cv-th-select">
@@ -1613,7 +1613,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                   </span>
                 </th>
                 <th className="cv-th-status">
-                  <span className="cv-th-content">
+                  <span className="cv-th-content" >
                     Status
                   </span>
                 </th>
@@ -1632,7 +1632,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
                 <th className="cv-th-fees">
                   <span className="cv-th-content"
-                    style={{ justifyContent: "center" }}>
+                  >
                     COURSE FEE
                   </span>
                 </th>
@@ -1727,7 +1727,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       </td>
 
                       {/* Status Column */}
-                      <td className="cv-td-status">
+                      <td className="cv-td-status" style={{ textAlign: "justify" }}>
                         <span
                           style={{
                             display: "inline-flex",
@@ -1807,7 +1807,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                           </div>
                         </div>
                       </td>
-                      
+
                       {/* Actions Buttons: Toggle, Report Modal, Edit, Delete */}
                       <td className="cv-td-actions">
                         <div className="cv-actions-row">

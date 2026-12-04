@@ -973,39 +973,133 @@
 }
 
 /* ==========================================================================
-   COMPACT TEST SERIES TABLE & DEDICATED REPORT MODAL
+   TEST SERIES PAGE TYPOGRAPHY & COMPACT BALANCED TABLE
    ========================================================================== */
+.ts-page-container .cv-kpi-label {
+  font-size: 13px !important;
+}
+
+.ts-page-container .cv-kpi-chip {
+  font-size: 11.5px !important;
+}
+
+.ts-page-container .cv-kpi-value {
+  font-size: 28px !important;
+}
+
+.ts-page-container .cv-search-control {
+  font-size: 14.5px !important;
+}
+
+.ts-page-container .cv-table-record-count,
+.ts-page-container .cv-table-footer,
+.ts-page-container .cv-footer-left,
+.ts-page-container .cv-per-page-wrap {
+  font-size: 14px !important;
+}
+
 .compact-ts-table {
   width: 100%;
+  table-layout: auto;
   border-collapse: collapse;
 }
 
-.compact-ts-table thead tr th {
-  padding: 4px 10px !important;
-  height: 33px !important;
+html body .ts-page-container .compact-ts-table thead tr th {
+  padding: 5px 10px !important;
+  height: 36px !important;
   white-space: nowrap !important;
-  font-size: 14px !important;
+  font-size: 14.5px !important;
+  text-align: left !important;
 }
 
-.compact-ts-table thead tr th .cv-th-content {
-  font-size: 14px !important;
+html body .ts-page-container .compact-ts-table thead tr th .cv-th-content {
+  font-size: 14.5px !important;
 }
 
-.compact-ts-table tbody tr.compact-ts-row td {
-  padding: 6px 10px !important;
+html body .ts-page-container .compact-ts-table tbody tr.compact-ts-row td {
+  padding: 7px 10px !important;
   vertical-align: middle !important;
-  font-size: 14px !important;
+  font-size: 15px !important;
+  text-align: left !important;
 }
 
+.ts-page-container .ts-test-title {
+  font-size: 15.5px !important;
+}
+
+.ts-page-container .cv-status-sup {
+  font-size: 12.5px !important;
+}
+
+html body .ts-page-container .compact-ts-table thead tr th.cv-th-select,
+html body .ts-page-container .compact-ts-table tbody tr.compact-ts-row td.cv-td-select {
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  text-align: center !important;
+}
+
+/* Only large column in Test Series table: flexible width without a fixed pixel width */
 .compact-ts-table thead tr th.cv-th-course-info,
-.compact-ts-table tbody tr.compact-ts-row td.cv-td-course-info,
+.compact-ts-table tbody tr.compact-ts-row td.cv-td-course-info {
+  width: auto;
+  min-width: 240px;
+  text-align: left !important;
+}
+
 .compact-ts-table thead tr th.cv-th-package,
 .compact-ts-table tbody tr.compact-ts-row td.cv-td-package {
+  width: 120px;
+  min-width: 120px;
+  max-width: 120px;
+  white-space: nowrap;
+  text-align: left !important;
+}
+
+.compact-ts-table thead tr th.ts-col-tq,
+.compact-ts-table tbody tr.compact-ts-row td.ts-col-tq {
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+  white-space: nowrap;
+}
+
+.compact-ts-table thead tr th.ts-col-type,
+.compact-ts-table tbody tr.compact-ts-row td.ts-col-type {
+  width: 114px;
+  min-width: 114px;
+  max-width: 114px;
+  white-space: nowrap;
+}
+
+.compact-ts-table thead tr th.ts-col-qbank,
+.compact-ts-table tbody tr.compact-ts-row td.ts-col-qbank {
+  width: 78px;
+  min-width: 78px;
+  max-width: 78px;
+  white-space: nowrap;
+}
+
+.compact-ts-table thead tr th.ts-col-results,
+.compact-ts-table tbody tr.compact-ts-row td.ts-col-results {
+  width: 98px;
+  min-width: 98px;
+  max-width: 98px;
+  white-space: nowrap;
+}
+
+.compact-ts-table thead tr th.cv-th-actions,
+.compact-ts-table tbody tr.compact-ts-row td.cv-td-actions {
+  width: 116px;
+  min-width: 116px;
+  max-width: 116px;
+  white-space: nowrap;
   text-align: left !important;
 }
 
 .compact-ts-table .cv-td-actions .cv-actions-row {
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 5px;
 }
 
 .compact-ts-row:hover {

@@ -761,6 +761,79 @@
   color: #475569;
 }
 
+/* Online Classes Table: ONLY CLASS / TOPIC is flexible (no fixed width); all other columns have fixed compact widths and uniform left alignment (except Select) */
+.cv-classes-table {
+  width: 100%;
+  table-layout: auto;
+}
+
+.cv-classes-table thead tr th,
+.cv-classes-table tbody tr td {
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+  text-align: left !important;
+}
+
+.cv-classes-table thead tr th.cv-th-select,
+.cv-classes-table tbody tr td.cv-td-select {
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  text-align: center !important;
+}
+
+.cv-classes-table thead tr th.cv-th-status,
+.cv-classes-table tbody tr td.cv-td-status {
+  width: 136px;
+  min-width: 136px;
+  max-width: 136px;
+  white-space: nowrap;
+}
+
+/* Only large column in Online Classes table: flexible width without a fixed pixel width */
+.cv-classes-table thead tr th.cv-th-course-info,
+.cv-classes-table tbody tr td.cv-td-course-info {
+  width: auto;
+  min-width: 240px;
+}
+
+.cv-classes-table thead tr th.cv-th-actions,
+.cv-classes-table tbody tr td.cv-td-actions {
+  width: 118px;
+  min-width: 118px;
+  max-width: 118px;
+  white-space: nowrap;
+}
+
+.cv-classes-table .cv-td-actions .cv-actions-row {
+  justify-content: flex-start;
+  gap: 5px;
+}
+
+.cv-classes-table thead tr th.cv-th-package,
+.cv-classes-table tbody tr td.cv-td-package {
+  width: 150px;
+  min-width: 150px;
+  max-width: 150px;
+  white-space: nowrap;
+}
+
+.cv-classes-table thead tr th.cv-th-created,
+.cv-classes-table tbody tr td.cv-td-created {
+  width: 175px;
+  min-width: 175px;
+  max-width: 175px;
+  white-space: nowrap;
+}
+
+.cv-classes-table thead tr th.cv-th-mode,
+.cv-classes-table tbody tr td.cv-td-mode {
+  width: 145px;
+  min-width: 145px;
+  max-width: 145px;
+  white-space: nowrap;
+}
+
 /* --------------------------------------------------------------------------
    TutorArc Plan Capabilities Matrix Row
    -------------------------------------------------------------------------- */

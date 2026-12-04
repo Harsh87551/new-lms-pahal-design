@@ -1847,42 +1847,39 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                   </span>
                 </th>
                 <th className="cv-th-actions">
-                  <span
-                    className="cv-th-content"
-                    style={{ justifyContent: "center" }}
-                  >
+                  <span className="cv-th-content">
                     ACTIONS
                   </span>
                 </th>
 
                 <th className="cv-th-mode">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                  <span className="cv-th-content">
                     MODE
                   </span>
                 </th>
                 <th className="cv-th-year">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                  <span className="cv-th-content">
                     ACADEMIC YEAR
                   </span>
                 </th>
                 <th className="cv-th-students">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                  <span className="cv-th-content">
                     STUDENTS
                   </span>
                 </th>
                 <th className="cv-th-campus">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                  <span className="cv-th-content">
                     CENTER
                   </span>
                 </th>
                 <th className="cv-th-fees">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                  <span className="cv-th-content">
                     BATCH FEE
                   </span>
                 </th>
 
                 <th className="cv-th-web">
-                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                  <span className="cv-th-content">
                     WEB STATUS
                   </span>
                 </th>
@@ -2044,14 +2041,14 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
 
                       {/* 6. Delivery Mode */}
-                      <td className="cv-td-mode" style={{ textAlign: "center" }}>
+                      <td className="cv-td-mode">
                         <span style={{ whiteSpace: "nowrap", fontWeight: 600, color: "#475569", fontSize: "12px" }}>
                           {item.batch_type || "Classroom"}
                         </span>
                       </td>
 
                       {/* 7. Session / Year */}
-                      <td className="cv-td-year" style={{ textAlign: "center" }}>
+                      <td className="cv-td-year">
                         <span style={{ whiteSpace: "nowrap", fontWeight: 600, color: "#475569", fontSize: "12px" }}>
                           {item.year || "—"}
                         </span>
@@ -2078,8 +2075,8 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
 
                       {/* 11. Centre Campus */}
-                      <td className="cv-td-campus" style={{ textAlign: "center" }}>
-                        <div className="cv-campus-row" style={{ whiteSpace: "nowrap", fontSize: "12.5px", display: "flex", justifyContent: "center", alignItems: "center" }} title="Centre Campus">
+                      <td className="cv-td-campus">
+                        <div className="cv-campus-row" style={{ whiteSpace: "nowrap", fontSize: "12.5px", display: "flex", justifyContent: "flex-start", alignItems: "center" }} title="Centre Campus">
                           <Building size={13} className="cv-campus-icon" />
                           <span>{item.center_name || "Head Office"}</span>
                         </div>
@@ -2087,7 +2084,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
                       {/* 12. Batch Fee */}
                       <td className="cv-td-fees">
-                        <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+                        <div style={{ display: "flex", justifyContent: "flex-start", alignItems: "center" }}>
                           {formattedFee ? (
                             <div className="cv-fee-badge-paid" style={{ whiteSpace: "nowrap", fontSize: "12.5px" }}>
                               <Tag size={13} className="cv-fee-icon-paid" />
@@ -2105,7 +2102,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
 
 
                       {/* 14. Web Status Toggle */}
-                      <td className="cv-td-web" style={{ textAlign: "center" }}>
+                      <td className="cv-td-web">
                         <button
                           type="button"
                           className={`cv-web-publish-badge ${(item.published_web || "Published").toLowerCase() === "published" ? "published" : "unpublished"}`}

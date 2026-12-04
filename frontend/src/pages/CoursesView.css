@@ -1262,48 +1262,44 @@
   color: #e11d48;
 }
 
-.cv-th-select {
+.cv-courses-table {
+  width: 100%;
+  table-layout: auto;
+}
+
+.cv-courses-table .cv-th-select,
+.cv-courses-table .cv-td-select {
   width: 44px;
   min-width: 44px;
   max-width: 44px;
   text-align: center;
 }
 
-.cv-th-sn {
-  width: 65px;
-  min-width: 65px;
-  max-width: 65px;
+.cv-courses-table .cv-th-sn,
+.cv-courses-table .cv-td-sn {
+  width: 60px;
+  min-width: 60px;
+  max-width: 60px;
   text-align: center;
-  white-space: nowrap;
-}
-
-.cv-td-sn {
-  text-align: center;
-  width: 65px;
-  min-width: 65px;
-  max-width: 65px;
   padding: 10px 8px;
   white-space: nowrap;
 }
 
-.cv-th-course-info {
+/* Only large column in Courses table: flexible width without a fixed pixel width */
+.cv-courses-table .cv-th-course-info,
+.cv-courses-table .cv-td-course-info {
   width: auto;
   min-width: 220px;
+  text-align: left;
 }
 
-.cv-th-fees {
-  width: 160px;
-  min-width: 160px;
-  max-width: 160px;
+.cv-courses-table .cv-th-fees,
+.cv-courses-table .cv-td-fees {
+  width: 145px;
+  min-width: 145px;
+  max-width: 145px;
   text-align: center;
   white-space: nowrap;
-}
-
-.cv-td-fees {
-  width: 160px;
-  min-width: 160px;
-  max-width: 160px;
-  text-align: center;
 }
 
 .cv-th-order {
@@ -1313,27 +1309,36 @@
   text-align: center;
 }
 
-.cv-th-status {
-  width: 130px;
-  min-width: 130px;
-  max-width: 130px;
+.cv-courses-table .cv-th-status,
+.cv-courses-table .cv-td-status {
+  width: 88px;
+  min-width: 88px;
+  max-width: 88px;
+  text-align: left !important;
   white-space: nowrap;
 }
 
-.cv-th-created {
-  width: 190px;
-  min-width: 190px;
-  max-width: 190px;
+.cv-courses-table .cv-th-created,
+.cv-courses-table .cv-td-created {
+  width: 180px;
+  min-width: 180px;
+  max-width: 180px;
+  text-align: left !important;
   white-space: nowrap;
 }
 
-.cv-th-actions {
-  width: 130px;
-  min-width: 130px;
-  max-width: 130px;
-  text-align: center;
+.cv-courses-table .cv-td-created .cv-date-badge {
+  justify-content: flex-start;
+}
+
+/* Scope Courses Actions column so BatchDetailsView.css cannot stretch it or leak out */
+.cv-courses-table thead tr th.cv-th-actions,
+.cv-courses-table tbody tr td.cv-td-actions {
+  width: 120px;
+  min-width: 120px;
+  max-width: 120px;
+  text-align: center !important;
   white-space: nowrap;
-  padding-right: 20px !important;
 }
 
 .cv-modern-table tbody tr {
@@ -1676,9 +1681,8 @@
 }
 
 /* Actions Column (Colorful Micro-Interactions) */
-.cv-td-actions {
-  text-align: left!important;
-  padding-right: 20px !important;
+.cv-courses-table .cv-td-actions {
+  text-align: center !important;
 }
 
 .cv-actions-row {

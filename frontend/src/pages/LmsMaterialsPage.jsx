@@ -814,10 +814,10 @@ export default function LmsMaterialsPage() {
             </div>
 
             <div className="global-table-responsive">
-              <table className="global-table">
+              <table className="global-table lms-materials-table">
                 <thead>
                   <tr>
-                    <th className="cv-th-select" style={{ width: "42px", textAlign: "center" }}>
+                    <th className="cv-th-select">
                       <input
                         type="checkbox"
                         className="cv-checkbox"
@@ -829,13 +829,13 @@ export default function LmsMaterialsPage() {
                         title="Select all visible materials"
                       />
                     </th>
-                    <th style={{ width: "50px", textAlign: "center" }}>#</th>
-                    <th style={{ width: "110px", textAlign: "center" }}>Status</th>
-                    <th style={{ minWidth: "240px" }}>Material Details</th>
-                    <th style={{ minWidth: "190px" }}>Target Batches</th>
-                    <th style={{ width: "110px" }}>Format</th>
-                    <th style={{ width: "90px" }}>Size</th>
-                    <th style={{ width: "195px", textAlign: "right" }}>Actions</th>
+                    <th className="mat-col-sn center">#</th>
+                    <th className="mat-col-status text-left">Status</th>
+                    <th className="mat-col-details text-left">Material Details</th>
+                    <th className="mat-col-batches text-left">Target Batches</th>
+                    <th className="mat-col-format text-left">Format</th>
+                    <th className="mat-col-size text-left">Size</th>
+                    <th className="mat-col-actions text-left">Actions</th>
                   </tr>
                 </thead>
               <tbody>
@@ -889,10 +889,10 @@ export default function LmsMaterialsPage() {
                             title={`Select ${m.title}`}
                           />
                         </td>
-                        <td style={{ padding: "8px 16px", color: "#94a3b8", fontWeight: "600", textAlign: "center" }}>
+                        <td className="mat-col-sn center" style={{ color: "#94a3b8", fontWeight: "600" }}>
                           {idx + 1}
                         </td>
-                        <td style={{ padding: "8px 16px", textAlign: "center" }}>
+                        <td className="mat-col-status text-left">
                           <span
                             onClick={() => handleToggleActive(m)}
                             title={isActive ? "Click to set Inactive" : "Click to set Active"}
@@ -918,7 +918,7 @@ export default function LmsMaterialsPage() {
                             {isActive ? "Active" : isArchived ? "Archived" : "Inactive"}
                           </span>
                         </td>
-                        <td style={{ padding: "8px 16px" }}>
+                        <td className="mat-col-details text-left">
                           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                             <div
                               style={{
@@ -976,7 +976,7 @@ export default function LmsMaterialsPage() {
                         </td>
 
                         {/* Target Batches Column */}
-                        <td style={{ padding: "8px 16px" }}>
+                        <td className="mat-col-batches text-left">
                           {batchNames.length > 0 ? (
                             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", alignItems: "center" }}>
                               {batchNames.slice(0, 2).map((bn, bIdx) => (
@@ -1003,7 +1003,7 @@ export default function LmsMaterialsPage() {
                           )}
                         </td>
 
-                        <td style={{ padding: "8px 16px" }}>
+                        <td className="mat-col-format text-left">
                           <span
                             style={{
                               background: isPdf ? "#fef2f2" : "#f0fdf4",
@@ -1018,13 +1018,13 @@ export default function LmsMaterialsPage() {
                             {m.file_type || "PDF"}
                           </span>
                         </td>
-                        <td style={{ padding: "8px 16px", color: "#64748b", fontSize: "12px" }}>
+                        <td className="mat-col-size text-left" style={{ color: "#64748b", fontSize: "12px" }}>
                           {m.file_size || "—"}
                         </td>
 
                         {/* Actions Row */}
-                        <td style={{ padding: "8px 16px", textAlign: "right" }}>
-                          <div style={{ display: "inline-flex", gap: "5px", alignItems: "center", justifyContent: "flex-end" }}>
+                        <td className="mat-col-actions text-left">
+                          <div style={{ display: "inline-flex", gap: "5px", alignItems: "center", justifyContent: "flex-start" }}>
                             {/* Edit Action Button */}
                             <button
                               type="button"
