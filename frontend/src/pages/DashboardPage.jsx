@@ -19,6 +19,9 @@ import {
   RefreshCw,
   CheckCircle2,
   LayoutDashboard,
+  Target,
+  BarChart3,
+  Filter,
 } from "lucide-react";
 import {
   AreaChart,
@@ -65,6 +68,8 @@ export const DashboardPage = () => {
     batchRequests: 0,
   });
   const [availableCourses, setAvailableCourses] = useState(["All Courses"]);
+  const [topChannels, setTopChannels] = useState([]);
+  const [leadFunnel, setLeadFunnel] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
@@ -115,6 +120,12 @@ export const DashboardPage = () => {
         }
         if (Array.isArray(res.data.coursesList)) {
           setAvailableCourses(res.data.coursesList);
+        }
+        if (Array.isArray(res.data.topChannels)) {
+          setTopChannels(res.data.topChannels);
+        }
+        if (Array.isArray(res.data.leadFunnel)) {
+          setLeadFunnel(res.data.leadFunnel);
         }
         if (isRefresh) {
           setToastMessage("Dashboard updated with live MySQL data");
@@ -271,110 +282,185 @@ export const DashboardPage = () => {
         {/* Dashboard Content */}
 
         {/* ====================================================================
-            ROW 1: QUAD STAT CARDS (COURSES KPI CARDS STYLE - CLICKABLE)
+            ROW 1: 4 KPI STAT CARDS
             ==================================================================== */}
         <div className="cv-kpi-grid">
-          {/* Card 1: Total Students */}
+          {/* Card 1: Total Leads + Today's Leads */}
           <div
             className="cv-kpi-card cv-card-blue"
-            onClick={() => navigate("/students")}
+            onClick={() => navigate("/leads-manager")}
             role="button"
             tabIndex={0}
-            title="Click to view all enrolled students"
+            title="Click to view all leads"
           >
             <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">TOTAL STUDENTS</span>
-             
+              <span className="cv-kpi-label">TOTAL LEADS</span>
+              <span
+                style={{
+                  fontSize: "11.5px",
+                  fontWeight: 700,
+                  padding: "2px 8px",
+                  borderRadius: "999px",
+                  background: "#dbeafe",
+                  color: "#1d4ed8",
+                }}
+              >
+                Today: {loading && !stats ? "..." : Number(stats?.todayLeads ?? 0).toLocaleString()}
+              </span>
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value">
                 {loading && !stats
                   ? "..."
-                  : Number(stats?.totalStudents ?? 0).toLocaleString()}
+                  : Number(stats?.totalLeads ?? 0).toLocaleString()}
               </div>
               <div className="cv-kpi-icon-box cv-box-blue">
-                <Users size={20} />
+                <Target size={20} />
               </div>
             </div>
           </div>
 
-          {/* Card 2: Active Courses */}
-          <div
-            className="cv-kpi-card cv-card-green"
-            onClick={() => navigate("/courses")}
-            role="button"
-            tabIndex={0}
-            title="Click to view all active courses"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">ACTIVE COURSES</span>
-         
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-green">
-                {loading && !stats ? "..." : (stats?.totalCourses ?? 0)}
-              </div>
-              <div className="cv-kpi-icon-box cv-box-green">
-                <BookOpen size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Live Classes Today */}
-          <div
-            className="cv-kpi-card cv-card-purple"
-            onClick={() => navigate("/classes")}
-            role="button"
-            tabIndex={0}
-            title="Click to view today's online classes"
-          >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">LIVE CLASSES TODAY</span>
-       
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-purple">
-                {loading && !stats
-                  ? "..."
-                  : (stats?.liveClassesToday ?? 0)}
-              </div>
-              <div className="cv-kpi-icon-box cv-box-purple">
-                <Video size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 4: Pending Assignments */}
+          {/* Card 2: Total Untouched Leads + Today's Untouched Leads */}
           <div
             className="cv-kpi-card cv-card-red"
-            onClick={() => navigate("/assignments")}
+            onClick={() => navigate("/leads-manager?status=Untouched")}
             role="button"
             tabIndex={0}
-            title="Click to view pending assignments & submissions"
+            title="Click to view untouched leads"
           >
             <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">PENDING ASSIGNMENTS</span>
-              
+              <span className="cv-kpi-label">TOTAL UNTOUCHED LEADS</span>
+              <span
+                style={{
+                  fontSize: "11.5px",
+                  fontWeight: 700,
+                  padding: "2px 8px",
+                  borderRadius: "999px",
+                  background: "#fee2e2",
+                  color: "#b91c1c",
+                }}
+              >
+                Today: {loading && !stats ? "..." : Number(stats?.todayUntouchedLeads ?? 0).toLocaleString()}
+              </span>
             </div>
             <div className="cv-kpi-bottom-row">
               <div className="cv-kpi-value cv-val-red">
-                {loading && !stats ? "..." : (stats?.pendingAssignments ?? 0)}
+                {loading && !stats
+                  ? "..."
+                  : Number(stats?.totalUntouchedLeads ?? 0).toLocaleString()}
               </div>
               <div className="cv-kpi-icon-box cv-box-red">
                 <FileText size={20} />
               </div>
             </div>
           </div>
+
+          {/* Card 3: Total Enrolled Students + Today's Enrolled Students */}
+          <div
+            className="cv-kpi-card cv-card-green"
+            onClick={() => navigate("/students")}
+            role="button"
+            tabIndex={0}
+            title="Click to view all enrolled students"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">TOTAL ENROLLED STUDENTS</span>
+              <span
+                style={{
+                  fontSize: "11.5px",
+                  fontWeight: 700,
+                  padding: "2px 8px",
+                  borderRadius: "999px",
+                  background: "#dcfce7",
+                  color: "#15803d",
+                }}
+              >
+                Today: {loading && !stats ? "..." : Number(stats?.todayStudents ?? 0).toLocaleString()}
+              </span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-green">
+                {loading && !stats
+                  ? "..."
+                  : Number(stats?.totalStudents ?? 0).toLocaleString()}
+              </div>
+              <div className="cv-kpi-icon-box cv-box-green">
+                <Users size={20} />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 4: Today's Classes & Today's Tests */}
+          <div
+            className="cv-kpi-card cv-card-purple"
+            style={{ cursor: "default" }}
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">TODAY&apos;S CLASSES &amp; TESTS</span>
+              <div className="cv-kpi-icon-box cv-box-purple" style={{ width: "32px", height: "32px" }}>
+                <Video size={16} />
+              </div>
+            </div>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "10px",
+                marginTop: "6px",
+              }}
+            >
+              <div
+                onClick={() => navigate("/classes")}
+                role="button"
+                tabIndex={0}
+                title="View today's classes"
+                style={{
+                  background: "#f5f3ff",
+                  border: "1px solid #ede9fe",
+                  borderRadius: "8px",
+                  padding: "6px 10px",
+                  cursor: "pointer",
+                }}
+              >
+                <div style={{ fontSize: "11px", fontWeight: 600, color: "#6d28d9" }}>
+                  Classes Today
+                </div>
+                <div style={{ fontSize: "20px", fontWeight: 800, color: "#5b21b6", lineHeight: 1.2 }}>
+                  {loading && !stats ? "..." : (stats?.liveClassesToday ?? 0)}
+                </div>
+              </div>
+              <div
+                onClick={() => navigate("/test-series")}
+                role="button"
+                tabIndex={0}
+                title="View today's tests"
+                style={{
+                  background: "#faf5ff",
+                  border: "1px solid #f3e8ff",
+                  borderRadius: "8px",
+                  padding: "6px 10px",
+                  cursor: "pointer",
+                }}
+              >
+                <div style={{ fontSize: "11px", fontWeight: 600, color: "#7e22ce" }}>
+                  Tests Today
+                </div>
+                <div style={{ fontSize: "20px", fontWeight: 800, color: "#6b21a8", lineHeight: 1.2 }}>
+                  {loading && !stats ? "..." : (stats?.testsToday ?? 0)}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* ====================================================================
-            ROW 2: MIDDLE THREE-COLUMN GRID (DYNAMIC FROM MYSQL)
+            ROW 2: ENROLLMENT TREND & RECENT ENROLLMENTS
             ==================================================================== */}
         <div className="admin-middle-tri-grid">
           {/* Box 1: Enrollment Trend (Dynamic Chart) */}
           <div className="admin-panel-card">
-            <div className="admin-panel-header">
-              <div className="admin-panel-title">
+            <div className="admin-panel-header" style={{ gap: "12px" }}>
+              <div className="admin-panel-title" style={{ whiteSpace: "nowrap" }}>
                 <TrendingUp size={18} color="#1681ff" />
                 <span>Enrollment Trend</span>
               </div>
@@ -391,9 +477,9 @@ export const DashboardPage = () => {
                   ...standard38SelectStyles,
                   control: (base, state) => ({
                     ...standard38SelectStyles.control(base, state),
-                    minHeight: "32px",
-                    height: "32px",
-                    minWidth: "145px",
+                    minHeight: "34px",
+                    height: "34px",
+                    minWidth: "150px",
                   }),
                 }}
               />
@@ -481,52 +567,60 @@ export const DashboardPage = () => {
             </div>
           </div>
 
-            {/* Left Panel: Recent Enrollments Data Table (From MySQL students table) */}
+            {/* Right Panel: Recent Enrollments Data Table (From MySQL students table) */}
           <div className="admin-panel-card enrollments-panel">
-            <div className="admin-panel-header wrap">
-              <div className="admin-panel-title">
-                <Users size={18} color="#1681ff" />
-                <span>Recent Enrollments</span>
-                <span
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: 500,
-                    color: "var(--theme-text-muted, #94a3b8)",
-                    marginLeft: "8px",
-                  }}
-                >
-                  ({filteredEnrollments.length} records)
-                </span>
-              </div>
-
-              <div className="admin-table-filters">
-                <div className="admin-table-search-wrap">
-                  <Search size={14} color="#94a3b8" />
-                  <input
-                    type="text"
-                    placeholder="Search students..."
-                    className="admin-table-search-input"
-                    value={studentSearch}
-                    onChange={(e) => setStudentSearch(e.target.value)}
-                  />
+            <div
+              className="admin-panel-header"
+              style={{ flexDirection: "column", alignItems: "stretch", gap: "10px" }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
+                <div className="admin-panel-title" style={{ whiteSpace: "nowrap" }}>
+                  <Users size={18} color="#1681ff" />
+                  <span>Recent Enrollments</span>
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      color: "#64748b",
+                      background: "#f1f5f9",
+                      padding: "2px 8px",
+                      borderRadius: "999px",
+                    }}
+                  >
+                    {filteredEnrollments.length} records
+                  </span>
                 </div>
 
-                <Select
-                  options={availableCourses.map((c) => ({ value: c, label: c }))}
-                  value={{ value: courseFilter, label: courseFilter }}
-                  onChange={(opt) => setCourseFilter(opt?.value || "All Courses")}
-                  isSearchable
-                  styles={{
-                    ...standard38SelectStyles,
-                    control: (base, state) => ({
-                      ...standard38SelectStyles.control(base, state),
-                      minHeight: "34px",
-                      height: "34px",
-                      minWidth: "170px",
-                      maxWidth: "200px",
-                    }),
-                  }}
-                />
+                <div className="admin-table-filters" style={{ flexWrap: "nowrap" }}>
+                  <div className="admin-table-search-wrap">
+                    <Search size={14} color="#94a3b8" />
+                    <input
+                      type="text"
+                      placeholder="Search students..."
+                      className="admin-table-search-input"
+                      style={{ width: "130px" }}
+                      value={studentSearch}
+                      onChange={(e) => setStudentSearch(e.target.value)}
+                    />
+                  </div>
+
+                  <Select
+                    options={availableCourses.map((c) => ({ value: c, label: c }))}
+                    value={{ value: courseFilter, label: courseFilter }}
+                    onChange={(opt) => setCourseFilter(opt?.value || "All Courses")}
+                    isSearchable
+                    styles={{
+                      ...standard38SelectStyles,
+                      control: (base, state) => ({
+                        ...standard38SelectStyles.control(base, state),
+                        minHeight: "34px",
+                        height: "34px",
+                        minWidth: "150px",
+                        maxWidth: "175px",
+                      }),
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
@@ -664,7 +758,129 @@ export const DashboardPage = () => {
         
         </div>
 
-     
+        {/* ====================================================================
+            ROW 3: TOP PERFORMING CHANNELS & LEAD FUNNEL
+            ==================================================================== */}
+        <div className="admin-middle-tri-grid" style={{ marginTop: "20px" }}>
+          {/* Box 1: Top Performing Channels */}
+          <div className="admin-panel-card">
+            <div className="admin-panel-header">
+              <div className="admin-panel-title" style={{ whiteSpace: "nowrap" }}>
+                <BarChart3 size={18} color="#1681ff" />
+                <span>Top Performing Channels</span>
+              </div>
+              <span style={{ fontSize: "12px", fontWeight: 600, color: "#64748b" }}>
+                By Lead Volume
+              </span>
+            </div>
+
+            {topChannels.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                {topChannels.map((ch, idx) => {
+                  const barColors = ["#2563eb", "#10b981", "#8b5cf6", "#f59e0b", "#ec4899", "#06b6d4"];
+                  const barColor = barColors[idx % barColors.length];
+                  return (
+                    <div key={`${ch.source}-${idx}`} style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px" }}>
+                        <span style={{ fontWeight: 600, color: "#1e293b" }}>{ch.source}</span>
+                        <span style={{ fontWeight: 700, color: "#334155" }}>
+                          {ch.count.toLocaleString()}{" "}
+                          <span style={{ fontSize: "11.5px", fontWeight: 500, color: "#64748b" }}>
+                            ({ch.percentage}%)
+                          </span>
+                        </span>
+                      </div>
+                      <div style={{ width: "100%", height: "8px", background: "#f1f5f9", borderRadius: "999px", overflow: "hidden" }}>
+                        <div
+                          style={{
+                            width: `${Math.max(4, Math.min(100, ch.percentage))}%`,
+                            height: "100%",
+                            background: barColor,
+                            borderRadius: "999px",
+                            transition: "width 0.4s ease",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ padding: "28px 12px", textAlign: "center", color: "#94a3b8", fontSize: "13px" }}>
+                {loading ? "Loading channels..." : "No channel data available yet."}
+              </div>
+            )}
+          </div>
+
+          {/* Box 2: Lead Conversion Funnel */}
+          <div className="admin-panel-card">
+            <div className="admin-panel-header">
+              <div className="admin-panel-title" style={{ whiteSpace: "nowrap" }}>
+                <Filter size={18} color="#8b5cf6" />
+                <span>Lead Funnel</span>
+              </div>
+              <span style={{ fontSize: "12px", fontWeight: 600, color: "#64748b" }}>
+                Stage Breakdown
+              </span>
+            </div>
+
+            {leadFunnel.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {leadFunnel.map((item, idx) => {
+                  const stageColors = ["#3b82f6", "#6366f1", "#8b5cf6", "#10b981", "#f59e0b", "#ef4444", "#06b6d4"];
+                  const color = stageColors[idx % stageColors.length];
+                  return (
+                    <div
+                      key={`${item.stage}-${idx}`}
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "150px 1fr 80px",
+                        alignItems: "center",
+                        gap: "12px",
+                        fontSize: "13px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontWeight: 600,
+                          color: "#1e293b",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                        title={item.stage}
+                      >
+                        {item.stage}
+                      </span>
+                      <div style={{ width: "100%", height: "18px", background: "#f8fafc", borderRadius: "6px", overflow: "hidden", border: "1px solid #e2e8f0" }}>
+                        <div
+                          style={{
+                            width: `${Math.max(6, Math.min(100, item.percentage))}%`,
+                            height: "100%",
+                            background: color,
+                            borderRadius: "5px",
+                            transition: "width 0.4s ease",
+                          }}
+                        />
+                      </div>
+                      <span style={{ textAlign: "right", fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
+                        {item.count.toLocaleString()}{" "}
+                        <span style={{ fontSize: "11px", fontWeight: 500, color: "#64748b" }}>
+                          ({item.percentage}%)
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ padding: "28px 12px", textAlign: "center", color: "#94a3b8", fontSize: "13px" }}>
+                {loading ? "Loading funnel..." : "No funnel stage data available yet."}
+              </div>
+            )}
+          </div>
+        </div>
+
       </div>
 
    

@@ -19,11 +19,104 @@ export const getLmsDashboardStats = async (req, res) => {
     const pad2 = (n) => String(n).padStart(2, "0");
     const todayYMD = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
     const todayDMY = `${pad2(now.getDate())}-${pad2(now.getMonth() + 1)}-${now.getFullYear()}`;
+    const todayDMYSlash = `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()}`;
 
     const [[todayClassesCount]] = await pool.query(
       "SELECT COUNT(*) as total FROM online_classes WHERE startdate IN (?, ?) OR classstatus IN ('Live', '1')",
       [todayYMD, todayDMY]
     );
+
+    // Today's active/scheduled tests from lms_course_tests
+    let testsTodayCount = 0;
+    try {
+      const [[tToday]] = await pool.query(
+        `SELECT COUNT(*) as total FROM lms_course_tests 
+         WHERE status = 'Published' 
+           AND (DATE(start_date) = CURDATE() OR (start_date IS NOT NULL AND start_date != '' AND DATE(start_date) <= CURDATE() AND (end_date IS NULL OR end_date = '' OR DATE(end_date) >= CURDATE())))`
+      );
+      testsTodayCount = Number(tToday?.total || 0);
+    } catch {
+      testsTodayCount = Number(quizzesCount?.total || 0);
+    }
+
+    // Today's enrolled students
+    let todayStudentsCount = 0;
+    try {
+      const [[sToday]] = await pool.query(
+        `SELECT COUNT(*) as total FROM students 
+         WHERE (is_hidden = 0 OR is_hidden IS NULL) 
+           AND (
+             DATE(admission_date) = CURDATE() OR DATE(register_date) = CURDATE() OR DATE(date) = CURDATE()
+             OR admission_date IN (?, ?, ?) OR register_date IN (?, ?, ?) OR date IN (?, ?, ?)
+             OR createdon LIKE ?
+           )`,
+        [
+          todayYMD, todayDMY, todayDMYSlash,
+          todayYMD, todayDMY, todayDMYSlash,
+          todayYMD, todayDMY, todayDMYSlash,
+          `${todayDMYSlash}%`,
+        ]
+      );
+      todayStudentsCount = Number(sToday?.total || 0);
+    } catch { /* ignore */ }
+
+    // Leads stats (Total, Today, Total Untouched, Today Untouched, Top Channels, Funnel)
+    let totalLeadsCount = 0;
+    let todayLeadsCount = 0;
+    let totalUntouchedLeadsCount = 0;
+    let todayUntouchedLeadsCount = 0;
+    let topChannels = [];
+    let leadFunnel = [];
+
+    try {
+      const [[tlRow]] = await pool.query("SELECT COUNT(*) as total FROM tech_lead2 WHERE hide = 0");
+      totalLeadsCount = Number(tlRow?.total || 0);
+
+      const [[tdRow]] = await pool.query(
+        "SELECT COUNT(*) as total FROM tech_lead2 WHERE hide = 0 AND (DATE(rd) = CURDATE() OR rd IN (?, ?, ?))",
+        [todayYMD, todayDMY, todayDMYSlash]
+      );
+      todayLeadsCount = Number(tdRow?.total || 0);
+
+      const [[tuRow]] = await pool.query(
+        "SELECT COUNT(*) as total FROM tech_lead2 WHERE hide = 0 AND (leadstatus IS NULL OR TRIM(leadstatus) = '' OR LOWER(TRIM(leadstatus)) = 'untouched')"
+      );
+      totalUntouchedLeadsCount = Number(tuRow?.total || 0);
+
+      const [[tduRow]] = await pool.query(
+        "SELECT COUNT(*) as total FROM tech_lead2 WHERE hide = 0 AND (leadstatus IS NULL OR TRIM(leadstatus) = '' OR LOWER(TRIM(leadstatus)) = 'untouched') AND (DATE(rd) = CURDATE() OR rd IN (?, ?, ?))",
+        [todayYMD, todayDMY, todayDMYSlash]
+      );
+      todayUntouchedLeadsCount = Number(tduRow?.total || 0);
+
+      const [channelRows] = await pool.query(
+        `SELECT COALESCE(NULLIF(TRIM(utm_source), ''), 'Direct / Organic') as source, COUNT(*) as count 
+         FROM tech_lead2 WHERE hide = 0 
+         GROUP BY source 
+         ORDER BY count DESC 
+         LIMIT 8`
+      );
+      topChannels = channelRows.map((row) => ({
+        source: row.source,
+        count: Number(row.count || 0),
+        percentage: totalLeadsCount > 0 ? Number(((Number(row.count) / totalLeadsCount) * 100).toFixed(1)) : 0,
+      }));
+
+      const [funnelRows] = await pool.query(
+        `SELECT COALESCE(NULLIF(TRIM(leadstatus), ''), 'Untouched') as stage, COUNT(*) as count 
+         FROM tech_lead2 WHERE hide = 0 
+         GROUP BY stage 
+         ORDER BY count DESC 
+         LIMIT 8`
+      );
+      leadFunnel = funnelRows.map((row) => ({
+        stage: row.stage,
+        count: Number(row.count || 0),
+        percentage: totalLeadsCount > 0 ? Number(((Number(row.count) / totalLeadsCount) * 100).toFixed(1)) : 0,
+      }));
+    } catch (leadErr) {
+      console.warn("Could not fetch lead stats for dashboard:", leadErr.message);
+    }
 
     const [recentAnnouncements] = await pool.query(
       "SELECT * FROM lms_announcements ORDER BY created_at DESC LIMIT 5"
@@ -249,9 +342,17 @@ export const getLmsDashboardStats = async (req, res) => {
         activeQuizzes: quizzesCount?.total || 0,
         totalOnlineClasses: onlineClassesCount?.total || classesRows.length || 0,
         liveClassesToday: todayClassesCount?.total || 0,
+        testsToday: testsTodayCount,
+        todayStudents: todayStudentsCount,
+        totalLeads: totalLeadsCount,
+        todayLeads: todayLeadsCount,
+        totalUntouchedLeads: totalUntouchedLeadsCount,
+        todayUntouchedLeads: todayUntouchedLeadsCount,
         pendingAssignments: assignmentsCount?.total || 0,
         studentsGrowthPct: 14.2,
       },
+      topChannels,
+      leadFunnel,
       announcements: recentAnnouncements,
       upcomingLectures: classesRows,
       recentAssignments,
