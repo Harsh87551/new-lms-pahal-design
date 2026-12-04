@@ -2394,3 +2394,121 @@ tr.tcontent:hover .cv-row-status-strip {
   width: 5.5px !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16) !important;
 }
+
+/* ==========================================================================
+   Compact 2-Row Dashboard KPI Cards
+   ========================================================================== */
+.admin-dash-kpi-grid {
+  gap: 14px !important;
+  margin-bottom: 18px !important;
+}
+
+.admin-dash-kpi-card {
+  min-height: auto !important;
+  padding: 15px 16px !important;
+  justify-content: center !important;
+  gap: 11px;
+}
+
+.admin-dash-kpi-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-dash-kpi-link-row {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  transition: background-color 0.15s ease;
+}
+
+.admin-dash-kpi-link-row:hover {
+  background-color: rgba(109, 40, 217, 0.08);
+}
+
+.admin-dash-kpi-divider {
+  height: 1px;
+  width: 100%;
+  background: rgba(15, 23, 42, 0.07);
+}
+
+[data-theme="dark"] .admin-dash-kpi-divider {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.admin-dash-kpi-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #334155;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .admin-dash-kpi-title {
+  color: #e2e8f0;
+}
+
+.admin-dash-kpi-num {
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.admin-dash-num-blue {
+  color: #1d4ed8;
+}
+
+.admin-dash-num-red {
+  color: #dc2626;
+}
+
+.admin-dash-num-green {
+  color: #059669;
+}
+
+.admin-dash-num-purple {
+  color: #6d28d9;
+}
+
+.admin-dash-kpi-sublabel {
+  font-size: 15px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .admin-dash-kpi-sublabel {
+  color: #94a3b8;
+}
+
+.admin-dash-kpi-subnum {
+  font-size: 15.5px;
+  font-weight: 700;
+  padding: 3px 12px;
+  border-radius: 999px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.admin-dash-pill-blue {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.admin-dash-pill-red {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.admin-dash-pill-green {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.admin-dash-pill-purple {
+  background: #ede9fe;
+  color: #6d28d9;
+}

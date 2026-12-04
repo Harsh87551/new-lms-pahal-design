@@ -282,173 +282,119 @@ export const DashboardPage = () => {
         {/* Dashboard Content */}
 
         {/* ====================================================================
-            ROW 1: 4 KPI STAT CARDS
+            ROW 1: 4 COMPACT KPI STAT CARDS
             ==================================================================== */}
-        <div className="cv-kpi-grid">
-          {/* Card 1: Total Leads + Today's Leads */}
+        <div className="cv-kpi-grid admin-dash-kpi-grid">
+          {/* Card 1: Total Lead & Today Lead */}
           <div
-            className="cv-kpi-card cv-card-blue"
+            className="cv-kpi-card cv-card-blue admin-dash-kpi-card"
             onClick={() => navigate("/leads-manager")}
             role="button"
             tabIndex={0}
             title="Click to view all leads"
           >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">TOTAL LEADS</span>
-              <span
-                style={{
-                  fontSize: "11.5px",
-                  fontWeight: 700,
-                  padding: "2px 8px",
-                  borderRadius: "999px",
-                  background: "#dbeafe",
-                  color: "#1d4ed8",
-                }}
-              >
-                Today: {loading && !stats ? "..." : Number(stats?.todayLeads ?? 0).toLocaleString()}
-              </span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value">
+            <div className="admin-dash-kpi-row admin-dash-kpi-row-main">
+              <span className="admin-dash-kpi-title">Total Lead</span>
+              <span className="admin-dash-kpi-num admin-dash-num-blue">
                 {loading && !stats
                   ? "..."
                   : Number(stats?.totalLeads ?? 0).toLocaleString()}
-              </div>
-              <div className="cv-kpi-icon-box cv-box-blue">
-                <Target size={20} />
-              </div>
+              </span>
+            </div>
+            <div className="admin-dash-kpi-divider" />
+            <div className="admin-dash-kpi-row admin-dash-kpi-row-sub">
+              <span className="admin-dash-kpi-sublabel">Today Lead</span>
+              <span className="admin-dash-kpi-subnum admin-dash-pill-blue">
+                {loading && !stats
+                  ? "..."
+                  : Number(stats?.todayLeads ?? 0).toLocaleString()}
+              </span>
             </div>
           </div>
 
-          {/* Card 2: Total Untouched Leads + Today's Untouched Leads */}
+          {/* Card 2: Total Untouched Lead & Today Untouched Lead */}
           <div
-            className="cv-kpi-card cv-card-red"
+            className="cv-kpi-card cv-card-red admin-dash-kpi-card"
             onClick={() => navigate("/leads-manager?status=Untouched")}
             role="button"
             tabIndex={0}
             title="Click to view untouched leads"
           >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">TOTAL UNTOUCHED LEADS</span>
-              <span
-                style={{
-                  fontSize: "11.5px",
-                  fontWeight: 700,
-                  padding: "2px 8px",
-                  borderRadius: "999px",
-                  background: "#fee2e2",
-                  color: "#b91c1c",
-                }}
-              >
-                Today: {loading && !stats ? "..." : Number(stats?.todayUntouchedLeads ?? 0).toLocaleString()}
-              </span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-red">
+            <div className="admin-dash-kpi-row admin-dash-kpi-row-main">
+              <span className="admin-dash-kpi-title">Total Untouched Lead</span>
+              <span className="admin-dash-kpi-num admin-dash-num-red">
                 {loading && !stats
                   ? "..."
                   : Number(stats?.totalUntouchedLeads ?? 0).toLocaleString()}
-              </div>
-              <div className="cv-kpi-icon-box cv-box-red">
-                <FileText size={20} />
-              </div>
+              </span>
+            </div>
+            <div className="admin-dash-kpi-divider" />
+            <div className="admin-dash-kpi-row admin-dash-kpi-row-sub">
+              <span className="admin-dash-kpi-sublabel">Today Untouched Lead</span>
+              <span className="admin-dash-kpi-subnum admin-dash-pill-red">
+                {loading && !stats
+                  ? "..."
+                  : Number(stats?.todayUntouchedLeads ?? 0).toLocaleString()}
+              </span>
             </div>
           </div>
 
-          {/* Card 3: Total Enrolled Students + Today's Enrolled Students */}
+          {/* Card 3: Total Enrolled & Today Enrolled */}
           <div
-            className="cv-kpi-card cv-card-green"
+            className="cv-kpi-card cv-card-green admin-dash-kpi-card"
             onClick={() => navigate("/students")}
             role="button"
             tabIndex={0}
             title="Click to view all enrolled students"
           >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">TOTAL ENROLLED STUDENTS</span>
-              <span
-                style={{
-                  fontSize: "11.5px",
-                  fontWeight: 700,
-                  padding: "2px 8px",
-                  borderRadius: "999px",
-                  background: "#dcfce7",
-                  color: "#15803d",
-                }}
-              >
-                Today: {loading && !stats ? "..." : Number(stats?.todayStudents ?? 0).toLocaleString()}
-              </span>
-            </div>
-            <div className="cv-kpi-bottom-row">
-              <div className="cv-kpi-value cv-val-green">
+            <div className="admin-dash-kpi-row admin-dash-kpi-row-main">
+              <span className="admin-dash-kpi-title">Total Enrolled</span>
+              <span className="admin-dash-kpi-num admin-dash-num-green">
                 {loading && !stats
                   ? "..."
                   : Number(stats?.totalStudents ?? 0).toLocaleString()}
-              </div>
-              <div className="cv-kpi-icon-box cv-box-green">
-                <Users size={20} />
-              </div>
+              </span>
+            </div>
+            <div className="admin-dash-kpi-divider" />
+            <div className="admin-dash-kpi-row admin-dash-kpi-row-sub">
+              <span className="admin-dash-kpi-sublabel">Today Enrolled</span>
+              <span className="admin-dash-kpi-subnum admin-dash-pill-green">
+                {loading && !stats
+                  ? "..."
+                  : Number(stats?.todayStudents ?? 0).toLocaleString()}
+              </span>
             </div>
           </div>
 
-          {/* Card 4: Today's Classes & Today's Tests */}
+          {/* Card 4: Today Class & Today Test */}
           <div
-            className="cv-kpi-card cv-card-purple"
+            className="cv-kpi-card cv-card-purple admin-dash-kpi-card"
             style={{ cursor: "default" }}
           >
-            <div className="cv-kpi-title-row">
-              <span className="cv-kpi-label">TODAY&apos;S CLASSES &amp; TESTS</span>
-              <div className="cv-kpi-icon-box cv-box-purple" style={{ width: "32px", height: "32px" }}>
-                <Video size={16} />
-              </div>
-            </div>
             <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "10px",
-                marginTop: "6px",
-              }}
+              className="admin-dash-kpi-row admin-dash-kpi-row-main admin-dash-kpi-link-row"
+              onClick={() => navigate("/classes")}
+              role="button"
+              tabIndex={0}
+              title="View today's classes"
             >
-              <div
-                onClick={() => navigate("/classes")}
-                role="button"
-                tabIndex={0}
-                title="View today's classes"
-                style={{
-                  background: "#f5f3ff",
-                  border: "1px solid #ede9fe",
-                  borderRadius: "8px",
-                  padding: "6px 10px",
-                  cursor: "pointer",
-                }}
-              >
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "#6d28d9" }}>
-                  Classes Today
-                </div>
-                <div style={{ fontSize: "20px", fontWeight: 800, color: "#5b21b6", lineHeight: 1.2 }}>
-                  {loading && !stats ? "..." : (stats?.liveClassesToday ?? 0)}
-                </div>
-              </div>
-              <div
-                onClick={() => navigate("/test-series")}
-                role="button"
-                tabIndex={0}
-                title="View today's tests"
-                style={{
-                  background: "#faf5ff",
-                  border: "1px solid #f3e8ff",
-                  borderRadius: "8px",
-                  padding: "6px 10px",
-                  cursor: "pointer",
-                }}
-              >
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "#7e22ce" }}>
-                  Tests Today
-                </div>
-                <div style={{ fontSize: "20px", fontWeight: 800, color: "#6b21a8", lineHeight: 1.2 }}>
-                  {loading && !stats ? "..." : (stats?.testsToday ?? 0)}
-                </div>
-              </div>
+              <span className="admin-dash-kpi-title">Today Class</span>
+              <span className="admin-dash-kpi-num admin-dash-num-purple">
+                {loading && !stats ? "..." : (stats?.liveClassesToday ?? 0)}
+              </span>
+            </div>
+            <div className="admin-dash-kpi-divider" />
+            <div
+              className="admin-dash-kpi-row admin-dash-kpi-row-sub admin-dash-kpi-link-row"
+              onClick={() => navigate("/test-series")}
+              role="button"
+              tabIndex={0}
+              title="View today's tests"
+            >
+              <span className="admin-dash-kpi-sublabel">Today Test</span>
+              <span className="admin-dash-kpi-subnum admin-dash-pill-purple">
+                {loading && !stats ? "..." : (stats?.testsToday ?? 0)}
+              </span>
             </div>
           </div>
         </div>
@@ -475,6 +421,11 @@ export const DashboardPage = () => {
                 isSearchable={false}
                 styles={{
                   ...standard38SelectStyles,
+                  container: (base) => ({
+                    ...base,
+                    width: "165px",
+                    flexShrink: 0,
+                  }),
                   control: (base, state) => ({
                     ...standard38SelectStyles.control(base, state),
                     minHeight: "34px",
