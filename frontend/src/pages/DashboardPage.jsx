@@ -744,7 +744,7 @@ export const DashboardPage = () => {
                           <span>{ch.source}</span>{" "}
                           <button
                             type="button"
-                            onClick={() => navigate(`/leads-manager?source=${encodeURIComponent(ch.source)}`)}
+                            onClick={() => navigate(`/lead-details?source=${encodeURIComponent(ch.source)}`)}
                             style={{
                               background: "transparent",
                               border: "none",
@@ -814,7 +814,7 @@ export const DashboardPage = () => {
                   stage: "Total Leads",
                   count: Number(stats?.totalLeads ?? 0),
                   color: "#1565c0",
-                  onClick: () => navigate("/leads-manager"),
+                  onClick: () => navigate("/lead-details"),
                 },
                 ...leadFunnel.slice(0, 7).map((item, i) => {
                   const key = String(item.stage || "").trim().toLowerCase();
@@ -822,7 +822,7 @@ export const DashboardPage = () => {
                     stage: item.stage,
                     count: Number(item.count || 0),
                     color: stageColorMap[key] || fallbackColors[i % fallbackColors.length],
-                    onClick: () => navigate(`/leads-manager?status=${encodeURIComponent(item.stage)}`),
+                    onClick: () => navigate(`/lead-details?status=${encodeURIComponent(item.stage)}`),
                   };
                 }),
               ];

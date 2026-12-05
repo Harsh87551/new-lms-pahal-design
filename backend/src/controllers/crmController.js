@@ -115,7 +115,7 @@ export const getStudents = async (req, res) => {
     const total = Number(countRows[0]?.total || 0);
 
     const pageNum = Math.max(1, Number(page));
-    const pageLimit = Math.max(1, Math.min(500, Number(limit)));
+    const pageLimit = Math.max(1, Math.min(10000, Number(limit)));
     const offset = (pageNum - 1) * pageLimit;
 
     const [students] = await pool.query(
@@ -2922,12 +2922,17 @@ export const getLeadsManager = async (req, res) => {
     }
     if (source && source !== "all") {
       const sources = Array.isArray(source) ? source : source.split(",").map(s => s.trim()).filter(Boolean);
-      if (sources.length === 1) {
-        whereClauses.push("utm_source = ?");
-        params.push(sources[0]);
-      } else if (sources.length > 1) {
-        whereClauses.push(`utm_source IN (${sources.map(() => "?").join(",")})`);
-        params.push(...sources);
+      if (sources.length > 0) {
+        const sourceConds = [];
+        sources.forEach((src) => {
+          if (src.toLowerCase() === "not mapped") {
+            sourceConds.push("(utm_source IS NULL OR TRIM(utm_source) = '' OR LOWER(TRIM(utm_source)) = 'not mapped')");
+          } else {
+            sourceConds.push("LOWER(TRIM(utm_source)) = LOWER(?)");
+            params.push(src);
+          }
+        });
+        whereClauses.push(`(${sourceConds.join(" OR ")})`);
       }
     }
     if (status && status !== "all") {
@@ -3030,7 +3035,7 @@ export const getLeadsManager = async (req, res) => {
     const unverifiedCount = Number(kpiRows[0]?.unverified_count || 0);
 
     const pageNum = Math.max(1, Number(page));
-    const pageLimit = Math.max(1, Math.min(500, Number(limit)));
+    const pageLimit = Math.max(1, Math.min(10000, Number(limit)));
     const offset = (pageNum - 1) * pageLimit;
 
     const [leads] = await pool.query(
@@ -3376,7 +3381,7 @@ export const getDownloadQuestionLeads = async (req, res) => {
     }
 
     const pageNum = Math.max(1, Number(page));
-    const pageLimit = Math.max(1, Math.min(500, Number(limit)));
+    const pageLimit = Math.max(1, Math.min(10000, Number(limit)));
     const offset = (pageNum - 1) * pageLimit;
 
     try {
@@ -7802,7 +7807,7 @@ export const getLogFiles = async (req, res) => {
     const userCtx = await getUserContext(req);
 
     const pageNum = Math.max(1, Number(page));
-    const pageLimit = Math.max(1, Math.min(500, Number(limit)));
+    const pageLimit = Math.max(1, Math.min(10000, Number(limit)));
     const offset = (pageNum - 1) * pageLimit;
 
     const whereClauses = ["1=1"];

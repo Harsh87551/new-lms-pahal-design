@@ -425,7 +425,7 @@ const StudentsPage = () => {
   const fetchStudents = useCallback(async (overrideParams = null) => {
     setLoading(true);
     try {
-      const params = { limit: 300 };
+      const params = { limit: 5000 };
       const kw = overrideParams && overrideParams.search !== undefined ? overrideParams.search : debouncedSearchKeyword;
       const br = overrideParams && overrideParams.branchid !== undefined ? overrideParams.branchid : selectedBranch;
       const st = overrideParams && overrideParams.status !== undefined ? overrideParams.status : selectedStatus;
@@ -2303,15 +2303,37 @@ const StudentsPage = () => {
 
     setIsImporting(true);
     try {
-      const res = await crmAPI.importStudents(validToImport);
-      if (res?.data?.success) {
-        showSuccess(res.data.message || `Successfully imported ${validToImport.length} student records!`);
-        setShowImportModal(false);
-        setImportRecords([]);
-        fetchStudents();
-      } else {
-        showError(res?.data?.message || "Failed to import student records.");
+      const CHUNK_SIZE = 50;
+      let totalInserted = 0;
+      let totalDuplicates = 0;
+      let totalSkipped = 0;
+      let totalFailed = 0;
+
+      for (let i = 0; i < validToImport.length; i += CHUNK_SIZE) {
+        const chunk = validToImport.slice(i, i + CHUNK_SIZE);
+        const res = await crmAPI.importStudents(chunk);
+        if (res?.data?.success) {
+          totalInserted += Number(res.data.inserted || 0);
+          totalDuplicates += Number(res.data.duplicates || 0);
+          totalSkipped += Number(res.data.skipped || 0);
+          totalFailed += Number(res.data.failed || 0);
+        } else {
+          showError(res?.data?.message || "Failed to import a batch of student records.");
+          setIsImporting(false);
+          return;
+        }
       }
+
+      const summaryParts = [`Successfully imported ${totalInserted} student record${totalInserted === 1 ? "" : "s"}!`];
+      const noteParts = [];
+      if (totalDuplicates > 0) noteParts.push(`${totalDuplicates} duplicate${totalDuplicates === 1 ? "" : "s"} skipped`);
+      if (totalSkipped > 0) noteParts.push(`${totalSkipped} invalid skipped`);
+      if (totalFailed > 0) noteParts.push(`${totalFailed} failed`);
+      showSuccess(noteParts.length > 0 ? `${summaryParts[0]} (${noteParts.join(", ")})` : summaryParts[0]);
+
+      setShowImportModal(false);
+      setImportRecords([]);
+      fetchStudents();
     } catch (err) {
       console.error("Error importing students:", err);
       showError(err.response?.data?.message || err.message || "Failed to import student records.");

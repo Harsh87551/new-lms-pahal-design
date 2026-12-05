@@ -430,6 +430,7 @@ const LeadManagerPage = () => {
     ];
     const initialCampaign = searchParams.get("campaign") || searchParams.get("utm_campaign") || searchParams.get("utm_campaign[]") || "";
     const initialStageParam = searchParams.get("status") || searchParams.get("stage") || searchParams.get("leadStage") || "";
+    const initialSourceParam = searchParams.get("source") || searchParams.get("utm_source") || "";
     const initialStart = searchParams.get("startDate") || searchParams.get("from");
     const initialEnd = searchParams.get("endDate") || searchParams.get("to");
     const navigate = useNavigate();
@@ -444,7 +445,12 @@ const LeadManagerPage = () => {
         return [];
     });
     const [selectedAssignIds, setSelectedAssignIds] = useState([]);
-    const [selectedSources, setSelectedSources] = useState([]);
+    const [selectedSources, setSelectedSources] = useState(() => {
+        if (initialSourceParam && initialSourceParam.trim()) {
+            return initialSourceParam.split(",").map((s) => s.trim()).filter(Boolean);
+        }
+        return [];
+    });
 
     const [selectedCampaigns, setSelectedCampaigns] = useState(() => {
         if (initialCampaign && initialCampaign.trim()) {
@@ -548,16 +554,17 @@ const LeadManagerPage = () => {
         loadMetadata();
     }, []);
     // Fetch Leads from MySQL database
-    const fetchLeads = async (overrideLeadStatuses) => {
+    const fetchLeads = async (overrideLeadStatuses, overrideSources) => {
         setLoading(true);
         const activeLeadStatuses = Array.isArray(overrideLeadStatuses) ? overrideLeadStatuses : selectedLeadStatuses;
+        const activeSources = Array.isArray(overrideSources) ? overrideSources : selectedSources;
         try {
             const res = await crmAPI.getLeadsManager({
                 startDate: toISODate(startDate),
                 endDate: toISODate(endDate),
                 leadStage: activeLeadStatuses.length > 0 ? activeLeadStatuses.join(",") : undefined,
                 owner: selectedAssignIds.length > 0 ? selectedAssignIds.join(",") : undefined,
-                source: selectedSources.length > 0 ? selectedSources.join(",") : undefined,
+                source: activeSources.length > 0 ? activeSources.join(",") : undefined,
                 campaign: selectedCampaigns.length > 0 ? selectedCampaigns.join(",") : undefined,
                 page,
                 limit: pageSize,
@@ -582,13 +589,17 @@ const LeadManagerPage = () => {
         const nextStatuses = initialStageParam && initialStageParam.trim()
             ? initialStageParam.split(",").map((s) => s.trim()).filter(Boolean)
             : [];
+        const nextSources = initialSourceParam && initialSourceParam.trim()
+            ? initialSourceParam.split(",").map((s) => s.trim()).filter(Boolean)
+            : [];
         setSelectedLeadStatuses(nextStatuses);
+        setSelectedSources(nextSources);
         if (page !== 1) {
             setPage(1);
         } else {
-            fetchLeads(nextStatuses);
+            fetchLeads(nextStatuses, nextSources);
         }
-    }, [initialStageParam]);
+    }, [initialStageParam, initialSourceParam]);
     useEffect(() => {
         if (isFirstPageEffect.current) {
             isFirstPageEffect.current = false;
