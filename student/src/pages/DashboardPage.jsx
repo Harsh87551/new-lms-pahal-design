@@ -411,24 +411,6 @@ const DashboardPage = () => {
               )}
             </div>
 
-            {/* Quick Navigation Cards */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
-              <Link to="/materials" className="quick-nav-card">
-                <BookOpen size={22} color="#0284c7" />
-                <div className="quick-nav-title">Study Materials</div>
-                <div className="quick-nav-desc">Notes & books</div>
-              </Link>
-              <Link to="/assignments" className="quick-nav-card">
-                <Award size={22} color="#7c3aed" />
-                <div className="quick-nav-title">Assignments</div>
-                <div className="quick-nav-desc">Homework & tasks</div>
-              </Link>
-              <Link to="/fees" className="quick-nav-card">
-                <CreditCard size={22} color="#059669" />
-                <div className="quick-nav-title">Fee Details</div>
-                <div className="quick-nav-desc">Receipts & dues</div>
-              </Link>
-            </div>
           </div>
 
           {/* Right Column: Notices & Announcements */}
