@@ -18,7 +18,7 @@ const LoginPage = () => {
     setError("");
 
     if (!identifier.trim() || !password.trim()) {
-      setError("Please enter your Student ID / Mobile and Password.");
+      setError("Please enter your Email ID / Mobile No. and Password.");
       return;
     }
 
@@ -117,7 +117,7 @@ const LoginPage = () => {
                 marginBottom: "6px",
               }}
             >
-              Email ID
+              Email ID / Mobile No.
             </label>
             <div style={{ position: "relative" }}>
               <User
@@ -133,7 +133,7 @@ const LoginPage = () => {
               <input
                 type="text"
                 required
-                placeholder="Enter your Email ID"
+                placeholder="Enter your Email ID / Mobile No."
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 style={{
