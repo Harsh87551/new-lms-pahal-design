@@ -46,7 +46,6 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
   const [motherContact, setMotherContact] = useState("");
   const [address1, setAddress1] = useState("");
   const [address2, setAddress2] = useState("");
-  const [address, setAddress] = useState("");
   const [branchId, setBranchId] = useState("");
   const [branches, setBranches] = useState([]);
   const [submitting, setSubmitting] = useState(false);
@@ -109,7 +108,6 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
     setMotherContact("");
     setAddress1("");
     setAddress2("");
-    setAddress("");
     setBranchId("");
   };
 
@@ -128,10 +126,6 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
       return;
     }
 
-    const combinedAddress =
-      address.trim() ||
-      [address1.trim(), address2.trim()].filter(Boolean).join(", ");
-
     setSubmitting(true);
     try {
       const payload = {
@@ -149,7 +143,6 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
         mother_contact: motherContact.trim(),
         address1: address1.trim(),
         address2: address2.trim(),
-        address: combinedAddress,
         branchid: branchId || "",
         course: "0",
         batchname: "0",
@@ -187,7 +180,6 @@ const AddStudentModal = ({ isOpen, onClose, onStudentCreated }) => {
             mother_contact: payload.mother_contact,
             address1: payload.address1,
             address2: payload.address2,
-            address: payload.address,
             branchid: res.data?.branchid || payload.branchid || "",
             branchname:
               res.data?.branchname ||

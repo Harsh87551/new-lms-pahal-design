@@ -361,7 +361,6 @@ const StudentsPage = () => {
     mother_contact: "",
     address1: "",
     address2: "",
-    address: "",
     dob: "",
     city: "",
     state: "",
@@ -484,10 +483,10 @@ const StudentsPage = () => {
       const nameKey = student.name ? String(student.name).trim().toLowerCase() : "";
       const emailKey = student.email ? String(student.email).trim().toLowerCase() : "";
       return (
+        (student.student_id ? String(student.student_id).trim() : "") ||
         (contactKey && canonicalStudentIdMap.get(contactKey)) ||
         (nameKey && canonicalStudentIdMap.get(nameKey)) ||
-        (emailKey && canonicalStudentIdMap.get(emailKey)) ||
-        (student.student_id ? String(student.student_id).trim() : "")
+        (emailKey && canonicalStudentIdMap.get(emailKey))
       );
     },
     [canonicalStudentIdMap]
@@ -586,39 +585,11 @@ const StudentsPage = () => {
     if (!Array.isArray(students) || students.length === 0) return [];
 
     const studentGroupMap = new Map();
-    const contactToKey = new Map();
-    const emailToKey = new Map();
-    const sidToKey = new Map();
-    const nameToKey = new Map();
 
     students.forEach((rec) => {
       const sid = rec.student_id ? String(rec.student_id).trim() : "";
-      const contact = rec.contact ? String(rec.contact).trim() : "";
-      const email = rec.email ? String(rec.email).trim().toLowerCase() : "";
-      const name = rec.name ? String(rec.name).trim().toLowerCase() : "";
-
-      // Determine matching group key
-      let groupKey = null;
-      if (sid && sidToKey.has(sid)) {
-        groupKey = sidToKey.get(sid);
-      } else if (contact && contactToKey.has(contact)) {
-        groupKey = contactToKey.get(contact);
-      } else if (email && emailToKey.has(email)) {
-        groupKey = emailToKey.get(email);
-      } else if (name && nameToKey.has(name) && !contact && !email) {
-        groupKey = nameToKey.get(name);
-      }
-
-      if (!groupKey) {
-        // Create a new key
-        groupKey = sid || (contact ? `contact:${contact}` : (email ? `email:${email}` : `id:${rec.ID}`));
-      }
-
-      // Associate all known identifiers with this groupKey
-      if (sid) sidToKey.set(sid, groupKey);
-      if (contact) contactToKey.set(contact, groupKey);
-      if (email) emailToKey.set(email, groupKey);
-      if (name) nameToKey.set(name, groupKey);
+      // Only merge records sharing the same unique student_id; keep duplicate contacts/emails/names distinct
+      const groupKey = sid ? `sid:${sid}` : `id:${rec.ID}`;
 
       if (!studentGroupMap.has(groupKey)) {
         studentGroupMap.set(groupKey, {
@@ -1012,7 +983,6 @@ const StudentsPage = () => {
       mother_contact: student.mother_contact || "",
       address1: student.address1 || "",
       address2: student.address2 || "",
-      address: student.address || "",
       dob: student.dob ? String(student.dob).slice(0, 10) : "",
       city: student.city || "",
       state: student.state || "",
@@ -1031,9 +1001,6 @@ const StudentsPage = () => {
     }
     setEditSaving(true);
     try {
-      const combinedAddress =
-        editFormData.address.trim() ||
-        [editFormData.address1.trim(), editFormData.address2.trim()].filter(Boolean).join(", ");
       const payload = {
         name: editFormData.name.trim(),
         student_id: editFormData.student_id.trim() || undefined,
@@ -1052,7 +1019,6 @@ const StudentsPage = () => {
         mother_contact: editFormData.mother_contact.trim(),
         address1: editFormData.address1.trim(),
         address2: editFormData.address2.trim(),
-        address: combinedAddress,
         dob: editFormData.dob || undefined,
         city: editFormData.city.trim() || undefined,
         state: editFormData.state.trim() || undefined,
@@ -2157,8 +2123,8 @@ const StudentsPage = () => {
         mapped.address1 = v;
       } else if (k === "address2") {
         mapped.address2 = v;
-      } else if (k.includes("address")) {
-        mapped.address = v;
+      } else if (k.includes("address") && !mapped.address1) {
+        mapped.address1 = v;
       } else if (k.includes("city")) {
         mapped.city = v;
       } else if (k.includes("state")) {
@@ -2179,10 +2145,6 @@ const StudentsPage = () => {
         mapped.status = v.toLowerCase().includes("inact") || v === "0" ? 0 : 1;
       }
     });
-
-    if (!mapped.address && (mapped.address1 || mapped.address2)) {
-      mapped.address = [mapped.address1, mapped.address2].filter(Boolean).join(", ");
-    }
 
     return mapped;
   };
@@ -2231,11 +2193,14 @@ const StudentsPage = () => {
           }
           const hasEssential = Boolean(mapped.name || mapped.contact || mapped.email);
           const isDup = Boolean(mapped.contact && existingContacts.has(mapped.contact));
-          const isValid = hasEssential && !isDup;
+          const isValid = hasEssential;
 
-          if (!hasEssential) invalidCount++;
-          else if (isDup) dupCount++;
-          else validCount++;
+          if (!hasEssential) {
+            invalidCount++;
+          } else {
+            validCount++;
+            if (isDup) dupCount++;
+          }
 
           parsedList.push({
             ...mapped,
@@ -3727,7 +3692,7 @@ const StudentsPage = () => {
                     </div>
                   </div>
                   <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px", padding: "10px", textAlign: "center" }}>
-                    <div style={{ fontSize: "11px", color: "#92400e", fontWeight: 600 }}>Duplicates (Skipped)</div>
+                    <div style={{ fontSize: "11px", color: "#92400e", fontWeight: 600 }}>Duplicates (Included)</div>
                     <div style={{ fontSize: "18px", fontWeight: 700, color: "#b45309", marginTop: "2px" }}>
                       {importStats.duplicates}
                     </div>
@@ -3798,25 +3763,25 @@ const StudentsPage = () => {
                             <td style={{ padding: "7px 10px", color: "#334155", maxWidth: "180px", overflow: "hidden", textOverflow: "ellipsis" }} title={r.address1}>
                               {r.address1 || "-"}
                             </td>
-                            <td style={{ padding: "7px 10px", color: "#334155", maxWidth: "220px", overflow: "hidden", textOverflow: "ellipsis" }} title={r.address2 || r.address}>
-                              {r.address2 || r.address || "-"}
+                            <td style={{ padding: "7px 10px", color: "#334155", maxWidth: "220px", overflow: "hidden", textOverflow: "ellipsis" }} title={r.address2}>
+                              {r.address2 || "-"}
                             </td>
                             <td style={{ padding: "7px 10px", color: "#334155" }}>{r.father_name || "-"}</td>
                             <td style={{ padding: "7px 10px", color: "#334155" }}>{r.father_contact || "-"}</td>
                             <td style={{ padding: "7px 10px", color: "#334155" }}>{r.mother_name || "-"}</td>
                             <td style={{ padding: "7px 10px", color: "#334155" }}>{r.mother_contact || "-"}</td>
                             <td style={{ padding: "7px 10px", textAlign: "center" }}>
-                              {r._isValid ? (
-                                <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "10px", background: "#dcfce7", color: "#15803d" }}>
-                                  Ready
+                              {r._isInvalid ? (
+                                <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "10px", background: "#fee2e2", color: "#b91c1c" }}>
+                                  Invalid
                                 </span>
                               ) : r._isDup ? (
                                 <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "10px", background: "#fef3c7", color: "#b45309" }}>
-                                  Duplicate
+                                  Duplicate (Import)
                                 </span>
                               ) : (
-                                <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "10px", background: "#fee2e2", color: "#b91c1c" }}>
-                                  Invalid
+                                <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "10px", background: "#dcfce7", color: "#15803d" }}>
+                                  Ready
                                 </span>
                               )}
                             </td>
@@ -4617,20 +4582,6 @@ const StudentsPage = () => {
                         value={editFormData.address2}
                         onChange={(e) => setEditFormData({ ...editFormData, address2: e.target.value })}
                         placeholder="Locality / City / Pincode / State"
-                      />
-                    </div>
-
-                    {/* Full Address */}
-                    <div style={{ gridColumn: "1 / -1" }}>
-                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
-                        COMPLETE ADDRESS
-                      </label>
-                      <textarea
-                        className="students-filter-control"
-                        style={{ height: "54px", padding: "8px 12px", resize: "none" }}
-                        value={editFormData.address}
-                        onChange={(e) => setEditFormData({ ...editFormData, address: e.target.value })}
-                        placeholder="Enter complete address (optional if Address 1 / Address 2 provided)"
                       />
                     </div>
 
@@ -6034,8 +5985,10 @@ const StudentsPage = () => {
                                 <b style={{ color: "#0f172a" }}>{reportStudent?.state || "—"}</b>
                               </div>
                               <div>
-                                <span style={{ color: "#64748b" }}>Permanent Address:</span>{" "}
-                                <b style={{ color: "#0f172a" }}>{reportStudent?.address || "Address not provided"}</b>
+                                <span style={{ color: "#64748b" }}>Address 1 / 2:</span>{" "}
+                                <b style={{ color: "#0f172a" }}>
+                                  {[reportStudent?.address1, reportStudent?.address2].filter(Boolean).join(", ") || "Address not provided"}
+                                </b>
                               </div>
                               <div>
                                 <span style={{ color: "#64748b" }}>Remarks / Notes:</span>{" "}

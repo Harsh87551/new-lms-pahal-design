@@ -24,7 +24,7 @@ export const login = async (req, res) => {
 
     // Query matching active student accounts (newest first in case of duplicate email/contact)
     const [rows] = await pool.query(
-      `SELECT ID, name, email, contact, gender, address, city, state, pincode, 
+      `SELECT ID, name, email, contact, gender, address1, address2, city, state, pincode, 
               father_name, mother_name, dob, student_id, admission_date, status, password 
        FROM students 
        WHERE (TRIM(student_id) = ? OR TRIM(contact) = ? OR LOWER(TRIM(email)) = LOWER(?) OR ID = ?) 

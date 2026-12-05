@@ -14,8 +14,10 @@ let studentExtendedColsEnsured = false;
 const ensureStudentExtendedCols = async () => {
   if (studentExtendedColsEnsured) return;
   const cols = [
+    { name: "password", def: "VARCHAR(255) NULL DEFAULT NULL" },
     { name: "attendance_id", def: "VARCHAR(50) NULL DEFAULT NULL" },
     { name: "academic_session", def: "VARCHAR(50) NULL DEFAULT NULL" },
+    { name: "gender", def: "VARCHAR(20) NULL DEFAULT NULL" },
     { name: "father_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
     { name: "mother_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
     { name: "address1", def: "TEXT NULL DEFAULT NULL" },
@@ -28,6 +30,18 @@ const ensureStudentExtendedCols = async () => {
         await pool.query(`ALTER TABLE \`students\` ADD COLUMN \`${col.name}\` ${col.def}`);
       }
     } catch (_) {}
+  }
+  // Remove legacy `address` column after preserving any non-empty values into `address1`
+  try {
+    const [addrCol] = await pool.query("SHOW COLUMNS FROM `students` LIKE 'address'");
+    if (addrCol && addrCol.length > 0) {
+      await pool.query(
+        "UPDATE `students` SET `address1` = `address` WHERE (`address1` IS NULL OR TRIM(`address1`) = '') AND `address` IS NOT NULL AND TRIM(`address`) != ''"
+      );
+      await pool.query("ALTER TABLE `students` DROP COLUMN `address`");
+    }
+  } catch (dropErr) {
+    console.warn("Could not drop legacy address column from students:", dropErr.message);
   }
   studentExtendedColsEnsured = true;
 };
@@ -119,7 +133,7 @@ export const getStudents = async (req, res) => {
     const pageLimit = fetchAll ? Math.max(1, total) : Math.max(1, Number(limit));
     const offset = fetchAll ? 0 : (pageNum - 1) * pageLimit;
 
-    const studentSelectSql = `SELECT ID, status, adminid, name, email, contact, batchid, branchid, acontact, gender, address, address1, address2, state, city, sessionid, createdon, father_name, mother_name, father_contact, mother_contact, dob, category, course, total_fee, discount, net_fee, paid_amount, payment_mode, transaction_id, admission_date, remarks, admission_type, pincode, school_college, counselor_id, student_id, attendance_id, academic_session, register_date, batchname, feetype, paymentstatus, date, amount, discount_reason FROM students ${whereSql} ORDER BY ID DESC`;
+    const studentSelectSql = `SELECT ID, status, adminid, name, email, contact, batchid, branchid, acontact, gender, address1, address2, state, city, sessionid, createdon, father_name, mother_name, father_contact, mother_contact, dob, category, course, total_fee, discount, net_fee, paid_amount, payment_mode, transaction_id, admission_date, remarks, admission_type, pincode, school_college, counselor_id, student_id, attendance_id, academic_session, register_date, batchname, feetype, paymentstatus, date, amount, discount_reason FROM students ${whereSql} ORDER BY ID DESC`;
     const [students] = fetchAll
       ? await pool.query(studentSelectSql, params)
       : await pool.query(`${studentSelectSql} LIMIT ? OFFSET ?`, [...params, pageLimit, offset]);
@@ -351,37 +365,18 @@ export const createStudent = async (req, res) => {
     const defaultPasswordPlain = password && String(password).trim() !== "" ? String(password).trim() : trimmedContact;
     const hashedPassword = await bcrypt.hash(defaultPasswordPlain, 10);
 
-    // Ensure `password` and extended registration columns exist on `students` table before inserting
-    const requiredCols = [
-      { name: "password", def: "VARCHAR(255) NULL DEFAULT NULL" },
-      { name: "attendance_id", def: "VARCHAR(50) NULL DEFAULT NULL" },
-      { name: "academic_session", def: "VARCHAR(50) NULL DEFAULT NULL" },
-      { name: "gender", def: "VARCHAR(20) NULL DEFAULT NULL" },
-      { name: "father_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
-      { name: "mother_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
-      { name: "address1", def: "TEXT NULL DEFAULT NULL" },
-      { name: "address2", def: "TEXT NULL DEFAULT NULL" },
-    ];
-    for (const col of requiredCols) {
-      try {
-        const [existingCol] = await pool.query(`SHOW COLUMNS FROM \`students\` LIKE ?`, [col.name]);
-        if (!existingCol || existingCol.length === 0) {
-          await pool.query(`ALTER TABLE \`students\` ADD COLUMN \`${col.name}\` ${col.def}`);
-        }
-      } catch (colErr) {
-        console.warn(`Could not ensure ${col.name} column on students:`, colErr.message);
-      }
-    }
+    // Ensure extended registration columns & drop legacy address column on `students`
+    await ensureStudentExtendedCols();
 
     const rawAttId = attendance_id ? String(attendance_id).trim() : "";
     const resolvedAttendanceId =
       rawAttId && rawAttId.toUpperCase() !== "PD6000"
         ? (rawAttId.toUpperCase().startsWith("PD6000") ? rawAttId : `PD6000${rawAttId}`)
         : await generateNextAttendanceId();
-    const combinedAddress =
-      address && String(address).trim() !== ""
-        ? String(address).trim()
-        : [address1, address2].map((v) => (v ? String(v).trim() : "")).filter(Boolean).join(", ");
+    const resolvedAddress1 =
+      address1 !== undefined && address1 !== null && String(address1).trim() !== ""
+        ? String(address1).trim()
+        : (address ? String(address).trim() : "");
 
     // Resolve branchid & branchname if provided
     let resolvedBranchId = branchid ? String(branchid).trim() : "";
@@ -405,12 +400,12 @@ export const createStudent = async (req, res) => {
     const [insertResult] = await pool.query(
       `INSERT INTO students (
         student_id, attendance_id, academic_session, gender, name, email, contact, password,
-        address, address1, address2, father_name, mother_name, father_contact, mother_contact, dob,
+        address1, address2, father_name, mother_name, father_contact, mother_contact, dob,
         course, batchname, batchid, branchid, city, state, pincode, school_college,
         counselor_id, category, remarks, total_fee, paid_amount, net_fee,
         discount, discount_reason, payment_mode, transaction_id, admission_date,
         register_date, date, status, sessionid, createdon, adminid, is_hidden
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '', 'Cash', '', ?, ?, ?, ?, ?, ?, 1, 0)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', ?, ?, ?, ?, ?, ?, ?, ?, '0', '0', '0', '0', '', 'Cash', '', ?, ?, ?, ?, ?, ?, 1, 0)`,
       [
         generatedId,
         resolvedAttendanceId,
@@ -420,8 +415,7 @@ export const createStudent = async (req, res) => {
         trimmedEmail,
         trimmedContact,
         hashedPassword,
-        combinedAddress,
-        address1 ? String(address1).trim() : "",
+        resolvedAddress1,
         address2 ? String(address2).trim() : "",
         father_name ? String(father_name).trim() : "",
         mother_name ? String(mother_name).trim() : "",
@@ -489,19 +483,7 @@ export const importStudents = async (req, res) => {
         continue;
       }
 
-      // Check for duplicate student record in database by contact
-      if (contact) {
-        const [existing] = await pool.query(
-          "SELECT ID FROM students WHERE contact = ? AND (is_hidden = 0 OR is_hidden IS NULL) LIMIT 1",
-          [contact]
-        );
-        if (existing.length > 0) {
-          duplicateCount++;
-          continue;
-        }
-      }
-
-      // Always generate a fresh unique student_id (or use explicit non-colliding student_id from row)
+      // Generate a fresh unique student_id when not explicitly provided (duplicates are allowed & imported)
       let generatedId = (s.student_id || "").trim();
       if (!generatedId) {
         const randPart = String(Math.floor(100000 + Math.random() * 900000));
@@ -519,40 +501,23 @@ export const importStudents = async (req, res) => {
       const paidAmount = parseFloat(s.paid_amount) || 0;
       const sessionid = crypto.randomBytes(10).toString("hex");
 
-      const requiredImportCols = [
-        { name: "attendance_id", def: "VARCHAR(50) NULL DEFAULT NULL" },
-        { name: "academic_session", def: "VARCHAR(50) NULL DEFAULT NULL" },
-        { name: "gender", def: "VARCHAR(20) NULL DEFAULT NULL" },
-        { name: "father_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
-        { name: "mother_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
-        { name: "address1", def: "TEXT NULL DEFAULT NULL" },
-        { name: "address2", def: "TEXT NULL DEFAULT NULL" },
-      ];
       if (insertedCount === 0 && duplicateCount === 0 && skippedCount === 0) {
-        for (const col of requiredImportCols) {
-          try {
-            const [existingCol] = await pool.query(`SHOW COLUMNS FROM \`students\` LIKE ?`, [col.name]);
-            if (!existingCol || existingCol.length === 0) {
-              await pool.query(`ALTER TABLE \`students\` ADD COLUMN \`${col.name}\` ${col.def}`);
-            }
-          } catch (_) { }
-        }
+        await ensureStudentExtendedCols();
       }
 
       const impAttId = (s.attendance_id || "").trim() || await generateNextAttendanceId();
-      const impAddr1 = (s.address1 || "").trim();
+      const impAddr1 = (s.address1 || s.address || "").trim();
       const impAddr2 = (s.address2 || "").trim();
-      const impAddress = (s.address || "").trim() || [impAddr1, impAddr2].filter(Boolean).join(", ");
 
       const [insertResult] = await pool.query(
         `INSERT INTO students (
           student_id, attendance_id, academic_session, gender, name, email, contact,
-          address, address1, address2, father_name, mother_name, father_contact, mother_contact,
+          address1, address2, father_name, mother_name, father_contact, mother_contact,
           dob, course, batchname, batchid, branchid, city, state, pincode, school_college,
           counselor_id, category, remarks, total_fee, paid_amount, net_fee,
           discount, discount_reason, payment_mode, transaction_id, admission_date,
           register_date, date, status, sessionid, createdon, adminid
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           generatedId,
           impAttId,
@@ -561,7 +526,6 @@ export const importStudents = async (req, res) => {
           name,
           email,
           contact,
-          impAddress,
           impAddr1,
           impAddr2,
           s.father_name || "",
@@ -626,7 +590,7 @@ export const importStudents = async (req, res) => {
 
     return res.json({
       success: true,
-      message: `Successfully imported ${insertedCount} student record${insertedCount === 1 ? "" : "s"}! (${duplicateCount} duplicate${duplicateCount === 1 ? "" : "s"} skipped, ${skippedCount} invalid skipped)`,
+      message: `Successfully imported ${insertedCount} student record${insertedCount === 1 ? "" : "s"}!${skippedCount > 0 ? ` (${skippedCount} invalid skipped)` : ""}`,
       inserted: insertedCount,
       duplicates: duplicateCount,
       skipped: skippedCount,
@@ -1390,29 +1354,8 @@ export const updateStudent = async (req, res) => {
     } = req.body;
 
     // Ensure extended profile columns exist before updating
-    for (const col of [
-      { name: "attendance_id", def: "VARCHAR(50) NULL DEFAULT NULL" },
-      { name: "academic_session", def: "VARCHAR(50) NULL DEFAULT NULL" },
-      { name: "gender", def: "VARCHAR(20) NULL DEFAULT NULL" },
-      { name: "father_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
-      { name: "mother_contact", def: "VARCHAR(30) NULL DEFAULT NULL" },
-      { name: "address1", def: "TEXT NULL DEFAULT NULL" },
-      { name: "address2", def: "TEXT NULL DEFAULT NULL" },
-    ]) {
-      try {
-        const [existingCol] = await pool.query(`SHOW COLUMNS FROM \`students\` LIKE ?`, [col.name]);
-        if (!existingCol || existingCol.length === 0) {
-          await pool.query(`ALTER TABLE \`students\` ADD COLUMN \`${col.name}\` ${col.def}`);
-        }
-      } catch (_) {}
-    }
-
-    const combinedAddress =
-      address !== undefined && address !== null && String(address).trim() !== ""
-        ? String(address).trim()
-        : address1 !== undefined || address2 !== undefined
-        ? [address1, address2].map((v) => (v ? String(v).trim() : "")).filter(Boolean).join(", ")
-        : undefined;
+    await ensureStudentExtendedCols();
+    const resolvedEditAddress1 = address1 !== undefined ? address1 : address;
 
     await pool.query(
       `UPDATE students SET
@@ -1423,7 +1366,6 @@ export const updateStudent = async (req, res) => {
         name = COALESCE(?, name),
         email = COALESCE(?, email),
         contact = COALESCE(?, contact),
-        address = COALESCE(?, address),
         address1 = COALESCE(?, address1),
         address2 = COALESCE(?, address2),
         father_name = COALESCE(?, father_name),
@@ -1462,8 +1404,7 @@ export const updateStudent = async (req, res) => {
         name,
         email,
         contact,
-        combinedAddress,
-        address1,
+        resolvedEditAddress1,
         address2,
         father_name,
         mother_name,

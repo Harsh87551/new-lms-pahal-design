@@ -34,7 +34,7 @@ export const requireStudentAuth = async (req, res, next) => {
 
     // Fetch the active student record
     const [rows] = await pool.query(
-      `SELECT ID, name, email, contact, gender, address, city, state, pincode, 
+      `SELECT ID, name, email, contact, gender, address1, address2, city, state, pincode, 
               father_name, mother_name, dob, student_id, admission_date, status 
        FROM students 
        WHERE ID = ? AND status = 1 LIMIT 1`,
@@ -57,7 +57,9 @@ export const requireStudentAuth = async (req, res, next) => {
       contact: student.contact,
       gender: student.gender,
       dob: student.dob,
-      address: student.address,
+      address1: student.address1,
+      address2: student.address2,
+      address: [student.address1, student.address2].filter(Boolean).join(", "),
       city: student.city,
       state: student.state,
       pincode: student.pincode,

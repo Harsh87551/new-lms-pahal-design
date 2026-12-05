@@ -9,7 +9,7 @@ export const getProfile = async (req, res) => {
     const studentCode = req.student.student_id;
 
     const [rows] = await pool.query(
-      `SELECT ID, name, email, contact, gender, address, city, state, pincode, 
+      `SELECT ID, name, email, contact, gender, address1, address2, city, state, pincode, 
               father_name, mother_name, dob, student_id, admission_date, status, 
               school_college, acontact as emergency_contact, createdon 
        FROM students 
@@ -21,7 +21,10 @@ export const getProfile = async (req, res) => {
       return res.status(404).json({ success: false, message: "Student record not found" });
     }
 
-    const profileData = rows[0];
+    const profileData = {
+      ...rows[0],
+      address: [rows[0].address1, rows[0].address2].filter(Boolean).join(", "),
+    };
 
     // Fetch primary admission details
     const [admissions] = await pool.query(
@@ -55,19 +58,21 @@ export const getProfile = async (req, res) => {
 export const updateProfile = async (req, res) => {
   try {
     const studentDbId = req.student.id;
-    const { email, address, city, state, pincode, emergency_contact, school_college } = req.body;
+    const { email, address, address1, address2, city, state, pincode, emergency_contact, school_college } = req.body;
+    const resolvedAddress1 = address1 !== undefined ? address1 : address;
 
     await pool.query(
       `UPDATE students 
        SET email = COALESCE(?, email),
-           address = COALESCE(?, address),
+           address1 = COALESCE(?, address1),
+           address2 = COALESCE(?, address2),
            city = COALESCE(?, city),
            state = COALESCE(?, state),
            pincode = COALESCE(?, pincode),
            acontact = COALESCE(?, acontact),
            school_college = COALESCE(?, school_college)
        WHERE ID = ?`,
-      [email, address, city, state, pincode, emergency_contact, school_college, studentDbId]
+      [email, resolvedAddress1, address2, city, state, pincode, emergency_contact, school_college, studentDbId]
     );
 
     return res.json({
