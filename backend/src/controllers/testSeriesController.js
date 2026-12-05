@@ -128,10 +128,55 @@ export const ensureTestSeriesTables = async () => {
       // Ignore migration column warnings if already exist
     }
 
+    // Ensure section_type exists on lms_test_sections
+    try {
+      const [secTypeCol] = await pool.query("SHOW COLUMNS FROM lms_test_sections LIKE 'section_type'");
+      if (!secTypeCol || secTypeCol.length === 0) {
+        await pool.query("ALTER TABLE lms_test_sections ADD COLUMN section_type VARCHAR(20) NOT NULL DEFAULT 'Non-Creative' AFTER section_name");
+      }
+    } catch (_) {}
+
     testSeriesSchemaChecked = true;
   } catch (err) {
     console.error("ensureTestSeriesTables notice:", err.message);
   }
+};
+
+const normalizeTestTypeCode = (val, testTypesArr = null) => {
+  const source = Array.isArray(testTypesArr) && testTypesArr.length > 0 ? testTypesArr : val;
+  if (Array.isArray(source)) {
+    const tokens = source.map((x) => String(x).toLowerCase().trim());
+    const hasCreative = tokens.some((t) => t === "1" || (t.includes("creative") && !t.includes("non")));
+    const hasNonCreative = tokens.some((t) => t === "0" || t.includes("non"));
+    if (hasCreative && hasNonCreative) return 2;
+    if (hasCreative) return 1;
+    return 0;
+  }
+  const n = Number(source);
+  if (n === 2) return 2;
+  if (n === 1) return 1;
+  if (n === 0 && source !== "" && source !== null && source !== undefined) return 0;
+  const s = String(source || "").toLowerCase();
+  const parts = s.split(/[,&+/]/).map((p) => p.trim()).filter(Boolean);
+  const hasCreative = parts.some((p) => p.includes("creative") && !p.includes("non"));
+  const hasNonCreative = parts.some((p) => p.includes("non"));
+  if (hasCreative && hasNonCreative) return 2;
+  if (hasCreative) return 1;
+  return 0;
+};
+
+const getTestTypeLabel = (code) => {
+  const n = Number(code);
+  if (n === 2) return "Creative, Non-Creative";
+  if (n === 1) return "Creative";
+  return "Non-Creative";
+};
+
+const getTestTypeList = (code) => {
+  const n = Number(code);
+  if (n === 2) return ["Creative", "Non-Creative"];
+  if (n === 1) return ["Creative"];
+  return ["Non-Creative"];
 };
 
 // GET /api/test-series/structure
@@ -161,6 +206,7 @@ export const getTestSeriesOptions = async (req, res) => {
     const testTypes = [
       { id: 0, value: 0, label: "Non-Creative" },
       { id: 1, value: 1, label: "Creative" },
+      { id: 2, value: 2, label: "Creative, Non-Creative" },
     ];
 
     return res.json({
@@ -200,8 +246,14 @@ export const getTestSeriesPapers = async (req, res) => {
       params.push(Number(course_id));
     }
     if (test_type !== undefined && test_type !== null && test_type !== "all") {
-      query += ` AND test_type = ?`;
-      params.push(Number(test_type) === 1 ? 1 : 0);
+      const reqType = Number(test_type);
+      if (reqType === 2) {
+        query += ` AND test_type = 2`;
+      } else if (reqType === 1) {
+        query += ` AND test_type IN (1, 2)`;
+      } else {
+        query += ` AND test_type IN (0, 2)`;
+      }
     }
     if (status && status !== "all") {
       query += ` AND status = ?`;
@@ -230,8 +282,9 @@ export const getTestSeriesPapers = async (req, res) => {
         sectionsByTestId[sec.test_id].push(sec);
       });
       tests.forEach((t) => {
-        t.test_type = Number(t.test_type) === 1 ? 1 : 0;
-        t.test_type_label = t.test_type === 1 ? "Creative" : "Non-Creative";
+        t.test_type = normalizeTestTypeCode(t.test_type);
+        t.test_type_label = getTestTypeLabel(t.test_type);
+        t.test_types = getTestTypeList(t.test_type);
         t.sections = sectionsByTestId[t.id] || [];
         t.title = t.test_name; // alias for backwards compatibility
         t.sections_count = t.sections.length;
@@ -276,8 +329,9 @@ export const getTestPaperById = async (req, res) => {
     }
 
     const test = rows[0];
-    test.test_type = Number(test.test_type) === 1 ? 1 : 0;
-    test.test_type_label = test.test_type === 1 ? "Creative" : "Non-Creative";
+    test.test_type = normalizeTestTypeCode(test.test_type);
+    test.test_type_label = getTestTypeLabel(test.test_type);
+    test.test_types = getTestTypeList(test.test_type);
     const [sections] = await pool.query(
       `SELECT * FROM lms_test_sections WHERE test_id = ? ORDER BY section_order ASC`,
       [id]
@@ -318,7 +372,7 @@ export const createTestPaper = async (req, res) => {
       return res.status(400).json({ success: false, message: "Test Name is required" });
     }
 
-    const resolvedTestType = (test_type === 1 || test_type === "1" || test_type === "Creative") ? 1 : 0;
+    const resolvedTestType = normalizeTestTypeCode(test_type, req.body?.test_types);
 
     let resolvedCourseId = Number(course_id) || 1;
     let resolvedCourseName = (course_name || "").trim();
@@ -369,14 +423,23 @@ export const createTestPaper = async (req, res) => {
     if (Array.isArray(sections) && sections.length > 0) {
       for (let i = 0; i < sections.length; i++) {
         const sec = sections[i];
+        const secType =
+          resolvedTestType === 1
+            ? "Creative"
+            : resolvedTestType === 0
+              ? "Non-Creative"
+              : String(sec.section_type || "").toLowerCase().includes("creative") && !String(sec.section_type || "").toLowerCase().includes("non")
+                ? "Creative"
+                : "Non-Creative";
         await pool.query(
           `INSERT INTO lms_test_sections (
-            test_id, section_order, section_name, marks_per_q, total_q, negative_marks_per_q
-          ) VALUES (?, ?, ?, ?, ?, ?)`,
+            test_id, section_order, section_name, section_type, marks_per_q, total_q, negative_marks_per_q
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [
             testId,
             i + 1,
             (sec.section_name || `Section ${i + 1}`).trim(),
+            secType,
             Number(sec.marks_per_q) || 1.0,
             Number(sec.total_q) || 0,
             Number(sec.negative_marks_per_q !== undefined ? sec.negative_marks_per_q : (sec.nmarks || 0)),
@@ -447,8 +510,8 @@ export const updateTestPaper = async (req, res) => {
     }
 
     let resolvedTestType = null;
-    if (test_type !== undefined && test_type !== null) {
-      resolvedTestType = (test_type === 1 || test_type === "1" || test_type === "Creative") ? 1 : 0;
+    if (test_type !== undefined && test_type !== null || Array.isArray(req.body?.test_types)) {
+      resolvedTestType = normalizeTestTypeCode(test_type, req.body?.test_types);
     }
 
     await pool.query(
@@ -528,25 +591,35 @@ export const updateTestPaper = async (req, res) => {
             : (sec.nmarks || 0)
         );
 
+        const secType =
+          resolvedTestType === 1
+            ? "Creative"
+            : resolvedTestType === 0
+              ? "Non-Creative"
+              : String(sec.section_type || "").toLowerCase().includes("creative") && !String(sec.section_type || "").toLowerCase().includes("non")
+                ? "Creative"
+                : "Non-Creative";
+
         if (secId && existingIdSet.has(secId)) {
           // Update existing section in place — Section ID is preserved!
           await pool.query(
             `UPDATE lms_test_sections SET
               section_order = ?,
               section_name = ?,
+              section_type = ?,
               marks_per_q = ?,
               total_q = ?,
               negative_marks_per_q = ?
             WHERE id = ? AND test_id = ?`,
-            [order, name, marks, totalQ, negMarks, secId, id]
+            [order, name, secType, marks, totalQ, negMarks, secId, id]
           );
         } else {
           // Newly added section row — Insert new
           await pool.query(
             `INSERT INTO lms_test_sections (
-              test_id, section_order, section_name, marks_per_q, total_q, negative_marks_per_q
-            ) VALUES (?, ?, ?, ?, ?, ?)`,
-            [id, order, name, marks, totalQ, negMarks]
+              test_id, section_order, section_name, section_type, marks_per_q, total_q, negative_marks_per_q
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [id, order, name, secType, marks, totalQ, negMarks]
           );
         }
       }

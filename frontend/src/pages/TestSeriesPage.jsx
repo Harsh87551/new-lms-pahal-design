@@ -233,10 +233,11 @@ export const TestSeriesPage = () => {
   // Form Fields for Add / Edit Test
   const [formCourseId, setFormCourseId] = useState("");
   const [formCourseName, setFormCourseName] = useState("");
-  const [formTestType, setFormTestType] = useState(0); // 0: Non-Creative, 1: Creative
+  const [formNonCreative, setFormNonCreative] = useState(true);
+  const [formCreative, setFormCreative] = useState(false);
   const [formTestName, setFormTestName] = useState("");
   const [formSections, setFormSections] = useState([
-    { section_name: "GAT", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 },
+    { section_name: "GAT", section_type: "Non-Creative", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 },
   ]);
   const [formStartDate, setFormStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [formEndDate, setFormEndDate] = useState("");
@@ -259,10 +260,53 @@ export const TestSeriesPage = () => {
     }, 0);
   }, [formSections]);
 
-  const handleAddSection = () => {
+  const resolvedFormTestType = useMemo(() => {
+    if (formCreative && formNonCreative) return 2;
+    if (formCreative) return 1;
+    return 0;
+  }, [formCreative, formNonCreative]);
+
+  const handleToggleFormTestType = (kind) => {
+    if (kind === "non-creative") {
+      const next = !formNonCreative;
+      if (!next && !formCreative) {
+        showToast("error", "At least one Test Type must be selected");
+        return;
+      }
+      setFormNonCreative(next);
+      if (next && !formCreative) {
+        setFormSections((prev) => prev.map((s) => ({ ...s, section_type: "Non-Creative" })));
+      }
+    } else if (kind === "creative") {
+      const next = !formCreative;
+      if (!next && !formNonCreative) {
+        showToast("error", "At least one Test Type must be selected");
+        return;
+      }
+      setFormCreative(next);
+      if (next && formNonCreative) {
+        // When enabling Creative alongside Non-Creative, auto-add a Creative section if none exists
+        setFormSections((prev) => {
+          const hasCreativeSec = prev.some((s) => s.section_type === "Creative");
+          if (hasCreativeSec) return prev;
+          return [
+            ...prev.map((s) => ({ ...s, section_type: s.section_type || "Non-Creative" })),
+            { id: null, section_name: "Creative Drawing", section_type: "Creative", marks_per_q: 10, total_q: 1, negative_marks_per_q: 0 },
+          ];
+        });
+      } else if (next && !formNonCreative) {
+        setFormSections((prev) => prev.map((s) => ({ ...s, section_type: "Creative" })));
+      } else if (!next && formNonCreative) {
+        setFormSections((prev) => prev.map((s) => ({ ...s, section_type: "Non-Creative" })));
+      }
+    }
+  };
+
+  const handleAddSection = (secType = null) => {
+    const targetType = secType || (formCreative && !formNonCreative ? "Creative" : "Non-Creative");
     setFormSections((prev) => [
       ...prev,
-      { id: null, section_name: "", marks_per_q: 1, total_q: 0, negative_marks_per_q: 0 },
+      { id: null, section_name: "", section_type: targetType, marks_per_q: targetType === "Creative" ? 10 : 1, total_q: targetType === "Creative" ? 1 : 0, negative_marks_per_q: 0 },
     ]);
   };
 
@@ -362,19 +406,6 @@ export const TestSeriesPage = () => {
       null
     );
   }, [courseSelectOptions, formCourseId]);
-
-  // React-Select Options for Test Type in Modal (Only 0: Non-Creative, 1: Creative)
-  const testTypeSelectOptions = useMemo(() => [
-    { value: 0, label: "Non-Creative" },
-    { value: 1, label: "Creative" },
-  ], []);
-
-  const selectedTestTypeOption = useMemo(() => {
-    return (
-      testTypeSelectOptions.find((opt) => Number(opt.value) === Number(formTestType)) ||
-      testTypeSelectOptions[0]
-    );
-  }, [testTypeSelectOptions, formTestType]);
 
   // Toast Notification
   const [toast, setToast] = useState(null);
@@ -725,9 +756,13 @@ export const TestSeriesPage = () => {
           if (!matchCourseId && !matchCourseName) return false;
         }
 
-        // Test Type filter (0: Non-Creative, 1: Creative)
+        // Test Type filter (0: Non-Creative, 1: Creative, 2: Creative, Non-Creative)
         if (testTypeFilter !== "all") {
-          if (Number(item.test_type) !== Number(testTypeFilter)) return false;
+          const itemType = Number(item.test_type);
+          const filterNum = Number(testTypeFilter);
+          if (filterNum === 2 && itemType !== 2) return false;
+          if (filterNum === 1 && itemType !== 1 && itemType !== 2) return false;
+          if (filterNum === 0 && itemType !== 0 && itemType !== 2) return false;
         }
 
         // Debounced search
@@ -937,10 +972,11 @@ export const TestSeriesPage = () => {
     const firstCourse = options.courses?.[0];
     setFormCourseId(firstCourse?.id || "");
     setFormCourseName(firstCourse?.name || "");
-    setFormTestType(0); // 0: Non-Creative, 1: Creative
+    setFormNonCreative(true);
+    setFormCreative(false);
     setFormTestName("");
     setFormSections([
-      { id: null, section_name: "GAT", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 },
+      { id: null, section_name: "GAT", section_type: "Non-Creative", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 },
     ]);
     setFormStartDate(new Date().toISOString().slice(0, 10));
     setFormEndDate("");
@@ -957,18 +993,25 @@ export const TestSeriesPage = () => {
     setEditingItem(item);
     setFormCourseId(item.course_id || "");
     setFormCourseName(item.course_name || "");
-    setFormTestType(Number(item.test_type) === 1 ? 1 : 0);
+    const rawType = Number(item.test_type);
+    const hasBoth = rawType === 2;
+    const hasCreative = rawType === 1 || hasBoth;
+    const hasNonCreative = rawType === 0 || hasBoth || (!hasCreative);
+    setFormNonCreative(hasNonCreative);
+    setFormCreative(hasCreative);
     setFormTestName(item.test_name || item.title || "");
+    const defaultSecType = hasCreative && !hasNonCreative ? "Creative" : "Non-Creative";
     const loadedSections =
       Array.isArray(item.sections) && item.sections.length > 0
         ? item.sections.map((s) => ({
           id: s.id || null,
           section_name: s.section_name || "",
+          section_type: s.section_type || defaultSecType,
           marks_per_q: Number(s.marks_per_q) || 1,
           total_q: Number(s.total_q) || 0,
           negative_marks_per_q: Number(s.negative_marks_per_q) || 0,
         }))
-        : [{ id: null, section_name: "GAT", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 }];
+        : [{ id: null, section_name: "GAT", section_type: defaultSecType, marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 }];
     setFormSections(loadedSections);
     setFormStartDate(
       item.start_date || (item.created_at ? item.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10))
@@ -999,7 +1042,11 @@ export const TestSeriesPage = () => {
       const payload = {
         course_id: Number(formCourseId),
         course_name: formCourseName,
-        test_type: Number(formTestType) === 1 ? 1 : 0,
+        test_type: resolvedFormTestType,
+        test_types: [
+          ...(formCreative ? ["Creative"] : []),
+          ...(formNonCreative ? ["Non-Creative"] : []),
+        ],
         test_name: formTestName.trim(),
         sections: formSections,
         start_date: formStartDate,
@@ -1043,7 +1090,11 @@ export const TestSeriesPage = () => {
       const payload = {
         course_id: Number(formCourseId) || editingItem.course_id,
         course_name: formCourseName || editingItem.course_name,
-        test_type: Number(formTestType) === 1 ? 1 : 0,
+        test_type: resolvedFormTestType,
+        test_types: [
+          ...(formCreative ? ["Creative"] : []),
+          ...(formNonCreative ? ["Non-Creative"] : []),
+        ],
         test_name: formTestName.trim(),
         sections: formSections,
         start_date: formStartDate,
@@ -1282,7 +1333,7 @@ export const TestSeriesPage = () => {
                   />
                 </div>
 
-                {/* Test Type Dropdown (Only Non-Creative & Creative) */}
+                {/* Test Type Dropdown (Non-Creative, Creative & Both) */}
                 <div className="cv-select-wrap">
                   <Tag size={13} className="cv-select-lead-icon cv-lead-purple" />
                   <Select
@@ -1295,15 +1346,18 @@ export const TestSeriesPage = () => {
                       { value: "all", label: "All Test Types" },
                       { value: "0", label: "Non-Creative" },
                       { value: "1", label: "Creative" },
+                      { value: "2", label: "Creative, Non-Creative" },
                     ]}
                     value={{
                       value: testTypeFilter,
                       label:
-                        testTypeFilter === "1" || testTypeFilter === 1
-                          ? "Creative"
-                          : testTypeFilter === "0" || testTypeFilter === 0
-                            ? "Non-Creative"
-                            : "All Test Types",
+                        testTypeFilter === "2" || testTypeFilter === 2
+                          ? "Creative, Non-Creative"
+                          : testTypeFilter === "1" || testTypeFilter === 1
+                            ? "Creative"
+                            : testTypeFilter === "0" || testTypeFilter === 0
+                              ? "Non-Creative"
+                              : "All Test Types",
                     }}
                     onChange={(opt) => setTestTypeFilter(opt ? opt.value : "all")}
                   />
@@ -1568,7 +1622,10 @@ export const TestSeriesPage = () => {
                       paginatedTests.map((item) => {
                         const isSelected = selectedIds.includes(item.id);
                         const isPublished = item.status === "Published";
-                        const isCreative = Number(item.test_type) === 1;
+                        const testTypeCode = Number(item.test_type);
+                        const isCreative = testTypeCode === 1;
+                        const isBothTypes = testTypeCode === 2;
+                        const typeDisplayLabel = item.test_type_label || (isBothTypes ? "Creative, Non-Creative" : isCreative ? "Creative" : "Non-Creative");
                         const avatarStyle = getAvatarStyle(item.test_name || item.title, item.id);
 
                         return (
@@ -1664,11 +1721,11 @@ export const TestSeriesPage = () => {
                                 style={{
                                   fontSize: "15px",
                                   fontWeight: "500",
-                                  color: isCreative ? "#7e22ce" : "#475569",
+                                  color: isBothTypes ? "#0f766e" : isCreative ? "#7e22ce" : "#475569",
                                   whiteSpace: "nowrap",
                                 }}
                               >
-                                {isCreative ? "Creative" : "Non-Creative"}
+                                {typeDisplayLabel}
                               </span>
                             </td>
 
@@ -2099,39 +2156,7 @@ export const TestSeriesPage = () => {
                     />
                   </div>
 
-                  {/* Row 2: Test Type (Only 0: Non-Creative, 1: Creative) */}
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "130px 1fr",
-                      alignItems: "center",
-                      gap: "12px",
-                    }}
-                  >
-                    <label style={{ fontWeight: "700", fontSize: "14px", color: "#1e293b" }}>
-                      Test Type :
-                    </label>
-                    <Select
-                      options={[
-                        { value: 0, label: "Non Creative Test" },
-                        { value: 1, label: "Creative Test" },
-                      ]}
-                      value={
-                        Number(formTestType) === 1
-                          ? { value: 1, label: "Creative Test" }
-                          : { value: 0, label: "Non Creative Test" }
-                      }
-                      onChange={(opt) => setFormTestType(Number(opt?.value ?? 0))}
-                      isSearchable={false}
-                      menuPortalTarget={document.body}
-                      styles={{
-                        ...standard38SelectStyles,
-                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
-                      }}
-                    />
-                  </div>
-
-                  {/* Row 3: Test Name */}
+                  {/* Row 2: Test Name */}
                   <div
                     style={{
                       display: "grid",
@@ -2157,6 +2182,77 @@ export const TestSeriesPage = () => {
                       onChange={(e) => setFormTestName(e.target.value)}
                       required
                     />
+                  </div>
+
+                  {/* Row 3: Test Type Checkboxes (Non-Creative & Creative — supports single or both) */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "130px 1fr",
+                      alignItems: "center",
+                      gap: "12px",
+                    }}
+                  >
+                    <label style={{ fontWeight: "700", fontSize: "14px", color: "#1e293b" }}>
+                      Test Type :
+                    </label>
+                    <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          padding: "7px 14px",
+                          borderRadius: "6px",
+                          border: `1.5px solid ${formNonCreative ? "#2563eb" : "#cbd5e1"}`,
+                          background: formNonCreative ? "#eff6ff" : "#ffffff",
+                          color: formNonCreative ? "#1d4ed8" : "#475569",
+                          fontSize: "13.5px",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          userSelect: "none",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={formNonCreative}
+                          onChange={() => handleToggleFormTestType("non-creative")}
+                          style={{ width: "15px", height: "15px", accentColor: "#2563eb", cursor: "pointer" }}
+                        />
+                        <span>Non-Creative</span>
+                      </label>
+
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          padding: "7px 14px",
+                          borderRadius: "6px",
+                          border: `1.5px solid ${formCreative ? "#7e22ce" : "#cbd5e1"}`,
+                          background: formCreative ? "#faf5ff" : "#ffffff",
+                          color: formCreative ? "#7e22ce" : "#475569",
+                          fontSize: "13.5px",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          userSelect: "none",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={formCreative}
+                          onChange={() => handleToggleFormTestType("creative")}
+                          style={{ width: "15px", height: "15px", accentColor: "#7e22ce", cursor: "pointer" }}
+                        />
+                        <span>Creative</span>
+                      </label>
+
+                      {formCreative && formNonCreative && (
+                        <span style={{ fontSize: "12px", fontWeight: 600, color: "#0f766e", background: "#f0fdfa", border: "1px solid #99f6e4", padding: "4px 10px", borderRadius: "999px" }}>
+                          Creative, Non-Creative (Tag sections below)
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Dynamic Sections Table with Drag & Drop Reordering */}
@@ -2202,7 +2298,10 @@ export const TestSeriesPage = () => {
                     <div
                       style={{
                         display: "grid",
-                        gridTemplateColumns: "32px 105px 1.5fr 1fr 1fr 1fr 70px",
+                        gridTemplateColumns:
+                          formCreative && formNonCreative
+                            ? "32px 95px 1.3fr 125px 0.85fr 0.85fr 0.85fr 70px"
+                            : "32px 105px 1.5fr 1fr 1fr 1fr 70px",
                         gap: "8px",
                         marginBottom: "6px",
                         paddingRight: "4px",
@@ -2224,6 +2323,22 @@ export const TestSeriesPage = () => {
                       >
                         Section Name
                       </div>
+                      {formCreative && formNonCreative && (
+                        <div
+                          style={{
+                            background: "#faf5ff",
+                            border: "1px solid #d8b4fe",
+                            borderRadius: "4px",
+                            padding: "6px 8px",
+                            textAlign: "center",
+                            fontSize: "12.5px",
+                            fontWeight: "700",
+                            color: "#6b21a8",
+                          }}
+                        >
+                          Section Type
+                        </div>
+                      )}
                       <div
                         style={{
                           background: "#f1f5f9",
@@ -2282,7 +2397,10 @@ export const TestSeriesPage = () => {
                           onDrop={(e) => handleSectionDrop(e, idx)}
                           style={{
                             display: "grid",
-                            gridTemplateColumns: "32px 105px 1.5fr 1fr 1fr 1fr 70px",
+                            gridTemplateColumns:
+                              formCreative && formNonCreative
+                                ? "32px 95px 1.3fr 125px 0.85fr 0.85fr 0.85fr 70px"
+                                : "32px 105px 1.5fr 1fr 1fr 1fr 70px",
                             gap: "8px",
                             alignItems: "center",
                             marginBottom: "8px",
@@ -2347,13 +2465,35 @@ export const TestSeriesPage = () => {
                               padding: "6px 8px",
                               fontSize: "13px",
                             }}
-                            placeholder="e.g. GAT"
+                            placeholder={sec.section_type === "Creative" ? "e.g. Creative Drawing" : "e.g. GAT"}
                             value={sec.section_name}
                             onChange={(e) =>
                               handleSectionChange(idx, "section_name", e.target.value)
                             }
                             required={idx === 0}
                           />
+
+                          {/* Section Type Selector (visible when BOTH Creative & Non-Creative are checked) */}
+                          {formCreative && formNonCreative && (
+                            <select
+                              className="cv-form-input"
+                              style={{
+                                borderRadius: "4px",
+                                borderColor: sec.section_type === "Creative" ? "#c084fc" : "#93c5fd",
+                                background: sec.section_type === "Creative" ? "#faf5ff" : "#eff6ff",
+                                color: sec.section_type === "Creative" ? "#7e22ce" : "#1d4ed8",
+                                padding: "6px 6px",
+                                fontSize: "12.5px",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                              }}
+                              value={sec.section_type || "Non-Creative"}
+                              onChange={(e) => handleSectionChange(idx, "section_type", e.target.value)}
+                            >
+                              <option value="Non-Creative">Non-Creative</option>
+                              <option value="Creative">Creative</option>
+                            </select>
+                          )}
 
                           {/* Marks/Q Input */}
                           <input
@@ -2491,11 +2631,11 @@ export const TestSeriesPage = () => {
                       );
                     })}
 
-                    {/* Add Section Button */}
-                    <div style={{ marginLeft: "145px", marginTop: "4px" }}>
+                    {/* Add Section Buttons */}
+                    <div style={{ marginLeft: "135px", marginTop: "4px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                       <button
                         type="button"
-                        onClick={handleAddSection}
+                        onClick={() => handleAddSection(formCreative && !formNonCreative ? "Creative" : "Non-Creative")}
                         style={{
                           background: "#f0fdf4",
                           border: "1px dashed #86efac",
@@ -2511,8 +2651,31 @@ export const TestSeriesPage = () => {
                         }}
                       >
                         <Plus size={14} />
-                        <span>Add Section</span>
+                        <span>{formCreative && formNonCreative ? "Add Non-Creative Section" : "Add Section"}</span>
                       </button>
+
+                      {formCreative && formNonCreative && (
+                        <button
+                          type="button"
+                          onClick={() => handleAddSection("Creative")}
+                          style={{
+                            background: "#faf5ff",
+                            border: "1px dashed #c084fc",
+                            color: "#7e22ce",
+                            padding: "6px 14px",
+                            borderRadius: "4px",
+                            fontSize: "13px",
+                            fontWeight: "600",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <Plus size={14} />
+                          <span>Add Creative Section</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 

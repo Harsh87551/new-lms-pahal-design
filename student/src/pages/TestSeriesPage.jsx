@@ -500,7 +500,8 @@ const TestSeriesPage = () => {
   if (viewMode === "EXAM") {
     const isTimeLow = remainingSeconds <= 300;
     const isTimeCritical = remainingSeconds <= 120;
-    const isCreativeTest = Number(activeTest?.test_type) === 1 || String(activeTest?.test_type_label || "").toLowerCase().includes("creative");
+    const isCreativeTest = Number(activeTest?.test_type) === 1;
+    const isCreativeSection = String(currentQ?.section_type || "").toLowerCase() === "creative";
     const qTypeUpper = String(currentQ?.type || currentQ?.question_type || "MCQ").trim().toUpperCase();
     const isMultiple = qTypeUpper === "MULTIPLE" || qTypeUpper === "MSQ";
     const isInteger = qTypeUpper === "INTEGER" || qTypeUpper === "NUMERICAL";
@@ -508,7 +509,7 @@ const TestSeriesPage = () => {
     const isTrueFalse = qTypeUpper === "TRUE_FALSE";
     const isShortAnswer = qTypeUpper === "SHORT_ANSWER";
     const isLongDescriptive = qTypeUpper === "LONG_DESCRIPTIVE";
-    const isSketching = qTypeUpper === "CREATIVE_SKETCH" || qTypeUpper === "SKETCHING" || isCreativeTest;
+    const isSketching = qTypeUpper === "CREATIVE_SKETCH" || qTypeUpper === "SKETCHING" || isCreativeTest || isCreativeSection;
 
     const currentAnswer = answers[currentQ?.id];
     const hasComprehension = Boolean(currentQ?.comprehension_passage);

@@ -476,7 +476,12 @@ const fetchCourseTestsFromDb = async (batchContext) => {
         batch_id: t.batch_id || matchingBatch?.batch_id || null,
         batch_name: resolvedBatchName,
         test_type: Number(t.test_type || 0),
-        test_type_label: Number(t.test_type) === 1 ? "Creative Test" : "Non-Creative Test",
+        test_type_label:
+          Number(t.test_type) === 2
+            ? "Creative, Non-Creative Test"
+            : Number(t.test_type) === 1
+              ? "Creative Test"
+              : "Non-Creative Test",
         start_date: t.start_date,
         end_date: t.end_date,
         start_time: t.start_time,
@@ -692,7 +697,7 @@ export const getTestDetails = async (req, res) => {
     }
 
     const [sections] = await pool.query(
-      `SELECT id, test_id, section_order, section_name, marks_per_q, total_q, negative_marks_per_q
+      `SELECT id, test_id, section_order, section_name, section_type, marks_per_q, total_q, negative_marks_per_q
        FROM lms_test_sections
        WHERE test_id = ?
        ORDER BY section_order ASC, id ASC`,
@@ -721,7 +726,12 @@ export const getTestDetails = async (req, res) => {
     const test = {
       ...t,
       title: t.test_name,
-      test_type_label: Number(t.test_type) === 1 ? "Creative Test" : "Non-Creative Test",
+      test_type_label:
+        Number(t.test_type) === 2
+          ? "Creative, Non-Creative Test"
+          : Number(t.test_type) === 1
+            ? "Creative Test"
+            : "Non-Creative Test",
       total_marks: totalMarks,
       total_questions: totalQuestions,
       passing_marks: totalMarks > 0 ? Math.round(totalMarks * 0.4) : 0,
@@ -802,7 +812,7 @@ export const getTestQuestionsForExam = async (req, res) => {
     }
 
     const [sections] = await pool.query(
-      `SELECT id, test_id, section_order, section_name, marks_per_q, total_q, negative_marks_per_q
+      `SELECT id, test_id, section_order, section_name, section_type, marks_per_q, total_q, negative_marks_per_q
        FROM lms_test_sections
        WHERE test_id = ?
        ORDER BY section_order ASC, id ASC`,
@@ -822,7 +832,7 @@ export const getTestQuestionsForExam = async (req, res) => {
               q.question_type, q.question_text,
               q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
               q.marks, q.negative_marks,
-              s.section_name, s.section_order,
+              s.section_name, s.section_type, s.section_order,
               s.marks_per_q AS section_marks_per_q,
               s.negative_marks_per_q AS section_negative_marks_per_q
        FROM lms_test_questions q
@@ -841,6 +851,7 @@ export const getTestQuestionsForExam = async (req, res) => {
         question_number: q.question_number || idx + 1,
         section_id: q.section_id,
         section_name: q.section_name || "General",
+        section_type: q.section_type || (Number(t.test_type) === 1 ? "Creative" : "Non-Creative"),
         section_order: q.section_order || 1,
         comprehension_id: comp?.id || q.comprehension_id || null,
         comprehension_title: comp?.title || null,
@@ -932,7 +943,7 @@ export const submitTestAttempt = async (req, res) => {
               q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
               q.correct_answer, q.answer_range_min, q.answer_range_max,
               q.explanation, q.marks, q.negative_marks,
-              s.section_name, s.section_order,
+              s.section_name, s.section_type, s.section_order,
               s.marks_per_q AS section_marks_per_q,
               s.negative_marks_per_q AS section_negative_marks_per_q
        FROM lms_test_questions q
@@ -1184,7 +1195,7 @@ export const getTestAttemptReport = async (req, res) => {
               q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
               q.correct_answer, q.answer_range_min, q.answer_range_max,
               q.explanation, q.marks, q.negative_marks,
-              s.section_name, s.section_order,
+              s.section_name, s.section_type, s.section_order,
               s.marks_per_q AS section_marks_per_q,
               s.negative_marks_per_q AS section_negative_marks_per_q
        FROM lms_test_questions q

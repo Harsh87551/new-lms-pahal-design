@@ -1066,9 +1066,9 @@ html body .ts-page-container .compact-ts-table tbody tr.compact-ts-row td.cv-td-
 
 .compact-ts-table thead tr th.ts-col-type,
 .compact-ts-table tbody tr.compact-ts-row td.ts-col-type {
-  width: 114px;
-  min-width: 114px;
-  max-width: 114px;
+  width: 172px;
+  min-width: 172px;
+  max-width: 172px;
   white-space: nowrap;
 }
 
