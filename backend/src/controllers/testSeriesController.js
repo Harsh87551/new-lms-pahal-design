@@ -136,6 +136,18 @@ export const ensureTestSeriesTables = async () => {
       }
     } catch (_) {}
 
+    // Ensure creative_faculty_id and creative_faculty_name exist on lms_course_tests
+    try {
+      const [facIdCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'creative_faculty_id'");
+      if (!facIdCol || facIdCol.length === 0) {
+        await pool.query("ALTER TABLE lms_course_tests ADD COLUMN creative_faculty_id VARCHAR(100) DEFAULT NULL AFTER test_type");
+      }
+      const [facNameCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'creative_faculty_name'");
+      if (!facNameCol || facNameCol.length === 0) {
+        await pool.query("ALTER TABLE lms_course_tests ADD COLUMN creative_faculty_name VARCHAR(255) DEFAULT NULL AFTER creative_faculty_id");
+      }
+    } catch (_) {}
+
     testSeriesSchemaChecked = true;
   } catch (err) {
     console.error("ensureTestSeriesTables notice:", err.message);
@@ -193,7 +205,83 @@ export const getTestSeriesStructure = async (req, res) => {
   }
 };
 
-// GET /api/test-series/options (Dropdown metadata for Course & Test Types)
+const loadFacultyOptions = async () => {
+  const facultyMap = new Map();
+
+  // 1. Load active Faculty users from Staff & User Access (25_admin_sr)
+  try {
+    const [adminRows] = await pool.query(`
+      SELECT ID, pre, name, email, role, designation
+      FROM \`25_admin_sr\`
+      WHERE (hide = 0 OR hide IS NULL OR hide = '0')
+        AND (status = 1 OR status IS NULL OR status = '1')
+        AND (
+          LOWER(COALESCE(role, '')) LIKE '%faculty%'
+          OR LOWER(COALESCE(designation, '')) LIKE '%faculty%'
+          OR LOWER(COALESCE(role, '')) LIKE '%teacher%'
+          OR LOWER(COALESCE(designation, '')) LIKE '%teacher%'
+          OR LOWER(COALESCE(role, '')) LIKE '%mentor%'
+          OR LOWER(COALESCE(designation, '')) LIKE '%mentor%'
+        )
+      ORDER BY name ASC
+    `);
+    for (const r of adminRows) {
+      const fullName = `${r.pre ? String(r.pre).trim() + " " : ""}${String(r.name || "").trim()}`.trim();
+      const key = fullName.toLowerCase();
+      if (!fullName || key.length < 2) continue;
+      if (!facultyMap.has(key)) {
+        facultyMap.set(key, {
+          id: String(r.ID),
+          name: fullName,
+          email: r.email || "",
+          role: r.role || "Faculty",
+          designation: r.role || r.designation || "Faculty",
+        });
+      }
+    }
+  } catch (_) {}
+
+  // 2. Also include any non-placeholder faculty names assigned on batches / online_classes
+  try {
+    const [ocRows] = await pool.query(
+      "SELECT DISTINCT faculty FROM online_classes WHERE faculty IS NOT NULL AND faculty != ''"
+    );
+    const [bRows] = await pool.query(
+      "SELECT DISTINCT faculty FROM batches WHERE faculty IS NOT NULL AND faculty != ''"
+    );
+    for (const r of [...ocRows, ...bRows]) {
+      if (!r.faculty) continue;
+      const parts = r.faculty.split(/[,&/]/).map((s) => s.trim()).filter(Boolean);
+      for (const name of parts) {
+        const key = name.toLowerCase();
+        if (
+          key === "demo" ||
+          key === "dem2" ||
+          key === "none" ||
+          key === "assigned faculty" ||
+          key === "unassigned faculty" ||
+          key === "faculty" ||
+          key === "faculty mentor" ||
+          key.length < 3
+        ) {
+          continue;
+        }
+        if (!facultyMap.has(key)) {
+          facultyMap.set(key, {
+            id: `fac_${facultyMap.size + 1}`,
+            name,
+            role: "Faculty",
+            designation: "Faculty",
+          });
+        }
+      }
+    }
+  } catch (_) {}
+
+  return Array.from(facultyMap.values());
+};
+
+// GET /api/test-series/options (Dropdown metadata for Course, Test Types & Creative Faculties)
 export const getTestSeriesOptions = async (req, res) => {
   try {
     await ensureTestSeriesTables();
@@ -209,10 +297,13 @@ export const getTestSeriesOptions = async (req, res) => {
       { id: 2, value: 2, label: "Creative, Non-Creative" },
     ];
 
+    const faculties = await loadFacultyOptions();
+
     return res.json({
       success: true,
       courses,
       testTypes,
+      faculties,
       coursesCount: courses.length,
     });
   } catch (error) {
@@ -261,8 +352,8 @@ export const getTestSeriesPapers = async (req, res) => {
     }
     if (search && search.trim() !== "") {
       const q = `%${search.trim()}%`;
-      query += ` AND (test_name LIKE ? OR course_name LIKE ? OR test_type LIKE ?)`;
-      params.push(q, q, q);
+      query += ` AND (test_name LIKE ? OR course_name LIKE ? OR test_type LIKE ? OR creative_faculty_name LIKE ?)`;
+      params.push(q, q, q, q);
     }
 
     query += ` ORDER BY id DESC`;
@@ -353,6 +444,10 @@ export const createTestPaper = async (req, res) => {
       course_id,
       course_name,
       test_type = "Non Creative Test",
+      creative_faculty_id = null,
+      creative_faculty_name = null,
+      faculty_id = null,
+      faculty_name = null,
       test_name,
       title,
       sections = [],
@@ -373,6 +468,13 @@ export const createTestPaper = async (req, res) => {
     }
 
     const resolvedTestType = normalizeTestTypeCode(test_type, req.body?.test_types);
+    const hasCreativeType = resolvedTestType === 1 || resolvedTestType === 2;
+    const resolvedFacultyId = hasCreativeType
+      ? (String(creative_faculty_id || faculty_id || "").trim() || null)
+      : null;
+    const resolvedFacultyName = hasCreativeType
+      ? (String(creative_faculty_name || faculty_name || "").trim() || null)
+      : null;
 
     let resolvedCourseId = Number(course_id) || 1;
     let resolvedCourseName = (course_name || "").trim();
@@ -395,15 +497,17 @@ export const createTestPaper = async (req, res) => {
 
     const [result] = await pool.query(
       `INSERT INTO lms_course_tests (
-        course_id, course_name, test_type, test_name,
+        course_id, course_name, test_type, creative_faculty_id, creative_faculty_name, test_name,
         start_date, end_date, start_time, end_time,
         duration_minutes, total_marks, total_questions,
         force_time, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         resolvedCourseId,
         resolvedCourseName,
         resolvedTestType,
+        resolvedFacultyId,
+        resolvedFacultyName,
         resolvedName,
         start_date || null,
         end_date || null,
@@ -477,6 +581,10 @@ export const updateTestPaper = async (req, res) => {
       course_id,
       course_name,
       test_type,
+      creative_faculty_id,
+      creative_faculty_name,
+      faculty_id,
+      faculty_name,
       test_name,
       title,
       sections,
@@ -514,11 +622,30 @@ export const updateTestPaper = async (req, res) => {
       resolvedTestType = normalizeTestTypeCode(test_type, req.body?.test_types);
     }
 
+    const facultyPayloadProvided =
+      creative_faculty_id !== undefined ||
+      creative_faculty_name !== undefined ||
+      faculty_id !== undefined ||
+      faculty_name !== undefined;
+    const rawFacultyId = String(creative_faculty_id ?? faculty_id ?? "").trim() || null;
+    const rawFacultyName = String(creative_faculty_name ?? faculty_name ?? "").trim() || null;
+    const clearFaculty = resolvedTestType === 0;
+
     await pool.query(
       `UPDATE lms_course_tests SET
         course_id = COALESCE(?, course_id),
         course_name = COALESCE(?, course_name),
         test_type = COALESCE(?, test_type),
+        creative_faculty_id = CASE
+          WHEN ? = 1 THEN NULL
+          WHEN ? = 1 THEN ?
+          ELSE creative_faculty_id
+        END,
+        creative_faculty_name = CASE
+          WHEN ? = 1 THEN NULL
+          WHEN ? = 1 THEN ?
+          ELSE creative_faculty_name
+        END,
         test_name = CASE WHEN ? != '' THEN ? ELSE test_name END,
         start_date = COALESCE(?, start_date),
         end_date = COALESCE(?, end_date),
@@ -534,6 +661,12 @@ export const updateTestPaper = async (req, res) => {
         course_id ? Number(course_id) : null,
         resolvedCourseName || null,
         resolvedTestType,
+        clearFaculty ? 1 : 0,
+        facultyPayloadProvided ? 1 : 0,
+        rawFacultyId,
+        clearFaculty ? 1 : 0,
+        facultyPayloadProvided ? 1 : 0,
+        rawFacultyName,
         resolvedName,
         resolvedName,
         start_date || null,

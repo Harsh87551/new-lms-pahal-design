@@ -138,7 +138,9 @@ export const TestSeriesPage = () => {
     testTypes: [
       { value: 0, label: "Non-Creative" },
       { value: 1, label: "Creative" },
+      { value: 2, label: "Creative, Non-Creative" },
     ],
+    faculties: [],
   });
   const [stats, setStats] = useState({
     total: 0,
@@ -233,12 +235,12 @@ export const TestSeriesPage = () => {
   // Form Fields for Add / Edit Test
   const [formCourseId, setFormCourseId] = useState("");
   const [formCourseName, setFormCourseName] = useState("");
-  const [formNonCreative, setFormNonCreative] = useState(true);
+  const [formNonCreative, setFormNonCreative] = useState(false);
   const [formCreative, setFormCreative] = useState(false);
+  const [formCreativeFacultyId, setFormCreativeFacultyId] = useState("");
+  const [formCreativeFacultyName, setFormCreativeFacultyName] = useState("");
   const [formTestName, setFormTestName] = useState("");
-  const [formSections, setFormSections] = useState([
-    { section_name: "GAT", section_type: "Non-Creative", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 },
-  ]);
+  const [formSections, setFormSections] = useState([]);
   const [formStartDate, setFormStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [formEndDate, setFormEndDate] = useState("");
   const [formStartTime, setFormStartTime] = useState("");
@@ -266,40 +268,49 @@ export const TestSeriesPage = () => {
     return 0;
   }, [formCreative, formNonCreative]);
 
+  const makeStarterSection = (secType) =>
+    secType === "Creative"
+      ? { id: null, section_name: "Creative Drawing", section_type: "Creative", marks_per_q: 10, total_q: 1, negative_marks_per_q: 0 }
+      : { id: null, section_name: "GAT", section_type: "Non-Creative", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 };
+
   const handleToggleFormTestType = (kind) => {
-    if (kind === "non-creative") {
-      const next = !formNonCreative;
-      if (!next && !formCreative) {
-        showToast("error", "At least one Test Type must be selected");
-        return;
-      }
-      setFormNonCreative(next);
-      if (next && !formCreative) {
-        setFormSections((prev) => prev.map((s) => ({ ...s, section_type: "Non-Creative" })));
-      }
-    } else if (kind === "creative") {
-      const next = !formCreative;
-      if (!next && !formNonCreative) {
-        showToast("error", "At least one Test Type must be selected");
-        return;
-      }
-      setFormCreative(next);
-      if (next && formNonCreative) {
-        // When enabling Creative alongside Non-Creative, auto-add a Creative section if none exists
-        setFormSections((prev) => {
-          const hasCreativeSec = prev.some((s) => s.section_type === "Creative");
-          if (hasCreativeSec) return prev;
-          return [
-            ...prev.map((s) => ({ ...s, section_type: s.section_type || "Non-Creative" })),
-            { id: null, section_name: "Creative Drawing", section_type: "Creative", marks_per_q: 10, total_q: 1, negative_marks_per_q: 0 },
-          ];
-        });
-      } else if (next && !formNonCreative) {
-        setFormSections((prev) => prev.map((s) => ({ ...s, section_type: "Creative" })));
-      } else if (!next && formNonCreative) {
-        setFormSections((prev) => prev.map((s) => ({ ...s, section_type: "Non-Creative" })));
-      }
+    const nextNon = kind === "non-creative" ? !formNonCreative : formNonCreative;
+    const nextCreative = kind === "creative" ? !formCreative : formCreative;
+
+    setFormNonCreative(nextNon);
+    setFormCreative(nextCreative);
+
+    if (!nextCreative) {
+      setFormCreativeFacultyId("");
+      setFormCreativeFacultyName("");
     }
+
+    if (!nextNon && !nextCreative) {
+      setFormSections((prev) => (showEditModal ? prev.filter((s) => Boolean(s.id)) : []));
+      return;
+    }
+
+    if (nextNon && nextCreative) {
+      setFormSections((prev) => {
+        let updated = [...prev];
+        if (!updated.some((s) => s.section_type !== "Creative")) {
+          updated = [makeStarterSection("Non-Creative"), ...updated];
+        }
+        if (!updated.some((s) => s.section_type === "Creative")) {
+          updated = [...updated, makeStarterSection("Creative")];
+        }
+        return updated;
+      });
+      return;
+    }
+
+    const activeType = nextCreative ? "Creative" : "Non-Creative";
+    setFormSections((prev) => {
+      const kept = prev
+        .filter((s) => Boolean(s.id) || s.section_type === activeType)
+        .map((s) => ({ ...s, section_type: activeType }));
+      return kept.length > 0 ? kept : [makeStarterSection(activeType)];
+    });
   };
 
   const handleAddSection = (secType = null) => {
@@ -407,6 +418,14 @@ export const TestSeriesPage = () => {
     );
   }, [courseSelectOptions, formCourseId]);
 
+  const facultySelectOptions = useMemo(() => {
+    return (options.faculties || []).map((f) => ({
+      value: String(f.id),
+      name: f.name,
+      label: f.designation ? `${f.name} — ${f.designation}` : f.name,
+    }));
+  }, [options.faculties]);
+
   // Toast Notification
   const [toast, setToast] = useState(null);
   const showToast = (type, message) => {
@@ -422,6 +441,7 @@ export const TestSeriesPage = () => {
         setOptions((prev) => ({
           ...prev,
           ...res.data,
+          faculties: Array.isArray(res.data.faculties) ? res.data.faculties : [],
         }));
       }
     } catch (err) {
@@ -770,8 +790,9 @@ export const TestSeriesPage = () => {
           const q = debouncedSearch.toLowerCase().trim();
           const matchTitle = (item.test_name || item.title || "").toLowerCase().includes(q);
           const matchCourse = (item.course_name || "").toLowerCase().includes(q);
+          const matchFaculty = (item.creative_faculty_name || "").toLowerCase().includes(q);
           const matchId = String(item.id).includes(q);
-          if (!matchTitle && !matchCourse && !matchId) {
+          if (!matchTitle && !matchCourse && !matchFaculty && !matchId) {
             return false;
           }
         }
@@ -972,12 +993,12 @@ export const TestSeriesPage = () => {
     const firstCourse = options.courses?.[0];
     setFormCourseId(firstCourse?.id || "");
     setFormCourseName(firstCourse?.name || "");
-    setFormNonCreative(true);
+    setFormNonCreative(false);
     setFormCreative(false);
+    setFormCreativeFacultyId("");
+    setFormCreativeFacultyName("");
     setFormTestName("");
-    setFormSections([
-      { id: null, section_name: "GAT", section_type: "Non-Creative", marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 },
-    ]);
+    setFormSections([]);
     setFormStartDate(new Date().toISOString().slice(0, 10));
     setFormEndDate("");
     setFormStartTime("");
@@ -999,6 +1020,8 @@ export const TestSeriesPage = () => {
     const hasNonCreative = rawType === 0 || hasBoth || (!hasCreative);
     setFormNonCreative(hasNonCreative);
     setFormCreative(hasCreative);
+    setFormCreativeFacultyId(hasCreative && item.creative_faculty_id ? String(item.creative_faculty_id) : "");
+    setFormCreativeFacultyName(hasCreative ? (item.creative_faculty_name || "") : "");
     setFormTestName(item.test_name || item.title || "");
     const defaultSecType = hasCreative && !hasNonCreative ? "Creative" : "Non-Creative";
     const loadedSections =
@@ -1011,7 +1034,7 @@ export const TestSeriesPage = () => {
           total_q: Number(s.total_q) || 0,
           negative_marks_per_q: Number(s.negative_marks_per_q) || 0,
         }))
-        : [{ id: null, section_name: "GAT", section_type: defaultSecType, marks_per_q: 2, total_q: 25, negative_marks_per_q: 0.5 }];
+        : [makeStarterSection(defaultSecType)];
     setFormSections(loadedSections);
     setFormStartDate(
       item.start_date || (item.created_at ? item.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10))
@@ -1036,6 +1059,18 @@ export const TestSeriesPage = () => {
       showToast("error", "Course selection is required");
       return;
     }
+    if (!formNonCreative && !formCreative) {
+      showToast("error", "Please select at least one Test Type (Non-Creative or Creative)");
+      return;
+    }
+    if (formCreative && !formCreativeFacultyName.trim()) {
+      showToast("error", "Please select a Faculty to evaluate this Creative test");
+      return;
+    }
+    if (formSections.length === 0) {
+      showToast("error", "Please add at least one section");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -1047,6 +1082,8 @@ export const TestSeriesPage = () => {
           ...(formCreative ? ["Creative"] : []),
           ...(formNonCreative ? ["Non-Creative"] : []),
         ],
+        creative_faculty_id: formCreative ? (formCreativeFacultyId || null) : null,
+        creative_faculty_name: formCreative ? (formCreativeFacultyName.trim() || null) : null,
         test_name: formTestName.trim(),
         sections: formSections,
         start_date: formStartDate,
@@ -1084,6 +1121,18 @@ export const TestSeriesPage = () => {
       showToast("error", "Test Name is required");
       return;
     }
+    if (!formNonCreative && !formCreative) {
+      showToast("error", "Please select at least one Test Type (Non-Creative or Creative)");
+      return;
+    }
+    if (formCreative && !formCreativeFacultyName.trim()) {
+      showToast("error", "Please select a Faculty to evaluate this Creative test");
+      return;
+    }
+    if (formSections.length === 0) {
+      showToast("error", "Please add at least one section");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -1095,6 +1144,8 @@ export const TestSeriesPage = () => {
           ...(formCreative ? ["Creative"] : []),
           ...(formNonCreative ? ["Non-Creative"] : []),
         ],
+        creative_faculty_id: formCreative ? (formCreativeFacultyId || null) : null,
+        creative_faculty_name: formCreative ? (formCreativeFacultyName.trim() || null) : null,
         test_name: formTestName.trim(),
         sections: formSections,
         start_date: formStartDate,
@@ -1717,16 +1768,35 @@ export const TestSeriesPage = () => {
 
                             {/* 4. Type */}
                             <td className="ts-col-type">
-                              <span
-                                style={{
-                                  fontSize: "15px",
-                                  fontWeight: "500",
-                                  color: isBothTypes ? "#0f766e" : isCreative ? "#7e22ce" : "#475569",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {typeDisplayLabel}
-                              </span>
+                              <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                                <span
+                                  style={{
+                                    fontSize: "15px",
+                                    fontWeight: "500",
+                                    color: isBothTypes ? "#0f766e" : isCreative ? "#7e22ce" : "#475569",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {typeDisplayLabel}
+                                </span>
+                                {(isCreative || isBothTypes) && item.creative_faculty_name && (
+                                  <span
+                                    title={`Creative Test Evaluator: ${item.creative_faculty_name}`}
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "4px",
+                                      fontSize: "11.5px",
+                                      fontWeight: "600",
+                                      color: "#6b21a8",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    <UserCheck size={11} />
+                                    <span>{item.creative_faculty_name}</span>
+                                  </span>
+                                )}
+                              </div>
                             </td>
 
                             {/* 5. QBank Icon */}
@@ -2255,7 +2325,84 @@ export const TestSeriesPage = () => {
                     </div>
                   </div>
 
-                  {/* Dynamic Sections Table with Drag & Drop Reordering */}
+                  {/* Row 4 (Conditional): Creative Faculty Selector when Creative is checked */}
+                  {formCreative && (
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "130px 1fr",
+                        alignItems: "center",
+                        gap: "12px",
+                        background: "#faf5ff",
+                        border: "1px solid #e9d5ff",
+                        borderRadius: "8px",
+                        padding: "10px 12px",
+                      }}
+                    >
+                      <label style={{ fontWeight: "700", fontSize: "13.5px", color: "#6b21a8", display: "flex", alignItems: "center", gap: "6px" }}>
+                        <UserCheck size={15} />
+                        <span>Faculty :</span>
+                      </label>
+                      <div>
+                        <Select
+                          options={[
+                            { value: "", name: "", label: "-- Select Faculty to Check Creative Test --" },
+                            ...facultySelectOptions,
+                          ]}
+                          value={
+                            formCreativeFacultyName
+                              ? facultySelectOptions.find(
+                                  (opt) =>
+                                    (formCreativeFacultyId && opt.value === String(formCreativeFacultyId)) ||
+                                    opt.name.toLowerCase() === formCreativeFacultyName.toLowerCase()
+                                ) || {
+                                  value: formCreativeFacultyId || formCreativeFacultyName,
+                                  name: formCreativeFacultyName,
+                                  label: formCreativeFacultyName,
+                                }
+                              : { value: "", name: "", label: "-- Select Faculty to Check Creative Test --" }
+                          }
+                          onChange={(opt) => {
+                            setFormCreativeFacultyId(opt?.value || "");
+                            setFormCreativeFacultyName(opt?.name || "");
+                          }}
+                          isSearchable
+                          menuPortalTarget={document.body}
+                          styles={{
+                            ...standard38SelectStyles,
+                            menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                          }}
+                        />
+                        <span style={{ display: "block", fontSize: "11.5px", color: "#7e22ce", marginTop: "4px", fontWeight: 500 }}>
+                          Select the faculty member who will evaluate students&apos; Creative responses.
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Dynamic Sections Table (Only shown AFTER user selects Non-Creative and/or Creative) */}
+                  {!(formNonCreative || formCreative) ? (
+                    <div
+                      style={{
+                        marginTop: "4px",
+                        padding: "16px 18px",
+                        background: "#f8fafc",
+                        border: "1.5px dashed #cbd5e1",
+                        borderRadius: "8px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        color: "#475569",
+                        fontSize: "13px",
+                        fontWeight: 500,
+                      }}
+                    >
+                      <Layers size={17} style={{ color: "#3b82f6", flexShrink: 0 }} />
+                      <span>
+                        Please select <strong>Non-Creative</strong> or <strong>Creative</strong> Test Type above to configure sections.
+                      </span>
+                    </div>
+                  ) : (
                   <div style={{ marginTop: "6px" }}>
                     <div
                       style={{
@@ -2678,6 +2825,7 @@ export const TestSeriesPage = () => {
                       )}
                     </div>
                   </div>
+                  )}
 
                   {/* Schedule & Specs Card (2 Column Layout) */}
                   <div
