@@ -114,14 +114,15 @@ export const getStudents = async (req, res) => {
     );
     const total = Number(countRows[0]?.total || 0);
 
+    const fetchAll = String(limit).toLowerCase() === "all" || Number(limit) <= 0;
     const pageNum = Math.max(1, Number(page));
-    const pageLimit = Math.max(1, Math.min(10000, Number(limit)));
-    const offset = (pageNum - 1) * pageLimit;
+    const pageLimit = fetchAll ? Math.max(1, total) : Math.max(1, Number(limit));
+    const offset = fetchAll ? 0 : (pageNum - 1) * pageLimit;
 
-    const [students] = await pool.query(
-      `SELECT ID, status, adminid, name, email, contact, batchid, branchid, acontact, gender, address, address1, address2, state, city, sessionid, createdon, father_name, mother_name, father_contact, mother_contact, dob, category, course, total_fee, discount, net_fee, paid_amount, payment_mode, transaction_id, admission_date, remarks, admission_type, pincode, school_college, counselor_id, student_id, attendance_id, academic_session, register_date, batchname, feetype, paymentstatus, date, amount, discount_reason FROM students ${whereSql} ORDER BY ID DESC LIMIT ? OFFSET ?`,
-      [...params, pageLimit, offset]
-    );
+    const studentSelectSql = `SELECT ID, status, adminid, name, email, contact, batchid, branchid, acontact, gender, address, address1, address2, state, city, sessionid, createdon, father_name, mother_name, father_contact, mother_contact, dob, category, course, total_fee, discount, net_fee, paid_amount, payment_mode, transaction_id, admission_date, remarks, admission_type, pincode, school_college, counselor_id, student_id, attendance_id, academic_session, register_date, batchname, feetype, paymentstatus, date, amount, discount_reason FROM students ${whereSql} ORDER BY ID DESC`;
+    const [students] = fetchAll
+      ? await pool.query(studentSelectSql, params)
+      : await pool.query(`${studentSelectSql} LIMIT ? OFFSET ?`, [...params, pageLimit, offset]);
 
     // If admissions table exists, enrich student entities with their separate course admissions
     try {

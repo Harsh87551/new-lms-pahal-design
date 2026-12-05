@@ -425,7 +425,7 @@ const StudentsPage = () => {
   const fetchStudents = useCallback(async (overrideParams = null) => {
     setLoading(true);
     try {
-      const params = { limit: 5000 };
+      const params = { limit: "all" };
       const kw = overrideParams && overrideParams.search !== undefined ? overrideParams.search : debouncedSearchKeyword;
       const br = overrideParams && overrideParams.branchid !== undefined ? overrideParams.branchid : selectedBranch;
       const st = overrideParams && overrideParams.status !== undefined ? overrideParams.status : selectedStatus;
