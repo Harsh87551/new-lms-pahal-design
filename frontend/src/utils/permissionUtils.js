@@ -92,6 +92,7 @@ export const ROUTE_PERMISSION_MAP = {
   "/question-bank": [321],
   "/questionbank_testseries": [321],
   "/test-reports": [323],
+  "/test-reports/evaluate": [323],
   "/test-results": [323],
   "/testreport": [323],
   "/results": [323],

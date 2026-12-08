@@ -25,10 +25,8 @@ import {
   ArrowUpDown,
   Trash2,
   ClipboardCheck,
-  FileText,
-  ExternalLink,
 } from "lucide-react";
-import { lmsAPI, getBackendOrigin } from "../services/api";
+import { lmsAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
@@ -74,21 +72,6 @@ export const TestReportsPage = () => {
   // Breakdown Scorecard Modal
   const [showBreakdownModal, setShowBreakdownModal] = useState(false);
   const [selectedReport, setSelectedReport] = useState(null);
-
-  // Creative Evaluation Modal
-  const [showEvalModal, setShowEvalModal] = useState(false);
-  const [evalLoading, setEvalLoading] = useState(false);
-  const [evalSaving, setEvalSaving] = useState(false);
-  const [evalSubmission, setEvalSubmission] = useState(null);
-  const [evalInputs, setEvalInputs] = useState({});
-  const [evaluatorName, setEvaluatorName] = useState("");
-
-  const resolveUploadUrl = (url) => {
-    if (!url || typeof url !== "string") return "";
-    if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
-    const cleanPath = url.startsWith("/") ? url : `/${url}`;
-    return `${getBackendOrigin()}${cleanPath}`;
-  };
 
   const formatDuration = (secs) => {
     const s = Math.max(0, Number(secs || 0));
@@ -359,63 +342,10 @@ export const TestReportsPage = () => {
     setShowBreakdownModal(true);
   };
 
-  // Open Creative Evaluation Modal
-  const openEvalModal = async (rep) => {
-    setShowEvalModal(true);
-    setEvalLoading(true);
-    setEvalSubmission(null);
-    setEvalInputs({});
-    try {
-      const res = await lmsAPI.getAttemptSubmission(rep.id);
-      if (res.data?.success && res.data.submission) {
-        const sub = res.data.submission;
-        setEvalSubmission(sub);
-        const initInputs = {};
-        (sub.questions || []).forEach((q) => {
-          if (q.is_creative) {
-            initInputs[q.id] = {
-              marks: q.awarded_marks !== "" && q.awarded_marks !== undefined ? String(q.awarded_marks) : "",
-              feedback: q.faculty_feedback || "",
-            };
-          }
-        });
-        setEvalInputs(initInputs);
-        setEvaluatorName(sub.evaluated_by || sub.creative_faculty_name || "");
-      } else {
-        showToast("error", "Could not load student submission.");
-        setShowEvalModal(false);
-      }
-    } catch (err) {
-      console.error("Failed to load submission for evaluation:", err);
-      showToast("error", err.response?.data?.message || "Failed to load student submission.");
-      setShowEvalModal(false);
-    } finally {
-      setEvalLoading(false);
-    }
-  };
-
-  const handleEvalSubmit = async (e) => {
-    e.preventDefault();
-    if (!evalSubmission) return;
-    setEvalSaving(true);
-    try {
-      const res = await lmsAPI.evaluateAttemptSubmission(evalSubmission.id, {
-        marks_by_question: evalInputs,
-        evaluated_by: evaluatorName,
-      });
-      if (res.data?.success) {
-        showToast("success", res.data.message || "Creative evaluation submitted!");
-        setShowEvalModal(false);
-        fetchReports(false);
-      } else {
-        showToast("error", res.data?.message || "Failed to save evaluation.");
-      }
-    } catch (err) {
-      console.error("Evaluation submit error:", err);
-      showToast("error", err.response?.data?.message || "Failed to submit marks.");
-    } finally {
-      setEvalSaving(false);
-    }
+  // Navigate to dedicated Creative Evaluation page
+  const openEvaluationPage = (rep) => {
+    const resolvedTestId = activeTestId || rep.test_id || "";
+    navigate(`/test-reports/evaluate/${rep.id}${resolvedTestId ? `?testId=${resolvedTestId}` : ""}`);
   };
 
   // Header Actions (Clean: Refresh + Single Export CSV; no duplicate Back/CSV/Question Bank)
@@ -963,8 +893,8 @@ export const TestReportsPage = () => {
                                   height: "28px",
                                   background: rep.status === "Pending Evaluation" ? "#d97706" : "#2563eb",
                                 }}
-                                onClick={() => openEvalModal(rep)}
-                                title="Check uploaded sheets & assign Creative marks"
+                                onClick={() => openEvaluationPage(rep)}
+                                title="Open Creative Evaluation page"
                               >
                                 <ClipboardCheck size={12} />
                                 <span>{rep.status === "Pending Evaluation" ? "Evaluate" : "Re-check"}</span>
@@ -1313,316 +1243,6 @@ export const TestReportsPage = () => {
                   Close Scorecard
                 </button>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* Creative Evaluation Modal */}
-        {showEvalModal && (
-          <div className="cv-modal-overlay" style={{ zIndex: 1100 }}>
-            <div className="cv-modal-content" style={{ maxWidth: "860px", width: "95%", maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
-              <div className="cv-modal-header">
-                <div>
-                  <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>
-                    Faculty Creative Evaluation
-                  </h3>
-                  {evalSubmission && (
-                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
-                      Student: <strong>{evalSubmission.student_name}</strong> · Test: <strong>{evalSubmission.test_title}</strong>
-                      {evalSubmission.creative_faculty_name && (
-                        <> · Assigned Faculty: <strong>{evalSubmission.creative_faculty_name}</strong></>
-                      )}
-                    </div>
-                  )}
-                </div>
-                <button type="button" className="cv-modal-close" onClick={() => setShowEvalModal(false)}>
-                  <X size={18} />
-                </button>
-              </div>
-
-              {evalLoading ? (
-                <div style={{ padding: "40px", textAlign: "center", color: "#64748b", fontSize: "13.5px" }}>
-                  Loading student sheets and responses...
-                </div>
-              ) : evalSubmission ? (
-                <form onSubmit={handleEvalSubmit} style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
-                  <div className="cv-modal-body" style={{ overflowY: "auto", flex: 1, padding: "16px 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
-                    {/* Score Summary Strip */}
-                    {(() => {
-                      const creativeSum = Object.values(evalInputs).reduce(
-                        (sum, item) => sum + (Number(item?.marks) || 0),
-                        0
-                      );
-                      const nonCreative = Number(evalSubmission.non_creative_score || 0);
-                      const projectedTotal = Number((nonCreative + creativeSum).toFixed(2));
-                      return (
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-                            gap: "10px",
-                            background: "#f8fafc",
-                            border: "1px solid #e2e8f0",
-                            borderRadius: "10px",
-                            padding: "12px 14px",
-                          }}
-                        >
-                          <div>
-                            <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b" }}>NON-CREATIVE (AUTO)</div>
-                            <div style={{ fontSize: "16px", fontWeight: 800, color: "#0f172a" }}>{nonCreative.toFixed(2)}</div>
-                          </div>
-                          <div>
-                            <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b" }}>CREATIVE MARKS</div>
-                            <div style={{ fontSize: "16px", fontWeight: 800, color: "#d97706" }}>{creativeSum.toFixed(2)}</div>
-                          </div>
-                          <div>
-                            <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b" }}>PROJECTED TOTAL</div>
-                            <div style={{ fontSize: "16px", fontWeight: 800, color: "#059669" }}>
-                              {projectedTotal} / {evalSubmission.total_marks}
-                            </div>
-                          </div>
-                          <div>
-                            <label style={{ display: "block", fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "3px" }}>
-                              EVALUATOR / FACULTY NAME
-                            </label>
-                            <input
-                              type="text"
-                              className="cv-input"
-                              style={{ height: "30px", fontSize: "12px", padding: "4px 8px" }}
-                              placeholder="Faculty Name"
-                              value={evaluatorName}
-                              onChange={(e) => setEvaluatorName(e.target.value)}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Creative Questions List */}
-                    {(evalSubmission.questions || []).filter((q) => q.is_creative).length === 0 ? (
-                      <div style={{ padding: "24px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: "8px" }}>
-                        No Creative questions found in this test.
-                      </div>
-                    ) : (
-                      (evalSubmission.questions || [])
-                        .filter((q) => q.is_creative)
-                        .map((q) => {
-                          const ans = q.student_answer && typeof q.student_answer === "object" ? q.student_answer : null;
-                          const subpartsObj = ans?.subparts && typeof ans.subparts === "object" ? ans.subparts : {};
-                          const subpartKeys = Object.keys(subpartsObj).sort((a, b) => Number(a) - Number(b));
-                          const currentInput = evalInputs[q.id] || { marks: "", feedback: "" };
-
-                          return (
-                            <div
-                              key={q.id}
-                              style={{
-                                border: "1px solid #e2e8f0",
-                                borderRadius: "10px",
-                                padding: "14px 16px",
-                                background: "#ffffff",
-                              }}
-                            >
-                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", marginBottom: "10px" }}>
-                                <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#1e293b" }}>
-                                  Question #{q.number} · <span style={{ color: "#2563eb" }}>{q.section_name}</span>
-                                </div>
-                                <span
-                                  style={{
-                                    fontSize: "11.5px",
-                                    fontWeight: 700,
-                                    padding: "2px 8px",
-                                    borderRadius: "6px",
-                                    background: "#eff6ff",
-                                    color: "#1d4ed8",
-                                    whiteSpace: "nowrap",
-                                  }}
-                                >
-                                  Max Marks: {q.max_marks}
-                                </span>
-                              </div>
-
-                              <div
-                                style={{
-                                  fontSize: "13px",
-                                  color: "#334155",
-                                  background: "#f8fafc",
-                                  padding: "10px 12px",
-                                  borderRadius: "8px",
-                                  marginBottom: "12px",
-                                  lineHeight: 1.5,
-                                }}
-                                dangerouslySetInnerHTML={{ __html: q.question_text || "" }}
-                              />
-
-                              {/* Student Text / Rationale */}
-                              {ans?.text && (
-                                <div style={{ marginBottom: "10px", padding: "10px 12px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "8px" }}>
-                                  <div style={{ fontSize: "11px", fontWeight: 700, color: "#166534", marginBottom: "4px" }}>
-                                    Student Design Notes / Rationale:
-                                  </div>
-                                  <div style={{ fontSize: "12.5px", color: "#14532d", whiteSpace: "pre-wrap" }}>{ans.text}</div>
-                                </div>
-                              )}
-
-                              {/* Student Sub-part Uploads */}
-                              {subpartKeys.length > 0 ? (
-                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: "10px", marginBottom: "12px" }}>
-                                  {subpartKeys.map((spIdx) => {
-                                    const sp = subpartsObj[spIdx] || {};
-                                    const fileUrl = resolveUploadUrl(sp.fileData);
-                                    const isPdf =
-                                      String(sp.fileType || "").includes("pdf") ||
-                                      String(sp.fileName || "").toLowerCase().endsWith(".pdf") ||
-                                      fileUrl.toLowerCase().endsWith(".pdf");
-
-                                    return (
-                                      <div
-                                        key={spIdx}
-                                        style={{
-                                          border: "1px solid #cbd5e1",
-                                          borderRadius: "8px",
-                                          padding: "10px",
-                                          background: "#f8fafc",
-                                          display: "flex",
-                                          flexDirection: "column",
-                                          gap: "6px",
-                                        }}
-                                      >
-                                        <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#334155" }}>
-                                          Sub-part {Number(spIdx) + 1}
-                                        </div>
-                                        {fileUrl ? (
-                                          isPdf ? (
-                                            <a
-                                              href={fileUrl}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              style={{
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                gap: "6px",
-                                                padding: "8px 10px",
-                                                background: "#eff6ff",
-                                                border: "1px solid #bfdbfe",
-                                                borderRadius: "6px",
-                                                color: "#1d4ed8",
-                                                fontSize: "12px",
-                                                fontWeight: 600,
-                                                textDecoration: "none",
-                                              }}
-                                            >
-                                              <FileText size={14} />
-                                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                                {sp.fileName || "View Uploaded PDF"}
-                                              </span>
-                                              <ExternalLink size={12} />
-                                            </a>
-                                          ) : (
-                                            <div>
-                                              <a href={fileUrl} target="_blank" rel="noopener noreferrer" title="Click to view full size">
-                                                <img
-                                                  src={fileUrl}
-                                                  alt={sp.fileName || `Sub-part ${Number(spIdx) + 1}`}
-                                                  style={{
-                                                    width: "100%",
-                                                    maxHeight: "150px",
-                                                    objectFit: "contain",
-                                                    borderRadius: "6px",
-                                                    border: "1px solid #e2e8f0",
-                                                    background: "#fff",
-                                                  }}
-                                                />
-                                              </a>
-                                            </div>
-                                          )
-                                        ) : (
-                                          <div style={{ fontSize: "11.5px", color: "#94a3b8", fontStyle: "italic" }}>No file uploaded</div>
-                                        )}
-                                        {sp.note && (
-                                          <div style={{ fontSize: "11.5px", color: "#475569", background: "#fff", padding: "6px 8px", borderRadius: "5px", border: "1px solid #e2e8f0" }}>
-                                            <strong>Note:</strong> {sp.note}
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              ) : ans?.image ? (
-                                <div style={{ marginBottom: "12px" }}>
-                                  <a href={resolveUploadUrl(ans.image)} target="_blank" rel="noopener noreferrer">
-                                    <img
-                                      src={resolveUploadUrl(ans.image)}
-                                      alt="Student Answer"
-                                      style={{ maxWidth: "280px", maxHeight: "180px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-                                    />
-                                  </a>
-                                </div>
-                              ) : !ans?.text ? (
-                                <div style={{ fontSize: "12px", color: "#94a3b8", fontStyle: "italic", marginBottom: "10px" }}>
-                                  Student did not submit an answer for this question.
-                                </div>
-                              ) : null}
-
-                              {/* Faculty Marks & Feedback Inputs */}
-                              <div style={{ display: "grid", gridTemplateColumns: "160px 1fr", gap: "12px", alignItems: "end", paddingTop: "10px", borderTop: "1px dashed #e2e8f0" }}>
-                                <div>
-                                  <label style={{ display: "block", fontSize: "11.5px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>
-                                    Marks Awarded (0 - {q.max_marks})
-                                  </label>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max={q.max_marks}
-                                    step="0.5"
-                                    required
-                                    className="cv-input"
-                                    style={{ height: "36px", fontWeight: 700 }}
-                                    placeholder={`0 - ${q.max_marks}`}
-                                    value={currentInput.marks}
-                                    onChange={(e) =>
-                                      setEvalInputs((prev) => ({
-                                        ...prev,
-                                        [q.id]: { ...currentInput, marks: e.target.value },
-                                      }))
-                                    }
-                                  />
-                                </div>
-                                <div>
-                                  <label style={{ display: "block", fontSize: "11.5px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>
-                                    Faculty Feedback / Remarks (Optional)
-                                  </label>
-                                  <input
-                                    type="text"
-                                    className="cv-input"
-                                    style={{ height: "36px" }}
-                                    placeholder="e.g., Good perspective & proportion; work on shading"
-                                    value={currentInput.feedback}
-                                    onChange={(e) =>
-                                      setEvalInputs((prev) => ({
-                                        ...prev,
-                                        [q.id]: { ...currentInput, feedback: e.target.value },
-                                      }))
-                                    }
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })
-                    )}
-                  </div>
-
-                  <div className="cv-modal-footer">
-                    <button type="button" className="cv-btn-modal-cancel" onClick={() => setShowEvalModal(false)}>
-                      Cancel
-                    </button>
-                    <button type="submit" className="cv-btn-primary" disabled={evalSaving}>
-                      <ClipboardCheck size={14} />
-                      <span>{evalSaving ? "Publishing..." : "Submit Marks & Publish Result"}</span>
-                    </button>
-                  </div>
-                </form>
-              ) : null}
             </div>
           </div>
         )}

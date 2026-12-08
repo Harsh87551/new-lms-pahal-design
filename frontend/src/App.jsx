@@ -34,6 +34,7 @@ import TestSeriesPage from "./pages/TestSeriesPage";
 import TestQuestionBankPage from "./pages/TestQuestionBankPage";
 import TestComprehensionsPage from "./pages/TestComprehensionsPage";
 import TestReportsPage from "./pages/TestReportsPage";
+import CreativeEvaluationPage from "./pages/CreativeEvaluationPage";
 import LmsAttendancePage from "./pages/LmsAttendancePage";
 import LmsAnnouncementsPage from "./pages/LmsAnnouncementsPage";
 import EnquiriesPage from "./pages/EnquiriesPage";
@@ -230,6 +231,7 @@ const AppRoutes = () => {
       <Route path="/comprehensions" element={<ProtectedRoute><TestComprehensionsPage /></ProtectedRoute>} />
       <Route path="/comprehension" element={<ProtectedRoute><TestComprehensionsPage /></ProtectedRoute>} />
       <Route path="/test-reports" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>} />
+      <Route path="/test-reports/evaluate/:attemptId" element={<ProtectedRoute><CreativeEvaluationPage /></ProtectedRoute>} />
       <Route path="/test-reports/:testId" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>} />
       <Route path="/test-results" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>} />
       <Route path="/testreport" element={<ProtectedRoute><TestReportsPage /></ProtectedRoute>} />
