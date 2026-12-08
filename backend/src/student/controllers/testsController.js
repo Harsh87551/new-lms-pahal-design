@@ -513,7 +513,11 @@ const fetchCourseTestsFromDb = async (batchContext) => {
               t.start_date, t.end_date, t.start_time, t.end_time,
               t.duration_minutes, t.total_marks, t.total_questions,
               t.force_time, t.status, t.created_at, t.updated_at,
-              (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count
+              (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count,
+              (SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0)
+               FROM lms_test_questions q
+               LEFT JOIN lms_test_sections s ON q.section_id = s.id
+               WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_total_marks
        FROM lms_course_tests t
        WHERE t.status = 'Published'
        ORDER BY t.id DESC`
@@ -548,9 +552,14 @@ const fetchCourseTestsFromDb = async (batchContext) => {
         (sum, s) => sum + Number(s.marks_per_q || 0) * Number(s.total_q || 0),
         0
       );
-      const totalMarks = Number(t.total_marks) > 0 ? Number(t.total_marks) : computedMarks || 0;
+      const totalMarks =
+        Number(t.actual_total_marks || 0) > 0
+          ? Number(t.actual_total_marks)
+          : Number(t.total_marks) > 0
+            ? Number(t.total_marks)
+            : computedMarks || 0;
       const totalQuestions =
-        Number(t.total_questions) > 0 ? Number(t.total_questions) : Number(t.actual_question_count || 0);
+        Number(t.actual_question_count || 0) > 0 ? Number(t.actual_question_count) : Number(t.total_questions || 0);
 
       const availability = getTestAvailability(t);
 
@@ -773,7 +782,11 @@ export const getTestDetails = async (req, res) => {
 
     const [rows] = await pool.query(
       `SELECT t.*,
-              (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count
+              (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count,
+              (SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0)
+               FROM lms_test_questions q
+               LEFT JOIN lms_test_sections s ON q.section_id = s.id
+               WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_total_marks
        FROM lms_course_tests t
        WHERE t.id = ? AND t.status = 'Published'
        LIMIT 1`,
@@ -861,9 +874,14 @@ export const getTestDetails = async (req, res) => {
       (sum, s) => sum + Number(s.marks_per_q || 0) * Number(s.total_q || 0),
       0
     );
-    const totalMarks = Number(t.total_marks) > 0 ? Number(t.total_marks) : computedMarks || 0;
+    const totalMarks =
+      Number(t.actual_total_marks || 0) > 0
+        ? Number(t.actual_total_marks)
+        : Number(t.total_marks) > 0
+          ? Number(t.total_marks)
+          : computedMarks || 0;
     const totalQuestions =
-      Number(t.total_questions) > 0 ? Number(t.total_questions) : Number(t.actual_question_count || 0);
+      Number(t.actual_question_count || 0) > 0 ? Number(t.actual_question_count) : Number(t.total_questions || 0);
 
     const availability = getTestAvailability(t);
 
