@@ -1935,13 +1935,13 @@ export const ensureAttemptEvaluationColumns = async (dbConn = pool) => {
   if (attemptEvalColsChecked) return;
   try {
     await dbConn.query("ALTER TABLE lms_test_attempts ADD COLUMN creative_marks_json LONGTEXT DEFAULT NULL");
-  } catch (_) {}
+  } catch (_) { }
   try {
     await dbConn.query("ALTER TABLE lms_test_attempts ADD COLUMN evaluated_by VARCHAR(255) DEFAULT NULL");
-  } catch (_) {}
+  } catch (_) { }
   try {
     await dbConn.query("ALTER TABLE lms_test_attempts ADD COLUMN evaluated_at DATETIME DEFAULT NULL");
-  } catch (_) {}
+  } catch (_) { }
   attemptEvalColsChecked = true;
 };
 
@@ -2166,7 +2166,7 @@ export const getAttemptSubmissionForEvaluation = async (req, res) => {
 
     const [questions] = await pool.query(
       `SELECT q.id, q.section_id, q.question_number, q.question_type, q.question_text,
-              q.marks, q.negative_marks, q.sub_parts_count,
+              q.marks, q.negative_marks, q.subparts_count,
               s.section_name, s.section_type, s.section_order,
               s.marks_per_q AS section_marks_per_q
        FROM lms_test_questions q
@@ -2180,7 +2180,7 @@ export const getAttemptSubmissionForEvaluation = async (req, res) => {
     if (attempt.answers) {
       try {
         answersMap = typeof attempt.answers === "string" ? JSON.parse(attempt.answers) : attempt.answers;
-      } catch (_) {}
+      } catch (_) { }
     }
 
     let creativeMarksMap = {};
@@ -2190,7 +2190,7 @@ export const getAttemptSubmissionForEvaluation = async (req, res) => {
           typeof attempt.creative_marks_json === "string"
             ? JSON.parse(attempt.creative_marks_json)
             : attempt.creative_marks_json;
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const nonCreativeScore =
@@ -2216,7 +2216,7 @@ export const getAttemptSubmissionForEvaluation = async (req, res) => {
         is_creative: isCreative,
         question_text: q.question_text,
         max_marks: maxMarks,
-        sub_parts_count: Number(q.sub_parts_count || 1),
+        sub_parts_count: Number(q.subparts_count || 1),
         student_answer: answersMap[q.id] || null,
         awarded_marks: savedEval && savedEval.marks !== undefined ? Number(savedEval.marks) : "",
         faculty_feedback: savedEval?.feedback || "",
@@ -2295,7 +2295,7 @@ export const evaluateAttemptSubmission = async (req, res) => {
           typeof attempt.creative_marks_json === "string"
             ? JSON.parse(attempt.creative_marks_json)
             : attempt.creative_marks_json;
-      } catch (_) {}
+      } catch (_) { }
     }
 
     let nonCreativeScore = 0;
@@ -2365,7 +2365,7 @@ export const evaluateAttemptSubmission = async (req, res) => {
          WHERE test_id = ? AND student_id = ?`,
         [finalScore, passed ? "Passed" : "Needs Improvement", attempt.test_id, attempt.student_id]
       );
-    } catch (_) {}
+    } catch (_) { }
 
     await recalculateTestRanks(attempt.test_id);
 

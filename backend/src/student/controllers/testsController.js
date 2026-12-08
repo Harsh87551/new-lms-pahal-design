@@ -1435,10 +1435,24 @@ export const getTestAttemptReport = async (req, res) => {
         duration_minutes: attempt.duration_minutes,
         attempted_at: attempt.attempted_at,
         review: questions.map((q, idx) => {
-          const { marks } = resolveQuestionMarks(q);
+          const { marks, negativeMarks } = resolveQuestionMarks(q);
           const studentAns = storedAnswersMap[q.id] || null;
           const comp = resolveComprehensionForQuestion(q, idx, comprehensions);
           const creativeEval = creativeMarksMap[q.id] || null;
+          const evalRes = evaluateQuestionAnswer(q, studentAns, marks, negativeMarks);
+          const isCreative =
+            evalRes.isDescriptive ||
+            String(q.question_type || "").toUpperCase() === "CREATIVE" ||
+            String(q.section_type || "").toLowerCase() === "creative";
+          const marksAwarded = creativeEval ? Number(creativeEval.marks || 0) : evalRes.marksEarned;
+          const evaluationStatus = isCreative
+            ? creativeEval
+              ? "Evaluated by Faculty"
+              : isPendingEvaluation
+                ? "Pending Faculty Evaluation"
+                : evalRes.evalStatus
+            : evalRes.evalStatus;
+
           return {
             id: q.id,
             number: idx + 1,
@@ -1452,7 +1466,11 @@ export const getTestAttemptReport = async (req, res) => {
             answer_range_min: q.answer_range_min,
             answer_range_max: q.answer_range_max,
             explanation: q.explanation || null,
-            marks_awarded: creativeEval ? Number(creativeEval.marks || 0) : 0,
+            is_correct: evalRes.isCorrect,
+            is_descriptive: isCreative,
+            is_unattempted: evalRes.isUnattempted,
+            evaluation_status: evaluationStatus,
+            marks_awarded: marksAwarded,
             faculty_feedback: creativeEval?.feedback || null,
             max_marks: marks,
             type: q.question_type || "MCQ",

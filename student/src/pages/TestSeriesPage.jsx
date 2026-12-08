@@ -1,6 +1,13 @@
 import React, { useEffect, useState, useRef } from "react";
 import Header from "../components/Header";
-import API, { resolveRichMediaUrls } from "../services/api";
+import API, { resolveRichMediaUrls, getBackendOrigin } from "../services/api";
+
+const resolveAttachmentUrl = (url) => {
+  if (!url || typeof url !== "string") return "";
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
+  const clean = url.startsWith("/") ? url : `/${url}`;
+  return `${getBackendOrigin()}${clean}`;
+};
 import {
   Award,
   Clock,
@@ -2041,7 +2048,7 @@ const TestSeriesPage = () => {
                       )}
 
                       {/* INTEGER / ONE_WORD Answer Comparison */}
-                      {!q.options && !q.is_descriptive && (
+                      {!q.options && !q.is_descriptive && typeof q.student_answer !== "object" && (
                         <div
                           style={{
                             display: "flex",
@@ -2073,34 +2080,153 @@ const TestSeriesPage = () => {
                       )}
 
                       {/* Descriptive/Sketch response display */}
-                      {q.is_descriptive && q.student_answer && (
+                      {(q.is_descriptive || q.type === "CREATIVE" || (q.student_answer && typeof q.student_answer === "object")) &&
+                        q.student_answer && (() => {
+                          const ansObj = typeof q.student_answer === "object" ? q.student_answer : { text: q.student_answer };
+                          const subpartsObj = ansObj?.subparts && typeof ansObj.subparts === "object" ? ansObj.subparts : {};
+                          const subpartKeys = Object.keys(subpartsObj).sort((a, b) => Number(a) - Number(b));
+
+                          return (
+                            <div
+                              style={{
+                                background: "var(--bg-subtle)",
+                                padding: "14px",
+                                borderRadius: "10px",
+                                marginBottom: "12px",
+                                fontSize: "13px",
+                              }}
+                            >
+                              <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "6px" }}>
+                                Your Submitted Work:
+                              </div>
+                              {ansObj?.text && (
+                                <div style={{ whiteSpace: "pre-line", marginBottom: subpartKeys.length > 0 || ansObj?.image ? "10px" : 0 }}>
+                                  {ansObj.text}
+                                </div>
+                              )}
+
+                              {subpartKeys.length > 0 && (
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "10px", marginTop: "6px" }}>
+                                  {subpartKeys.map((spIdx) => {
+                                    const sp = subpartsObj[spIdx] || {};
+                                    const fileUrl = resolveAttachmentUrl(sp.fileData);
+                                    const isPdf =
+                                      String(sp.fileType || "").includes("pdf") ||
+                                      String(sp.fileName || "").toLowerCase().endsWith(".pdf") ||
+                                      fileUrl.toLowerCase().endsWith(".pdf");
+
+                                    return (
+                                      <div
+                                        key={spIdx}
+                                        style={{
+                                          border: "1px solid var(--border, #e2e8f0)",
+                                          borderRadius: "8px",
+                                          padding: "10px",
+                                          background: "#ffffff",
+                                          display: "flex",
+                                          flexDirection: "column",
+                                          gap: "6px",
+                                        }}
+                                      >
+                                        <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#334155" }}>
+                                          Sub-part {Number(spIdx) + 1}
+                                        </div>
+                                        {fileUrl ? (
+                                          isPdf ? (
+                                            <a
+                                              href={fileUrl}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              style={{
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                gap: "6px",
+                                                padding: "8px 10px",
+                                                background: "#eff6ff",
+                                                border: "1px solid #bfdbfe",
+                                                borderRadius: "6px",
+                                                color: "#1d4ed8",
+                                                fontSize: "12px",
+                                                fontWeight: 600,
+                                                textDecoration: "none",
+                                              }}
+                                            >
+                                              <FileText size={14} />
+                                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                                {sp.fileName || "View Uploaded PDF"}
+                                              </span>
+                                            </a>
+                                          ) : (
+                                            <a href={fileUrl} target="_blank" rel="noopener noreferrer" title="Click to view full size">
+                                              <img
+                                                src={fileUrl}
+                                                alt={sp.fileName || `Sub-part ${Number(spIdx) + 1}`}
+                                                style={{
+                                                  width: "100%",
+                                                  maxHeight: "160px",
+                                                  objectFit: "contain",
+                                                  borderRadius: "6px",
+                                                  border: "1px solid #e2e8f0",
+                                                  background: "#f8fafc",
+                                                }}
+                                              />
+                                            </a>
+                                          )
+                                        ) : (
+                                          <div style={{ fontSize: "11.5px", color: "#94a3b8", fontStyle: "italic" }}>No file uploaded</div>
+                                        )}
+                                        {sp.note && (
+                                          <div style={{ fontSize: "12px", color: "#475569", background: "#f8fafc", padding: "6px 8px", borderRadius: "5px", border: "1px solid #e2e8f0" }}>
+                                            <strong>Your Note:</strong> {sp.note}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {ansObj?.image && (
+                                <div style={{ marginTop: "12px" }}>
+                                  <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", marginBottom: "4px" }}>
+                                    Uploaded Sketch File:
+                                  </div>
+                                  <a href={resolveAttachmentUrl(ansObj.image)} target="_blank" rel="noopener noreferrer">
+                                    <img
+                                      src={resolveAttachmentUrl(ansObj.image)}
+                                      alt="Student sketch submission"
+                                      style={{ maxHeight: "200px", borderRadius: "8px", border: "1px solid var(--border)" }}
+                                    />
+                                  </a>
+                                </div>
+                              )}
+
+                              {!ansObj?.text && subpartKeys.length === 0 && !ansObj?.image && (
+                                <div style={{ color: "var(--text-muted)", fontStyle: "italic" }}>Uploaded attachment</div>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                      {/* Teacher Remark / Faculty Feedback */}
+                      {q.faculty_feedback && (
                         <div
                           style={{
-                            background: "var(--bg-subtle)",
-                            padding: "14px",
-                            borderRadius: "10px",
+                            background: "#f0fdf4",
+                            border: "1px solid #bbf7d0",
+                            borderLeft: "4px solid #16a34a",
+                            padding: "12px 14px",
+                            borderRadius: "8px",
                             marginBottom: "12px",
                             fontSize: "13px",
                           }}
                         >
-                          <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "4px" }}>
-                            Your Submitted Work:
+                          <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#166534", textTransform: "uppercase", marginBottom: "4px" }}>
+                            Teacher&apos;s Remark:
                           </div>
-                          <div style={{ whiteSpace: "pre-line" }}>
-                            {typeof q.student_answer === "string" ? q.student_answer : q.student_answer?.text || "Uploaded attachment"}
+                          <div style={{ color: "#14532d", whiteSpace: "pre-line", lineHeight: 1.5 }}>
+                            {q.faculty_feedback}
                           </div>
-                          {q.student_answer?.image && (
-                            <div style={{ marginTop: "12px" }}>
-                              <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", marginBottom: "4px" }}>
-                                Uploaded Sketch File:
-                              </div>
-                              <img
-                                src={q.student_answer.image}
-                                alt="Student sketch submission"
-                                style={{ maxHeight: "200px", borderRadius: "8px", border: "1px solid var(--border)" }}
-                              />
-                            </div>
-                          )}
                         </div>
                       )}
 

@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Header from "../components/Header";
-import API from "../services/api";
+import API, { getBackendOrigin, resolveRichMediaUrls } from "../services/api";
+
+const resolveAttachmentUrl = (url) => {
+  if (!url || typeof url !== "string") return "";
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) return url;
+  const clean = url.startsWith("/") ? url : `/${url}`;
+  return `${getBackendOrigin()}${clean}`;
+};
 import {
   FileCheck,
   Award,
@@ -987,11 +994,22 @@ const ResultsPage = () => {
                   {selectedReport.review.map((q, idx) => {
                     const studentAnswer = q.student_answer;
                     const correctAnswer = q.correct_answer;
+                    const isCreative =
+                      Boolean(q.is_descriptive) ||
+                      String(q.type || "").toUpperCase() === "CREATIVE" ||
+                      (studentAnswer !== null && typeof studentAnswer === "object" && !Array.isArray(studentAnswer));
+                    const isUnattempted = q.is_unattempted !== undefined ? q.is_unattempted : !studentAnswer;
                     const isCorrect =
-                      studentAnswer !== null &&
-                      studentAnswer !== undefined &&
-                      String(studentAnswer).trim().toLowerCase() === String(correctAnswer).trim().toLowerCase();
-                    const isUnattempted = !studentAnswer;
+                      !isCreative &&
+                      (q.is_correct !== undefined
+                        ? q.is_correct
+                        : studentAnswer !== null &&
+                          studentAnswer !== undefined &&
+                          String(studentAnswer).trim().toLowerCase() === String(correctAnswer).trim().toLowerCase());
+
+                    const ansObj = isCreative && studentAnswer && typeof studentAnswer === "object" ? studentAnswer : null;
+                    const subpartsObj = ansObj?.subparts && typeof ansObj.subparts === "object" ? ansObj.subparts : {};
+                    const subpartKeys = Object.keys(subpartsObj).sort((a, b) => Number(a) - Number(b));
 
                     return (
                       <div key={q.id || idx} className="scorecard-q-item">
@@ -1001,47 +1019,177 @@ const ResultsPage = () => {
                           </span>
                           <span
                             className={`results-status-badge ${
-                              isCorrect
+                              isCreative
+                                ? ""
+                                : isCorrect
                                 ? "results-status-completed"
                                 : isUnattempted
                                 ? "scorecard-box-unattempted"
                                 : "results-status-incomplete"
                             }`}
-                            style={{ fontSize: "11px", padding: "2px 8px" }}
+                            style={{
+                              fontSize: "11px",
+                              padding: "2px 8px",
+                              ...(isCreative
+                                ? { background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" }
+                                : {}),
+                            }}
                           >
-                            {isCorrect ? "Correct" : isUnattempted ? "Unattempted" : "Incorrect"}
+                            {isCreative
+                              ? `${q.evaluation_status || "Creative"} (+${q.marks_awarded ?? 0} Marks)`
+                              : isCorrect
+                              ? `Correct (+${q.marks_awarded ?? q.max_marks ?? 0})`
+                              : isUnattempted
+                              ? "Unattempted"
+                              : "Incorrect"}
                           </span>
                         </div>
 
-                        <div className="scorecard-q-text">{q.question_text}</div>
+                        <div
+                          className="scorecard-q-text"
+                          dangerouslySetInnerHTML={{ __html: resolveRichMediaUrls(q.question_text || "") }}
+                        />
 
-                        <div className="scorecard-q-answers-row">
-                          <div>
-                            <span style={{ color: "var(--text-muted)" }}>Your Answer: </span>
-                            <strong
-                              style={{
-                                color: isCorrect
-                                  ? "var(--success, #059669)"
-                                  : isUnattempted
-                                  ? "var(--text-muted)"
-                                  : "var(--danger, #dc2626)",
-                              }}
-                            >
-                              {studentAnswer ? String(studentAnswer).toUpperCase() : "None"}
-                            </strong>
+                        {isCreative ? (
+                          <div style={{ marginTop: "8px" }}>
+                            {ansObj ? (
+                              <div
+                                style={{
+                                  background: "var(--bg-subtle, #f8fafc)",
+                                  border: "1px solid var(--border, #e2e8f0)",
+                                  borderRadius: "8px",
+                                  padding: "10px 12px",
+                                  marginBottom: "8px",
+                                  fontSize: "12.5px",
+                                }}
+                              >
+                                <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "6px" }}>
+                                  Your Submitted Work (Max: {q.max_marks} Marks):
+                                </div>
+                                {ansObj.text && (
+                                  <div style={{ whiteSpace: "pre-line", marginBottom: subpartKeys.length > 0 || ansObj.image ? "8px" : 0 }}>
+                                    {ansObj.text}
+                                  </div>
+                                )}
+                                {subpartKeys.length > 0 && (
+                                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "8px" }}>
+                                    {subpartKeys.map((spIdx) => {
+                                      const sp = subpartsObj[spIdx] || {};
+                                      const fileUrl = resolveAttachmentUrl(sp.fileData);
+                                      const isPdf =
+                                        String(sp.fileType || "").includes("pdf") ||
+                                        String(sp.fileName || "").toLowerCase().endsWith(".pdf") ||
+                                        fileUrl.toLowerCase().endsWith(".pdf");
+                                      return (
+                                        <div
+                                          key={spIdx}
+                                          style={{
+                                            border: "1px solid #cbd5e1",
+                                            borderRadius: "6px",
+                                            padding: "8px",
+                                            background: "#ffffff",
+                                            display: "flex",
+                                            flexDirection: "column",
+                                            gap: "5px",
+                                          }}
+                                        >
+                                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#334155" }}>
+                                            Sub-part {Number(spIdx) + 1}
+                                          </div>
+                                          {fileUrl ? (
+                                            isPdf ? (
+                                              <a
+                                                href={fileUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                style={{ fontSize: "11.5px", color: "#1d4ed8", fontWeight: 600, wordBreak: "break-all" }}
+                                              >
+                                                {sp.fileName || "View Uploaded PDF"}
+                                              </a>
+                                            ) : (
+                                              <a href={fileUrl} target="_blank" rel="noopener noreferrer">
+                                                <img
+                                                  src={fileUrl}
+                                                  alt={sp.fileName || `Sub-part ${Number(spIdx) + 1}`}
+                                                  style={{ width: "100%", maxHeight: "130px", objectFit: "contain", borderRadius: "4px", border: "1px solid #e2e8f0" }}
+                                                />
+                                              </a>
+                                            )
+                                          ) : (
+                                            <span style={{ fontSize: "11px", color: "#94a3b8", fontStyle: "italic" }}>No file</span>
+                                          )}
+                                          {sp.note && (
+                                            <div style={{ fontSize: "11.5px", color: "#475569", background: "#f8fafc", padding: "4px 6px", borderRadius: "4px" }}>
+                                              <strong>Note:</strong> {sp.note}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                                {ansObj.image && (
+                                  <a href={resolveAttachmentUrl(ansObj.image)} target="_blank" rel="noopener noreferrer">
+                                    <img
+                                      src={resolveAttachmentUrl(ansObj.image)}
+                                      alt="Student submission"
+                                      style={{ maxHeight: "150px", borderRadius: "6px", marginTop: "6px", border: "1px solid #e2e8f0" }}
+                                    />
+                                  </a>
+                                )}
+                              </div>
+                            ) : (
+                              <div style={{ fontSize: "12px", color: "var(--text-muted)", fontStyle: "italic", marginBottom: "8px" }}>
+                                Not Attempted (Max: {q.max_marks} Marks)
+                              </div>
+                            )}
+
+                            {q.faculty_feedback && (
+                              <div
+                                style={{
+                                  background: "#f0fdf4",
+                                  border: "1px solid #bbf7d0",
+                                  borderLeft: "4px solid #16a34a",
+                                  padding: "8px 12px",
+                                  borderRadius: "6px",
+                                  marginBottom: "8px",
+                                  fontSize: "12px",
+                                  color: "#14532d",
+                                }}
+                              >
+                                <strong>Teacher&apos;s Remark:</strong> {q.faculty_feedback}
+                              </div>
+                            )}
                           </div>
-                          <div>
-                            <span style={{ color: "var(--text-muted)" }}>Correct Answer: </span>
-                            <strong style={{ color: "var(--success, #059669)" }}>
-                              {correctAnswer ? String(correctAnswer).toUpperCase() : "—"}
-                            </strong>
-                          </div>
-                          {q.max_marks && (
-                            <div style={{ marginLeft: "auto", color: "var(--text-muted)" }}>
-                              Marks: {q.max_marks}
+                        ) : (
+                          <div className="scorecard-q-answers-row">
+                            <div>
+                              <span style={{ color: "var(--text-muted)" }}>Your Answer: </span>
+                              <strong
+                                style={{
+                                  color: isCorrect
+                                    ? "var(--success, #059669)"
+                                    : isUnattempted
+                                    ? "var(--text-muted)"
+                                    : "var(--danger, #dc2626)",
+                                }}
+                              >
+                                {studentAnswer ? String(studentAnswer).toUpperCase() : "None"}
+                              </strong>
                             </div>
-                          )}
-                        </div>
+                            <div>
+                              <span style={{ color: "var(--text-muted)" }}>Correct Answer: </span>
+                              <strong style={{ color: "var(--success, #059669)" }}>
+                                {correctAnswer ? String(correctAnswer).toUpperCase() : "—"}
+                              </strong>
+                            </div>
+                            {q.max_marks && (
+                              <div style={{ marginLeft: "auto", color: "var(--text-muted)" }}>
+                                Marks: {q.max_marks}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {q.explanation && (
                           <div
