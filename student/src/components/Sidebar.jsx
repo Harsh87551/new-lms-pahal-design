@@ -50,13 +50,18 @@ const Sidebar = ({ isOpen = true, onClose }) => {
     <aside className={`sidebar ${!isOpen ? "collapsed" : ""}`}>
       {/* Brand Header */}
       <div className="sidebar-header">
-        <div className="sidebar-logo-icon" title="Pahal Design LMS">
-          P
-        </div>
-        <div className="sidebar-logo-text">
-          <h2>PAHAL DESIGN</h2>
-          <p>Student Learning Portal</p>
-        </div>
+         <img
+            src="/assets/logopahal.jpg.jpeg"
+            alt="Pahal Design"
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              display: "block",
+              transform: sidebarOpen ? "scale(1.45)" : "scale(1.25)",
+              transformOrigin: "center center",
+            }}
+          />
       </div>
 
       {/* Nav List */}

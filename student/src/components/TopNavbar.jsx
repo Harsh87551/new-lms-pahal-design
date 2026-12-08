@@ -53,27 +53,7 @@ const TopNavbar = ({ onToggleSidebar, sidebarOpen = true }) => {
     <header className="top-navbar">
       {/* Left: Hamburger & Brand Title */}
       <div className="top-navbar-left">
-           <div
-          className={`topbar-logo-area ${sidebarOpen ? "expanded" : "collapsed"}`}
-          style={{
-            padding: 0,
-            overflow: "hidden",
-            backgroundColor: "#ffffff",
-          }}
-        >
-          <img
-            src="/assets/logopahal.jpg.jpeg"
-            alt="Pahal Design"
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "contain",
-              display: "block",
-              transform: sidebarOpen ? "scale(1.45)" : "scale(1.25)",
-              transformOrigin: "center center",
-            }}
-          />
-        </div>
+        
         <button
           type="button"
           className="top-navbar-menu-btn"
