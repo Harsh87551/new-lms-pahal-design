@@ -52,7 +52,7 @@ const Sidebar = ({ isOpen = true, onClose }) => {
       <div
         className="sidebar-header"
         style={{
-          padding: isOpen ? "6px 14px" : "6px",
+          // padding: isOpen ? "6px 14px" : "6px",
           overflow: "hidden",
           backgroundColor: "#ffffff",
           justifyContent: "center",
