@@ -16,7 +16,7 @@ export const getStudentCourses = async (req, res) => {
               a.academic_year, a.status,
               c.coursename, c.fees as course_fees, c.tagline, c.description as course_description
        FROM admissions a 
-       LEFT JOIN course c ON (a.course_id = c.ID OR a.course = c.coursename)
+       LEFT JOIN course_new c ON (a.course_id = c.ID OR a.course = c.coursename)
        WHERE (a.student_id = ? OR a.student_id = ? OR a.student_code = ?) 
          AND (a.is_hidden = 0 OR a.is_hidden IS NULL)
        ORDER BY a.id DESC`,
@@ -70,7 +70,7 @@ export const getStudentCourses = async (req, res) => {
       `SELECT c.ID as id, c.coursename as title, c.tagline, c.description, c.fees as direct_fees, c.status,
               MAX(CAST(b.fees AS UNSIGNED)) as batch_fee,
               COUNT(b.ID) as batch_count
-       FROM course c
+       FROM course_new c
        LEFT JOIN batches b ON (b.course = c.ID OR (b.package IS NOT NULL AND b.package != '' AND b.package = c.coursename))
                            AND (b.is_hidden = 0 OR b.is_hidden IS NULL)
        WHERE (c.status = 1 OR c.status IS NULL)

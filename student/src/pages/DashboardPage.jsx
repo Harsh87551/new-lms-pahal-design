@@ -135,16 +135,28 @@ const DashboardPage = () => {
           { label: "Course Admissions", value: 0, color: "#cbd5e1" },
         ];
 
-  // 3. Learning Velocity (Last 7 Days)
-  const velocityData = [
-    { day: "Mon", count: 4, label: "Mon", fullDay: "Monday" },
-    { day: "Tue", count: 7, label: "Tue", fullDay: "Tuesday" },
-    { day: "Wed", count: 12, label: "Wed", fullDay: "Wednesday" },
-    { day: "Thu", count: 20, label: "Thu", fullDay: "Thursday" },
-    { day: "Fri", count: 15, label: "Fri", fullDay: "Friday" },
-    { day: "Sat", count: 8, label: "Sat", fullDay: "Saturday" },
-    { day: "Today", count: 14, label: "Today", fullDay: "Today" },
-  ];
+  // 3. Learning Velocity (Last 7 Days - Dynamic from MySQL)
+  const velocityData = Array.isArray(data?.weeklyActivity) && data.weeklyActivity.length > 0
+    ? data.weeklyActivity
+    : (() => {
+        const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const full = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+        const arr = [];
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date();
+          d.setDate(d.getDate() - i);
+          const dow = d.getDay();
+          arr.push({
+            day: i === 0 ? "Today" : names[dow],
+            label: i === 0 ? "Today" : names[dow],
+            fullDay: i === 0 ? "Today" : full[dow],
+            classes: 0,
+            materials: 0,
+            count: 0,
+          });
+        }
+        return arr;
+      })();
 
   return (
     <>
@@ -339,14 +351,18 @@ const DashboardPage = () => {
             }
             data={feesDonutData}
             footerText={
-              outstandingFee === 0 && paidFee > 0
-                ? "All fees are cleared"
-                : "Fee payment progress"
+              !stats.hasAdmissions || (stats.enrolledCoursesCount || 0) === 0 || totalNet === 0
+                ? "No active fee schedule"
+                : outstandingFee === 0 && paidFee > 0
+                  ? "All fees are cleared"
+                  : "Fee payment progress"
             }
             footerRate={
               totalNet > 0
                 ? `${Math.min(100, Math.round((paidFee / totalNet) * 100))}%`
-                : "100%"
+                : paidFee > 0
+                  ? "100%"
+                  : "0%"
             }
           />
         </div>

@@ -47,7 +47,7 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import AdminLayout from "../components/layout/AdminLayout";
-import { crmAPI, dashboardAPI } from "../services/api";
+import { crmAPI, dashboardAPI, lmsAPI } from "../services/api";
 import CustomDatePicker, { getTodayFormatted } from "../components/common/CustomDatePicker";
 import Select from "react-select";
 import {
@@ -293,38 +293,54 @@ const AdmissionsPage = () => {
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const [bRes, sRes] = await Promise.all([
+        const [bRes, sRes, lmsRes] = await Promise.all([
           dashboardAPI.getBranches(),
           crmAPI.getOperationalSettings(),
+          lmsAPI.getCourses().catch(() => null),
         ]);
         if (bRes.data?.success && Array.isArray(bRes.data.branches)) {
           setBranches(bRes.data.branches);
         } else if (sRes.data?.success && Array.isArray(sRes.data.branches)) {
           setBranches(sRes.data.branches);
         }
-        if (sRes?.data?.success) {
-          if (Array.isArray(sRes.data.courses)) {
-            setCoursesList(
-              sRes.data.courses.map((c) => ({
-                id: c.ID,
-                name: c.coursename || c.name || `Course #${c.ID}`,
-                fee: c.fees || c.total_fee || 0,
-              }))
-            );
-          }
-          if (Array.isArray(sRes.data.batches)) {
-            setBatchesList(
-              sRes.data.batches.map((b) => ({
+        const rawCourses =
+          lmsRes?.data?.success && Array.isArray(lmsRes.data.courses)
+            ? lmsRes.data.courses
+            : Array.isArray(sRes?.data?.courses)
+              ? sRes.data.courses
+              : null;
+        if (rawCourses) {
+          setCoursesList(
+            rawCourses.map((c) => ({
+              id: c.ID,
+              name: c.coursename || c.name || `Course #${c.ID}`,
+              fee: c.fees || c.total_fee || 0,
+            }))
+          );
+        }
+        const rawBatches =
+          lmsRes?.data?.success && Array.isArray(lmsRes.data.batches)
+            ? lmsRes.data.batches
+            : Array.isArray(sRes?.data?.batches)
+              ? sRes.data.batches
+              : null;
+        if (rawBatches) {
+          const courseMap = new Map((rawCourses || []).map((c) => [String(c.ID), c.coursename || c.name || ""]));
+          setBatchesList(
+            rawBatches.map((b) => {
+              const resolvedCourseName =
+                (b.course && courseMap.get(String(b.course))) || b.coursename || b.package || "";
+              return {
                 id: b.ID,
                 name: b.batchname || b.name || `Batch #${b.ID}`,
                 course: b.course,
-                coursename: b.coursename || b.package || "",
-                package: b.package || "",
+                coursename: resolvedCourseName,
+                package: b.package || resolvedCourseName,
                 fees: b.fees !== undefined && b.fees !== null ? b.fees : 0,
                 fee: b.fees !== undefined && b.fees !== null ? b.fees : 0,
-              }))
-            );
-          }
+              };
+            })
+          );
         }
       } catch (err) {
         console.error("Failed to load operational settings:", err);

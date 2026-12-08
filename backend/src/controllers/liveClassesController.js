@@ -60,7 +60,7 @@ export const resolveClassBatchesAndStudents = async (rawBatch, rawCourse) => {
   );
   let allCourses = [];
   try {
-    const [cRows] = await pool.query("SELECT ID, coursename FROM course");
+    const [cRows] = await pool.query("SELECT ID, coursename FROM course_new");
     allCourses = cRows || [];
   } catch (_) { }
 
@@ -186,7 +186,7 @@ export const resolveClassBatchesAndStudents = async (rawBatch, rawCourse) => {
       whereClauses.push("LOWER(s.course) LIKE ?");
       queryParams.push(`%${c}%`);
     });
-    whereClauses.push("ce.course_id IN (SELECT ID FROM course WHERE LOWER(TRIM(coursename)) IN (?))");
+    whereClauses.push("ce.course_id IN (SELECT ID FROM course_new WHERE LOWER(TRIM(coursename)) IN (?))");
     queryParams.push(courseList);
     whereClauses.push("LOWER(TRIM(b.package)) IN (?)");
     queryParams.push(courseList);
@@ -196,7 +196,7 @@ export const resolveClassBatchesAndStudents = async (rawBatch, rawCourse) => {
   if (courseIdList.length > 0) {
     whereClauses.push("ce.course_id IN (?)");
     queryParams.push(courseIdList);
-    whereClauses.push("s.course IN (SELECT coursename FROM course WHERE ID IN (?))");
+    whereClauses.push("s.course IN (SELECT coursename FROM course_new WHERE ID IN (?))");
     queryParams.push(courseIdList);
     whereClauses.push("b.course IN (?)");
     queryParams.push(courseIdList);
@@ -482,7 +482,7 @@ const ensureAllLiveTables = async () => {
         1 as status
       FROM students s
       LEFT JOIN batches b ON (s.batchid = b.ID OR s.batchname = b.batchname)
-      LEFT JOIN course c ON (s.course = c.coursename)
+      LEFT JOIN course_new c ON (s.course = c.coursename)
       WHERE (s.batchid IS NOT NULL OR s.batchname IS NOT NULL OR s.course IS NOT NULL)
         AND s.ID NOT IN (SELECT student_id FROM course_enrollments)
     `);

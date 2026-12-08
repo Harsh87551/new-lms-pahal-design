@@ -728,6 +728,13 @@ export const lmsAPI = {
   getStats: () => api.get("/lms/stats"),
   // Subjects
   getSubjects: (params) => api.get("/lms/subjects", { params }),
+  // LMS Courses (course_new)
+  getCourses: (params) => api.get("/lms/courses", { params }),
+  createCourse: (data) => api.post("/lms/courses", data),
+  updateCourse: (id, data) => api.put(`/lms/courses/${id}`, data),
+  hideCourse: (id) => api.post(`/lms/courses/${id}/hide`),
+  bulkHideCourses: (ids) => api.post("/lms/courses/bulk-hide", { ids }),
+  getCourseReport: (id) => api.get(`/lms/courses/${id}/report`),
   createSubject: (data) => api.post("/lms/subjects", data),
   updateSubject: (id, data) => api.put(`/lms/subjects/${id}`, data),
   deleteSubject: (id) => api.delete(`/lms/subjects/${id}`),

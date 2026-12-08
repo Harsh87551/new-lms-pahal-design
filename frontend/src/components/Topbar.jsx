@@ -279,17 +279,24 @@ const Topbar = ({ onMenuClick, sidebarOpen = true }) => {
       <div className="topbar-left">
         <div
           className={`topbar-logo-area ${sidebarOpen ? "expanded" : "collapsed"}`}
+          style={{
+            padding: 0,
+            overflow: "hidden",
+            backgroundColor: "#ffffff",
+          }}
         >
-          {sidebarOpen ? (
-            <>
-              <span className="logo-main-text">PAHAL DESIGN LMS</span>
-              <span className="logo-sub-text">
-                A Unit of Pahal Design Edu. Pvt. Ltd.
-              </span>
-            </>
-          ) : (
-            <span className="logo-mini-text">PD</span>
-          )}
+          <img
+            src="/assets/logopahal.jpg.jpeg"
+            alt="Pahal Design"
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              display: "block",
+              transform: sidebarOpen ? "scale(1.45)" : "scale(1.25)",
+              transformOrigin: "center center",
+            }}
+          />
         </div>
         <button
           className="topbar-menu-btn"

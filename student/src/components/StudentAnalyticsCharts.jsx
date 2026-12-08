@@ -191,10 +191,10 @@ export const InteractiveDonutChart = ({
                             <div
                                 className="dash-footer-progress-bar"
                                 style={{
-                                    width: `${Math.min(
-                                        100,
-                                        parseInt(footerRate.replace("%", "")) || 100
-                                    )}%`,
+                                    width: `${(() => {
+                                        const parsed = parseInt(String(footerRate).replace("%", ""), 10);
+                                        return Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(100, parsed));
+                                    })()}%`,
                                 }}
                             />
                         </div>
@@ -218,35 +218,21 @@ export const LearningVelocityChart = ({
     const [activeTab, setActiveTab] = useState("all");
     const [hoveredIdx, setHoveredIdx] = useState(null);
 
-    // Multi-category dataset for tab filtering
+    const baseData = Array.isArray(data) ? data : [];
+
+    // Multi-category dataset for tab filtering (100% derived from live backend data)
     const tabDatasets = {
-        all: data || [
-            { day: "Mon", count: 5, label: "Mon", classes: 1, materials: 4, fullDay: "Monday" },
-            { day: "Tue", count: 8, label: "Tue", classes: 2, materials: 6, fullDay: "Tuesday" },
-            { day: "Wed", count: 14, label: "Wed", classes: 3, materials: 11, fullDay: "Wednesday" },
-            { day: "Thu", count: 22, label: "Thu", classes: 4, materials: 18, fullDay: "Thursday" },
-            { day: "Fri", count: 16, label: "Fri", classes: 3, materials: 13, fullDay: "Friday" },
-            { day: "Sat", count: 9, label: "Sat", classes: 2, materials: 7, fullDay: "Saturday" },
-            { day: "Today", count: 15, label: "Today", classes: 3, materials: 12, fullDay: "Today" },
-        ],
-        classes: [
-            { day: "Mon", count: 1, label: "Mon", fullDay: "Monday", sub: "1 Lecture attended" },
-            { day: "Tue", count: 2, label: "Tue", fullDay: "Tuesday", sub: "2 Lectures attended" },
-            { day: "Wed", count: 3, label: "Wed", fullDay: "Wednesday", sub: "3 Lectures attended" },
-            { day: "Thu", count: 4, label: "Thu", fullDay: "Thursday", sub: "4 Lectures attended" },
-            { day: "Fri", count: 3, label: "Fri", fullDay: "Friday", sub: "3 Lectures attended" },
-            { day: "Sat", count: 2, label: "Sat", fullDay: "Saturday", sub: "2 Lectures attended" },
-            { day: "Today", count: 3, label: "Today", fullDay: "Today", sub: "3 Lectures scheduled" },
-        ],
-        materials: [
-            { day: "Mon", count: 4, label: "Mon", fullDay: "Monday", sub: "4 Notes & Sheets read" },
-            { day: "Tue", count: 6, label: "Tue", fullDay: "Tuesday", sub: "6 Notes & Sheets read" },
-            { day: "Wed", count: 11, label: "Wed", fullDay: "Wednesday", sub: "11 Notes & Sheets read" },
-            { day: "Thu", count: 18, label: "Thu", fullDay: "Thursday", sub: "18 Notes & Sheets read" },
-            { day: "Fri", count: 13, label: "Fri", fullDay: "Friday", sub: "13 Notes & Sheets read" },
-            { day: "Sat", count: 7, label: "Sat", fullDay: "Saturday", sub: "7 Notes & Sheets read" },
-            { day: "Today", count: 12, label: "Today", fullDay: "Today", sub: "12 Notes & Sheets read" },
-        ],
+        all: baseData,
+        classes: baseData.map((d) => ({
+            ...d,
+            count: Number(d.classes || 0),
+            sub: `${Number(d.classes || 0)} Lecture${Number(d.classes || 0) === 1 ? "" : "s"} attended`,
+        })),
+        materials: baseData.map((d) => ({
+            ...d,
+            count: Number(d.materials || 0),
+            sub: `${Number(d.materials || 0)} Material / Test${Number(d.materials || 0) === 1 ? "" : "s"}`,
+        })),
     };
 
     const currentData = tabDatasets[activeTab] || tabDatasets.all;
@@ -263,15 +249,15 @@ export const LearningVelocityChart = ({
     const plotHeight = height - paddingTop - paddingBottom;
     const areaBottom = paddingTop + plotHeight;
 
-    const counts = currentData.map((d) => d.count);
+    const counts = currentData.map((d) => Number(d.count || 0));
     const maxVal = Math.max(...counts, 8);
     // Round up to clean interval (multiple of 4)
     const yMax = Math.ceil(maxVal / 4) * 4;
 
     const total = counts.reduce((sum, c) => sum + c, 0);
     const avg = Math.round((total / (currentData.length || 1)) * 10) / 10;
-    const peak = Math.max(...counts);
-    const peakDay = currentData.find((d) => d.count === peak)?.day || "Thu";
+    const peak = counts.length > 0 ? Math.max(...counts) : 0;
+    const peakDay = peak > 0 ? (currentData.find((d) => Number(d.count || 0) === peak)?.day || "—") : "—";
     const todayVal = currentData[currentData.length - 1]?.count || 0;
     const todayShare = total > 0 ? Math.round((todayVal / total) * 100) : 0;
 

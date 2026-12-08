@@ -212,6 +212,121 @@ export const getDashboardSummary = async (req, res) => {
       }
     }
 
+    // 10. Real 7-Day Weekly Study Activity (Classes Attended + Materials / Submissions / Tests)
+    const dayShortNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const dayFullNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const activityMap = new Map();
+    const todayDate = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(todayDate);
+      d.setDate(todayDate.getDate() - i);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const dayNum = String(d.getDate()).padStart(2, "0");
+      const iso = `${y}-${m}-${dayNum}`;
+      const dow = d.getDay();
+      activityMap.set(iso, {
+        iso,
+        day: i === 0 ? "Today" : dayShortNames[dow],
+        label: i === 0 ? "Today" : dayShortNames[dow],
+        fullDay: i === 0 ? "Today" : dayFullNames[dow],
+        classes: 0,
+        materials: 0,
+        count: 0,
+      });
+    }
+
+    if (admissions.length > 0) {
+      try {
+        const [attDaily] = await pool.query(
+          `SELECT DATE(class_date) as d, COUNT(*) as c
+           FROM lms_attendance
+           WHERE ((student_id = ? AND LOWER(TRIM(student_name)) = LOWER(TRIM(?))) OR student_id = ?)
+             AND LOWER(status) IN ('present', 'late')
+             AND DATE(class_date) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+             AND (is_hidden = 0 OR is_hidden IS NULL)
+           GROUP BY DATE(class_date)`,
+          [studentDbId, studentName, studentCode]
+        );
+        attDaily.forEach((row) => {
+          const iso = row.d instanceof Date
+            ? `${row.d.getFullYear()}-${String(row.d.getMonth() + 1).padStart(2, "0")}-${String(row.d.getDate()).padStart(2, "0")}`
+            : String(row.d || "").slice(0, 10);
+          if (activityMap.has(iso)) {
+            activityMap.get(iso).classes += Number(row.c || 0);
+          }
+        });
+      } catch (_) {}
+
+      try {
+        const enrolledBatchIds = admissions.map((a) => a.batch_id).filter(Boolean);
+        const enrolledCourseIds = admissions.map((a) => a.course_id).filter(Boolean);
+        const [matDaily] = await pool.query(
+          `SELECT DATE(created_at) as d, COUNT(*) as c
+           FROM lms_materials
+           WHERE (status = 'Published' OR status = 1 OR status IS NULL)
+             AND (batch_id IN (?) OR (batch_id IS NULL AND course_id IN (?)))
+             AND DATE(created_at) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+           GROUP BY DATE(created_at)`,
+          [
+            enrolledBatchIds.length > 0 ? enrolledBatchIds : [-1],
+            enrolledCourseIds.length > 0 ? enrolledCourseIds : [-1],
+          ]
+        );
+        matDaily.forEach((row) => {
+          const iso = row.d instanceof Date
+            ? `${row.d.getFullYear()}-${String(row.d.getMonth() + 1).padStart(2, "0")}-${String(row.d.getDate()).padStart(2, "0")}`
+            : String(row.d || "").slice(0, 10);
+          if (activityMap.has(iso)) {
+            activityMap.get(iso).materials += Number(row.c || 0);
+          }
+        });
+      } catch (_) {}
+
+      try {
+        const [subDaily] = await pool.query(
+          `SELECT DATE(created_at) as d, COUNT(*) as c
+           FROM lms_submissions
+           WHERE (student_id = ? OR student_id = ?)
+             AND DATE(created_at) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+           GROUP BY DATE(created_at)`,
+          [studentDbId, studentCode]
+        );
+        subDaily.forEach((row) => {
+          const iso = row.d instanceof Date
+            ? `${row.d.getFullYear()}-${String(row.d.getMonth() + 1).padStart(2, "0")}-${String(row.d.getDate()).padStart(2, "0")}`
+            : String(row.d || "").slice(0, 10);
+          if (activityMap.has(iso)) {
+            activityMap.get(iso).materials += Number(row.c || 0);
+          }
+        });
+      } catch (_) {}
+
+      try {
+        const [testDaily] = await pool.query(
+          `SELECT DATE(created_at) as d, COUNT(*) as c
+           FROM lms_test_attempts
+           WHERE (student_id = ? OR student_id = ?)
+             AND DATE(created_at) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+           GROUP BY DATE(created_at)`,
+          [studentDbId, studentCode]
+        );
+        testDaily.forEach((row) => {
+          const iso = row.d instanceof Date
+            ? `${row.d.getFullYear()}-${String(row.d.getMonth() + 1).padStart(2, "0")}-${String(row.d.getDate()).padStart(2, "0")}`
+            : String(row.d || "").slice(0, 10);
+          if (activityMap.has(iso)) {
+            activityMap.get(iso).materials += Number(row.c || 0);
+          }
+        });
+      } catch (_) {}
+    }
+
+    const weeklyActivity = Array.from(activityMap.values()).map((d) => ({
+      ...d,
+      count: d.classes + d.materials,
+    }));
+
     return res.json({
       success: true,
       stats: {
@@ -243,6 +358,7 @@ export const getDashboardSummary = async (req, res) => {
       upcomingClasses: liveClasses,
       announcements,
       recentResults,
+      weeklyActivity,
     });
   } catch (err) {
     console.error("Dashboard summary error:", err);

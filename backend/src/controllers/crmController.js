@@ -6173,20 +6173,36 @@ export const createBatch = async (req, res) => {
     let finalCourseId = Number(course) || 0;
     let finalPackageName = String(packageName || "").trim();
     if (!finalCourseId && finalPackageName) {
-      const [cRows] = await pool.query(
-        "SELECT ID FROM course WHERE LOWER(coursename) = LOWER(?) LIMIT 1",
+      const [cnRows] = await pool.query(
+        "SELECT ID FROM course_new WHERE LOWER(TRIM(coursename)) = LOWER(?) LIMIT 1",
         [finalPackageName]
-      );
-      if (cRows && cRows.length > 0) {
-        finalCourseId = cRows[0].ID;
+      ).catch(() => [[]]);
+      if (cnRows && cnRows.length > 0) {
+        finalCourseId = cnRows[0].ID;
+      } else {
+        const [cRows] = await pool.query(
+          "SELECT ID FROM course WHERE LOWER(TRIM(coursename)) = LOWER(?) LIMIT 1",
+          [finalPackageName]
+        );
+        if (cRows && cRows.length > 0) {
+          finalCourseId = cRows[0].ID;
+        }
       }
     } else if (finalCourseId && !finalPackageName) {
-      const [cRows] = await pool.query(
-        "SELECT coursename FROM course WHERE ID = ? LIMIT 1",
+      const [cnRows] = await pool.query(
+        "SELECT coursename FROM course_new WHERE ID = ? LIMIT 1",
         [finalCourseId]
-      );
-      if (cRows && cRows.length > 0) {
-        finalPackageName = cRows[0].coursename || "";
+      ).catch(() => [[]]);
+      if (cnRows && cnRows.length > 0) {
+        finalPackageName = cnRows[0].coursename || "";
+      } else {
+        const [cRows] = await pool.query(
+          "SELECT coursename FROM course WHERE ID = ? LIMIT 1",
+          [finalCourseId]
+        );
+        if (cRows && cRows.length > 0) {
+          finalPackageName = cRows[0].coursename || "";
+        }
       }
     }
 
@@ -8082,6 +8098,7 @@ export const permanentDeleteStudentCore = async (conn, studentIdOrRow, { require
   await safeExec(conn, "DELETE FROM lms_submissions WHERE student_id = ?", [sid]);
   await safeExec(conn, "DELETE FROM lms_quiz_attempts WHERE student_id = ?", [sid]);
   await safeExec(conn, "DELETE FROM lms_test_attempts WHERE student_id = ?", [sid]);
+  await safeExec(conn, "DELETE FROM justexam WHERE student_id = ?", [sid]);
   if (rollId) {
     await safeExec(conn, "DELETE FROM lms_results WHERE student_id = ? OR roll_no = ?", [sid, rollId]);
   } else {

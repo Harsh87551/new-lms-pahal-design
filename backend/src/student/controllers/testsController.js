@@ -712,6 +712,52 @@ export const getTestDetails = async (req, res) => {
       [testId]
     );
 
+    let questionRows = [];
+    try {
+      const [qStructRows] = await pool.query(
+        `SELECT q.id, q.question_number, q.question_type, q.question_text,
+                COALESCE(q.marks, s.marks_per_q, 1) AS marks,
+                COALESCE(q.negative_marks, s.negative_marks_per_q, 0) AS negative_marks,
+                q.subparts_count, q.subparts_json,
+                s.section_name, s.section_type
+         FROM lms_test_questions q
+         LEFT JOIN lms_test_sections s ON q.section_id = s.id
+         WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')
+         ORDER BY COALESCE(s.section_order, 1) ASC, q.question_number ASC, q.id ASC`,
+        [testId]
+      );
+      questionRows = qStructRows || [];
+    } catch (_) {
+      questionRows = [];
+    }
+
+    const markingStructure = questionRows.map((q, idx) => {
+      let parsedSubparts = [];
+      if (q.subparts_json) {
+        try {
+          const p = JSON.parse(q.subparts_json);
+          if (Array.isArray(p)) parsedSubparts = p;
+        } catch (_) {}
+      }
+      const cleanPreview = String(q.question_text || "")
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 85);
+      return {
+        id: q.id,
+        question_number: q.question_number || idx + 1,
+        question_type: q.question_type || "MCQ",
+        section_name: q.section_name || "General",
+        section_type: q.section_type || "Non-Creative",
+        preview: cleanPreview,
+        marks: Number(q.marks || 1),
+        negative_marks: Number(q.negative_marks || 0),
+        subparts_count: Number(q.subparts_count || 1),
+        subparts: parsedSubparts,
+      };
+    });
+
     const maxNeg = sections.reduce((max, s) => Math.max(max, Number(s.negative_marks_per_q || 0)), 0);
     const computedMarks = sections.reduce(
       (sum, s) => sum + Number(s.marks_per_q || 0) * Number(s.total_q || 0),
@@ -739,6 +785,7 @@ export const getTestDetails = async (req, res) => {
       availability_status: availability.status,
       sections,
       question_type_breakdown: typeCounts,
+      marking_structure: markingStructure,
     };
 
     const [attempts] = await pool.query(
@@ -831,7 +878,7 @@ export const getTestQuestionsForExam = async (req, res) => {
       `SELECT q.id, q.test_id, q.section_id, q.comprehension_id, q.question_number,
               q.question_type, q.question_text,
               q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
-              q.marks, q.negative_marks,
+              q.subparts_count, q.subparts_json, q.marks, q.negative_marks,
               s.section_name, s.section_type, s.section_order,
               s.marks_per_q AS section_marks_per_q,
               s.negative_marks_per_q AS section_negative_marks_per_q
@@ -845,6 +892,13 @@ export const getTestQuestionsForExam = async (req, res) => {
     const formattedQuestions = questions.map((q, idx) => {
       const { marks, negativeMarks } = resolveQuestionMarks(q);
       const comp = resolveComprehensionForQuestion(q, idx, comprehensions);
+      let parsedSubparts = [];
+      if (q.subparts_json) {
+        try {
+          const p = JSON.parse(q.subparts_json);
+          if (Array.isArray(p)) parsedSubparts = p;
+        } catch (_) {}
+      }
       return {
         id: q.id,
         number: idx + 1,
@@ -860,6 +914,9 @@ export const getTestQuestionsForExam = async (req, res) => {
         options: buildOptionsMap(q),
         marks,
         negative_marks: negativeMarks,
+        subparts_count: Number(q.subparts_count || 1),
+        subparts_json: q.subparts_json || null,
+        subparts: parsedSubparts,
         type: q.question_type || "MCQ",
       };
     });

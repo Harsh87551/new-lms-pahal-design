@@ -52,7 +52,7 @@ import {
   drawerSelectStyles,
 } from "../components/common/ReactSelectStyles";
 import AdminLayout from "../components/layout/AdminLayout";
-import { crmAPI, API_BASE, removeLiveStatusOverride, setLiveStatusOverride } from "../services/api";
+import { crmAPI, lmsAPI, API_BASE, removeLiveStatusOverride, setLiveStatusOverride } from "../services/api";
 import { useDebounce } from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError, showWarning } from "../utils/sweetalert";
 import "./CoursesView.css";
@@ -819,7 +819,7 @@ const LiveClassesHub = () => {
         const [instRes, batchRes, courseRes] = await Promise.all([
           crmAPI.getStaffInstructors(),
           crmAPI.getOperationalSettings(),
-          crmAPI.getOperationalSettings(),
+          lmsAPI.getCourses().catch(() => null),
         ]);
         if (instRes.data?.success) {
           setInstructors(instRes.data.instructors || []);
@@ -827,8 +827,10 @@ const LiveClassesHub = () => {
         if (batchRes.data?.batches) {
           setBatches(batchRes.data.batches);
         }
-        if (courseRes.data?.courses) {
+        if (courseRes?.data?.courses) {
           setCourses(courseRes.data.courses);
+        } else if (batchRes.data?.courses) {
+          setCourses(batchRes.data.courses);
         }
         fetchLiveStudents();
         fetchLectures();

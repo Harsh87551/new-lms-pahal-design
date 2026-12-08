@@ -31,7 +31,7 @@ export const getStudentBatches = async (req, res) => {
               b.year, b.fees, b.cross_price, b.batch_type, b.batch_time, b.start_date, b.end_date, 
               b.seats, b.status, b.is_free_batch, c.coursename
        FROM batches b
-       LEFT JOIN course c ON (b.course = c.ID OR (b.package IS NOT NULL AND b.package != '' AND b.package = c.coursename))
+       LEFT JOIN course_new c ON (b.course = c.ID OR (b.package IS NOT NULL AND b.package != '' AND b.package = c.coursename))
        WHERE (b.is_hidden = 0 OR b.is_hidden IS NULL)
        ORDER BY b.ID DESC`
     );
@@ -207,7 +207,7 @@ export const getBatchServices = async (req, res) => {
                 b.year, b.fees, b.cross_price, b.batch_type, b.batch_time, b.start_date, b.end_date, 
                 b.seats, b.status, b.is_free_batch, c.coursename
          FROM batches b
-         LEFT JOIN course c ON (b.course = c.ID OR (b.package IS NOT NULL AND b.package != '' AND b.package = c.coursename))
+         LEFT JOIN course_new c ON (b.course = c.ID OR (b.package IS NOT NULL AND b.package != '' AND b.package = c.coursename))
          WHERE b.ID = ?
          LIMIT 1`,
         [id]

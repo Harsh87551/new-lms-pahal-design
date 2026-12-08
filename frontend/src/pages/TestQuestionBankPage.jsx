@@ -32,7 +32,9 @@ import {
   Layers,
   ChevronDown,
   Info,
+  Upload,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import { lmsAPI, resolveRichMediaUrls } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
@@ -517,6 +519,8 @@ export const TestQuestionBankPage = () => {
   const [formQExplanation, setFormQExplanation] = useState("");
   const [formQMarks, setFormQMarks] = useState(1.0);
   const [formQNegative, setFormQNegative] = useState(0.0);
+  const [formSubpartsCount, setFormSubpartsCount] = useState(1);
+  const [formSubpartLabels, setFormSubpartLabels] = useState(["Sub-part 1"]);
   const [formQStatus, setFormQStatus] = useState("Active");
 
   // Comprehensions Modal State
@@ -527,12 +531,19 @@ export const TestQuestionBankPage = () => {
 
   // Import Questions Modal State
   const [showImportModal, setShowImportModal] = useState(false);
+  const [importMode, setImportMode] = useState("file"); // "file" | "bank"
+  const [importFileRows, setImportFileRows] = useState([]);
+  const [importFileName, setImportFileName] = useState("");
   const [bankQuestions, setBankQuestions] = useState([]);
   const [bankLoading, setBankLoading] = useState(false);
   const [bankSearch, setBankSearch] = useState("");
   const debouncedBankSearch = useDebounce(bankSearch, 250);
   const [bankTypeFilter, setBankTypeFilter] = useState("all");
   const [selectedBankIds, setSelectedBankIds] = useState([]);
+  const [importCourses, setImportCourses] = useState([]);
+  const [importCourseId, setImportCourseId] = useState("");
+  const [importTargetTestId, setImportTargetTestId] = useState("");
+  const [importTargetSections, setImportTargetSections] = useState([]);
   const [importTargetSectionId, setImportTargetSectionId] = useState("");
   const [importing, setImporting] = useState(false);
 
@@ -619,27 +630,49 @@ export const TestQuestionBankPage = () => {
     if (match) setSelectedTestObj(match);
   };
 
-  // When section changes in modal, auto-update marks & negative marks
+  const isCreativeSectionObj = (sec) => {
+    if (!sec) return false;
+    const st = String(sec.section_type || "").trim().toLowerCase();
+    if (st === "creative") return true;
+    if (st === "non-creative") return false;
+    const sName = String(sec.section_name || "").trim().toLowerCase();
+    return sName.includes("creative") && !sName.includes("non");
+  };
+
+  // When section changes in modal, auto-update marks, negative marks & default question type
   const handleFormSectionChange = (secId) => {
     setFormSectionId(secId);
     const sec = sections.find((s) => Number(s.id) === Number(secId));
     if (sec) {
+      const isCreativeSec = isCreativeSectionObj(sec);
       setFormQMarks(Number(sec.marks_per_q || 1.0));
-      setFormQNegative(Number(sec.negative_marks_per_q || 0.0));
+      setFormQNegative(isCreativeSec ? 0.0 : Number(sec.negative_marks_per_q || 0.0));
+      if (isCreativeSec) {
+        setFormQType("CREATIVE");
+      } else if (formQType === "CREATIVE") {
+        setFormQType("MCQ");
+      }
     }
   };
 
   // Open Create Question Modal
   const openCreateQuestionModal = () => {
     setEditingQuestion(null);
-    setFormQType("MCQ");
 
-    // Default to first section of test
-    const defaultSec = sections.length > 0 ? sections[0] : null;
+    // Default to filtered section or first section of test
+    const defaultSec =
+      (sectionFilter !== "all" && sections.find((s) => String(s.id) === String(sectionFilter))) ||
+      (sections.length > 0 ? sections[0] : null);
     const defSecId = defaultSec ? defaultSec.id : "";
+    const isCreativeDefault =
+      isCreativeSectionObj(defaultSec) || Number(selectedTestObj?.test_type) === 1;
+
+    setFormQType(isCreativeDefault ? "CREATIVE" : "MCQ");
     setFormSectionId(defSecId);
     setFormQMarks(defaultSec ? Number(defaultSec.marks_per_q || 1.0) : 1.0);
-    setFormQNegative(defaultSec ? Number(defaultSec.negative_marks_per_q || 0.0) : 0.0);
+    setFormQNegative(
+      isCreativeDefault ? 0.0 : defaultSec ? Number(defaultSec.negative_marks_per_q || 0.0) : 0.0
+    );
 
     setFormComprehensionId("");
     setFormQNumber(questions.length + 1);
@@ -656,6 +689,8 @@ export const TestQuestionBankPage = () => {
     setFormAnswerRangeMax("");
     setFormCorrectAnswerOneWord("");
     setFormQExplanation("");
+    setFormSubpartsCount(1);
+    setFormSubpartLabels(["Sub-part 1"]);
     setFormQStatus("Active");
     setShowQuestionModal(true);
   };
@@ -693,6 +728,19 @@ export const TestQuestionBankPage = () => {
     setFormQExplanation(q.explanation || "");
     setFormQMarks(q.marks !== undefined && q.marks !== null ? Number(q.marks) : 1.0);
     setFormQNegative(q.negative_marks !== undefined && q.negative_marks !== null ? Number(q.negative_marks) : 0.0);
+    const spCount = Math.min(Math.max(Number(q.subparts_count) || 1, 1), 20);
+    let spLabels = [];
+    if (q.subparts_json) {
+      try {
+        const parsed = JSON.parse(q.subparts_json);
+        if (Array.isArray(parsed)) spLabels = parsed.map(String);
+      } catch (_) {}
+    }
+    while (spLabels.length < spCount) {
+      spLabels.push(`Sub-part ${spLabels.length + 1}`);
+    }
+    setFormSubpartsCount(spCount);
+    setFormSubpartLabels(spLabels.slice(0, spCount));
     setFormQStatus(q.status || "Active");
     setShowQuestionModal(true);
   };
@@ -743,7 +791,14 @@ export const TestQuestionBankPage = () => {
         showToast("error", "Please enter the one word / short answer!");
         return;
       }
+    } else if (formQType === "CREATIVE") {
+      finalCorrectAnswer = "";
     }
+
+    const cleanSubpartsCount = Math.min(Math.max(Number(formSubpartsCount) || 1, 1), 20);
+    const cleanSubpartLabels = Array.from({ length: cleanSubpartsCount }, (_, idx) =>
+      String(formSubpartLabels[idx] || `Sub-part ${idx + 1}`).trim()
+    );
 
     const payload = {
       test_id: activeTestId,
@@ -760,6 +815,8 @@ export const TestQuestionBankPage = () => {
       correct_answer: finalCorrectAnswer,
       answer_range_min: formQType === "INTEGER" && formAnswerRangeMin !== "" ? Number(formAnswerRangeMin) : null,
       answer_range_max: formQType === "INTEGER" && formAnswerRangeMax !== "" ? Number(formAnswerRangeMax) : null,
+      subparts_count: cleanSubpartsCount,
+      subparts_json: JSON.stringify(cleanSubpartLabels),
       explanation: formQExplanation.trim() || null,
       marks: Number(formQMarks) || 1.0,
       negative_marks: Number(formQNegative) || 0.0,
@@ -898,13 +955,42 @@ export const TestQuestionBankPage = () => {
     }
   };
 
+  // Load LMS courses (`course_new`) for the Import Modal course selector
+  useEffect(() => {
+    const loadImportCourses = async () => {
+      try {
+        const res = await lmsAPI.getCourses();
+        if (res.data?.success && Array.isArray(res.data.courses)) {
+          setImportCourses(res.data.courses);
+        }
+      } catch (err) {
+        console.warn("Could not load LMS courses for import modal:", err);
+      }
+    };
+    loadImportCourses();
+  }, []);
+
+  // Tests filtered by selected Import Course
+  const importFilteredTests = useMemo(() => {
+    if (!importCourseId) return [];
+    const selectedCourseObj = importCourses.find((c) => String(c.ID) === String(importCourseId));
+    const selectedCourseName = String(selectedCourseObj?.coursename || "").trim().toLowerCase();
+    return tests.filter((t) => {
+      if (t.course_id && String(t.course_id) === String(importCourseId)) return true;
+      if (selectedCourseName && String(t.course_name || "").trim().toLowerCase() === selectedCourseName) {
+        return true;
+      }
+      return false;
+    });
+  }, [tests, importCourseId, importCourses]);
+
   // Fetch Available Questions for Import Modal
   const fetchBankQuestions = useCallback(async () => {
     if (!showImportModal) return;
     setBankLoading(true);
     try {
       const res = await lmsAPI.getAvailableQuestionBank({
-        current_test_id: activeTestId,
+        current_test_id: importTargetTestId || activeTestId,
         search: debouncedBankSearch,
         question_type: bankTypeFilter,
       });
@@ -917,30 +1003,349 @@ export const TestQuestionBankPage = () => {
     } finally {
       setBankLoading(false);
     }
-  }, [showImportModal, activeTestId, debouncedBankSearch, bankTypeFilter]);
+  }, [showImportModal, importTargetTestId, activeTestId, debouncedBankSearch, bankTypeFilter]);
+
+  useEffect(() => {
+    if (searchParams.get("import") === "1") {
+      setImportMode("file");
+      setImportCourseId("");
+      setImportTargetTestId("");
+      setImportTargetSections([]);
+      setImportTargetSectionId("");
+      setShowImportModal(true);
+    }
+  }, [searchParams]);
+
+  // Pre-fill Course & Test when opening Import Modal directly from a specific Test's Question Bank (not ?import=1)
+  useEffect(() => {
+    if (!showImportModal) return;
+    if (searchParams.get("import") === "1") return;
+    if (!importCourseId && selectedTestObj) {
+      const matchedCourse = importCourses.find(
+        (c) =>
+          (selectedTestObj.course_id && String(c.ID) === String(selectedTestObj.course_id)) ||
+          String(c.coursename || "").trim().toLowerCase() ===
+            String(selectedTestObj.course_name || selectedTestObj.full_course_name || "").trim().toLowerCase()
+      );
+      if (matchedCourse) {
+        setImportCourseId(String(matchedCourse.ID));
+      }
+      if (selectedTestObj.id) {
+        setImportTargetTestId(String(selectedTestObj.id));
+      }
+    }
+  }, [showImportModal, searchParams, selectedTestObj, importCourses, importCourseId]);
+
+  // Load sections whenever importTargetTestId changes
+  useEffect(() => {
+    if (!showImportModal) return;
+    if (!importTargetTestId) {
+      setImportTargetSections([]);
+      setImportTargetSectionId("");
+      return;
+    }
+    if (String(importTargetTestId) === String(activeTestId) && sections.length > 0) {
+      setImportTargetSections(sections);
+      setImportTargetSectionId(String(sections[0].id));
+      return;
+    }
+    let cancelled = false;
+    const loadTargetSections = async () => {
+      try {
+        const res = await lmsAPI.getTestQuestions(importTargetTestId);
+        if (!cancelled && res.data?.success) {
+          const secs = res.data.sections || [];
+          setImportTargetSections(secs);
+          setImportTargetSectionId(secs.length > 0 ? String(secs[0].id) : "");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setImportTargetSections([]);
+          setImportTargetSectionId("");
+        }
+      }
+    };
+    loadTargetSections();
+    return () => {
+      cancelled = true;
+    };
+  }, [showImportModal, importTargetTestId, activeTestId, sections]);
 
   useEffect(() => {
     if (showImportModal) {
       fetchBankQuestions();
-      if (sections.length > 0 && !importTargetSectionId) {
-        setImportTargetSectionId(sections[0].id);
-      }
     }
-  }, [showImportModal, fetchBankQuestions, sections, importTargetSectionId]);
+  }, [showImportModal, fetchBankQuestions]);
 
-  // Execute Import
+  // Parse Excel / CSV question file (MCQ, MSQ, Integer, One Word)
+  const normalizeImportQuestionType = (raw) => {
+    const t = String(raw || "MCQ").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (t === "CREATIVE" || t === "SUBJECTIVE" || t === "DRAWING" || t === "CAT") return "CREATIVE";
+    if (t === "MSQ" || t === "MULTIPLESELECT" || t === "MULTI" || t === "MULTISELECT") return "MSQ";
+    if (t === "INTEGER" || t === "INT" || t === "NAT" || t === "NUMERIC" || t === "NUMERICAL") return "INTEGER";
+    if (t === "ONEWORD" || t === "SHORT" || t === "TEXT" || t === "WORD") return "ONE_WORD";
+    return "MCQ";
+  };
+
+  const handleParseQuestionFile = (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const data = new Uint8Array(evt.target.result);
+        const wb = XLSX.read(data, { type: "array" });
+        if (!wb.SheetNames || wb.SheetNames.length === 0) {
+          showToast("error", "Uploaded spreadsheet contains no sheets.");
+          return;
+        }
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rawRows = XLSX.utils.sheet_to_json(ws, { defval: "", raw: false });
+        if (!rawRows || rawRows.length === 0) {
+          showToast("error", "Uploaded file contains no question rows.");
+          return;
+        }
+
+        const parsed = rawRows
+          .filter((row) => Object.values(row).some((v) => String(v ?? "").trim() !== ""))
+          .map((row, idx) => {
+            const item = {
+              _rowId: idx + 1,
+              question_type: "MCQ",
+              question_text: "",
+              option_a: "",
+              option_b: "",
+              option_c: "",
+              option_d: "",
+              option_e: "",
+              correct_answer: "",
+              answer_range_min: "",
+              answer_range_max: "",
+              marks: "",
+              negative_marks: "",
+              explanation: "",
+              section_name: "",
+            };
+
+            Object.entries(row).forEach(([key, val]) => {
+              const k = String(key || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+              const v = String(val ?? "").trim();
+              if (k === "type" || k.includes("questiontype") || k === "qtype") {
+                item.question_type = normalizeImportQuestionType(v);
+              } else if (k === "question" || k.includes("questiontext") || k === "stem") {
+                item.question_text = v;
+              } else if (k === "optiona" || k === "a" || k === "opt1" || k === "option1") {
+                item.option_a = v;
+              } else if (k === "optionb" || k === "b" || k === "opt2" || k === "option2") {
+                item.option_b = v;
+              } else if (k === "optionc" || k === "c" || k === "opt3" || k === "option3") {
+                item.option_c = v;
+              } else if (k === "optiond" || k === "d" || k === "opt4" || k === "option4") {
+                item.option_d = v;
+              } else if (k === "optione" || k === "e" || k === "opt5" || k === "option5") {
+                item.option_e = v;
+              } else if (k.includes("correct") || k === "answer" || k === "ans" || k === "key") {
+                item.correct_answer = v;
+              } else if (k.includes("rangemin") || k === "min") {
+                item.answer_range_min = v;
+              } else if (k.includes("rangemax") || k === "max") {
+                item.answer_range_max = v;
+              } else if (k.includes("neg")) {
+                item.negative_marks = v;
+              } else if (k === "marks" || k === "mark" || k === "positivemarks") {
+                item.marks = v;
+              } else if (k.includes("explanation") || k.includes("solution")) {
+                item.explanation = v;
+              } else if (k.includes("section")) {
+                item.section_name = v;
+              }
+            });
+
+            if (item.question_type === "MSQ" && item.correct_answer) {
+              item.correct_answer = item.correct_answer
+                .split(/[,;/\s]+/)
+                .map((c) => c.trim().toUpperCase())
+                .filter(Boolean)
+                .join(",");
+            } else if (item.question_type === "MCQ" && item.correct_answer) {
+              item.correct_answer = item.correct_answer.trim().toUpperCase();
+            }
+
+            let errorReason = "";
+            if (!item.question_text) {
+              errorReason = "Missing Question";
+            } else if (item.question_type === "MCQ" || item.question_type === "MSQ") {
+              if (!item.option_a || !item.option_b) errorReason = "Need Option A & B";
+              else if (!item.correct_answer) errorReason = "Missing Correct Answer";
+            } else if (item.question_type === "INTEGER") {
+              if (!item.correct_answer && item.answer_range_min === "" && item.answer_range_max === "") {
+                errorReason = "Missing Numeric Answer / Range";
+              }
+            } else if (item.question_type === "ONE_WORD") {
+              if (!item.correct_answer) errorReason = "Missing Answer";
+            }
+
+            return { ...item, _isValid: !errorReason, _errorReason: errorReason };
+          });
+
+        setImportFileName(file.name);
+        setImportFileRows(parsed);
+      } catch (err) {
+        console.error("Question file parse error:", err);
+        showToast("error", "Failed to parse file. Upload a valid .xlsx, .xls, or .csv file.");
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  const handleTriggerQuestionFilePicker = () => {
+    if (!importCourseId) {
+      showToast("error", "Please select a Course first before uploading a file!");
+      return;
+    }
+    if (!importTargetTestId) {
+      showToast("error", "Please select a Target Test for this course!");
+      return;
+    }
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".xlsx,.xls,.csv";
+    input.onchange = (e) => {
+      const f = e.target?.files?.[0];
+      if (f) handleParseQuestionFile(f);
+    };
+    input.click();
+  };
+
+  const handleDownloadQuestionTemplate = () => {
+    const sample = [
+      {
+        "Type": "MCQ",
+        "Question": "Which colour scheme uses opposite colours on the colour wheel?",
+        "Option A": "Monochromatic",
+        "Option B": "Analogous",
+        "Option C": "Complementary",
+        "Option D": "Triadic",
+        "Option E": "",
+        "Correct Answer": "C",
+        "Range Min": "",
+        "Range Max": "",
+        "Marks": 4,
+        "Negative Marks": 1,
+        "Explanation": "Complementary colours sit directly opposite each other on the colour wheel.",
+        "Section": "",
+      },
+      {
+        "Type": "MSQ",
+        "Question": "Which of the following are warm colours?",
+        "Option A": "Red",
+        "Option B": "Blue",
+        "Option C": "Orange",
+        "Option D": "Yellow",
+        "Option E": "",
+        "Correct Answer": "A,C,D",
+        "Range Min": "",
+        "Range Max": "",
+        "Marks": 4,
+        "Negative Marks": 1,
+        "Explanation": "Red, Orange, and Yellow are warm colours.",
+        "Section": "",
+      },
+      {
+        "Type": "Integer",
+        "Question": "How many faces does a regular cube have?",
+        "Option A": "",
+        "Option B": "",
+        "Option C": "",
+        "Option D": "",
+        "Option E": "",
+        "Correct Answer": "6",
+        "Range Min": "6",
+        "Range Max": "6",
+        "Marks": 4,
+        "Negative Marks": 0,
+        "Explanation": "A cube has 6 square faces.",
+        "Section": "",
+      },
+      {
+        "Type": "One word",
+        "Question": "Name the famous museum in Paris that houses the Mona Lisa.",
+        "Option A": "",
+        "Option B": "",
+        "Option C": "",
+        "Option D": "",
+        "Option E": "",
+        "Correct Answer": "Louvre",
+        "Range Min": "",
+        "Range Max": "",
+        "Marks": 4,
+        "Negative Marks": 0,
+        "Explanation": "The Mona Lisa is displayed at the Louvre Museum.",
+        "Section": "",
+      },
+    ];
+    const ws = XLSX.utils.json_to_sheet(sample);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Questions");
+    XLSX.writeFile(wb, "Test_Questions_Import_Template.xlsx");
+  };
+
+  // Execute Import (File OR Question Bank)
   const handleExecuteImport = async () => {
-    if (selectedBankIds.length === 0) {
-      showToast("error", "Please select at least one question to import!");
+    if (!importCourseId) {
+      showToast("error", "Please select a course first!");
+      return;
+    }
+    if (!importTargetTestId) {
+      showToast("error", "Please select a target test for this course!");
       return;
     }
     if (!importTargetSectionId) {
       showToast("error", "Please select a target section!");
       return;
     }
+
+    const targetTestNumId = Number(importTargetTestId);
+
+    if (importMode === "file") {
+      const validRows = importFileRows.filter((r) => r._isValid);
+      if (validRows.length === 0) {
+        showToast("error", "Please upload a file with at least one valid question!");
+        return;
+      }
+      setImporting(true);
+      try {
+        const res = await lmsAPI.importTestQuestions(targetTestNumId, {
+          questions: validRows,
+          target_section_id: Number(importTargetSectionId),
+        });
+        if (res.data?.success) {
+          showToast("success", res.data.message || `Imported ${validRows.length} questions!`);
+          setShowImportModal(false);
+          setImportFileRows([]);
+          setImportFileName("");
+          if (targetTestNumId !== Number(activeTestId)) {
+            setActiveTestId(targetTestNumId);
+            setSearchParams({ testId: String(targetTestNumId) });
+          } else {
+            await fetchQuestionsData();
+          }
+        }
+      } catch (err) {
+        console.error("Import file questions error:", err);
+        showToast("error", err.response?.data?.message || "Failed to import questions from file");
+      } finally {
+        setImporting(false);
+      }
+      return;
+    }
+
+    if (selectedBankIds.length === 0) {
+      showToast("error", "Please select at least one question to import!");
+      return;
+    }
     setImporting(true);
     try {
-      const res = await lmsAPI.importTestQuestions(activeTestId, {
+      const res = await lmsAPI.importTestQuestions(targetTestNumId, {
         question_ids: selectedBankIds,
         target_section_id: Number(importTargetSectionId),
       });
@@ -948,7 +1353,12 @@ export const TestQuestionBankPage = () => {
         showToast("success", res.data.message || `Imported ${selectedBankIds.length} questions!`);
         setShowImportModal(false);
         setSelectedBankIds([]);
-        await fetchQuestionsData();
+        if (targetTestNumId !== Number(activeTestId)) {
+          setActiveTestId(targetTestNumId);
+          setSearchParams({ testId: String(targetTestNumId) });
+        } else {
+          await fetchQuestionsData();
+        }
       }
     } catch (err) {
       console.error("Import questions error:", err);
@@ -1157,9 +1567,9 @@ export const TestQuestionBankPage = () => {
                   const match = tests.find((t) => String(t.id) === String(activeTestId));
                   return match
                     ? {
-                        value: String(match.id),
-                        label: `${match.test_name} (${match.course_name || "General"})`,
-                      }
+                      value: String(match.id),
+                      label: `${match.test_name} (${match.course_name || "General"})`,
+                    }
                     : null;
                 })()}
                 onChange={(opt) => opt && handleSwitchTest(opt.value)}
@@ -1618,7 +2028,9 @@ export const TestQuestionBankPage = () => {
                                 ? "#fdf4ff"
                                 : isInteger
                                   ? "#fef3c7"
-                                  : "#ecfdf5",
+                                  : q.question_type === "CREATIVE"
+                                    ? "#f0fdf4"
+                                    : "#ecfdf5",
                             color: isMCQ
                               ? "#1d4ed8"
                               : isMSQ
@@ -2041,6 +2453,7 @@ export const TestQuestionBankPage = () => {
                         { value: "MSQ", label: "MSQ" },
                         { value: "INTEGER", label: "Integer Type" },
                         { value: "ONE_WORD", label: "One Word" },
+                        { value: "CREATIVE", label: "Creative / Drawing" },
                       ]}
                       value={{
                         value: formQType,
@@ -2049,7 +2462,9 @@ export const TestQuestionBankPage = () => {
                             ? "Integer Type"
                             : formQType === "ONE_WORD"
                               ? "One Word"
-                              : formQType,
+                              : formQType === "CREATIVE"
+                                ? "Creative / Drawing"
+                                : formQType,
                       }}
                       onChange={(opt) => setFormQType(opt?.value || "MCQ")}
                       isSearchable={false}
@@ -2124,9 +2539,9 @@ export const TestQuestionBankPage = () => {
                         const match = sections.find((sec) => String(sec.id) === String(formSectionId));
                         return match
                           ? {
-                              value: String(match.id),
-                              label: `${match.section_name} (${Number(match.marks_per_q).toFixed(2)} Marks)`,
-                            }
+                            value: String(match.id),
+                            label: `${match.section_name} (${Number(match.marks_per_q).toFixed(2)} Marks)`,
+                          }
                           : { value: "", label: "Select Section" };
                       })()}
                       onChange={(opt) => handleFormSectionChange(opt?.value || "")}
@@ -2446,6 +2861,140 @@ export const TestQuestionBankPage = () => {
                   </div>
                 )}
 
+                {/* SUB-PARTS & STUDENT PDF / IMAGE UPLOAD SLOTS */}
+                {formQType === "CREATIVE" && (
+                  <div
+                    style={{
+                      background: "#eff6ff",
+                      border: "1px solid #bfdbfe",
+                      color: "#1e40af",
+                      borderRadius: "8px",
+                      padding: "10px 14px",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                    }}
+                  >
+                    Faculty Evaluation Mode: No correct answer is required for Creative / Drawing questions. Assigned faculty will evaluate student uploads and assign marks manually.
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    background: formQType === "CREATIVE" ? "#f0fdf4" : "#f8fafc",
+                    border: formQType === "CREATIVE" ? "1.5px solid #86efac" : "1px solid #e2e8f0",
+                    borderRadius: "8px",
+                    padding: "12px 14px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "12px",
+                      flexWrap: "wrap",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
+                        Sub-parts &amp; Student Answer Uploads (PDF / Image)
+                      </div>
+                      <div style={{ fontSize: "11.5px", color: "#475569" }}>
+                        Number of sub-parts = number of PDF / Image files the student must upload for this question.
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                        Sub-parts:
+                      </label>
+                      {[1, 2, 3, 4].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setFormSubpartsCount(preset);
+                            setFormSubpartLabels((prev) =>
+                              Array.from({ length: preset }, (_, i) => prev[i] || `Sub-part ${i + 1}`)
+                            );
+                          }}
+                          style={{
+                            padding: "4px 9px",
+                            borderRadius: "4px",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            border: Number(formSubpartsCount) === preset ? "1px solid #16a34a" : "1px solid #cbd5e1",
+                            background: Number(formSubpartsCount) === preset ? "#16a34a" : "#ffffff",
+                            color: Number(formSubpartsCount) === preset ? "#ffffff" : "#334155",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={formSubpartsCount}
+                        onChange={(e) => {
+                          const next = Math.min(Math.max(Number(e.target.value) || 1, 1), 20);
+                          setFormSubpartsCount(next);
+                          setFormSubpartLabels((prev) =>
+                            Array.from({ length: next }, (_, i) => prev[i] || `Sub-part ${i + 1}`)
+                          );
+                        }}
+                        style={{
+                          width: "56px",
+                          textAlign: "center",
+                          padding: "4px",
+                          borderRadius: "4px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))",
+                      gap: "8px",
+                    }}
+                  >
+                    {Array.from({ length: Math.min(Math.max(Number(formSubpartsCount) || 1, 1), 20) }, (_, idx) => (
+                      <div key={idx} style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                        <span style={{ fontSize: "10.5px", fontWeight: 700, color: "#15803d" }}>
+                          PDF / Image Upload #{idx + 1}
+                        </span>
+                        <input
+                          type="text"
+                          value={formSubpartLabels[idx] || ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormSubpartLabels((prev) => {
+                              const next = [...prev];
+                              next[idx] = val;
+                              return next;
+                            });
+                          }}
+                          placeholder={`e.g. Frame ${idx + 1} / Part (${String.fromCharCode(97 + idx)})`}
+                          style={{
+                            padding: "6px 8px",
+                            borderRadius: "5px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "12px",
+                            background: "#ffffff",
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 {/* EXPLANATION EDITOR */}
                 <RichEditorField
                   label="Explanation / Solution"
@@ -2757,7 +3306,12 @@ export const TestQuestionBankPage = () => {
                 }}
               >
                 <div style={{ fontSize: "15px", fontWeight: 700, display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Plus size={18} /> Import Questions into {selectedTestObj?.test_name}
+                  <Plus size={18} /> Import Questions
+                  {importTargetTestId &&
+                    (() => {
+                      const t = tests.find((x) => String(x.id) === String(importTargetTestId));
+                      return t ? ` into ${t.test_name}` : "";
+                    })()}
                 </div>
                 <button
                   type="button"
@@ -2768,56 +3322,51 @@ export const TestQuestionBankPage = () => {
                 </button>
               </div>
 
-              {/* Filter Row in Import Modal */}
+              {/* Step 1: Course & Target Test Selector (Course First) */}
               <div
                 style={{
                   padding: "12px 18px",
-                  background: "#f8fafc",
-                  borderBottom: "1px solid #e2e8f0",
-                  display: "flex",
-                  alignItems: "center",
+                  background: "#f0fdf4",
+                  borderBottom: "1px solid #bbf7d0",
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
                   gap: "12px",
-                  flexWrap: "wrap",
                 }}
               >
-                {/* Search */}
-                <input
-                  type="text"
-                  placeholder="Search questions across bank..."
-                  value={bankSearch}
-                  onChange={(e) => setBankSearch(e.target.value)}
-                  style={{
-                    padding: "6px 10px",
-                    borderRadius: "4px",
-                    border: "1px solid #cbd5e1",
-                    fontSize: "12px",
-                    minWidth: "220px",
-                  }}
-                />
-
-                {/* Question Type Filter */}
-                <div style={{ minWidth: "165px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "11.5px", fontWeight: 700, color: "#166534", marginBottom: "4px" }}>
+                    1. Select Course * <span style={{ fontWeight: 500, color: "#475569" }}>(Required first)</span>
+                  </label>
                   <Select
-                    options={[
-                      { value: "all", label: "All Question Types" },
-                      { value: "MCQ", label: "MCQ" },
-                      { value: "MSQ", label: "MSQ" },
-                      { value: "INTEGER", label: "Integer / NAT" },
-                      { value: "ONE_WORD", label: "One Word" },
-                    ]}
-                    value={{
-                      value: bankTypeFilter,
-                      label:
-                        bankTypeFilter === "INTEGER"
-                          ? "Integer / NAT"
-                          : bankTypeFilter === "ONE_WORD"
-                            ? "One Word"
-                            : bankTypeFilter === "all"
-                              ? "All Question Types"
-                              : bankTypeFilter,
+                    placeholder="-- Select Course --"
+                    options={importCourses.map((c) => ({
+                      value: String(c.ID),
+                      label: c.coursename,
+                    }))}
+                    value={(() => {
+                      const c = importCourses.find((x) => String(x.ID) === String(importCourseId));
+                      return c ? { value: String(c.ID), label: c.coursename } : null;
+                    })()}
+                    onChange={(opt) => {
+                      const nextCourseId = opt ? opt.value : "";
+                      setImportCourseId(nextCourseId);
+                      setImportFileRows([]);
+                      setImportFileName("");
+                      setSelectedBankIds([]);
+                      if (!nextCourseId) {
+                        setImportTargetTestId("");
+                        return;
+                      }
+                      const courseObj = importCourses.find((x) => String(x.ID) === String(nextCourseId));
+                      const cName = String(courseObj?.coursename || "").trim().toLowerCase();
+                      const matchingTests = tests.filter(
+                        (t) =>
+                          (t.course_id && String(t.course_id) === String(nextCourseId)) ||
+                          (cName && String(t.course_name || "").trim().toLowerCase() === cName)
+                      );
+                      setImportTargetTestId(matchingTests.length > 0 ? String(matchingTests[0].id) : "");
                     }}
-                    onChange={(opt) => setBankTypeFilter(opt?.value || "all")}
-                    isSearchable={false}
+                    isSearchable
                     menuPortalTarget={document.body}
                     styles={{
                       ...standard38SelectStyles,
@@ -2826,164 +3375,534 @@ export const TestQuestionBankPage = () => {
                   />
                 </div>
 
-                {/* Target Section Selector */}
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginLeft: "auto" }}>
-                  <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
-                    Import into Section:
+                <div>
+                  <label style={{ display: "block", fontSize: "11.5px", fontWeight: 700, color: "#166534", marginBottom: "4px" }}>
+                    2. Select Target Test *
                   </label>
-                  <div style={{ minWidth: "200px" }}>
-                    <Select
-                      options={sections.map((s) => ({
-                        value: String(s.id),
-                        label: `${s.section_name} (${s.marks_per_q} Marks)`,
-                      }))}
-                      value={(() => {
-                        const match = sections.find(
-                          (s) => String(s.id) === String(importTargetSectionId)
-                        );
-                        return match
-                          ? {
-                              value: String(match.id),
-                              label: `${match.section_name} (${match.marks_per_q} Marks)`,
-                            }
-                          : null;
-                      })()}
-                      onChange={(opt) => opt && setImportTargetSectionId(opt.value)}
-                      isSearchable
-                      menuPortalTarget={document.body}
-                      styles={{
-                        ...standard38SelectStyles,
-                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
-                      }}
-                    />
-                  </div>
+                  <Select
+                    isDisabled={!importCourseId || importFilteredTests.length === 0}
+                    placeholder={
+                      !importCourseId
+                        ? "Select a course first..."
+                        : importFilteredTests.length === 0
+                        ? "No tests found for this course"
+                        : "-- Select Test --"
+                    }
+                    options={importFilteredTests.map((t) => ({
+                      value: String(t.id),
+                      label: `${t.test_name} (${t.status})`,
+                    }))}
+                    value={(() => {
+                      const t = importFilteredTests.find((x) => String(x.id) === String(importTargetTestId));
+                      return t ? { value: String(t.id), label: `${t.test_name} (${t.status})` } : null;
+                    })()}
+                    onChange={(opt) => setImportTargetTestId(opt ? opt.value : "")}
+                    isSearchable
+                    menuPortalTarget={document.body}
+                    styles={{
+                      ...standard38SelectStyles,
+                      menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                    }}
+                  />
+                  {importCourseId && importFilteredTests.length === 0 && (
+                    <div style={{ fontSize: "11px", color: "#dc2626", marginTop: "4px", fontWeight: 600 }}>
+                      No tests exist under this course yet. Create a test for this course first.
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Questions List */}
-              <div style={{ overflowY: "auto", flex: 1, padding: "12px 18px" }}>
-                {bankLoading ? (
-                  <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                    <RotateCw size={24} className="spin-icon" style={{ marginBottom: "8px" }} />
-                    <div>Loading questions...</div>
-                  </div>
-                ) : bankQuestions.length === 0 ? (
-                  <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
-                    No available questions found to import.
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {bankQuestions.map((bq) => {
-                      const isChecked = selectedBankIds.includes(bq.id);
-                      return (
-                        <div
-                          key={bq.id}
-                          style={{
-                            border: isChecked ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
-                            background: isChecked ? "#f0fdf4" : "#ffffff",
-                            borderRadius: "6px",
-                            padding: "10px 14px",
-                            display: "flex",
-                            alignItems: "flex-start",
-                            gap: "12px",
-                            cursor: "pointer",
-                          }}
-                          onClick={() => {
-                            setSelectedBankIds((prev) =>
-                              prev.includes(bq.id) ? prev.filter((i) => i !== bq.id) : [...prev, bq.id]
-                            );
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => { }}
-                            style={{ marginTop: "4px", cursor: "pointer" }}
-                          />
-                          <div style={{ flex: 1 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                              <span
-                                style={{
-                                  background: "#f1f5f9",
-                                  padding: "2px 6px",
-                                  borderRadius: "4px",
-                                  fontSize: "10px",
-                                  fontWeight: 700,
-                                  color: "#475569",
-                                }}
-                              >
-                                {bq.question_type}
-                              </span>
-                              <span style={{ fontSize: "11px", color: "#64748b" }}>
-                                Source: {bq.source_test_title || "General Bank"}
-                              </span>
-                              {bq.already_in_test && (
-                                <span style={{ fontSize: "10px", color: "#16a34a", fontWeight: 700 }}>
-                                  ✓ Already in this test
-                                </span>
-                              )}
-                            </div>
-                            <div
-                              style={{ fontSize: "13px", color: "#1e293b", lineHeight: "1.5", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
-                              dangerouslySetInnerHTML={{ __html: sanitizeRichContent(bq.question_text) }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Footer */}
+              {/* Mode Switcher Tabs: Import from Excel/CSV vs Import from Question Bank */}
               <div
                 style={{
-                  padding: "12px 18px",
-                  background: "#f8fafc",
-                  borderTop: "1px solid #e2e8f0",
                   display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
+                  gap: "8px",
+                  padding: "10px 18px 0 18px",
+                  background: "#f8fafc",
+                  borderBottom: "1px solid #e2e8f0",
                 }}
               >
-                <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600 }}>
-                  Selected: {selectedBankIds.length} question(s)
-                </div>
-                <div style={{ display: "flex", gap: "10px" }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowImportModal(false)}
-                    style={{
-                      background: "#ffffff",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: "4px",
-                      padding: "6px 14px",
-                      fontSize: "12px",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={importing || selectedBankIds.length === 0}
-                    onClick={handleExecuteImport}
-                    style={{
-                      background: "#16a34a",
-                      color: "#ffffff",
-                      border: "none",
-                      borderRadius: "4px",
-                      padding: "6px 18px",
-                      fontSize: "12px",
-                      fontWeight: 700,
-                      cursor: importing || selectedBankIds.length === 0 ? "not-allowed" : "pointer",
-                    }}
-                  >
-                    {importing ? "Importing..." : `Import Selected (${selectedBankIds.length})`}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setImportMode("file")}
+                  style={{
+                    padding: "8px 14px",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    border: "none",
+                    borderBottom: importMode === "file" ? "2.5px solid #16a34a" : "2.5px solid transparent",
+                    background: "transparent",
+                    color: importMode === "file" ? "#15803d" : "#64748b",
+                    cursor: "pointer",
+                  }}
+                >
+                  Import from Excel / CSV (MCQ, MSQ, Integer, One Word)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportMode("bank")}
+                  style={{
+                    padding: "8px 14px",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    border: "none",
+                    borderBottom: importMode === "bank" ? "2.5px solid #16a34a" : "2.5px solid transparent",
+                    background: "transparent",
+                    color: importMode === "bank" ? "#15803d" : "#64748b",
+                    cursor: "pointer",
+                  }}
+                >
+                  Import from Question Bank
+                </button>
               </div>
+
+              {importMode === "file" ? (
+                <>
+                  <div style={{ padding: "14px 18px", overflowY: "auto", flex: 1 }}>
+                    {/* Target Section + Template Bar */}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginBottom: "12px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <span style={{ fontSize: "12px", fontWeight: 700, color: "#475569" }}>Target Section:</span>
+                        <div style={{ minWidth: "220px" }}>
+                          <Select
+                            isDisabled={!importTargetTestId || importTargetSections.length === 0}
+                            placeholder={importTargetTestId ? "-- Select Section --" : "Select course & test first"}
+                            options={importTargetSections.map((s) => ({ value: String(s.id), label: `${s.section_name} (${s.marks_per_q} Marks)` }))}
+                            value={(() => {
+                              const m = importTargetSections.find((s) => String(s.id) === String(importTargetSectionId));
+                              return m ? { value: String(m.id), label: `${m.section_name} (${m.marks_per_q} Marks)` } : null;
+                            })()}
+                            onChange={(opt) => opt && setImportTargetSectionId(opt.value)}
+                            isSearchable
+                            menuPortalTarget={document.body}
+                            styles={{
+                              ...standard38SelectStyles,
+                              menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleDownloadQuestionTemplate}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          padding: "7px 12px",
+                          borderRadius: "6px",
+                          border: "1px solid #bbf7d0",
+                          background: "#ecfdf5",
+                          color: "#15803d",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <Download size={14} /> Download Sample Template (.xlsx)
+                      </button>
+                    </div>
+
+                    {/* Format Guide */}
+                    <div
+                      style={{
+                        background: "#f8fafc",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "8px",
+                        padding: "9px 12px",
+                        fontSize: "11.5px",
+                        color: "#475569",
+                        marginBottom: "12px",
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <b>Supported Types:</b> <code>MCQ</code> (Answer: <code>A</code>), <code>MSQ</code> (Answer: <code>A,C,D</code>), <code>Integer</code> (Numeric Answer or <code>Range Min</code>/<code>Range Max</code>), <code>One word</code> (Exact word answer). Columns: <code>Type</code>, <code>Question</code>, <code>Option A..E</code>, <code>Correct Answer</code>, <code>Range Min</code>, <code>Range Max</code>, <code>Marks</code>, <code>Negative Marks</code>, <code>Explanation</code>, <code>Section</code>.
+                    </div>
+
+                    {/* Upload Dropzone */}
+                    <div
+                      onClick={handleTriggerQuestionFilePicker}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!importCourseId) {
+                          showToast("error", "Please select a Course first before uploading a file!");
+                          return;
+                        }
+                        if (!importTargetTestId) {
+                          showToast("error", "Please select a Target Test for this course!");
+                          return;
+                        }
+                        const f = e.dataTransfer?.files?.[0];
+                        if (f) handleParseQuestionFile(f);
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      style={{
+                        border: "1.5px dashed #cbd5e1",
+                        borderRadius: "10px",
+                        padding: importFileRows.length > 0 ? "16px" : "34px 20px",
+                        textAlign: "center",
+                        cursor: importCourseId && importTargetTestId ? "pointer" : "not-allowed",
+                        opacity: importCourseId && importTargetTestId ? 1 : 0.6,
+                        background: "#ffffff",
+                        marginBottom: "14px",
+                      }}
+                    >
+                      <Upload size={20} style={{ color: "#16a34a", marginBottom: "6px" }} />
+                      <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#0f172a" }}>
+                        {!importCourseId
+                          ? "Select a Course above first to enable file upload"
+                          : !importTargetTestId
+                          ? "Select a Target Test above to enable file upload"
+                          : importFileName
+                          ? `Loaded: ${importFileName} (Click or drop another file to replace)`
+                          : "Click to upload or drag & drop Excel / CSV question file"}
+                      </div>
+                      <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "3px" }}>
+                        Supports Type: MCQ, MSQ, Integer, One word (.xlsx, .xls, .csv)
+                      </div>
+                    </div>
+
+                    {/* Parsed Questions Preview */}
+                    {importFileRows.length > 0 && (
+                      <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", overflowX: "auto", maxHeight: "260px", overflowY: "auto" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                          <thead>
+                            <tr style={{ background: "#f1f5f9", color: "#475569", textAlign: "left", position: "sticky", top: 0 }}>
+                              <th style={{ padding: "7px 10px" }}>#</th>
+                              <th style={{ padding: "7px 10px" }}>Type</th>
+                              <th style={{ padding: "7px 10px" }}>Question</th>
+                              <th style={{ padding: "7px 10px" }}>Answer</th>
+                              <th style={{ padding: "7px 10px" }}>Marks</th>
+                              <th style={{ padding: "7px 10px" }}>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {importFileRows.map((r) => (
+                              <tr key={r._rowId} style={{ borderBottom: "1px solid #f1f5f9", background: r._isValid ? "#fff" : "#fef2f2" }}>
+                                <td style={{ padding: "7px 10px", color: "#64748b" }}>{r._rowId}</td>
+                                <td style={{ padding: "7px 10px" }}>
+                                  <span style={{ background: "#eff6ff", color: "#1d4ed8", padding: "2px 6px", borderRadius: "4px", fontWeight: 700, fontSize: "11px" }}>
+                                    {r.question_type}
+                                  </span>
+                                </td>
+                                <td style={{ padding: "7px 10px", maxWidth: "320px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.question_text}>
+                                  {r.question_text || <span style={{ color: "#dc2626" }}>Missing question</span>}
+                                </td>
+                                <td style={{ padding: "7px 10px", fontWeight: 600 }}>
+                                  {r.correct_answer || (r.answer_range_min !== "" ? `${r.answer_range_min}-${r.answer_range_max}` : "-")}
+                                </td>
+                                <td style={{ padding: "7px 10px" }}>
+                                  {r.marks || "Default"}{r.negative_marks ? ` / -${r.negative_marks}` : ""}
+                                </td>
+                                <td style={{ padding: "7px 10px" }}>
+                                  {r._isValid ? (
+                                    <span style={{ color: "#15803d", fontWeight: 700 }}>Ready</span>
+                                  ) : (
+                                    <span style={{ color: "#dc2626", fontWeight: 700 }}>{r._errorReason || "Invalid"}</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* File Import Footer */}
+                  <div
+                    style={{
+                      padding: "12px 18px",
+                      background: "#f8fafc",
+                      borderTop: "1px solid #e2e8f0",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600 }}>
+                      Ready to import: {importFileRows.filter((r) => r._isValid).length} / {importFileRows.length} question(s)
+                    </div>
+                    <div style={{ display: "flex", gap: "10px" }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowImportModal(false)}
+                        style={{
+                          background: "#ffffff",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: "4px",
+                          padding: "6px 14px",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={importing || importFileRows.filter((r) => r._isValid).length === 0}
+                        onClick={handleExecuteImport}
+                        style={{
+                          background: "#16a34a",
+                          color: "#ffffff",
+                          border: "none",
+                          borderRadius: "4px",
+                          padding: "6px 18px",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: importing || importFileRows.filter((r) => r._isValid).length === 0 ? "not-allowed" : "pointer",
+                          opacity: importing || importFileRows.filter((r) => r._isValid).length === 0 ? 0.6 : 1,
+                        }}
+                      >
+                        {importing ? "Importing..." : `Import Questions (${importFileRows.filter((r) => r._isValid).length})`}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Filter Row in Import Modal */}
+                  <div
+                    style={{
+                      padding: "12px 18px",
+                      background: "#f8fafc",
+                      borderBottom: "1px solid #e2e8f0",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "12px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    {/* Search Bank Questions */}
+                    <div style={{ position: "relative", minWidth: "220px", flex: "1 1 220px" }}>
+                      <Search
+                        size={14}
+                        style={{
+                          position: "absolute",
+                          left: "10px",
+                          top: "50%",
+                          transform: "translateY(-50%)",
+                          color: "#94a3b8",
+                        }}
+                      />
+                      <input
+                        type="text"
+                        value={bankSearch}
+                        onChange={(e) => setBankSearch(e.target.value)}
+                        placeholder="Search question bank..."
+                        style={{
+                          width: "100%",
+                          height: "38px",
+                          padding: "0 10px 0 32px",
+                          borderRadius: "6px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "12.5px",
+                          outline: "none",
+                        }}
+                      />
+                    </div>
+
+                    {/* Question Type Filter */}
+                    <div style={{ minWidth: "165px" }}>
+                      <Select
+                        options={[
+                          { value: "all", label: "All Question Types" },
+                          { value: "MCQ", label: "MCQ" },
+                          { value: "MSQ", label: "MSQ" },
+                          { value: "INTEGER", label: "Integer / NAT" },
+                          { value: "ONE_WORD", label: "One Word" },
+                        ]}
+                        value={{
+                          value: bankTypeFilter,
+                          label:
+                            bankTypeFilter === "INTEGER"
+                              ? "Integer / NAT"
+                              : bankTypeFilter === "ONE_WORD"
+                                ? "One Word"
+                                : bankTypeFilter === "all"
+                                  ? "All Question Types"
+                                  : bankTypeFilter,
+                        }}
+                        onChange={(opt) => setBankTypeFilter(opt?.value || "all")}
+                        isSearchable={false}
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                        }}
+                      />
+                    </div>
+
+                    {/* Target Section Selector */}
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", marginLeft: "auto" }}>
+                      <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                        Import into Section:
+                      </label>
+                      <div style={{ minWidth: "200px" }}>
+                        <Select
+                          isDisabled={!importTargetTestId || importTargetSections.length === 0}
+                          placeholder={importTargetTestId ? "-- Select Section --" : "Select course & test first"}
+                          options={importTargetSections.map((s) => ({
+                            value: String(s.id),
+                            label: `${s.section_name} (${s.marks_per_q} Marks)`,
+                          }))}
+                          value={(() => {
+                            const match = importTargetSections.find(
+                              (s) => String(s.id) === String(importTargetSectionId)
+                            );
+                            return match
+                              ? {
+                                value: String(match.id),
+                                label: `${match.section_name} (${match.marks_per_q} Marks)`,
+                              }
+                              : null;
+                          })()}
+                          onChange={(opt) => opt && setImportTargetSectionId(opt.value)}
+                          isSearchable
+                          menuPortalTarget={document.body}
+                          styles={{
+                            ...standard38SelectStyles,
+                            menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Questions List */}
+                  <div style={{ overflowY: "auto", flex: 1, padding: "12px 18px" }}>
+                    {bankLoading ? (
+                      <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                        <RotateCw size={24} className="spin-icon" style={{ marginBottom: "8px" }} />
+                        <div>Loading questions...</div>
+                      </div>
+                    ) : bankQuestions.length === 0 ? (
+                      <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                        No available questions found to import.
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                        {bankQuestions.map((bq) => {
+                          const isChecked = selectedBankIds.includes(bq.id);
+                          return (
+                            <div
+                              key={bq.id}
+                              style={{
+                                border: isChecked ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
+                                background: isChecked ? "#f0fdf4" : "#ffffff",
+                                borderRadius: "6px",
+                                padding: "10px 14px",
+                                display: "flex",
+                                alignItems: "flex-start",
+                                gap: "12px",
+                                cursor: "pointer",
+                              }}
+                              onClick={() => {
+                                setSelectedBankIds((prev) =>
+                                  prev.includes(bq.id) ? prev.filter((i) => i !== bq.id) : [...prev, bq.id]
+                                );
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => { }}
+                                style={{ marginTop: "4px", cursor: "pointer" }}
+                              />
+                              <div style={{ flex: 1 }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                                  <span
+                                    style={{
+                                      background: "#f1f5f9",
+                                      padding: "2px 6px",
+                                      borderRadius: "4px",
+                                      fontSize: "10px",
+                                      fontWeight: 700,
+                                      color: "#475569",
+                                    }}
+                                  >
+                                    {bq.question_type}
+                                  </span>
+                                  <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                    Source: {bq.source_test_title || "General Bank"}
+                                  </span>
+                                  {bq.already_in_test && (
+                                    <span style={{ fontSize: "10px", color: "#16a34a", fontWeight: 700 }}>
+                                      ✓ Already in this test
+                                    </span>
+                                  )}
+                                </div>
+                                <div
+                                  style={{ fontSize: "13px", color: "#1e293b", lineHeight: "1.5", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+                                  dangerouslySetInnerHTML={{ __html: sanitizeRichContent(bq.question_text) }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Footer */}
+                  <div
+                    style={{
+                      padding: "12px 18px",
+                      background: "#f8fafc",
+                      borderTop: "1px solid #e2e8f0",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600 }}>
+                      Selected: {selectedBankIds.length} question(s)
+                    </div>
+                    <div style={{ display: "flex", gap: "10px" }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowImportModal(false)}
+                        style={{
+                          background: "#ffffff",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: "4px",
+                          padding: "6px 14px",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={importing || selectedBankIds.length === 0}
+                        onClick={handleExecuteImport}
+                        style={{
+                          background: "#16a34a",
+                          color: "#ffffff",
+                          border: "none",
+                          borderRadius: "4px",
+                          padding: "6px 18px",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: importing || selectedBankIds.length === 0 ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        {importing ? "Importing..." : `Import Selected (${selectedBankIds.length})`}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}

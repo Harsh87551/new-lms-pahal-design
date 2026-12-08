@@ -283,6 +283,88 @@ const TestSeriesPage = () => {
     });
   };
 
+  // Sub-part File Upload (PDF or Image) + Note per sub-part
+  const handleSubpartFileUpload = (qId, subpartIdx, file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setAnswers((prev) => {
+        const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : { text: prev[qId] || "" };
+        const prevSubs = existing.subparts && typeof existing.subparts === "object" ? existing.subparts : {};
+        const prevSlot = prevSubs[subpartIdx] || {};
+        const next = {
+          ...prev,
+          [qId]: {
+            ...existing,
+            subparts: {
+              ...prevSubs,
+              [subpartIdx]: {
+                ...prevSlot,
+                fileData: e.target.result,
+                fileName: file.name,
+                fileType: file.type || "",
+              },
+            },
+          },
+        };
+        triggerAutoSave();
+        persistDraft(next);
+        return next;
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveSubpartFile = (qId, subpartIdx) => {
+    setAnswers((prev) => {
+      const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : { text: prev[qId] || "" };
+      const prevSubs = existing.subparts && typeof existing.subparts === "object" ? existing.subparts : {};
+      const prevSlot = prevSubs[subpartIdx] || {};
+      const next = {
+        ...prev,
+        [qId]: {
+          ...existing,
+          subparts: {
+            ...prevSubs,
+            [subpartIdx]: {
+              ...prevSlot,
+              fileData: null,
+              fileName: null,
+              fileType: null,
+            },
+          },
+        },
+      };
+      triggerAutoSave();
+      persistDraft(next);
+      return next;
+    });
+  };
+
+  const handleSubpartNoteChange = (qId, subpartIdx, note) => {
+    setAnswers((prev) => {
+      const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : { text: prev[qId] || "" };
+      const prevSubs = existing.subparts && typeof existing.subparts === "object" ? existing.subparts : {};
+      const prevSlot = prevSubs[subpartIdx] || {};
+      const next = {
+        ...prev,
+        [qId]: {
+          ...existing,
+          subparts: {
+            ...prevSubs,
+            [subpartIdx]: {
+              ...prevSlot,
+              note,
+            },
+          },
+        },
+      };
+      triggerAutoSave();
+      persistDraft(next);
+      return next;
+    });
+  };
+
   // Clear Response for current question
   const handleClearResponse = () => {
     const q = examQuestions[currentQIndex];
@@ -437,7 +519,12 @@ const TestSeriesPage = () => {
     if (typeof val === "number") return !Number.isNaN(val);
     if (typeof val === "string") return val.trim().length > 0;
     if (Array.isArray(val)) return val.length > 0;
-    if (typeof val === "object") return Boolean(val.text?.trim() || val.image);
+    if (typeof val === "object") {
+      const hasSubpartAnswer =
+        val.subparts &&
+        Object.values(val.subparts).some((sp) => Boolean(sp?.fileData || sp?.note?.trim()));
+      return Boolean(val.text?.trim() || val.image || hasSubpartAnswer);
+    }
     return false;
   }).length;
 
@@ -456,7 +543,12 @@ const TestSeriesPage = () => {
           ? val.trim() !== ""
           : Array.isArray(val)
             ? val.length > 0
-            : Boolean(val?.text?.trim() || val?.image));
+            : Boolean(
+                val?.text?.trim() ||
+                  val?.image ||
+                  (val?.subparts &&
+                    Object.values(val.subparts).some((sp) => Boolean(sp?.fileData || sp?.note?.trim())))
+              ));
     const isRev = !!markedForReview[q.id];
     const isVis = !!visitedQuestions[q.id];
 
@@ -509,7 +601,12 @@ const TestSeriesPage = () => {
     const isTrueFalse = qTypeUpper === "TRUE_FALSE";
     const isShortAnswer = qTypeUpper === "SHORT_ANSWER";
     const isLongDescriptive = qTypeUpper === "LONG_DESCRIPTIVE";
-    const isSketching = qTypeUpper === "CREATIVE_SKETCH" || qTypeUpper === "SKETCHING" || isCreativeTest || isCreativeSection;
+    const isSketching =
+      qTypeUpper === "CREATIVE" ||
+      qTypeUpper === "CREATIVE_SKETCH" ||
+      qTypeUpper === "SKETCHING" ||
+      isCreativeTest ||
+      isCreativeSection;
 
     const currentAnswer = answers[currentQ?.id];
     const hasComprehension = Boolean(currentQ?.comprehension_passage);
@@ -739,67 +836,152 @@ const TestSeriesPage = () => {
               }}
             />
 
-            {/* Attachment Dropzone */}
-            <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-muted)", marginBottom: "8px" }}>
-              Attach Sketch / CAD Drawing / Design Draft (Image / JPG / PNG):
-            </div>
+            {/* Sub-part PDF / Image Uploads + Per-Sub-part Notes */}
+            {(() => {
+              const rawLabels = Array.isArray(currentQ?.subparts)
+                ? currentQ.subparts
+                : (() => {
+                    try {
+                      const p = currentQ?.subparts_json ? JSON.parse(currentQ.subparts_json) : [];
+                      return Array.isArray(p) ? p : [];
+                    } catch {
+                      return [];
+                    }
+                  })();
+              const subpartsTotal = Math.max(
+                Number(currentQ?.subpartsCount || currentQ?.subparts_count || rawLabels.length || 1),
+                1
+              );
+              const subpartsMap =
+                typeof currentAnswer === "object" && currentAnswer?.subparts ? currentAnswer.subparts : {};
 
-            {currentAnswer?.image ? (
-              <div
-                style={{
-                  position: "relative",
-                  border: "1px solid var(--border)",
-                  borderRadius: "12px",
-                  padding: "14px",
-                  display: "inline-block",
-                  background: "var(--bg-subtle)",
-                }}
-              >
-                <img
-                  src={currentAnswer.image}
-                  alt="Candidate sketch attachment"
-                  style={{ maxWidth: "320px", maxHeight: "220px", borderRadius: "8px", objectFit: "contain" }}
-                />
-                <button
-                  onClick={() => handleRemoveImage(currentQ.id)}
-                  style={{
-                    position: "absolute",
-                    top: "-8px",
-                    right: "-8px",
-                    width: "26px",
-                    height: "26px",
-                    borderRadius: "50%",
-                    background: "#dc2626",
-                    color: "#fff",
-                    border: "none",
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-                  }}
-                  title="Remove uploaded sketch"
-                >
-                  <X size={15} />
-                </button>
-              </div>
-            ) : (
-              <label className="exam-sketch-upload-box" style={{ display: "block" }}>
-                <input
-                  type="file"
-                  accept="image/*"
-                  style={{ display: "none" }}
-                  onChange={(e) => handleImageUpload(currentQ.id, e.target.files[0])}
-                />
-                <Upload size={32} style={{ color: "#2563eb", marginBottom: "6px" }} />
-                <div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--text-main)" }}>
-                  Click to upload hand sketch or design illustration
+              return (
+                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-muted)" }}>
+                    Attach Sub-part Answers (PDF or Image) &amp; Write a Note for Each ({subpartsTotal}{" "}
+                    {subpartsTotal === 1 ? "Sub-part" : "Sub-parts"}):
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: subpartsTotal > 1 ? "repeat(auto-fit, minmax(290px, 1fr))" : "1fr",
+                      gap: "14px",
+                    }}
+                  >
+                    {Array.from({ length: subpartsTotal }, (_, idx) => {
+                      const slotLabel = rawLabels[idx] || `Sub-part ${idx + 1}`;
+                      const slotData = subpartsMap[idx] || (idx === 0 && currentAnswer?.image ? { fileData: currentAnswer.image, fileName: currentAnswer.fileName, fileType: "image/*" } : {});
+                      const isPdf =
+                        String(slotData?.fileType || "").includes("pdf") ||
+                        String(slotData?.fileName || "").toLowerCase().endsWith(".pdf") ||
+                        String(slotData?.fileData || "").startsWith("data:application/pdf");
+
+                      return (
+                        <div
+                          key={idx}
+                          style={{
+                            border: "1px solid var(--border)",
+                            borderRadius: "12px",
+                            padding: "14px",
+                            background: "var(--bg-subtle)",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "10px",
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-main)" }}>
+                              #{idx + 1}: {slotLabel}
+                            </span>
+                            <span style={{ fontSize: "11px", fontWeight: 600, color: slotData?.fileData ? "#059669" : "var(--text-muted)" }}>
+                              {slotData?.fileData ? "Uploaded" : "PDF / Image"}
+                            </span>
+                          </div>
+
+                          {slotData?.fileData ? (
+                            <div
+                              style={{
+                                position: "relative",
+                                border: "1px solid var(--border)",
+                                borderRadius: "10px",
+                                padding: "10px",
+                                background: "#ffffff",
+                                textAlign: "center",
+                              }}
+                            >
+                              {isPdf ? (
+                                <div style={{ padding: "12px 8px", fontSize: "12.5px", fontWeight: 700, color: "#0284c7" }}>
+                                  PDF Attached: {slotData.fileName || `Subpart_${idx + 1}.pdf`}
+                                </div>
+                              ) : (
+                                <img
+                                  src={slotData.fileData}
+                                  alt={`${slotLabel} upload`}
+                                  style={{ maxWidth: "100%", maxHeight: "190px", borderRadius: "8px", objectFit: "contain" }}
+                                />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveSubpartFile(currentQ.id, idx)}
+                                style={{
+                                  position: "absolute",
+                                  top: "-8px",
+                                  right: "-8px",
+                                  width: "24px",
+                                  height: "24px",
+                                  borderRadius: "50%",
+                                  background: "#dc2626",
+                                  color: "#fff",
+                                  border: "none",
+                                  cursor: "pointer",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
+                                }}
+                                title="Remove uploaded file"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                          ) : (
+                            <label className="exam-sketch-upload-box" style={{ display: "block", padding: "16px 12px" }}>
+                              <input
+                                type="file"
+                                accept="image/*,.pdf,application/pdf"
+                                style={{ display: "none" }}
+                                onChange={(e) => handleSubpartFileUpload(currentQ.id, idx, e.target.files?.[0])}
+                              />
+                              <Upload size={24} style={{ color: "#2563eb", marginBottom: "4px" }} />
+                              <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-main)" }}>
+                                Upload Image or PDF for {slotLabel}
+                              </div>
+                              <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                                Supports PNG, JPG, JPEG, PDF
+                              </div>
+                            </label>
+                          )}
+
+                          <div>
+                            <label style={{ display: "block", fontSize: "11.5px", fontWeight: 700, color: "var(--text-muted)", marginBottom: "4px" }}>
+                              Note / Caption for {slotLabel}:
+                            </label>
+                            <textarea
+                              className="exam-textarea"
+                              style={{ minHeight: "72px", fontSize: "12.5px" }}
+                              placeholder={`Write your note, explanation, or caption for ${slotLabel}...`}
+                              value={slotData?.note || ""}
+                              onChange={(e) => handleSubpartNoteChange(currentQ.id, idx, e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div style={{ fontSize: "11.5px", color: "var(--text-muted)" }}>
-                  {currentQ?.upload_guidance || "Supports PNG, JPG, JPEG up to 10MB"}
-                </div>
-              </label>
-            )}
+              );
+            })()}
           </div>
         )}
       </div>
@@ -1295,11 +1477,96 @@ const TestSeriesPage = () => {
               </div>
             )}
 
+            {/* 1. Admin / Faculty Extra Paper Instructions (Shown First) */}
+            {(activeTest.instructions || activeTest.description) && (
+              <div
+                className="test-instructions-box"
+                style={{ marginBottom: "18px", background: "#f0f9ff", borderColor: "#bae6fd" }}
+              >
+                <div className="test-instructions-title" style={{ color: "#0369a1" }}>
+                  <BookOpen size={18} color="#0284c7" />
+                  <span>Paper Instructions</span>
+                </div>
+                <div
+                  style={{
+                    fontSize: "13.5px",
+                    color: "#0f172a",
+                    lineHeight: 1.65,
+                    whiteSpace: "pre-line",
+                  }}
+                >
+                  {activeTest.instructions || activeTest.description}
+                </div>
+              </div>
+            )}
+
+            {/* 2. Dynamic Question-wise Marking Structure & Sub-parts */}
+            {activeTest.marking_structure?.length > 0 && (
+              <div style={{ marginBottom: "22px" }}>
+                <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-main)", marginBottom: "10px" }}>
+                  Marking Structure &amp; Sub-parts
+                </h3>
+                <table className="section-scheme-table">
+                  <thead>
+                    <tr>
+                      <th>Q</th>
+                      <th>Section &amp; Question</th>
+                      <th>Type</th>
+                      <th>Sub-parts (PDF/Img + Note)</th>
+                      <th>Marks</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeTest.marking_structure.map((qItem, qIdx) => {
+                      const spCount = Number(qItem.subparts_count || 1);
+                      const isCreativeRow =
+                        String(qItem.question_type || "").toUpperCase() === "CREATIVE" ||
+                        String(qItem.section_type || "").toLowerCase() === "creative" ||
+                        spCount > 1;
+                      return (
+                        <tr key={qItem.id || qIdx}>
+                          <td><b>Q.{String(qItem.question_number || qIdx + 1).padStart(2, "0")}</b></td>
+                          <td style={{ textAlign: "left", maxWidth: "320px" }}>
+                            <div style={{ fontWeight: 700, fontSize: "12.5px", color: "var(--text-main)" }}>
+                              {qItem.section_name}
+                            </div>
+                            {qItem.preview && (
+                              <div style={{ fontSize: "11.5px", color: "var(--text-muted)", marginTop: "2px" }}>
+                                {qItem.preview}{qItem.preview.length >= 85 ? "..." : ""}
+                              </div>
+                            )}
+                          </td>
+                          <td>{getQuestionTypeLabel(qItem.question_type)}</td>
+                          <td>
+                            {isCreativeRow ? (
+                              <span style={{ color: "#0284c7", fontWeight: 700, fontSize: "12px" }}>
+                                {spCount} {spCount === 1 ? "Sub-part" : "Sub-parts"} (PDF/Image + Note)
+                              </span>
+                            ) : (
+                              <span style={{ color: "var(--text-muted)", fontSize: "12px" }}>—</span>
+                            )}
+                          </td>
+                          <td style={{ color: "#059669", fontWeight: 700 }}>
+                            {qItem.marks}
+                            {Number(qItem.negative_marks) > 0 && (
+                              <span style={{ color: "#dc2626", fontSize: "11px", marginLeft: "4px" }}>
+                                (-{qItem.negative_marks})
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
             {/* Section-wise Marking Scheme (if test has sections) */}
             {activeTest.sections?.length > 0 && (
-              <div style={{ marginBottom: "24px" }}>
+              <div style={{ marginBottom: "22px" }}>
                 <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-main)", marginBottom: "10px" }}>
-                  Section-wise Pattern & Marking Scheme
+                  Section-wise Pattern &amp; Marking Scheme
                 </h3>
                 <table className="section-scheme-table">
                   <thead>
@@ -1328,27 +1595,36 @@ const TestSeriesPage = () => {
               </div>
             )}
 
-            {/* Complete Examination Instructions */}
+            {/* 3. Common Examination Instructions */}
             <div className="test-instructions-box">
               <div className="test-instructions-title">
                 <BookOpen size={18} color="#2563eb" />
-                <span>Official Examination Instructions & Navigation Rules</span>
+                <span>Common Examination Instructions &amp; Navigation Rules</span>
               </div>
               <ol className="test-instructions-list">
                 <li>
                   <b>Timed Examination ({activeTest.duration_minutes || 60} Minutes):</b> The countdown timer at the top indicates remaining time. When it reaches zero, your saved answers are automatically submitted.
                 </li>
                 <li>
-                  <b>Section & Question Palette:</b> Switch between sections using the top bar or jump directly to any question from the right-hand palette (Green = Answered, Red = Unanswered, Purple = Marked for Review).
+                  <b>Section &amp; Question Palette:</b> Switch between sections using the top bar or jump directly to any question from the right-hand palette (Green = Answered, Red = Unanswered, Purple = Marked for Review).
+                </li>
+                {activeTest.marking_structure?.some(
+                  (q) =>
+                    Number(q.subparts_count || 1) > 1 ||
+                    String(q.question_type || "").toUpperCase() === "CREATIVE"
+                ) && (
+                  <li>
+                    <b>Sub-parts, PDF/Image Uploads &amp; Notes:</b> For Creative / sub-part questions, upload one clear PDF or image file for each sub-part slot shown and write a brief note or caption explaining your work.
+                  </li>
+                )}
+                <li>
+                  <b>Question Formats:</b> Depending on the paper, questions may include Single Choice (`MCQ`), Multiple-Select (`MSQ`), Numerical (`INTEGER`), `ONE_WORD`, and `CREATIVE` drawing/upload questions.
                 </li>
                 <li>
-                  <b>Question Formats:</b> Depending on the paper, questions may include Single Choice (`MCQ`), Multiple-Select (`MSQ`), Numerical (`INTEGER`), and `ONE_WORD` answers.
+                  <b>Marking &amp; Negative Deductions:</b> Each question follows its own marks/negative marks or the section default shown in the table above. Unattempted questions carry zero penalty.
                 </li>
                 <li>
-                  <b>Marking & Negative Deductions:</b> Each question follows its own marks/negative marks or the section default shown in the table above. Unattempted questions carry zero penalty.
-                </li>
-                <li>
-                  <b>Draft Auto-Save:</b> Your selections are automatically backed up locally as you attempt the test so an accidental refresh preserves your progress.
+                  <b>Draft Auto-Save:</b> Your selections and uploads are automatically backed up as you attempt the test so an accidental refresh preserves your progress.
                 </li>
               </ol>
             </div>

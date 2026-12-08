@@ -247,6 +247,7 @@ export const TestSeriesPage = () => {
   const [formEndTime, setFormEndTime] = useState("");
   const [formDuration, setFormDuration] = useState(15);
   const [formForceTime, setFormForceTime] = useState("");
+  const [formInstructions, setFormInstructions] = useState("");
   const [formStatus, setFormStatus] = useState("Published");
 
   // Live Auto Calculations for Total Q and Total Marks
@@ -1005,6 +1006,7 @@ export const TestSeriesPage = () => {
     setFormEndTime("");
     setFormDuration(15);
     setFormForceTime("");
+    setFormInstructions("");
     setFormStatus("Published");
     setShowCreateModal(true);
   };
@@ -1044,6 +1046,7 @@ export const TestSeriesPage = () => {
     setFormEndTime(item.end_time || "");
     setFormDuration(item.duration_minutes !== undefined ? item.duration_minutes : 15);
     setFormForceTime(item.force_time || "");
+    setFormInstructions(item.instructions || item.description || "");
     setFormStatus(item.status || "Published");
     setShowEditModal(true);
   };
@@ -1094,6 +1097,7 @@ export const TestSeriesPage = () => {
         total_marks: calcTotalMarks,
         total_questions: calcTotalQ,
         force_time: formForceTime,
+        instructions: formInstructions.trim() || null,
         status: formStatus,
       };
 
@@ -1156,6 +1160,7 @@ export const TestSeriesPage = () => {
         total_marks: calcTotalMarks,
         total_questions: calcTotalQ,
         force_time: formForceTime,
+        instructions: formInstructions.trim(),
         status: formStatus,
       };
 
@@ -1182,6 +1187,15 @@ export const TestSeriesPage = () => {
 
       {/* Right: Quick Action Buttons */}
       <div className="ts-header-right-btns">
+        <button
+          type="button"
+          className="cv-btn-secondary"
+          onClick={() => navigate("/test-series/questions?import=1")}
+          title="Import questions (MCQ, MSQ, Integer, One Word) from Excel/CSV"
+        >
+          <Plus size={15} strokeWidth={2.5} />
+          <span>Import Questions</span>
+        </button>
 
         <button
           type="button"
@@ -3062,6 +3076,36 @@ export const TestSeriesPage = () => {
                         />
                       </div>
                     </div>
+
+                    {/* Test Instructions */}
+                    <div style={{ marginTop: "14px" }}>
+                      <label
+                        style={{
+                          display: "block",
+                          fontSize: "13px",
+                          fontWeight: "600",
+                          color: "#1e293b",
+                          marginBottom: "6px",
+                        }}
+                      >
+                        Test Instructions (Shown to Students Before Starting)
+                      </label>
+                      <textarea
+                        className="cv-form-input"
+                        rows={4}
+                        placeholder="Enter exam instructions, allowed materials, marking guidelines, sub-part notes..."
+                        value={formInstructions}
+                        onChange={(e) => setFormInstructions(e.target.value)}
+                        style={{
+                          width: "100%",
+                          borderRadius: "4px",
+                          borderColor: "#94a3b8",
+                          padding: "8px 10px",
+                          fontSize: "13px",
+                          resize: "vertical",
+                        }}
+                      />
+                    </div>
                   </div>
 
                   {/* Centered Submit Action Button */}
@@ -3344,13 +3388,13 @@ export const TestSeriesPage = () => {
                 </div>
 
                 {/* 5. Syllabus & Test Instructions */}
-                {reportTest.description && (
+                {(reportTest.instructions || reportTest.description) && (
                   <div style={{ marginBottom: "16px" }}>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#0f172a", marginBottom: "6px" }}>
                       Syllabus &amp; Test Instructions:
                     </div>
-                    <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px 14px", borderRadius: "8px", fontSize: "12.5px", color: "#334155", lineHeight: 1.5 }}>
-                      {reportTest.description}
+                    <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px 14px", borderRadius: "8px", fontSize: "12.5px", color: "#334155", lineHeight: 1.5, whiteSpace: "pre-line" }}>
+                      {reportTest.instructions || reportTest.description}
                     </div>
                   </div>
                 )}

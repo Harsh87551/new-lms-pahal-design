@@ -51,7 +51,7 @@ import {
   Trash2Icon,
   Archive,
 } from "lucide-react";
-import { crmAPI } from "../services/api";
+import { crmAPI, lmsAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showCascadeDeleteConfirm, showHideConfirm, showUnhideConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
@@ -233,15 +233,21 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     else setLoading(true);
 
     try {
-      const [res, stuRes] = await Promise.all([
+      const [res, lmsCoursesRes, stuRes] = await Promise.all([
         crmAPI.getOperationalSettings(),
+        lmsAPI.getCourses().catch(() => null),
         crmAPI.getStudents({ limit: 500, is_hidden: 0 }).catch(() => null),
       ]);
 
       if (res.data?.success) {
         let loadedCourses = [];
-        if (res.data.courses) {
+        const lmsCourses = lmsCoursesRes?.data?.courses;
+        if (Array.isArray(lmsCourses) && lmsCourses.length > 0) {
+          loadedCourses = lmsCourses;
+        } else if (res.data.courses) {
           loadedCourses = res.data.courses;
+        }
+        if (loadedCourses.length > 0) {
           setCoursesRawList(loadedCourses);
           const cNames = loadedCourses
             .map((c) => c.coursename?.trim())
@@ -289,12 +295,24 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           }
         });
 
-        if (res.data.batches) {
-          const list = res.data.batches.map((b) => {
-            let cName = (b.coursename || b.package || "").trim();
-            if (!cName && b.course) {
+        const rawBatchesList =
+          Array.isArray(lmsCoursesRes?.data?.batches) && lmsCoursesRes.data.batches.length > 0
+            ? lmsCoursesRes.data.batches
+            : res.data.batches;
+        if (rawBatchesList) {
+          const list = rawBatchesList.map((b) => {
+            let cName = "";
+            if (b.course) {
               const matchedC = loadedCourses.find((c) => String(c.ID) === String(b.course));
-              if (matchedC) cName = (matchedC.coursename || "").trim();
+              if (matchedC && matchedC.coursename) {
+                cName = String(matchedC.coursename).trim();
+              }
+            }
+            if (!cName && b.package && String(b.package).trim()) {
+              cName = String(b.package).trim();
+            }
+            if (!cName && b.coursename) {
+              cName = String(b.coursename).trim();
             }
 
             const bIdStr = String(b.ID).trim();
@@ -335,11 +353,11 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
           }
         }
         if (res.data?.hiddenStats?.deletedBatches !== undefined) {
-          setDeletedBatchesCount(Number(res.data.hiddenStats.deletedBatches || 0));
+          setDeletedCount(Number(res.data.hiddenStats.deletedBatches || 0));
         } else {
           crmAPI.getHiddenItems().then((hRes) => {
             if (hRes.data?.stats?.hiddenBatches !== undefined) {
-              setDeletedBatchesCount(Number(hRes.data.stats.hiddenBatches || 0));
+              setDeletedCount(Number(hRes.data.stats.hiddenBatches || 0));
             }
           }).catch(() => { });
         }
@@ -949,17 +967,17 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
     );
   }, [classAttendanceRoster, rosterSearch]);
 
-  // Helper to resolve the course name of a batch item
+  // Helper to resolve the course name of a batch item (prioritizing LMS course_new)
   const resolveBatchCourseName = (b) => {
     if (!b) return "";
-    if (b.coursename && String(b.coursename).trim()) return String(b.coursename).trim();
-    if (b.package && String(b.package).trim()) return String(b.package).trim();
     if (b.course) {
       const match = coursesRawList.find(
         (c) => String(c.ID) === String(b.course) || (c.coursename || "").trim().toLowerCase() === String(b.course).trim().toLowerCase()
       );
       if (match && match.coursename) return match.coursename.trim();
     }
+    if (b.package && String(b.package).trim()) return String(b.package).trim();
+    if (b.coursename && String(b.coursename).trim()) return String(b.coursename).trim();
     return "";
   };
 
@@ -4006,6 +4024,19 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       />
                     </div>
 
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Centre / Branch</label>
+                      <Select
+                        styles={compactModalSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={true}
+                        isClearable={true}
+                        placeholder="Select Centre / Branch"
+                        options={branchOptions.map((b) => ({ value: b, label: b }))}
+                        value={formCenter ? { value: formCenter, label: formCenter } : null}
+                        onChange={(opt) => setFormCenter(opt ? opt.value : "")}
+                      />
+                    </div>
 
                   </div>
 
@@ -4034,6 +4065,19 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       />
                     </div>
 
+                    <div className="cv-form-group">
+                      <label className="cv-form-label">Centre / Branch</label>
+                      <Select
+                        styles={compactModalSelectStyles}
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                        isSearchable={true}
+                        isClearable={true}
+                        placeholder="Select Centre / Branch"
+                        options={branchOptions.map((b) => ({ value: b, label: b }))}
+                        value={formCenter ? { value: formCenter, label: formCenter } : null}
+                        onChange={(opt) => setFormCenter(opt ? opt.value : "")}
+                      />
+                    </div>
 
                   </div>
 
@@ -4403,6 +4447,20 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                       }}
                     />
                   </div>
+                </div>
+
+                <div className="cv-form-group">
+                  <label className="cv-form-label">Centre / Branch</label>
+                  <Select
+                    styles={compactModalSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                    isSearchable={true}
+                    isClearable={true}
+                    placeholder="Select Centre / Branch"
+                    options={branchOptions.map((b) => ({ value: b, label: b }))}
+                    value={formCenter ? { value: formCenter, label: formCenter } : null}
+                    onChange={(opt) => setFormCenter(opt ? opt.value : "")}
+                  />
                 </div>
 
                 <div className="cv-form-group">

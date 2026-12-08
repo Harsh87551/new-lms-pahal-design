@@ -28,6 +28,12 @@ import {
   markAttendance,
   getAnnouncements,
   createAnnouncement,
+  getLmsCourses,
+  createLmsCourse,
+  updateLmsCourse,
+  hideLmsCourse,
+  bulkHideLmsCourses,
+  getLmsCourseReport,
 } from "../controllers/lmsController.js";
 
 import {
@@ -72,6 +78,8 @@ import {
   deleteTestReport,
   bulkDeleteTestReports,
   getExamDetailsForStudent,
+  getExamSession,
+  saveExamSession,
   getStudentDashboardData,
   getOnlineClasses,
   submitEnquiry,
@@ -95,6 +103,14 @@ const router = express.Router();
 
 // Dashboard
 router.get("/lms/stats", getLmsDashboardStats);
+
+// LMS Courses (uses `course_new` table)
+router.get("/lms/courses", getLmsCourses);
+router.post("/lms/courses", createLmsCourse);
+router.put("/lms/courses/:id", updateLmsCourse);
+router.post("/lms/courses/:id/hide", hideLmsCourse);
+router.post("/lms/courses/bulk-hide", bulkHideLmsCourses);
+router.get("/lms/courses/:id/report", getLmsCourseReport);
 
 // Subjects / Modules
 router.get("/lms/subjects", getSubjects);
@@ -210,6 +226,10 @@ router.delete("/lms/test-series/reports/:id", deleteTestReport);
 router.post("/lms/test-series/reports/bulk-delete", bulkDeleteTestReports);
 
 // Student Exam & Dashboard APIs for Test-frontend-web
+router.get("/lms/exams/:id/session", getExamSession);
+router.post("/lms/exams/:id/session", saveExamSession);
+router.get("/test-series/tests/:id/session", getExamSession);
+router.post("/test-series/tests/:id/session", saveExamSession);
 router.get("/lms/exams/:id", getExamDetailsForStudent);
 router.get("/lms/exams", getTestSeriesPapers);
 router.get("/lms/student-dashboard", getStudentDashboardData);

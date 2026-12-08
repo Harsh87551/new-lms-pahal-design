@@ -6,7 +6,7 @@ import { whiteboardzoneFetch } from "./liveClassesController.js";
 // ==========================================
 export const getLmsDashboardStats = async (req, res) => {
   try {
-    const [[coursesCount]] = await pool.query("SELECT COUNT(*) as total FROM course WHERE status = 1 AND (is_hidden = 0 OR is_hidden IS NULL)");
+    const [[coursesCount]] = await pool.query("SELECT COUNT(*) as total FROM course_new WHERE status = 1 AND (is_hidden = 0 OR is_hidden IS NULL)");
     const [[batchesCount]] = await pool.query("SELECT COUNT(*) as total FROM batches WHERE status = 1 AND (is_hidden = 0 OR is_hidden IS NULL)");
     const [[studentsCount]] = await pool.query("SELECT COUNT(*) as total FROM students WHERE status = 1 AND (is_hidden = 0 OR is_hidden IS NULL)");
     const [[allStudentsCount]] = await pool.query("SELECT COUNT(*) as total FROM students WHERE (is_hidden = 0 OR is_hidden IS NULL)");
@@ -219,7 +219,7 @@ export const getLmsDashboardStats = async (req, res) => {
 
     // 6. Available Courses list for filter dropdown
     const [coursesListRows] = await pool.query(
-      `SELECT DISTINCT coursename FROM course WHERE coursename IS NOT NULL AND TRIM(coursename) != '' AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY coursename ASC`
+      `SELECT DISTINCT coursename FROM course_new WHERE coursename IS NOT NULL AND TRIM(coursename) != '' AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY coursename ASC`
     );
     const coursesList = ["All Courses", ...coursesListRows.map((c) => c.coursename.trim())];
 
@@ -374,7 +374,7 @@ export const getLmsDashboardStats = async (req, res) => {
 export const getSubjects = async (req, res) => {
   try {
     const { course_id } = req.query;
-    let query = "SELECT s.*, c.coursename FROM lms_subjects s LEFT JOIN course c ON s.course_id = c.ID WHERE s.status = 1";
+    let query = "SELECT s.*, c.coursename FROM lms_subjects s LEFT JOIN course_new c ON s.course_id = c.ID WHERE s.status = 1";
     const params = [];
     if (course_id) {
       query += " AND s.course_id = ?";
@@ -446,7 +446,7 @@ export const getLessons = async (req, res) => {
       SELECT l.*, s.subject_name, c.coursename, b.batchname 
       FROM lms_lessons l
       LEFT JOIN lms_subjects s ON l.subject_id = s.id
-      LEFT JOIN course c ON l.course_id = c.ID
+      LEFT JOIN course_new c ON l.course_id = c.ID
       LEFT JOIN batches b ON l.batch_id = b.ID
       WHERE 1=1
     `;
@@ -680,7 +680,7 @@ export const getMaterials = async (req, res) => {
       SELECT m.*, s.subject_name, c.coursename 
       FROM lms_materials m
       LEFT JOIN lms_subjects s ON m.subject_id = s.id
-      LEFT JOIN course c ON m.course_id = c.ID
+      LEFT JOIN course_new c ON m.course_id = c.ID
       WHERE ${statusClause}
     `;
     if (course_id) {
@@ -713,7 +713,7 @@ export const getMaterials = async (req, res) => {
           SELECT m.*, s.subject_name, c.coursename 
           FROM lms_materials m
           LEFT JOIN lms_subjects s ON m.subject_id = s.id
-          LEFT JOIN course c ON m.course_id = c.ID
+          LEFT JOIN course_new c ON m.course_id = c.ID
           WHERE ${statusClause}
         `;
         const simpleParams = [];
@@ -926,7 +926,7 @@ export const getAssignments = async (req, res) => {
       (SELECT COUNT(*) FROM lms_submissions WHERE assignment_id = a.id AND status = 'Graded') as graded_submissions
       FROM lms_assignments a
       LEFT JOIN lms_subjects s ON a.subject_id = s.id
-      LEFT JOIN course c ON a.course_id = c.ID
+      LEFT JOIN course_new c ON a.course_id = c.ID
       LEFT JOIN batches b ON a.batch_id = b.ID
       WHERE 1=1
     `;
@@ -1045,7 +1045,7 @@ export const getQuizzes = async (req, res) => {
       (SELECT COUNT(*) FROM lms_quiz_attempts WHERE quiz_id = q.id) as total_attempts
       FROM lms_quizzes q
       LEFT JOIN lms_subjects s ON q.subject_id = s.id
-      LEFT JOIN course c ON q.course_id = c.ID
+      LEFT JOIN course_new c ON q.course_id = c.ID
       LEFT JOIN batches b ON q.batch_id = b.ID
       WHERE 1=1
     `;
@@ -1079,7 +1079,7 @@ export const getQuizDetails = async (req, res) => {
       `SELECT q.*, s.subject_name, c.coursename, b.batchname 
        FROM lms_quizzes q
        LEFT JOIN lms_subjects s ON q.subject_id = s.id
-       LEFT JOIN course c ON q.course_id = c.ID
+       LEFT JOIN course_new c ON q.course_id = c.ID
        LEFT JOIN batches b ON q.batch_id = b.ID
        WHERE q.id = ?`,
       [id]
@@ -1188,7 +1188,7 @@ export const getBatchAttendance = async (req, res) => {
       params.push(batch_id, batch_id, batch_id);
     }
     if (course_id && course_id !== "all") {
-      whereClause += " AND (s.course = ? OR s.course IN (SELECT coursename FROM course WHERE ID = ?))";
+      whereClause += " AND (s.course = ? OR s.course IN (SELECT coursename FROM course_new WHERE ID = ?))";
       params.push(course_id, course_id);
     }
     if (branch_id && branch_id !== "all") {
@@ -1317,5 +1317,317 @@ export const createAnnouncement = async (req, res) => {
     res.status(201).json({ success: true, message: "Announcement published", id: result.insertId });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ==========================================
+// 9. LMS COURSES (Strictly uses `course_new` table, NOT CRM `course`)
+// ==========================================
+const ensureCourseNewTable = async () => {
+  try {
+    await pool.query("CREATE TABLE IF NOT EXISTS `course_new` LIKE `course`");
+  } catch (_) {}
+};
+
+// GET /api/lms/courses
+export const getLmsCourses = async (req, res) => {
+  try {
+    await ensureCourseNewTable();
+    const [courses] = await pool.query(
+      `SELECT c.ID, c.coursename, c.tagline, c.tagline AS subtitle, c.fees, c.sortorder, c.status, c.createdon, c.sessionid, c.description, c.description AS discription, c.adminid, c.assigned_staff,
+              u.name as staff_name, u.designation as staff_designation
+       FROM course_new c
+       LEFT JOIN \`25_admin_sr\` u ON c.adminid = u.ID
+       WHERE (c.is_hidden = 0 OR c.is_hidden IS NULL)
+       ORDER BY c.ID DESC`
+    );
+    const [staffList] = await pool.query(
+      "SELECT ID, name, designation, type, email FROM `25_admin_sr` WHERE status = 1 ORDER BY ID ASC"
+    );
+    const [[hiddenRow]] = await pool.query(
+      "SELECT COUNT(*) as total FROM course_new WHERE is_hidden = 1"
+    );
+    const [batches] = await pool.query(
+      `SELECT b.ID, b.batchname, b.course, b.fees, b.faculty, b.center_name, b.batch_type, b.year, b.sortorder, b.status, b.createdon, b.sessionid, b.description, b.published_web, b.start_date, b.end_date,
+              COALESCE(c.coursename, b.package, '') as coursename, b.package
+       FROM batches b
+       LEFT JOIN course_new c ON b.course = c.ID
+       WHERE (b.is_hidden = 0 OR b.is_hidden IS NULL)
+       ORDER BY b.ID DESC`
+    );
+
+    return res.json({
+      success: true,
+      courses,
+      staffList,
+      batches,
+      hiddenCoursesCount: Number(hiddenRow?.total || 0),
+    });
+  } catch (err) {
+    console.error("getLmsCourses error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/lms/courses
+export const createLmsCourse = async (req, res) => {
+  try {
+    await ensureCourseNewTable();
+    const {
+      coursename,
+      tagline = "",
+      subtitle,
+      sub_title,
+      assigned_staff = "",
+      adminid,
+      fees = "0",
+      status = 1,
+      sortorder = 50,
+      courses,
+      description = "",
+      discription,
+      course_description,
+    } = req.body;
+
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, "0");
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const yyyy = now.getFullYear();
+    const timeStr = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+    let createdon = `${dd}/${mm}/${yyyy}, ${timeStr}`;
+    if (createdon.length > 25) createdon = createdon.slice(0, 25);
+
+    const safeStatus = Number.isFinite(Number(status)) ? Number(status) : 1;
+    const safeSortOrder = Number.isFinite(Number(sortorder)) ? Number(sortorder) : 50;
+    const activeAdminId = adminid ? Number(adminid) : (req.headers["x-active-user-id"] ? Number(req.headers["x-active-user-id"]) : 2);
+    const resolvedTagline = tagline || subtitle || sub_title || "";
+    const safeTagline = resolvedTagline ? String(resolvedTagline).trim() : null;
+    const safeAssignedStaff = assigned_staff ? String(assigned_staff).trim() : null;
+    const resolvedDescription = description || discription || course_description || "";
+    const safeDescription = resolvedDescription ? String(resolvedDescription).trim() : null;
+
+    let namesToInsert = [];
+    if (Array.isArray(courses) && courses.length > 0) {
+      namesToInsert = courses
+        .map((c) => (typeof c === "string" ? c.trim() : c?.coursename?.trim()))
+        .filter(Boolean)
+        .map((n) => n.charAt(0).toUpperCase() + n.slice(1));
+    } else if (typeof coursename === "string" && coursename.includes("\n")) {
+      namesToInsert = coursename
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((n) => n.charAt(0).toUpperCase() + n.slice(1));
+    } else if (coursename && String(coursename).trim()) {
+      const trimmed = String(coursename).trim();
+      namesToInsert = [trimmed.charAt(0).toUpperCase() + trimmed.slice(1)];
+    }
+
+    if (namesToInsert.length === 0) {
+      return res.status(400).json({ success: false, message: "Course name is required" });
+    }
+
+    if (namesToInsert.length === 1) {
+      const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
+      const [result] = await pool.query(
+        "INSERT INTO course_new (coursename, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [namesToInsert[0], safeTagline, fees || "0", safeStatus, safeSortOrder, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
+      );
+      return res.json({ success: true, message: "Course created successfully", id: result.insertId });
+    }
+
+    for (let i = 0; i < namesToInsert.length; i++) {
+      const name = namesToInsert[i];
+      const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
+      await pool.query(
+        "INSERT INTO course_new (coursename, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [name, safeTagline, fees || "0", safeStatus, safeSortOrder + i, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
+      );
+    }
+
+    return res.json({
+      success: true,
+      message: `${namesToInsert.length} courses created successfully`,
+      count: namesToInsert.length,
+    });
+  } catch (err) {
+    console.error("createLmsCourse error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// PUT /api/lms/courses/:id
+export const updateLmsCourse = async (req, res) => {
+  try {
+    await ensureCourseNewTable();
+    const { id } = req.params;
+    const {
+      coursename,
+      tagline,
+      subtitle,
+      sub_title,
+      assigned_staff,
+      adminid,
+      fees,
+      status,
+      sortorder,
+      description,
+      discription,
+      course_description,
+    } = req.body;
+    const resolvedTagline = tagline !== undefined ? tagline : (subtitle !== undefined ? subtitle : (sub_title !== undefined ? sub_title : null));
+    const resolvedDescription = description !== undefined ? description : (discription !== undefined ? discription : (course_description !== undefined ? course_description : null));
+    const formattedCourseName =
+      coursename !== undefined && coursename !== null && String(coursename).trim()
+        ? String(coursename).trim().charAt(0).toUpperCase() + String(coursename).trim().slice(1)
+        : (coursename !== undefined ? coursename : null);
+
+    await pool.query(
+      `UPDATE course_new SET
+        coursename = COALESCE(?, coursename),
+        tagline = COALESCE(?, tagline),
+        assigned_staff = COALESCE(?, assigned_staff),
+        adminid = COALESCE(?, adminid),
+        fees = COALESCE(?, fees),
+        status = COALESCE(?, status),
+        sortorder = COALESCE(?, sortorder),
+        description = COALESCE(?, description)
+      WHERE ID = ?`,
+      [
+        formattedCourseName,
+        resolvedTagline !== null ? resolvedTagline : null,
+        assigned_staff !== undefined ? assigned_staff : null,
+        adminid !== undefined ? Number(adminid) : null,
+        fees !== undefined ? fees : null,
+        status !== undefined ? Number(status) : null,
+        sortorder !== undefined ? Number(sortorder) : null,
+        resolvedDescription !== null ? resolvedDescription : null,
+        id,
+      ]
+    );
+    return res.json({ success: true, message: "Course updated successfully" });
+  } catch (err) {
+    console.error("updateLmsCourse error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/lms/courses/:id/hide
+export const hideLmsCourse = async (req, res) => {
+  try {
+    await ensureCourseNewTable();
+    const { id } = req.params;
+    const [courseRows] = await pool.query("SELECT ID, coursename FROM course_new WHERE ID = ?", [id]);
+    if (!courseRows.length) {
+      return res.status(404).json({ success: false, message: "Course not found" });
+    }
+    const courseName = courseRows[0].coursename;
+    await pool.query(
+      "UPDATE course_new SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual' WHERE ID = ?",
+      [id]
+    );
+    return res.json({
+      success: true,
+      message: `Course "${courseName}" hidden successfully`,
+    });
+  } catch (err) {
+    console.error("hideLmsCourse error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/lms/courses/bulk-hide
+export const bulkHideLmsCourses = async (req, res) => {
+  try {
+    await ensureCourseNewTable();
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No courses selected" });
+    }
+    await pool.query(
+      "UPDATE course_new SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual' WHERE ID IN (?)",
+      [ids]
+    );
+    return res.json({
+      success: true,
+      message: `${ids.length} course(s) hidden successfully`,
+    });
+  } catch (err) {
+    console.error("bulkHideLmsCourses error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// GET /api/lms/courses/:id/report
+export const getLmsCourseReport = async (req, res) => {
+  try {
+    await ensureCourseNewTable();
+    const { id } = req.params;
+    if (!id || String(id).trim() === "") {
+      return res.status(400).json({ success: false, message: "Course ID is required" });
+    }
+    const cleanId = String(id).trim();
+    const [cRows] = await pool.query(
+      "SELECT * FROM course_new WHERE ID = ? OR coursename = ? LIMIT 1",
+      [cleanId, cleanId]
+    );
+    if (!cRows || cRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Course not found" });
+    }
+    const courseItem = cRows[0];
+    const cName = courseItem.coursename || "";
+    const cId = courseItem.ID;
+
+    const [batches] = await pool.query(
+      `SELECT * FROM batches 
+       WHERE (is_hidden = 0 OR is_hidden IS NULL)
+         AND (course = ? OR LOWER(TRIM(package)) = LOWER(TRIM(?)) OR LOWER(TRIM(batchname)) LIKE LOWER(CONCAT('%', ?, '%')))
+       ORDER BY sortorder ASC, ID DESC`,
+      [cId, cName, cName]
+    );
+
+    const batchIds = batches.map((b) => b.ID);
+    const batchNames = batches.map((b) => b.batchname);
+
+    const stuWhere = ["(s.is_hidden = 0 OR s.is_hidden IS NULL)", "(s.status = 1 OR s.status IS NULL)"];
+    const stuParams = [];
+    const orConds = ["LOWER(TRIM(s.course)) = LOWER(TRIM(?))"];
+    stuParams.push(cName);
+    if (batchIds.length > 0) {
+      orConds.push("s.batchid IN (?)");
+      stuParams.push(batchIds.map(String));
+      orConds.push("ce.batch_id IN (?)");
+      stuParams.push(batchIds);
+    }
+    if (batchNames.length > 0) {
+      orConds.push("s.batchname IN (?)");
+      stuParams.push(batchNames);
+    }
+    orConds.push("ce.course_id = ?");
+    stuParams.push(cId);
+    stuWhere.push(`(${orConds.join(" OR ")})`);
+
+    const [students] = await pool.query(
+      `SELECT DISTINCT 
+         s.ID as id, s.student_id as rollno, s.name, s.email, s.contact, s.batchname, s.total_fee, s.paid_amount
+       FROM students s
+       LEFT JOIN course_enrollments ce ON s.ID = ce.student_id
+       WHERE ${stuWhere.join(" AND ")}
+       ORDER BY s.ID DESC`,
+      stuParams
+    );
+
+    return res.json({
+      success: true,
+      course: courseItem,
+      batches,
+      students,
+      totalBatches: batches.length,
+      activeBatches: batches.filter((b) => Number(b.status) === 1).length,
+      totalStudents: students.length,
+    });
+  } catch (err) {
+    console.error("getLmsCourseReport error:", err);
+    return res.status(500).json({ success: false, message: err.message });
   }
 };

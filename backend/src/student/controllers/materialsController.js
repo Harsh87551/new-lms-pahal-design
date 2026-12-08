@@ -157,7 +157,7 @@ export const getStudentMaterials = async (req, res) => {
               m.file_url, m.file_name, m.file_size, m.file_type, m.description, m.is_downloadable, 
               m.downloads_count, m.created_at, c.coursename as course_name
        FROM lms_materials m
-       LEFT JOIN course c ON m.course_id = c.ID
+       LEFT JOIN course_new c ON m.course_id = c.ID
        WHERE (m.status = 'Published' OR m.status = 1 OR m.status IS NULL)
        ORDER BY m.id DESC`
     );

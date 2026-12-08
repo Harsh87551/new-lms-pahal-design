@@ -13,13 +13,20 @@ export const getUserMainLandingRoute = (user, isImpersonating) => {
     const lowerRole = (user.role || "").toLowerCase();
     const lowerType = (user.type || "").toLowerCase();
     const lowerDesig = (user.designation || "").toLowerCase();
-    const isAdmin = Number(user.admin) === 1 ||
+    const isTestAdmin =
+        lowerRole === "test admin" ||
+        lowerType === "test admin" ||
+        lowerDesig === "test admin";
+    if (isTestAdmin) {
+        return "/test-series";
+    }
+    const isAdmin = !isTestAdmin && (Number(user.admin) === 1 ||
         lowerType.includes("admin") ||
         lowerRole.includes("admin") ||
         lowerDesig.includes("admin") ||
         lowerType.includes("super") ||
         lowerRole.includes("super") ||
-        lowerDesig.includes("super");
+        lowerDesig.includes("super"));
     if (isAdmin && !isImpersonating && lowerType !== "college" && lowerDesig !== "college" && lowerRole !== "college") {
         return "/dashboard";
     }
@@ -72,6 +79,10 @@ export const getUserMainLandingRoute = (user, isImpersonating) => {
     // 7. Online Classes
     if (perms.includes("14")) {
         return "/classes";
+    }
+    // 7.5. Test Series
+    if (perms.includes("321") || perms.includes("323")) {
+        return "/test-series";
     }
     // 8. Campaign / Web Forms
     if (perms.includes("51"))

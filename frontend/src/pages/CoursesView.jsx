@@ -50,7 +50,7 @@ import {
   ChevronDown,
   Trash,
 } from "lucide-react";
-import { crmAPI } from "../services/api";
+import { crmAPI, lmsAPI } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import {
   showConfirm,
@@ -344,7 +344,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     else setLoading(true);
 
     try {
-      const res = await crmAPI.getOperationalSettings();
+      const res = await lmsAPI.getCourses();
       if (res.data?.success && res.data?.courses) {
         const courseList = [...res.data.courses];
         // Sort descending by ID initially
@@ -553,7 +553,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   // Build client-side fallback course report if endpoint is missing/empty
   const buildFallbackCourseReport = async (courseItem) => {
     try {
-      const settingsRes = await crmAPI.getOperationalSettings();
+      const settingsRes = await lmsAPI.getCourses();
       const allBatches = settingsRes.data?.batches || [];
       const cName = (courseItem.coursename || "").toLowerCase();
       const cId = String(courseItem.ID);
@@ -655,7 +655,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setReportFeeFilter("all");
     setBatchFilter("all");
     try {
-      const res = await crmAPI.getCourseReport(courseItem.ID);
+      const res = await lmsAPI.getCourseReport(courseItem.ID);
       if (res.data?.success) {
         setReportData(res.data);
       } else {
@@ -950,7 +950,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     try {
       const finalFees = formIsFree ? "0" : (formFees.trim() || "0");
       const capitalizedName = trimmedName.charAt(0).toUpperCase() + trimmedName.slice(1);
-      const res = await crmAPI.createCourse({
+      const res = await lmsAPI.createCourse({
         coursename: capitalizedName,
         tagline: formTagline.trim(),
         fees: finalFees,
@@ -1001,7 +1001,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
     setSubmitting(true);
     try {
-      const res = await crmAPI.createCourse({
+      const res = await lmsAPI.createCourse({
         courses: rawLines,
       });
 
@@ -1042,7 +1042,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     try {
       const finalFees = formIsFree ? "0" : (formFees.trim() || "0");
       const capitalizedName = trimmedName.charAt(0).toUpperCase() + trimmedName.slice(1);
-      const res = await crmAPI.updateCourse(editingItem.ID, {
+      const res = await lmsAPI.updateCourse(editingItem.ID, {
         coursename: capitalizedName,
         tagline: formTagline.trim(),
         fees: finalFees,
@@ -1074,7 +1074,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     const newStatus = Number(item.status) === 1 ? 0 : 1;
     const actionText = newStatus === 1 ? "Active" : "Inactive";
     try {
-      await crmAPI.updateCourse(item.ID, { status: newStatus });
+      await lmsAPI.updateCourse(item.ID, { status: newStatus });
       setCourses((prev) =>
         prev.map((c) => (c.ID === item.ID ? { ...c, status: newStatus } : c)),
       );
@@ -1095,7 +1095,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     if (!confirmed) return;
 
     try {
-      await crmAPI.hideCourse(item.ID);
+      await lmsAPI.hideCourse(item.ID);
       showSuccess("Course hidden successfully.");
       setSelectedIds((prev) => prev.filter((id) => id !== item.ID));
       setDeletedCount((prev) => prev + 1);
@@ -1125,7 +1125,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
     try {
       await Promise.all(
-        selectedIds.map((id) => crmAPI.updateCourse(id, { status: newStatus })),
+        selectedIds.map((id) => lmsAPI.updateCourse(id, { status: newStatus })),
       );
       showSuccess(
         `Updated status to ${actionText} for ${selectedIds.length} course(s)`,
@@ -1148,7 +1148,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     if (!confirmed) return;
 
     try {
-      await crmAPI.bulkHideCourses(selectedIds);
+      await lmsAPI.bulkHideCourses(selectedIds);
       showSuccess("Course hidden successfully.");
       setDeletedCount((prev) => prev + selectedIds.length);
       setSelectedIds([]);

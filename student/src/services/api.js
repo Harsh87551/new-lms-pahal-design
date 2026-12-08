@@ -17,7 +17,7 @@ const resolveApiBase = () => {
       return "https://apibc.pahaldesign.com/api/student";
     }
 
-    // Localhost dev environment (pointing to merged backend on port 3009)
+    // Localhost dev environment (pointing to merged backend on port 5001)
     if (hostname === "localhost" || hostname === "127.0.0.1") {
       return "http://localhost:3009/api/student";
     }

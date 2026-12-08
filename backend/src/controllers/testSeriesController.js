@@ -36,6 +36,7 @@ export const ensureTestSeriesTables = async () => {
         total_marks DECIMAL(7,2) DEFAULT 0.00,
         total_questions INT(11) DEFAULT 0,
         force_time VARCHAR(20) DEFAULT NULL,
+        instructions LONGTEXT DEFAULT NULL,
         status ENUM('Published', 'Draft', 'Archived') DEFAULT 'Published',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -43,6 +44,10 @@ export const ensureTestSeriesTables = async () => {
         KEY idx_course_id (course_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    try {
+      await pool.query("ALTER TABLE lms_course_tests ADD COLUMN IF NOT EXISTS instructions LONGTEXT DEFAULT NULL AFTER force_time");
+    } catch (_) {}
 
     // 2. Test Sections
     await pool.query(`
@@ -94,7 +99,7 @@ export const ensureTestSeriesTables = async () => {
         section_id INT(11) NOT NULL,
         comprehension_id INT(11) DEFAULT NULL,
         question_number INT(11) NOT NULL DEFAULT 1,
-        question_type ENUM('MCQ', 'MSQ', 'INTEGER', 'ONE_WORD') NOT NULL DEFAULT 'MCQ',
+        question_type ENUM('MCQ', 'MSQ', 'INTEGER', 'ONE_WORD', 'CREATIVE') NOT NULL DEFAULT 'MCQ',
         question_text LONGTEXT NOT NULL,
         option_a LONGTEXT DEFAULT NULL,
         option_b LONGTEXT DEFAULT NULL,
@@ -104,6 +109,8 @@ export const ensureTestSeriesTables = async () => {
         correct_answer TEXT NOT NULL,
         answer_range_min DECIMAL(10,2) DEFAULT NULL,
         answer_range_max DECIMAL(10,2) DEFAULT NULL,
+        subparts_count INT(11) NOT NULL DEFAULT 1,
+        subparts_json LONGTEXT DEFAULT NULL,
         explanation LONGTEXT DEFAULT NULL,
         marks DECIMAL(5,2) DEFAULT NULL,
         negative_marks DECIMAL(5,2) DEFAULT NULL,
@@ -124,6 +131,9 @@ export const ensureTestSeriesTables = async () => {
       await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS option_e LONGTEXT DEFAULT NULL AFTER option_d");
       await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS answer_range_min DECIMAL(10,2) DEFAULT NULL AFTER correct_answer");
       await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS answer_range_max DECIMAL(10,2) DEFAULT NULL AFTER answer_range_min");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS subparts_count INT(11) NOT NULL DEFAULT 1 AFTER answer_range_max");
+      await pool.query("ALTER TABLE lms_test_questions ADD COLUMN IF NOT EXISTS subparts_json LONGTEXT DEFAULT NULL AFTER subparts_count");
+      await pool.query("ALTER TABLE lms_test_questions MODIFY COLUMN question_type ENUM('MCQ', 'MSQ', 'INTEGER', 'ONE_WORD', 'CREATIVE') NOT NULL DEFAULT 'MCQ'");
     } catch (_migErr) {
       // Ignore migration column warnings if already exist
     }
@@ -146,6 +156,48 @@ export const ensureTestSeriesTables = async () => {
       if (!facNameCol || facNameCol.length === 0) {
         await pool.query("ALTER TABLE lms_course_tests ADD COLUMN creative_faculty_name VARCHAR(255) DEFAULT NULL AFTER creative_faculty_id");
       }
+    } catch (_) {}
+
+    // 5. Live Exam Session Staging Table (MariaDB-compatible)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS justexam (
+        id INT(11) NOT NULL AUTO_INCREMENT,
+        student_id INT(11) NOT NULL,
+        test_id INT(11) NOT NULL,
+        student_name VARCHAR(255) DEFAULT NULL,
+        session_token VARCHAR(64) DEFAULT NULL,
+        current_section_id INT(11) DEFAULT NULL,
+        current_question INT(11) NOT NULL DEFAULT 1,
+        answers_json LONGTEXT DEFAULT NULL,
+        marked_for_review_json LONGTEXT DEFAULT NULL,
+        visited_questions_json LONGTEXT DEFAULT NULL,
+        creative_uploads_json LONGTEXT DEFAULT NULL,
+        time_remaining_seconds INT(11) NOT NULL DEFAULT 0,
+        time_taken_seconds INT(11) NOT NULL DEFAULT 0,
+        tab_switch_count INT(11) NOT NULL DEFAULT 0,
+        ip_address VARCHAR(45) DEFAULT NULL,
+        status ENUM('in_progress', 'submitted') NOT NULL DEFAULT 'in_progress',
+        started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        expires_at DATETIME DEFAULT NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_justexam_test_student (test_id, student_id),
+        KEY idx_justexam_student (student_id),
+        KEY idx_justexam_expires (expires_at),
+        KEY idx_justexam_updated (updated_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    try {
+      await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS session_token VARCHAR(64) DEFAULT NULL AFTER student_name");
+      await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS current_section_id INT(11) DEFAULT NULL AFTER session_token");
+      await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS marked_for_review_json LONGTEXT DEFAULT NULL AFTER answers_json");
+      await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS visited_questions_json LONGTEXT DEFAULT NULL AFTER marked_for_review_json");
+      await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS creative_uploads_json LONGTEXT DEFAULT NULL AFTER visited_questions_json");
+      await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS time_taken_seconds INT(11) NOT NULL DEFAULT 0 AFTER time_remaining_seconds");
+      await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS tab_switch_count INT(11) NOT NULL DEFAULT 0 AFTER time_taken_seconds");
+      await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45) DEFAULT NULL AFTER tab_switch_count");
+      await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS expires_at DATETIME DEFAULT NULL AFTER started_at");
     } catch (_) {}
 
     testSeriesSchemaChecked = true;
@@ -288,7 +340,7 @@ export const getTestSeriesOptions = async (req, res) => {
 
     // Fetch active courses from CRM course table
     const [courses] = await pool.query(
-      "SELECT ID as id, coursename as name, fees FROM course WHERE (status = 1 OR status IS NULL) AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY sortorder ASC, id ASC"
+      "SELECT ID as id, coursename as name, fees FROM course_new WHERE (status = 1 OR status IS NULL) AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY sortorder ASC, id ASC"
     );
 
     const testTypes = [
@@ -459,6 +511,8 @@ export const createTestPaper = async (req, res) => {
       total_marks = 0,
       total_questions = 0,
       force_time = null,
+      instructions = null,
+      description = null,
       status = "Published",
     } = req.body || {};
 
@@ -479,7 +533,7 @@ export const createTestPaper = async (req, res) => {
     let resolvedCourseId = Number(course_id) || 1;
     let resolvedCourseName = (course_name || "").trim();
     if (!resolvedCourseName && resolvedCourseId) {
-      const [cRows] = await pool.query("SELECT coursename FROM course WHERE ID = ? LIMIT 1", [resolvedCourseId]);
+      const [cRows] = await pool.query("SELECT coursename FROM course_new WHERE ID = ? LIMIT 1", [resolvedCourseId]);
       if (cRows.length > 0) resolvedCourseName = cRows[0].coursename;
     }
     if (!resolvedCourseName) resolvedCourseName = "Scholarship Test";
@@ -500,8 +554,8 @@ export const createTestPaper = async (req, res) => {
         course_id, course_name, test_type, creative_faculty_id, creative_faculty_name, test_name,
         start_date, end_date, start_time, end_time,
         duration_minutes, total_marks, total_questions,
-        force_time, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        force_time, instructions, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         resolvedCourseId,
         resolvedCourseName,
@@ -517,6 +571,7 @@ export const createTestPaper = async (req, res) => {
         calcTotalMarks,
         calcTotalQ,
         force_time || null,
+        (instructions ?? description) ? String(instructions ?? description).trim() : null,
         status || "Published",
       ]
     );
@@ -596,6 +651,8 @@ export const updateTestPaper = async (req, res) => {
       total_marks,
       total_questions,
       force_time,
+      instructions,
+      description,
       status,
     } = req.body || {};
 
@@ -613,7 +670,7 @@ export const updateTestPaper = async (req, res) => {
 
     let resolvedCourseName = course_name;
     if (course_id && !resolvedCourseName) {
-      const [cRows] = await pool.query("SELECT coursename FROM course WHERE ID = ? LIMIT 1", [Number(course_id)]);
+      const [cRows] = await pool.query("SELECT coursename FROM course_new WHERE ID = ? LIMIT 1", [Number(course_id)]);
       if (cRows.length > 0) resolvedCourseName = cRows[0].coursename;
     }
 
@@ -655,6 +712,7 @@ export const updateTestPaper = async (req, res) => {
         total_marks = ?,
         total_questions = ?,
         force_time = COALESCE(?, force_time),
+        instructions = COALESCE(?, instructions),
         status = COALESCE(?, status)
       WHERE id = ?`,
       [
@@ -677,6 +735,9 @@ export const updateTestPaper = async (req, res) => {
         calcTotalMarks,
         calcTotalQ,
         force_time || null,
+        instructions !== undefined || description !== undefined
+          ? String(instructions ?? description ?? "").trim()
+          : null,
         status || null,
         id,
       ]
@@ -782,6 +843,9 @@ export const deleteTestPaper = async (req, res) => {
     await ensureTestSeriesTables();
     const { id } = req.params;
     await pool.query("DELETE FROM lms_test_sections WHERE test_id = ?", [id]);
+    try {
+      await pool.query("DELETE FROM justexam WHERE test_id = ?", [id]);
+    } catch (_) {}
     await pool.query("DELETE FROM lms_course_tests WHERE id = ?", [id]);
     return res.json({ success: true, message: "Test deleted successfully." });
   } catch (error) {
@@ -883,8 +947,11 @@ export const getTestQuestions = async (req, res) => {
 
     // 1. Fetch all available tests for dropdown selector
     const [allTests] = await pool.query(
-      `SELECT id, test_name, course_name, total_questions, total_marks, duration_minutes, status, test_type
-       FROM lms_course_tests ORDER BY id DESC`
+      `SELECT t.id, t.course_id, t.test_name, COALESCE(c.coursename, t.course_name) AS course_name,
+              t.total_questions, t.total_marks, t.duration_minutes, t.status, t.test_type
+       FROM lms_course_tests t
+       LEFT JOIN course_new c ON c.ID = t.course_id
+       ORDER BY t.id DESC`
     );
 
     let effectiveTestId = testId;
@@ -908,7 +975,7 @@ export const getTestQuestions = async (req, res) => {
     const [testRows] = await pool.query(
       `SELECT t.*, COALESCE(c.coursename, t.course_name) AS full_course_name
        FROM lms_course_tests t
-       LEFT JOIN course c ON c.ID = t.course_id
+       LEFT JOIN course_new c ON c.ID = t.course_id
        WHERE t.id = ? LIMIT 1`,
       [effectiveTestId]
     );
@@ -1071,6 +1138,9 @@ export const createTestQuestion = async (req, res) => {
       explanation,
       marks,
       negative_marks,
+      subparts_count,
+      subparts_json,
+      subparts,
       status = "Active",
     } = req.body || {};
 
@@ -1078,7 +1148,11 @@ export const createTestQuestion = async (req, res) => {
       return res.status(400).json({ success: false, message: "Question statement is required" });
     }
 
-    if (question_type !== "INTEGER" && (correct_answer === undefined || correct_answer === null || String(correct_answer).trim() === "")) {
+    if (
+      question_type !== "INTEGER" &&
+      question_type !== "CREATIVE" &&
+      (correct_answer === undefined || correct_answer === null || String(correct_answer).trim() === "")
+    ) {
       return res.status(400).json({ success: false, message: "Correct answer is required" });
     }
 
@@ -1121,14 +1195,21 @@ export const createTestQuestion = async (req, res) => {
     const finalMarks = marks !== undefined && marks !== null && marks !== "" ? Number(marks) : defaultMarks;
     const finalNeg = negative_marks !== undefined && negative_marks !== null && negative_marks !== "" ? Number(negative_marks) : defaultNeg;
     const finalCompId = comprehension_id ? Number(comprehension_id) : null;
+    const finalSubpartsCount = Math.min(Math.max(Number(subparts_count) || 1, 1), 20);
+    const finalSubpartsJson =
+      typeof subparts_json === "string"
+        ? subparts_json
+        : Array.isArray(subparts)
+          ? JSON.stringify(subparts)
+          : null;
 
     const [resIns] = await pool.query(
       `INSERT INTO lms_test_questions
        (test_id, section_id, comprehension_id, question_number, question_type, question_text,
         option_a, option_b, option_c, option_d, option_e,
-        correct_answer, answer_range_min, answer_range_max,
+        correct_answer, answer_range_min, answer_range_max, subparts_count, subparts_json,
         explanation, marks, negative_marks, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         testId,
         secId,
@@ -1144,6 +1225,8 @@ export const createTestQuestion = async (req, res) => {
         String(correct_answer !== undefined && correct_answer !== null ? correct_answer : "").trim(),
         answer_range_min !== undefined && answer_range_min !== null && answer_range_min !== "" ? Number(answer_range_min) : null,
         answer_range_max !== undefined && answer_range_max !== null && answer_range_max !== "" ? Number(answer_range_max) : null,
+        finalSubpartsCount,
+        finalSubpartsJson,
         explanation ? explanation.trim() : null,
         finalMarks,
         finalNeg,
@@ -1187,6 +1270,9 @@ export const updateTestQuestion = async (req, res) => {
       explanation,
       marks,
       negative_marks,
+      subparts_count,
+      subparts_json,
+      subparts,
       status,
     } = req.body || {};
 
@@ -1195,6 +1281,16 @@ export const updateTestQuestion = async (req, res) => {
       return res.status(404).json({ success: false, message: "Question not found" });
     }
     const testId = existing[0].test_id;
+    const resolvedSubpartsCount =
+      subparts_count !== undefined && subparts_count !== null && subparts_count !== ""
+        ? Math.min(Math.max(Number(subparts_count) || 1, 1), 20)
+        : null;
+    const resolvedSubpartsJson =
+      subparts_json !== undefined
+        ? subparts_json
+        : Array.isArray(subparts)
+          ? JSON.stringify(subparts)
+          : undefined;
 
     await pool.query(
       `UPDATE lms_test_questions
@@ -1211,6 +1307,8 @@ export const updateTestQuestion = async (req, res) => {
            correct_answer = COALESCE(?, correct_answer),
            answer_range_min = ?,
            answer_range_max = ?,
+           subparts_count = COALESCE(?, subparts_count),
+           subparts_json = COALESCE(?, subparts_json),
            explanation = ?,
            marks = COALESCE(?, marks),
            negative_marks = COALESCE(?, negative_marks),
@@ -1230,6 +1328,8 @@ export const updateTestQuestion = async (req, res) => {
         correct_answer !== undefined && correct_answer !== null ? String(correct_answer).trim() : null,
         answer_range_min !== undefined && answer_range_min !== null && answer_range_min !== "" ? Number(answer_range_min) : null,
         answer_range_max !== undefined && answer_range_max !== null && answer_range_max !== "" ? Number(answer_range_max) : null,
+        resolvedSubpartsCount,
+        resolvedSubpartsJson !== undefined ? resolvedSubpartsJson : null,
         explanation !== undefined ? (explanation ? explanation.trim() : null) : null,
         marks !== undefined && marks !== null && marks !== "" ? Number(marks) : null,
         negative_marks !== undefined && negative_marks !== null && negative_marks !== "" ? Number(negative_marks) : null,
@@ -1301,7 +1401,7 @@ export const getAvailableQuestionBank = async (req, res) => {
   }
 };
 
-// POST /api/test-series/tests/:id/questions/import (Batch Import Questions into Current Test)
+// POST /api/test-series/tests/:id/questions/import (Batch Import Questions from Bank or Excel/CSV)
 export const importTestQuestions = async (req, res) => {
   try {
     await ensureTestSeriesTables();
@@ -1310,19 +1410,27 @@ export const importTestQuestions = async (req, res) => {
       return res.status(400).json({ success: false, message: "Valid Test ID is required" });
     }
 
-    const { question_ids, target_section_id } = req.body || {};
-    if (!Array.isArray(question_ids) || question_ids.length === 0) {
-      return res.status(400).json({ success: false, message: "Please select at least one question to import" });
+    const { question_ids, questions: uploadedQuestions, target_section_id } = req.body || {};
+    const hasBankIds = Array.isArray(question_ids) && question_ids.length > 0;
+    const hasUploaded = Array.isArray(uploadedQuestions) && uploadedQuestions.length > 0;
+
+    if (!hasBankIds && !hasUploaded) {
+      return res.status(400).json({ success: false, message: "Please select or upload at least one question to import" });
     }
 
-    // Determine target section
+    // Load sections for this test so section_name or target_section_id resolves cleanly
+    const [testSections] = await pool.query(
+      "SELECT id, section_name, marks_per_q, negative_marks_per_q FROM lms_test_sections WHERE test_id = ? ORDER BY section_order ASC",
+      [testId]
+    );
+    const sectionByName = new Map();
+    testSections.forEach((sec) => {
+      if (sec.section_name) sectionByName.set(String(sec.section_name).trim().toLowerCase(), sec);
+    });
+
     let secId = target_section_id ? Number(target_section_id) : null;
-    if (!secId) {
-      const [firstSec] = await pool.query(
-        "SELECT id FROM lms_test_sections WHERE test_id = ? ORDER BY section_order ASC LIMIT 1",
-        [testId]
-      );
-      if (firstSec.length > 0) secId = firstSec[0].id;
+    if (!secId && testSections.length > 0) {
+      secId = testSections[0].id;
     }
 
     if (!secId) {
@@ -1332,45 +1440,133 @@ export const importTestQuestions = async (req, res) => {
       });
     }
 
-    const placeholders = question_ids.map(() => "?").join(",");
-    const [sourceRows] = await pool.query(
-      `SELECT * FROM lms_test_questions WHERE id IN (${placeholders})`,
-      question_ids
-    );
-
     const [[cnt]] = await pool.query("SELECT COUNT(*) as count FROM lms_test_questions WHERE test_id = ?", [testId]);
     let nextNum = Number(cnt?.count || 0);
-
     let insertedCount = 0;
-    for (const q of sourceRows) {
-      nextNum += 1;
-      await pool.query(
-        `INSERT INTO lms_test_questions
-         (test_id, section_id, comprehension_id, question_number, question_type, question_text,
-          option_a, option_b, option_c, option_d, option_e,
-          correct_answer, answer_range_min, answer_range_max, explanation, marks, negative_marks, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')`,
-        [
-          testId,
-          secId,
-          q.comprehension_id,
-          nextNum,
-          q.question_type,
-          q.question_text,
-          q.option_a,
-          q.option_b,
-          q.option_c,
-          q.option_d,
-          q.option_e,
-          q.correct_answer,
-          q.answer_range_min,
-          q.answer_range_max,
-          q.explanation,
-          q.marks,
-          q.negative_marks,
-        ]
+
+    if (hasBankIds) {
+      const placeholders = question_ids.map(() => "?").join(",");
+      const [sourceRows] = await pool.query(
+        `SELECT * FROM lms_test_questions WHERE id IN (${placeholders})`,
+        question_ids
       );
-      insertedCount++;
+
+      for (const q of sourceRows) {
+        nextNum += 1;
+        await pool.query(
+          `INSERT INTO lms_test_questions
+           (test_id, section_id, comprehension_id, question_number, question_type, question_text,
+            option_a, option_b, option_c, option_d, option_e,
+            correct_answer, answer_range_min, answer_range_max, explanation, marks, negative_marks, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')`,
+          [
+            testId,
+            secId,
+            q.comprehension_id,
+            nextNum,
+            q.question_type,
+            q.question_text,
+            q.option_a,
+            q.option_b,
+            q.option_c,
+            q.option_d,
+            q.option_e,
+            q.correct_answer,
+            q.answer_range_min,
+            q.answer_range_max,
+            q.explanation,
+            q.marks,
+            q.negative_marks,
+          ]
+        );
+        insertedCount++;
+      }
+    }
+
+    if (hasUploaded) {
+      const normalizeType = (rawType) => {
+        const t = String(rawType || "MCQ").trim().toUpperCase().replace(/[\s-]+/g, "_");
+        if (t.includes("CREATIVE") || t.includes("SUBJECTIVE") || t.includes("DRAW")) return "CREATIVE";
+        if (t.includes("MSQ") || t.includes("MULTI")) return "MSQ";
+        if (t.includes("INT") || t.includes("NAT") || t.includes("NUM")) return "INTEGER";
+        if (t.includes("ONE_WORD") || t.includes("ONEWORD") || t.includes("WORD") || t.includes("SHORT")) return "ONE_WORD";
+        return "MCQ";
+      };
+
+      const defaultSec = testSections.find((s) => Number(s.id) === Number(secId)) || testSections[0];
+
+      for (const q of uploadedQuestions) {
+        const qText = String(q.question_text || "").trim();
+        if (!qText) continue;
+
+        const qType = normalizeType(q.question_type);
+        const matchedSec = q.section_name
+          ? sectionByName.get(String(q.section_name).trim().toLowerCase())
+          : null;
+        const rowSecId = matchedSec ? matchedSec.id : secId;
+        const rowSecObj = matchedSec || defaultSec;
+
+        let correctAns = String(q.correct_answer ?? "").trim();
+        if (qType === "MSQ" && correctAns) {
+          correctAns = correctAns
+            .split(/[,;/\s]+/)
+            .map((c) => c.trim().toUpperCase())
+            .filter(Boolean)
+            .join(",");
+        } else if (qType === "MCQ" && correctAns) {
+          correctAns = correctAns.toUpperCase();
+        }
+
+        const rangeMin = q.answer_range_min !== undefined && q.answer_range_min !== null && String(q.answer_range_min).trim() !== ""
+          ? Number(q.answer_range_min)
+          : null;
+        const rangeMax = q.answer_range_max !== undefined && q.answer_range_max !== null && String(q.answer_range_max).trim() !== ""
+          ? Number(q.answer_range_max)
+          : null;
+        const marksVal = q.marks !== undefined && q.marks !== null && String(q.marks).trim() !== ""
+          ? Number(q.marks)
+          : Number(rowSecObj?.marks_per_q ?? 4);
+        const negVal = q.negative_marks !== undefined && q.negative_marks !== null && String(q.negative_marks).trim() !== ""
+          ? Number(q.negative_marks)
+          : Number(rowSecObj?.negative_marks_per_q ?? (qType === "CREATIVE" ? 0 : 1));
+        const subpartsCount = Math.min(Math.max(Number(q.subparts_count) || 1, 1), 20);
+        const subpartsJson =
+          typeof q.subparts_json === "string"
+            ? q.subparts_json
+            : Array.isArray(q.subparts)
+              ? JSON.stringify(q.subparts)
+              : null;
+
+        nextNum += 1;
+        await pool.query(
+          `INSERT INTO lms_test_questions
+           (test_id, section_id, comprehension_id, question_number, question_type, question_text,
+            option_a, option_b, option_c, option_d, option_e,
+            correct_answer, answer_range_min, answer_range_max, subparts_count, subparts_json, explanation, marks, negative_marks, status)
+           VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')`,
+          [
+            testId,
+            rowSecId,
+            nextNum,
+            qType,
+            qText,
+            qType === "MCQ" || qType === "MSQ" ? (q.option_a || "") : "",
+            qType === "MCQ" || qType === "MSQ" ? (q.option_b || "") : "",
+            qType === "MCQ" || qType === "MSQ" ? (q.option_c || "") : "",
+            qType === "MCQ" || qType === "MSQ" ? (q.option_d || "") : "",
+            qType === "MCQ" || qType === "MSQ" ? (q.option_e || "") : "",
+            correctAns,
+            Number.isNaN(rangeMin) ? null : rangeMin,
+            Number.isNaN(rangeMax) ? null : rangeMax,
+            subpartsCount,
+            subpartsJson,
+            q.explanation || "",
+            Number.isNaN(marksVal) ? 4 : marksVal,
+            Number.isNaN(negVal) ? 1 : negVal,
+          ]
+        );
+        insertedCount++;
+      }
     }
 
     await resequenceTestQuestions(testId);
@@ -1776,16 +1972,41 @@ export const recalculateTestRanks = async (testId, dbConn = pool) => {
 
   const ranked = computeCompetitionRanks(rows);
 
-  for (const r of ranked) {
-    await dbConn.query("UPDATE lms_test_attempts SET rank_num = ? WHERE id = ?", [r.rank, r.id]);
-    if (r.student_id) {
-      try {
-        await dbConn.query(
-          "UPDATE lms_results SET rank = ? WHERE test_id = ? AND student_id = ?",
-          [r.rank, testId, r.student_id]
-        );
-      } catch (_) {}
+  if (ranked.length > 0) {
+    // Bulk update lms_test_attempts in chunks of 500 using CASE WHEN (avoids N+1 row updates)
+    const chunkSize = 500;
+    for (let i = 0; i < ranked.length; i += chunkSize) {
+      const chunk = ranked.slice(i, i + chunkSize);
+      const caseParts = [];
+      const caseParams = [];
+      const ids = [];
+
+      for (const r of chunk) {
+        caseParts.push("WHEN ? THEN ?");
+        caseParams.push(r.id, r.rank);
+        ids.push(r.id);
+      }
+
+      const idPlaceholders = ids.map(() => "?").join(", ");
+      await dbConn.query(
+        `UPDATE lms_test_attempts
+         SET rank_num = CASE id ${caseParts.join(" ")} ELSE rank_num END
+         WHERE id IN (${idPlaceholders})`,
+        [...caseParams, ...ids]
+      );
     }
+
+    // Sync lms_results ranks for this test in a single JOIN update
+    try {
+      await dbConn.query(
+        `UPDATE lms_results r
+         INNER JOIN lms_test_attempts a
+           ON a.test_id = r.test_id AND a.student_id = r.student_id
+         SET r.rank = a.rank_num
+         WHERE r.test_id = ?`,
+        [testId]
+      );
+    } catch (_) {}
   }
 
   return ranked;
@@ -1821,8 +2042,12 @@ export const getTestReports = async (req, res) => {
 
     const test = testRows.length > 0 ? testRows[0] : null;
 
-    // 2. Fetch attempts
-    const { search, status } = req.query || {};
+    // 2. Fetch attempts (paginated to handle 10,000+ students smoothly)
+    const { search, status, page: pageParam, limit: limitParam, recalculate } = req.query || {};
+    const page = Math.max(Number(pageParam) || 1, 1);
+    const limit = Math.min(Math.max(Number(limitParam) || 100, 1), 500);
+    const offset = (page - 1) * limit;
+
     let whereClauses = ["test_id = ?", "(is_hidden = 0 OR is_hidden IS NULL)"];
     let params = [testId];
 
@@ -1837,23 +2062,26 @@ export const getTestReports = async (req, res) => {
       params.push(term, term, term);
     }
 
-    let [attempts] = await pool.query(
+    if (recalculate === "1") {
+      await recalculateTestRanks(testId);
+    }
+
+    const [[filteredCountRow]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM lms_test_attempts WHERE ${whereClauses.join(" AND ")}`,
+      params
+    );
+    const totalFiltered = Number(filteredCountRow?.total || 0);
+
+    const [attempts] = await pool.query(
       `SELECT id, test_id, student_id, student_name, student_phone, student_email,
               status, score, total_marks, percentage, rank_num AS \`rank\`, correct_count, incorrect_count,
               unattempted_count, time_taken_seconds, attempted_at
        FROM lms_test_attempts
        WHERE ${whereClauses.join(" AND ")}
-       ORDER BY COALESCE(score, -1) DESC, time_taken_seconds ASC, id DESC`,
-      params
+       ORDER BY COALESCE(score, -1) DESC, time_taken_seconds ASC, id DESC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
     );
-
-    // Recalculate standard competition ranks (1, 1, 3, 4...) across all attempts for this test
-    const rankedList = await recalculateTestRanks(testId);
-    const rankById = new Map(rankedList.map((r) => [r.id, r.rank]));
-    attempts = attempts.map((a) => ({
-      ...a,
-      rank: rankById.get(a.id) ?? a.rank ?? null,
-    }));
 
     // 3. Compute 5 Stat Cards from live attempts
     const [[statsRow]] = await pool.query(
@@ -1872,8 +2100,14 @@ export const getTestReports = async (req, res) => {
       success: true,
       test,
       attempts,
+      pagination: {
+        page,
+        limit,
+        total: totalFiltered,
+        totalPages: Math.max(Math.ceil(totalFiltered / limit), 1),
+      },
       stats: {
-        totalAttempts: Number(statsRow?.totalAttempts || attempts.length),
+        totalAttempts: Number(statsRow?.totalAttempts || totalFiltered),
         completed: Number(statsRow?.completed || 0),
         incomplete: Number(statsRow?.incomplete || 0),
         highestScore: Number(statsRow?.highestScore || 0).toFixed(2),
@@ -1910,30 +2144,138 @@ export const createTestReport = async (req, res) => {
       return res.status(400).json({ success: false, message: "Student name is required" });
     }
 
-    const [result] = await pool.query(
-      `INSERT INTO lms_test_attempts
-       (test_id, student_id, student_name, student_phone, student_email, status, score, total_marks, percentage, correct_count, incorrect_count, unattempted_count, time_taken_seconds, attempted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [
-        testId,
-        student_id ? Number(student_id) : null,
-        student_name.trim(),
-        student_phone ? student_phone.trim() : null,
-        student_email ? student_email.trim() : null,
-        status || "Completed",
-        score !== undefined ? Number(score) : 0.00,
-        total_marks !== undefined ? Number(total_marks) : 100.00,
-        percentage !== undefined ? Number(percentage) : 0.00,
-        correct_count || 0,
-        incorrect_count || 0,
-        unattempted_count || 0,
-        time_taken_seconds || 0,
-      ]
-    );
+    const numericStudentId = student_id ? Number(student_id) : null;
+    const conn = await pool.getConnection();
+    let insertId;
+    try {
+      await conn.beginTransaction();
+
+      // Pull live session data from justexam if present (used for fallback time/answers)
+      let liveSession = null;
+      if (numericStudentId && testId) {
+        const [[sess]] = await conn.query(
+          "SELECT answers_json, time_taken_seconds FROM justexam WHERE test_id = ? AND student_id = ? LIMIT 1",
+          [testId, numericStudentId]
+        );
+        liveSession = sess || null;
+      }
+
+      const resolvedTimeTaken =
+        time_taken_seconds !== undefined
+          ? Number(time_taken_seconds) || 0
+          : Number(liveSession?.time_taken_seconds || 0);
+
+      let resolvedScore = score !== undefined ? Number(score) : null;
+      let resolvedTotalMarks = total_marks !== undefined ? Number(total_marks) : null;
+      let resolvedCorrect = correct_count !== undefined ? Number(correct_count) : null;
+      let resolvedIncorrect = incorrect_count !== undefined ? Number(incorrect_count) : null;
+      let resolvedUnattempted = unattempted_count !== undefined ? Number(unattempted_count) : null;
+      let resolvedPercentage = percentage !== undefined ? Number(percentage) : null;
+
+      // Server-side grading fallback when answers are supplied (from body or justexam) without explicit score
+      const rawAnswers = req.body?.answers ?? liveSession?.answers_json ?? null;
+      if (resolvedScore === null && rawAnswers && testId) {
+        const answerMap = typeof rawAnswers === "string" ? parseJsonSafe(rawAnswers, {}) : rawAnswers;
+        const [qRows] = await conn.query(
+          `SELECT q.id, q.question_type, q.correct_answer, q.answer_range_min, q.answer_range_max,
+                  COALESCE(q.marks, s.marks_per_q, 1) AS q_marks,
+                  COALESCE(q.negative_marks, s.negative_marks_per_q, 0) AS q_neg
+           FROM lms_test_questions q
+           LEFT JOIN lms_test_sections s ON q.section_id = s.id
+           WHERE q.test_id = ? AND q.status = 'Active'`,
+          [testId]
+        );
+
+        let calcScore = 0;
+        let calcTotal = 0;
+        let calcCorrect = 0;
+        let calcIncorrect = 0;
+        let calcUnattempted = 0;
+
+        for (const q of qRows) {
+          const marks = Number(q.q_marks || 1);
+          const neg = Number(q.q_neg || 0);
+          calcTotal += marks;
+          const given = answerMap[q.id] ?? answerMap[String(q.id)];
+          if (given === undefined || given === null || String(given).trim() === "") {
+            calcUnattempted++;
+            continue;
+          }
+          const givenStr = Array.isArray(given)
+            ? given.map((x) => String(x).trim().toUpperCase()).sort().join(",")
+            : String(given).trim();
+          const expectedStr = String(q.correct_answer || "").trim();
+
+          let isCorrect = false;
+          if (q.question_type === "INTEGER" && q.answer_range_min !== null && q.answer_range_max !== null) {
+            const num = Number(givenStr);
+            isCorrect = Number.isFinite(num) && num >= Number(q.answer_range_min) && num <= Number(q.answer_range_max);
+          } else if (q.question_type === "MSQ") {
+            const expSorted = expectedStr.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean).sort().join(",");
+            isCorrect = givenStr.toUpperCase() === expSorted;
+          } else {
+            isCorrect = givenStr.toUpperCase() === expectedStr.toUpperCase();
+          }
+
+          if (isCorrect) {
+            calcCorrect++;
+            calcScore += marks;
+          } else {
+            calcIncorrect++;
+            calcScore -= neg;
+          }
+        }
+
+        resolvedScore = Number(calcScore.toFixed(2));
+        resolvedTotalMarks = resolvedTotalMarks ?? Number(calcTotal.toFixed(2));
+        resolvedCorrect = resolvedCorrect ?? calcCorrect;
+        resolvedIncorrect = resolvedIncorrect ?? calcIncorrect;
+        resolvedUnattempted = resolvedUnattempted ?? calcUnattempted;
+        resolvedPercentage =
+          resolvedPercentage ??
+          (resolvedTotalMarks > 0 ? Number(((resolvedScore / resolvedTotalMarks) * 100).toFixed(2)) : 0);
+      }
+
+      const [result] = await conn.query(
+        `INSERT INTO lms_test_attempts
+         (test_id, student_id, student_name, student_phone, student_email, status, score, total_marks, percentage, correct_count, incorrect_count, unattempted_count, time_taken_seconds, attempted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        [
+          testId,
+          numericStudentId,
+          student_name.trim(),
+          student_phone ? student_phone.trim() : null,
+          student_email ? student_email.trim() : null,
+          status || "Completed",
+          resolvedScore ?? 0.00,
+          resolvedTotalMarks ?? 100.00,
+          resolvedPercentage ?? 0.00,
+          resolvedCorrect ?? 0,
+          resolvedIncorrect ?? 0,
+          resolvedUnattempted ?? 0,
+          resolvedTimeTaken,
+        ]
+      );
+      insertId = result.insertId;
+
+      if (numericStudentId && testId) {
+        await conn.query("DELETE FROM justexam WHERE test_id = ? AND student_id = ?", [
+          testId,
+          numericStudentId,
+        ]);
+      }
+
+      await conn.commit();
+    } catch (txErr) {
+      await conn.rollback();
+      throw txErr;
+    } finally {
+      conn.release();
+    }
 
     await recalculateTestRanks(testId);
 
-    return res.status(201).json({ success: true, message: "Test attempt recorded successfully", id: result.insertId });
+    return res.status(201).json({ success: true, message: "Test attempt recorded successfully", id: insertId });
   } catch (error) {
     console.error("Error in createTestReport:", error);
     return res.status(500).json({ success: false, message: error.message });
@@ -1993,8 +2335,9 @@ export const getExamDetailsForStudent = async (req, res) => {
   try {
     await ensureTestSeriesTables();
     const { id } = req.params;
+    const studentId = req.query?.student_id ? Number(req.query.student_id) : null;
 
-    const [papers] = await pool.query(
+    let [papers] = await pool.query(
       `SELECT p.*,
               COALESCE(e.name, 'National Entrance Exam') as exam_name,
               COALESCE(s.name, 'General Subject') as subject_name
@@ -2006,15 +2349,29 @@ export const getExamDetailsForStudent = async (req, res) => {
     );
 
     if (papers.length === 0) {
+      const [courseTests] = await pool.query(
+        `SELECT id, test_name AS title, course_name AS subject_name, 'Pahal Test Series' AS exam_name,
+                duration_minutes, total_questions, total_marks, 40 AS passing_marks, 0.25 AS negative_marking,
+                'Moderate' AS difficulty, NULL AS description
+         FROM lms_course_tests
+         WHERE id = ? LIMIT 1`,
+        [id]
+      );
+      papers = courseTests;
+    }
+
+    if (papers.length === 0) {
       return res.status(404).json({ success: false, message: "Exam paper not found." });
     }
 
     const p = papers[0];
     const durationMinutes = Number(p.duration_minutes) || 60;
 
-    // Fetch questions for this test with attached comprehension passages
+    // Fetch questions for this test with attached comprehension passages (do not expose answer keys)
     let [questions] = await pool.query(
-      `SELECT q.*,
+      `SELECT q.id, q.test_id, q.section_id, q.comprehension_id, q.question_number, q.question_type,
+              q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
+              q.subparts_count, q.subparts_json, q.marks, q.negative_marks,
               c.title AS comprehension_title,
               c.passage_text AS comprehension_passage
        FROM lms_test_questions q
@@ -2025,9 +2382,10 @@ export const getExamDetailsForStudent = async (req, res) => {
     );
 
     if (questions.length === 0) {
-      // Fallback to active questions from question bank so student can always take test
       const [fallbackQ] = await pool.query(
-        `SELECT q.*,
+        `SELECT q.id, q.test_id, q.section_id, q.comprehension_id, q.question_number, q.question_type,
+                q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
+                q.marks, q.negative_marks,
                 c.title AS comprehension_title,
                 c.passage_text AS comprehension_passage
          FROM lms_test_questions q
@@ -2042,24 +2400,46 @@ export const getExamDetailsForStudent = async (req, res) => {
     const mappedQuestions = questions.map((q, idx) => ({
       id: q.id,
       testId: q.test_id,
+      sectionId: q.section_id || null,
       questionNumber: q.question_number || idx + 1,
+      questionType: q.question_type || "MCQ",
+      subpartsCount: Number(q.subparts_count || 1),
+      subparts: parseJsonSafe(q.subparts_json, []),
       comprehension_id: q.comprehension_id || null,
       comprehension_title: q.comprehension_title || null,
       comprehension_passage: q.comprehension_passage || null,
       prompt: q.question_text,
       question_text: q.question_text,
-      options: [q.option_a, q.option_b, q.option_c, q.option_d].filter(Boolean),
+      options: [q.option_a, q.option_b, q.option_c, q.option_d, q.option_e].filter(Boolean),
       option_a: q.option_a,
       option_b: q.option_b,
       option_c: q.option_c,
       option_d: q.option_d,
-      correctAnswer: q.correct_answer || 'A',
-      correct_answer: q.correct_answer || 'A',
-      answer: q.correct_answer === 'A' ? 0 : q.correct_answer === 'B' ? 1 : q.correct_answer === 'C' ? 2 : 3,
-      explanation: q.explanation,
+      option_e: q.option_e || null,
       marks: Number(q.marks) || 2,
       negativeMarks: Number(q.negative_marks) || 0.5,
     }));
+
+    let activeSession = null;
+    if (studentId) {
+      const [[sess]] = await pool.query(
+        `SELECT id, student_id, test_id, session_token, current_section_id, current_question,
+                answers_json, marked_for_review_json, visited_questions_json, creative_uploads_json,
+                time_remaining_seconds, time_taken_seconds, tab_switch_count, status, started_at, expires_at
+         FROM justexam
+         WHERE test_id = ? AND student_id = ? LIMIT 1`,
+        [id, studentId]
+      );
+      if (sess) {
+        activeSession = {
+          ...sess,
+          answers: parseJsonSafe(sess.answers_json, {}),
+          marked_for_review: parseJsonSafe(sess.marked_for_review_json, []),
+          visited_questions: parseJsonSafe(sess.visited_questions_json, []),
+          creative_uploads: parseJsonSafe(sess.creative_uploads_json, {}),
+        };
+      }
+    }
 
     return res.json({
       success: true,
@@ -2075,9 +2455,10 @@ export const getExamDetailsForStudent = async (req, res) => {
         passingMarks: p.passing_marks || 40,
         negativeMarking: p.negative_marking || 0.25,
         difficulty: p.difficulty || "Moderate",
-        instructions: p.description,
+        instructions: p.instructions || p.description || null,
       },
       questions: mappedQuestions,
+      session: activeSession,
     });
   } catch (error) {
     console.error("Error in getExamDetailsForStudent:", error);
@@ -2090,12 +2471,19 @@ export const getStudentDashboardData = async (req, res) => {
   try {
     await ensureTestSeriesTables();
 
+    const studentId = req.query?.student_id ? Number(req.query.student_id) : null;
+
     const [[{ mockCount }]] = await pool.query(
-      "SELECT COUNT(*) as mockCount FROM lms_test_papers WHERE status = 'Published'"
+      "SELECT COUNT(*) as mockCount FROM lms_course_tests WHERE status = 'Published'"
     );
 
-    const [[{ attemptCount }]] = await pool.query(
-      "SELECT COUNT(*) as attemptCount FROM lms_test_attempts"
+    const attemptWhere = studentId ? "WHERE student_id = ?" : "";
+    const attemptParams = studentId ? [studentId] : [];
+
+    const [[attemptStats]] = await pool.query(
+      `SELECT COUNT(*) as attemptCount, COALESCE(AVG(percentage), 0) as avgAccuracy
+       FROM lms_test_attempts ${attemptWhere}`,
+      attemptParams
     );
 
     let matCount = 0;
@@ -2107,14 +2495,17 @@ export const getStudentDashboardData = async (req, res) => {
     } catch (_) {}
 
     const [latestAttempts] = await pool.query(
-      `SELECT a.*, p.title as test_title, p.paper_format
+      `SELECT a.*, COALESCE(t.test_name, p.title) as test_title, p.paper_format
        FROM lms_test_attempts a
+       LEFT JOIN lms_course_tests t ON a.test_id = t.id
        LEFT JOIN lms_test_papers p ON a.test_id = p.id
-       ORDER BY a.id DESC LIMIT 10`
+       ${studentId ? "WHERE a.student_id = ?" : ""}
+       ORDER BY a.id DESC LIMIT 10`,
+      attemptParams
     );
 
     const [publishedTests] = await pool.query(
-      "SELECT id, title, total_marks, duration_minutes FROM lms_test_papers WHERE status = 'Published' ORDER BY id ASC LIMIT 1"
+      "SELECT id, test_name AS title, total_marks, duration_minutes FROM lms_course_tests WHERE status = 'Published' ORDER BY id ASC LIMIT 1"
     );
 
     const firstTest = publishedTests[0] || {
@@ -2125,10 +2516,10 @@ export const getStudentDashboardData = async (req, res) => {
     return res.json({
       success: true,
       stats: {
-        availableMocks: Number(mockCount) || 8,
-        attemptedTests: String(attemptCount || 0).padStart(2, "0"),
-        studyMaterials: Number(matCount) || 8,
-        accuracy: "76%",
+        availableMocks: Number(mockCount) || 0,
+        attemptedTests: String(attemptStats?.attemptCount || 0).padStart(2, "0"),
+        studyMaterials: Number(matCount) || 0,
+        accuracy: `${Math.round(Number(attemptStats?.avgAccuracy || 0))}%`,
       },
       currentMock: {
         exam: "CUET UG / NIFT",
@@ -2271,5 +2662,147 @@ export const uploadTestSeriesImage = async (req, res) => {
   } catch (err) {
     console.error("uploadTestSeriesImage error:", err);
     return res.status(500).json({ success: false, message: "Failed to upload image: " + err.message });
+  }
+};
+
+const parseJsonSafe = (raw, fallback) => {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch (_) {
+    return fallback;
+  }
+};
+
+const serializeJsonSafe = (strVal, objVal, fallback) =>
+  typeof strVal === "string" ? strVal : JSON.stringify(objVal ?? fallback);
+
+// GET /api/lms/exams/:id/session (Resume live exam session from justexam)
+export const getExamSession = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const testId = Number(req.params.id || req.query.test_id);
+    const studentId = Number(req.query.student_id || req.body?.student_id);
+
+    if (!testId || !studentId) {
+      return res.status(400).json({ success: false, message: "test_id and student_id are required" });
+    }
+
+    const [[session]] = await pool.query(
+      `SELECT id, student_id, test_id, student_name, session_token, current_section_id,
+              current_question, answers_json, marked_for_review_json, visited_questions_json,
+              creative_uploads_json, time_remaining_seconds, time_taken_seconds,
+              tab_switch_count, ip_address, status, started_at, expires_at, updated_at
+       FROM justexam
+       WHERE test_id = ? AND student_id = ?
+       LIMIT 1`,
+      [testId, studentId]
+    );
+
+    return res.json({
+      success: true,
+      session: session
+        ? {
+            ...session,
+            answers: parseJsonSafe(session.answers_json, {}),
+            marked_for_review: parseJsonSafe(session.marked_for_review_json, []),
+            visited_questions: parseJsonSafe(session.visited_questions_json, []),
+            creative_uploads: parseJsonSafe(session.creative_uploads_json, {}),
+          }
+        : null,
+    });
+  } catch (error) {
+    console.error("Error in getExamSession:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/lms/exams/:id/session (Auto-save live exam progress in justexam)
+export const saveExamSession = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const testId = Number(req.params.id || req.body?.test_id);
+    const {
+      student_id,
+      student_name,
+      session_token,
+      current_section_id,
+      current_question,
+      answers,
+      answers_json,
+      marked_for_review,
+      marked_for_review_json,
+      visited_questions,
+      visited_questions_json,
+      creative_uploads,
+      creative_uploads_json,
+      time_remaining_seconds,
+      time_taken_seconds,
+      tab_switch_count,
+      expires_at,
+      status,
+    } = req.body || {};
+
+    const studentId = Number(student_id);
+    if (!testId || !studentId) {
+      return res.status(400).json({ success: false, message: "test_id and student_id are required" });
+    }
+
+    const serializedAnswers = serializeJsonSafe(answers_json, answers, {});
+    const serializedMarked = serializeJsonSafe(marked_for_review_json, marked_for_review, []);
+    const serializedVisited = serializeJsonSafe(visited_questions_json, visited_questions, []);
+    const serializedCreative = serializeJsonSafe(creative_uploads_json, creative_uploads, {});
+    const safeStatus = status === "submitted" ? "submitted" : "in_progress";
+    const clientIp =
+      req.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
+      req.socket?.remoteAddress ||
+      null;
+
+    await pool.query(
+      `INSERT INTO justexam
+       (student_id, test_id, student_name, session_token, current_section_id, current_question,
+        answers_json, marked_for_review_json, visited_questions_json, creative_uploads_json,
+        time_remaining_seconds, time_taken_seconds, tab_switch_count, ip_address, status, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         student_name = COALESCE(VALUES(student_name), student_name),
+         session_token = COALESCE(VALUES(session_token), session_token),
+         current_section_id = VALUES(current_section_id),
+         current_question = VALUES(current_question),
+         answers_json = VALUES(answers_json),
+         marked_for_review_json = VALUES(marked_for_review_json),
+         visited_questions_json = VALUES(visited_questions_json),
+         creative_uploads_json = VALUES(creative_uploads_json),
+         time_remaining_seconds = VALUES(time_remaining_seconds),
+         time_taken_seconds = VALUES(time_taken_seconds),
+         tab_switch_count = VALUES(tab_switch_count),
+         ip_address = COALESCE(VALUES(ip_address), ip_address),
+         status = VALUES(status),
+         expires_at = COALESCE(VALUES(expires_at), expires_at),
+         updated_at = CURRENT_TIMESTAMP`,
+      [
+        studentId,
+        testId,
+        student_name ? String(student_name).trim() : null,
+        session_token ? String(session_token).slice(0, 64) : null,
+        current_section_id ? Number(current_section_id) : null,
+        Number(current_question || 1),
+        serializedAnswers,
+        serializedMarked,
+        serializedVisited,
+        serializedCreative,
+        Number(time_remaining_seconds || 0),
+        Number(time_taken_seconds || 0),
+        Number(tab_switch_count || 0),
+        clientIp ? String(clientIp).slice(0, 45) : null,
+        safeStatus,
+        expires_at || null,
+      ]
+    );
+
+    return res.json({ success: true, message: "Exam session saved" });
+  } catch (error) {
+    console.error("Error in saveExamSession:", error);
+    return res.status(500).json({ success: false, message: error.message });
   }
 };

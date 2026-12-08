@@ -52,6 +52,7 @@ export const UserAccessPage = () => {
         { value: "Manager", label: "Manager" },
         { value: "Counselor", label: "Counselor" },
         { value: "Faculty", label: "Faculty" },
+        { value: "Test Admin", label: "Test Admin" },
         { value: "Admin", label: "Admin" },
         { value: "", label: "No Role Tag" },
     ];
@@ -242,7 +243,7 @@ export const UserAccessPage = () => {
         setEditingUser(u);
         setFormPre(u.pre || "");
         setFormName(u.name || "");
-        setFormRole(u.role || "Operator");
+        setFormRole(u.role || u.designation || u.type || "Operator");
         setFormEmail(u.email || "");
         setFormPassword(u.password || "pahal@123#");
         setFormContact(u.contact || "");
@@ -278,6 +279,7 @@ export const UserAccessPage = () => {
             pre: formPre,
             name: formName.trim(),
             role: formRole,
+            designation: formRole,
             email: formEmail.trim(),
             password: formPassword.trim(),
             contact: formContact.trim(),
@@ -517,7 +519,10 @@ export const UserAccessPage = () => {
                                 {item.pre ? `${item.pre} ` : ""}
                                 {item.name}
                               </span>
-                              {item.role && (<span className="hrm-user-role-tag">{item.role}</span>)}
+                              {(() => {
+                                  const displayRole = (item.role || item.designation || item.type || "").trim();
+                                  return displayRole ? <span className="hrm-user-role-tag">{displayRole}</span> : null;
+                              })()}
                               <span title={`Edit ${item.name}`}>
                                 <Pencil size={12} className="hrm-edit-pencil-icon" onClick={() => openEditDrawer(item)}/>
                               </span>
@@ -589,7 +594,13 @@ export const UserAccessPage = () => {
                       <label style={{ display: "block", fontWeight: 600, marginBottom: "5px", fontSize: "13px" }}>
                         Role / Designation
                       </label>
-                      <Select options={roleOptions} value={roleOptions.find((opt) => opt.value === formRole) || roleOptions[0]} onChange={(opt) => setFormRole(opt ? opt.value : "Operator")} isSearchable styles={standard38SelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
+                      <Select options={roleOptions} value={roleOptions.find((opt) => opt.value === formRole) || roleOptions[0]} onChange={(opt) => {
+                        const nextRole = opt ? opt.value : "Operator";
+                        setFormRole(nextRole);
+                        if (nextRole === "Test Admin") {
+                            setFormPermissions(Array.from(new Set([321, 323, ...DEFAULT_ACCOUNT_PERMISSION_IDS])));
+                        }
+                    }} isSearchable styles={standard38SelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>
                     </div>
 
                     <div>

@@ -78,9 +78,16 @@ export default function LmsAttendancePage() {
   useEffect(() => {
     const loadMetadata = async () => {
       try {
-        const res = await crmAPI.getOperationalSettings();
-        if (res.data?.success) {
+        const [res, lmsRes] = await Promise.all([
+          crmAPI.getOperationalSettings(),
+          lmsAPI.getCourses().catch(() => null),
+        ]);
+        if (lmsRes?.data?.success && Array.isArray(lmsRes.data.courses)) {
+          setCourses(lmsRes.data.courses);
+        } else if (res.data?.success) {
           setCourses(res.data.courses || []);
+        }
+        if (res.data?.success) {
           setBatches(res.data.batches || []);
           setBranches(res.data.branches || []);
         }
