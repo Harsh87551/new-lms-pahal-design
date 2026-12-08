@@ -62,6 +62,7 @@ const TestSeriesPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastSavedTime, setLastSavedTime] = useState("");
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
+  const [activeSubpartTab, setActiveSubpartTab] = useState("all"); // "all" | 0..N-1
 
   // Report / Results View State
   const [currentReport, setCurrentReport] = useState(null);
@@ -112,6 +113,7 @@ const TestSeriesPage = () => {
 
   // Track visited questions as student navigates
   useEffect(() => {
+    setActiveSubpartTab("all");
     if (viewMode === "EXAM" && examQuestions.length > 0) {
       const q = examQuestions[currentQIndex];
       if (q) {
@@ -177,7 +179,10 @@ const TestSeriesPage = () => {
 
         setExamQuestions(questions);
         setExamSections(res.data.sections || []);
-        setActiveTest(res.data.test || test);
+        setActiveTest((prev) => ({
+          ...(res.data.test || test),
+          marking_structure: prev?.marking_structure || res.data.test?.marking_structure || [],
+        }));
         setCurrentQIndex(0);
         setAnswers(restoredAnswers);
         setMarkedForReview({});
@@ -578,9 +583,10 @@ const TestSeriesPage = () => {
         return "Short Answer (Text)";
       case "LONG_DESCRIPTIVE":
         return "Long Descriptive (Essay)";
+      case "CREATIVE":
       case "CREATIVE_SKETCH":
       case "SKETCHING":
-        return "Creative Sketch / Attachment";
+        return "Creative / Drawing";
       default:
         return "Objective MCQ";
     }
@@ -810,36 +816,20 @@ const TestSeriesPage = () => {
           </div>
         )}
 
-        {/* 4. Creative Sketching & Image File Upload */}
-        {isSketching && (
-          <div className="exam-text-editor-wrap">
-            <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-muted)", marginBottom: "8px" }}>
-              {currentQ?.options ? "Design Concept Notes / Explanation (Optional):" : "Design Concept Notes & Rationale:"}
-            </div>
-            <textarea
-              className="exam-textarea"
-              style={{ minHeight: "110px", marginBottom: "16px" }}
-              placeholder="Detail your design concept, proportions, perspectives, material choices, and color palette..."
-              value={typeof currentAnswer === "object" ? currentAnswer.text || "" : currentAnswer || ""}
-              onChange={(e) => {
-                const text = e.target.value;
-                setAnswers((prev) => {
-                  triggerAutoSave();
-                  return {
-                    ...prev,
-                    [currentQ.id]: {
-                      ...(typeof prev[currentQ.id] === "object" ? prev[currentQ.id] : {}),
-                      text,
-                    },
-                  };
-                });
-              }}
-            />
-
-            {/* Sub-part PDF / Image Uploads + Per-Sub-part Notes */}
-            {(() => {
-              const rawLabels = Array.isArray(currentQ?.subparts)
-                ? currentQ.subparts
+        {/* 4. Creative Sketching & Sub-part Answer Boxes */}
+        {(() => {
+          const structMatch = Array.isArray(activeTest?.marking_structure)
+            ? activeTest.marking_structure.find(
+                (m) =>
+                  Number(m.id) === Number(currentQ?.id) ||
+                  Number(m.question_number) === Number(currentQ?.question_number)
+              )
+            : null;
+          const rawLabels =
+            Array.isArray(currentQ?.subparts) && currentQ.subparts.length > 0
+              ? currentQ.subparts
+              : Array.isArray(structMatch?.subparts) && structMatch.subparts.length > 0
+                ? structMatch.subparts
                 : (() => {
                     try {
                       const p = currentQ?.subparts_json ? JSON.parse(currentQ.subparts_json) : [];
@@ -848,142 +838,198 @@ const TestSeriesPage = () => {
                       return [];
                     }
                   })();
-              const subpartsTotal = Math.max(
-                Number(currentQ?.subpartsCount || currentQ?.subparts_count || rawLabels.length || 1),
+          const subpartsTotal = Math.max(
+            Number(
+              currentQ?.subpartsCount ||
+                currentQ?.subparts_count ||
+                structMatch?.subparts_count ||
+                rawLabels.length ||
                 1
-              );
-              const subpartsMap =
-                typeof currentAnswer === "object" && currentAnswer?.subparts ? currentAnswer.subparts : {};
+            ),
+            1
+          );
 
-              return (
-                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                  <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-muted)" }}>
-                    Attach Sub-part Answers (PDF or Image) &amp; Write a Note for Each ({subpartsTotal}{" "}
-                    {subpartsTotal === 1 ? "Sub-part" : "Sub-parts"}):
-                  </div>
+          if (!isSketching && subpartsTotal <= 1) return null;
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: subpartsTotal > 1 ? "repeat(auto-fit, minmax(290px, 1fr))" : "1fr",
-                      gap: "14px",
-                    }}
-                  >
-                    {Array.from({ length: subpartsTotal }, (_, idx) => {
-                      const slotLabel = rawLabels[idx] || `Sub-part ${idx + 1}`;
-                      const slotData = subpartsMap[idx] || (idx === 0 && currentAnswer?.image ? { fileData: currentAnswer.image, fileName: currentAnswer.fileName, fileType: "image/*" } : {});
-                      const isPdf =
-                        String(slotData?.fileType || "").includes("pdf") ||
-                        String(slotData?.fileName || "").toLowerCase().endsWith(".pdf") ||
-                        String(slotData?.fileData || "").startsWith("data:application/pdf");
+          const subpartsMap =
+            typeof currentAnswer === "object" && currentAnswer?.subparts ? currentAnswer.subparts : {};
 
-                      return (
-                        <div
-                          key={idx}
-                          style={{
-                            border: "1px solid var(--border)",
-                            borderRadius: "12px",
-                            padding: "14px",
-                            background: "var(--bg-subtle)",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: "10px",
-                          }}
-                        >
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                            <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-main)" }}>
-                              #{idx + 1}: {slotLabel}
-                            </span>
-                            <span style={{ fontSize: "11px", fontWeight: 600, color: slotData?.fileData ? "#059669" : "var(--text-muted)" }}>
-                              {slotData?.fileData ? "Uploaded" : "PDF / Image"}
-                            </span>
-                          </div>
+          const completedSubpartsCount = Array.from({ length: subpartsTotal }, (_, idx) => {
+            const slot =
+              subpartsMap[idx] ||
+              (idx === 0 && currentAnswer?.image ? { fileData: currentAnswer.image } : {});
+            return Boolean(slot?.fileData || slot?.note?.trim());
+          }).filter(Boolean).length;
 
-                          {slotData?.fileData ? (
-                            <div
-                              style={{
-                                position: "relative",
-                                border: "1px solid var(--border)",
-                                borderRadius: "10px",
-                                padding: "10px",
-                                background: "#ffffff",
-                                textAlign: "center",
-                              }}
-                            >
-                              {isPdf ? (
-                                <div style={{ padding: "12px 8px", fontSize: "12.5px", fontWeight: 700, color: "#0284c7" }}>
-                                  PDF Attached: {slotData.fileName || `Subpart_${idx + 1}.pdf`}
-                                </div>
-                              ) : (
-                                <img
-                                  src={slotData.fileData}
-                                  alt={`${slotLabel} upload`}
-                                  style={{ maxWidth: "100%", maxHeight: "190px", borderRadius: "8px", objectFit: "contain" }}
-                                />
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveSubpartFile(currentQ.id, idx)}
-                                style={{
-                                  position: "absolute",
-                                  top: "-8px",
-                                  right: "-8px",
-                                  width: "24px",
-                                  height: "24px",
-                                  borderRadius: "50%",
-                                  background: "#dc2626",
-                                  color: "#fff",
-                                  border: "none",
-                                  cursor: "pointer",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-                                }}
-                                title="Remove uploaded file"
-                              >
-                                <X size={14} />
-                              </button>
-                            </div>
-                          ) : (
-                            <label className="exam-sketch-upload-box" style={{ display: "block", padding: "16px 12px" }}>
-                              <input
-                                type="file"
-                                accept="image/*,.pdf,application/pdf"
-                                style={{ display: "none" }}
-                                onChange={(e) => handleSubpartFileUpload(currentQ.id, idx, e.target.files?.[0])}
-                              />
-                              <Upload size={24} style={{ color: "#2563eb", marginBottom: "4px" }} />
-                              <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-main)" }}>
-                                Upload Image or PDF for {slotLabel}
-                              </div>
-                              <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                                Supports PNG, JPG, JPEG, PDF
-                              </div>
-                            </label>
-                          )}
-
-                          <div>
-                            <label style={{ display: "block", fontSize: "11.5px", fontWeight: 700, color: "var(--text-muted)", marginBottom: "4px" }}>
-                              Note / Caption for {slotLabel}:
-                            </label>
-                            <textarea
-                              className="exam-textarea"
-                              style={{ minHeight: "72px", fontSize: "12.5px" }}
-                              placeholder={`Write your note, explanation, or caption for ${slotLabel}...`}
-                              value={slotData?.note || ""}
-                              onChange={(e) => handleSubpartNoteChange(currentQ.id, idx, e.target.value)}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+          return (
+            <div className="exam-text-editor-wrap">
+              {/* Simple Header showing exact sub-part count asked by admin */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  background: "#eff6ff",
+                  border: "1px solid #bfdbfe",
+                  marginBottom: "14px",
+                }}
+              >
+                <div style={{ fontSize: "13px", fontWeight: 800, color: "#1e3a8a" }}>
+                  Answer Boxes: {subpartsTotal} {subpartsTotal === 1 ? "Sub-part" : "Sub-parts"} Required
                 </div>
-              );
-            })()}
-          </div>
-        )}
+                <div
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    padding: "3px 10px",
+                    borderRadius: "999px",
+                    background: completedSubpartsCount === subpartsTotal ? "#dcfce7" : "#ffffff",
+                    color: completedSubpartsCount === subpartsTotal ? "#15803d" : "#0369a1",
+                    border: "1px solid #bae6fd",
+                  }}
+                >
+                  {completedSubpartsCount} / {subpartsTotal} Completed
+                </div>
+              </div>
+
+              {/* Clean 2-Column Exam Answer Boxes Grid */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: subpartsTotal > 1 ? "repeat(auto-fit, minmax(300px, 1fr))" : "1fr",
+                  gap: "14px",
+                }}
+              >
+                {Array.from({ length: subpartsTotal }, (_, idx) => {
+                  const slotLabel = rawLabels[idx] || `Sub-part ${idx + 1}`;
+                  const slotData =
+                    subpartsMap[idx] ||
+                    (idx === 0 && currentAnswer?.image
+                      ? { fileData: currentAnswer.image, fileName: currentAnswer.fileName, fileType: "image/*" }
+                      : {});
+                  const isPdf =
+                    String(slotData?.fileType || "").includes("pdf") ||
+                    String(slotData?.fileName || "").toLowerCase().endsWith(".pdf") ||
+                    String(slotData?.fileData || "").startsWith("data:application/pdf");
+                  const isSlotDone = Boolean(slotData?.fileData || slotData?.note?.trim());
+
+                  return (
+                    <div
+                      key={idx}
+                      style={{
+                        border: isSlotDone ? "1.5px solid #22c55e" : "1.5px solid #cbd5e1",
+                        borderRadius: "10px",
+                        overflow: "hidden",
+                        background: "#ffffff",
+                        display: "flex",
+                        flexDirection: "column",
+                      }}
+                    >
+                      {/* Box Header Bar */}
+                      <div
+                        style={{
+                          background: isSlotDone ? "#15803d" : "#1e293b",
+                          color: "#ffffff",
+                          padding: "7px 12px",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          fontSize: "12.5px",
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span>
+                          {idx + 1}. {slotLabel}
+                        </span>
+                        <span style={{ fontSize: "11px", opacity: 0.9 }}>
+                          {slotData?.fileData ? "✓ File Attached" : isSlotDone ? "✓ Note Added" : "Pending"}
+                        </span>
+                      </div>
+
+                      <div style={{ padding: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
+                        {slotData?.fileData ? (
+                          <div
+                            style={{
+                              position: "relative",
+                              border: "1px solid #e2e8f0",
+                              borderRadius: "8px",
+                              padding: "8px",
+                              background: "#f8fafc",
+                              textAlign: "center",
+                            }}
+                          >
+                            {isPdf ? (
+                              <div style={{ padding: "10px 6px", fontSize: "12.5px", fontWeight: 700, color: "#0284c7" }}>
+                                PDF Attached: {slotData.fileName || `Subpart_${idx + 1}.pdf`}
+                              </div>
+                            ) : (
+                              <img
+                                src={slotData.fileData}
+                                alt={`${slotLabel} upload`}
+                                style={{ maxWidth: "100%", maxHeight: "170px", borderRadius: "6px", objectFit: "contain" }}
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSubpartFile(currentQ.id, idx)}
+                              style={{
+                                position: "absolute",
+                                top: "-8px",
+                                right: "-8px",
+                                width: "24px",
+                                height: "24px",
+                                borderRadius: "50%",
+                                background: "#dc2626",
+                                color: "#fff",
+                                border: "none",
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
+                              }}
+                              title="Remove uploaded file"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        ) : (
+                          <label className="exam-sketch-upload-box" style={{ display: "block", padding: "14px 10px" }}>
+                            <input
+                              type="file"
+                              accept="image/*,.pdf,application/pdf"
+                              style={{ display: "none" }}
+                              onChange={(e) => handleSubpartFileUpload(currentQ.id, idx, e.target.files?.[0])}
+                            />
+                            <Upload size={20} style={{ color: "#2563eb", marginBottom: "4px" }} />
+                            <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-main)" }}>
+                              Upload Image or PDF
+                            </div>
+                            <div style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>
+                              PNG, JPG, JPEG, PDF
+                            </div>
+                          </label>
+                        )}
+
+                        <textarea
+                          className="exam-textarea"
+                          style={{ minHeight: "64px", fontSize: "12.5px" }}
+                          placeholder={`Write note / caption for ${slotLabel}...`}
+                          value={slotData?.note || ""}
+                          onChange={(e) => handleSubpartNoteChange(currentQ.id, idx, e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </div>
     );
 
@@ -1510,7 +1556,7 @@ const TestSeriesPage = () => {
                   <thead>
                     <tr>
                       <th>Q</th>
-                      <th>Section &amp; Question</th>
+                      <th>Section</th>
                       <th>Type</th>
                       <th>Sub-parts (PDF/Img + Note)</th>
                       <th>Marks</th>
@@ -1523,20 +1569,20 @@ const TestSeriesPage = () => {
                         String(qItem.question_type || "").toUpperCase() === "CREATIVE" ||
                         String(qItem.section_type || "").toLowerCase() === "creative" ||
                         spCount > 1;
+                      const qNumFormatted = String(
+                        Math.floor(Number(qItem.question_number || qIdx + 1)) || qIdx + 1
+                      ).padStart(2, "0");
                       return (
                         <tr key={qItem.id || qIdx}>
-                          <td><b>Q.{String(qItem.question_number || qIdx + 1).padStart(2, "0")}</b></td>
-                          <td style={{ textAlign: "left", maxWidth: "320px" }}>
-                            <div style={{ fontWeight: 700, fontSize: "12.5px", color: "var(--text-main)" }}>
-                              {qItem.section_name}
-                            </div>
-                            {qItem.preview && (
-                              <div style={{ fontSize: "11.5px", color: "var(--text-muted)", marginTop: "2px" }}>
-                                {qItem.preview}{qItem.preview.length >= 85 ? "..." : ""}
-                              </div>
+                          <td><b>Q.{qNumFormatted}</b></td>
+                          <td style={{ fontWeight: 700, fontSize: "12.5px", color: "var(--text-main)" }}>
+                            {qItem.section_name}
+                          </td>
+                          <td>
+                            {getQuestionTypeLabel(
+                              isCreativeRow && !qItem.question_type ? "CREATIVE" : qItem.question_type
                             )}
                           </td>
-                          <td>{getQuestionTypeLabel(qItem.question_type)}</td>
                           <td>
                             {isCreativeRow ? (
                               <span style={{ color: "#0284c7", fontWeight: 700, fontSize: "12px" }}>

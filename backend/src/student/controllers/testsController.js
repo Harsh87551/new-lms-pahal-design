@@ -1,5 +1,89 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import pool from "../config/db.js";
 import { ensureAttemptsRankColumn, recalculateTestRanks } from "../../controllers/testSeriesController.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const STUDENT_ANSWERS_DIR = path.join(__dirname, "../../../uploads/student_answers");
+
+let attemptsAnswersColChecked = false;
+const ensureAttemptsAnswersColumn = async () => {
+  if (attemptsAnswersColChecked) return;
+  try {
+    await pool.query("ALTER TABLE lms_test_attempts MODIFY COLUMN answers LONGTEXT DEFAULT NULL");
+  } catch (_) {}
+  attemptsAnswersColChecked = true;
+};
+
+const saveBase64DataUrlToFile = (dataUrl, prefix, originalName = "") => {
+  if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:")) {
+    return dataUrl;
+  }
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) return dataUrl;
+  try {
+    if (!fs.existsSync(STUDENT_ANSWERS_DIR)) {
+      fs.mkdirSync(STUDENT_ANSWERS_DIR, { recursive: true });
+    }
+    const mime = match[1].toLowerCase();
+    let ext = "bin";
+    if (mime.includes("pdf")) ext = "pdf";
+    else if (mime.includes("png")) ext = "png";
+    else if (mime.includes("jpeg") || mime.includes("jpg")) ext = "jpg";
+    else if (mime.includes("webp")) ext = "webp";
+    else if (originalName && originalName.includes(".")) {
+      ext = originalName.split(".").pop().replace(/[^a-zA-Z0-9]/g, "") || "bin";
+    }
+    const fileName = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    fs.writeFileSync(path.join(STUDENT_ANSWERS_DIR, fileName), Buffer.from(match[2], "base64"));
+    return `/uploads/student_answers/${fileName}`;
+  } catch (err) {
+    console.warn("Could not persist student upload file to disk:", err.message);
+    return dataUrl;
+  }
+};
+
+const persistAnswerAttachments = (rawAnswers, testId, studentDbId) => {
+  if (!rawAnswers || typeof rawAnswers !== "object") return rawAnswers;
+  const cleaned = {};
+  for (const [qId, val] of Object.entries(rawAnswers)) {
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      const nextVal = { ...val };
+      if (typeof nextVal.image === "string" && nextVal.image.startsWith("data:")) {
+        nextVal.image = saveBase64DataUrlToFile(
+          nextVal.image,
+          `t${testId}_s${studentDbId}_q${qId}`,
+          nextVal.fileName || ""
+        );
+      }
+      if (nextVal.subparts && typeof nextVal.subparts === "object") {
+        const nextSubs = {};
+        for (const [spKey, spVal] of Object.entries(nextVal.subparts)) {
+          if (spVal && typeof spVal === "object") {
+            const nextSlot = { ...spVal };
+            if (typeof nextSlot.fileData === "string" && nextSlot.fileData.startsWith("data:")) {
+              nextSlot.fileData = saveBase64DataUrlToFile(
+                nextSlot.fileData,
+                `t${testId}_s${studentDbId}_q${qId}_sp${spKey}`,
+                nextSlot.fileName || ""
+              );
+            }
+            nextSubs[spKey] = nextSlot;
+          } else {
+            nextSubs[spKey] = spVal;
+          }
+        }
+        nextVal.subparts = nextSubs;
+      }
+      cleaned[qId] = nextVal;
+    } else {
+      cleaned[qId] = val;
+    }
+  }
+  return cleaned;
+};
 
 /**
  * Helper: Parse test start/end date + time into a valid Date object (or null)
@@ -132,7 +216,12 @@ const hasStudentAnswer = (ans) => {
   if (typeof ans === "number") return !Number.isNaN(ans);
   if (typeof ans === "string") return ans.trim() !== "";
   if (Array.isArray(ans)) return ans.length > 0;
-  if (typeof ans === "object") return Boolean(ans.text?.trim() || ans.image);
+  if (typeof ans === "object") {
+    const hasSubparts =
+      ans.subparts &&
+      Object.values(ans.subparts).some((sp) => Boolean(sp?.fileData || sp?.note?.trim()));
+    return Boolean(ans.text?.trim() || ans.image || hasSubparts);
+  }
   return false;
 };
 
@@ -958,8 +1047,10 @@ export const submitTestAttempt = async (req, res) => {
     const studentName = req.student.name || "Student";
     const studentPhone = req.student.contact || "";
     const studentEmail = req.student.email || "";
-    const { answers = {}, timeTakenSeconds = 0 } = req.body;
+    const { answers: rawAnswers = {}, timeTakenSeconds = 0 } = req.body || {};
+    const answers = persistAnswerAttachments(rawAnswers, testId, studentDbId);
 
+    await ensureAttemptsAnswersColumn();
     const batchContext = await getStudentBatchEnrollmentContext(studentDbId, studentCode);
 
     // 1. Fetch test metadata
@@ -1164,9 +1255,15 @@ export const submitTestAttempt = async (req, res) => {
       // Non-blocking if lms_results insert fails
     }
 
-    await recalculateTestRanks(testId, conn);
+    try {
+      await conn.query("DELETE FROM justexam WHERE test_id = ? AND student_id = ?", [testId, studentDbId]);
+    } catch (_) {}
 
     await conn.commit();
+
+    try {
+      await recalculateTestRanks(testId);
+    } catch (_) {}
 
     return res.json({
       success: true,
