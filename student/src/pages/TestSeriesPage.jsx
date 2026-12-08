@@ -1573,67 +1573,6 @@ const TestSeriesPage = () => {
               </div>
             )}
 
-            {/* 2. Dynamic Question-wise Marking Structure & Sub-parts */}
-            {activeTest.marking_structure?.length > 0 && (
-              <div style={{ marginBottom: "22px" }}>
-                <h3 style={{ fontSize: "14px", fontWeight: 800, color: "var(--text-main)", marginBottom: "10px" }}>
-                  Marking Structure &amp; Sub-parts
-                </h3>
-                <table className="section-scheme-table">
-                  <thead>
-                    <tr>
-                      <th>Q</th>
-                      <th>Section</th>
-                      <th>Type</th>
-                      <th>Sub-parts (PDF/Img + Note)</th>
-                      <th>Marks</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeTest.marking_structure.map((qItem, qIdx) => {
-                      const spCount = Number(qItem.subparts_count || 1);
-                      const isCreativeRow =
-                        String(qItem.question_type || "").toUpperCase() === "CREATIVE" ||
-                        String(qItem.section_type || "").toLowerCase() === "creative" ||
-                        spCount > 1;
-                      const qNumFormatted = String(
-                        Math.floor(Number(qItem.question_number || qIdx + 1)) || qIdx + 1
-                      ).padStart(2, "0");
-                      return (
-                        <tr key={qItem.id || qIdx}>
-                          <td><b>Q.{qNumFormatted}</b></td>
-                          <td style={{ fontWeight: 700, fontSize: "12.5px", color: "var(--text-main)" }}>
-                            {qItem.section_name}
-                          </td>
-                          <td>
-                            {getQuestionTypeLabel(
-                              isCreativeRow && !qItem.question_type ? "CREATIVE" : qItem.question_type
-                            )}
-                          </td>
-                          <td>
-                            {isCreativeRow ? (
-                              <span style={{ color: "#0284c7", fontWeight: 700, fontSize: "12px" }}>
-                                {spCount} {spCount === 1 ? "Sub-part" : "Sub-parts"} (PDF/Image + Note)
-                              </span>
-                            ) : (
-                              <span style={{ color: "var(--text-muted)", fontSize: "12px" }}>—</span>
-                            )}
-                          </td>
-                          <td style={{ color: "#059669", fontWeight: 700 }}>
-                            {qItem.marks}
-                            {Number(qItem.negative_marks) > 0 && (
-                              <span style={{ color: "#dc2626", fontSize: "11px", marginLeft: "4px" }}>
-                                (-{qItem.negative_marks})
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
 
             {/* Section-wise Marking Scheme (if test has sections) */}
             {activeTest.sections?.length > 0 && (
