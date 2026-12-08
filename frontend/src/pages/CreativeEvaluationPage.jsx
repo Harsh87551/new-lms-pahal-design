@@ -343,7 +343,7 @@ export const CreativeEvaluationPage = () => {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                  // gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
                   gap: "14px",
                   padding: "18px 24px",
                   background: "#ffffff",
