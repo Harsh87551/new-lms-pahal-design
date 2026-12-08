@@ -6008,9 +6008,9 @@ export const hideSingleCourseCore = async (courseId) => {
 };
 
 export const unhideSingleCourseCore = async (courseId) => {
-  // 1. Restore course
+  // 1. Restore course from course_new
   await pool.query(
-    "UPDATE course SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL WHERE ID = ?",
+    "UPDATE course_new SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL WHERE ID = ?",
     [courseId]
   );
 
@@ -7935,7 +7935,7 @@ export const getHiddenItems = async (req, res) => {
               u.name as staff_name,
               (SELECT COUNT(*) FROM batches b WHERE b.course = c.ID OR (b.course = 0 AND b.package = c.coursename)) as total_batches,
               (SELECT COUNT(*) FROM students s WHERE s.course = c.coursename OR s.course = c.ID) as total_students
-       FROM course c
+       FROM course_new c
        LEFT JOIN \`25_admin_sr\` u ON c.adminid = u.ID
        WHERE c.is_hidden = 1
        ORDER BY c.hidden_at DESC, c.ID DESC`
@@ -8288,7 +8288,7 @@ export const permanentDeleteCourseCore = async (conn, courseId, { requireHidden 
   }
 
   const [rows] = await conn.query(
-    "SELECT ID, coursename, is_hidden FROM course WHERE ID = ? LIMIT 1",
+    "SELECT ID, coursename, is_hidden FROM course_new WHERE ID = ? LIMIT 1",
     [cid]
   );
   const course = rows?.[0];
@@ -8383,8 +8383,8 @@ export const permanentDeleteCourseCore = async (conn, courseId, { requireHidden 
   await safeExec(conn, "DELETE FROM course_enrollments WHERE course_id = ?", [cid]);
   await safeExec(conn, "DELETE FROM lms_subjects WHERE course_id = ?", [cid]);
 
-  // 4. Delete the course itself
-  await conn.query("DELETE FROM course WHERE ID = ?", [cid]);
+  // 4. Delete the course itself from course_new
+  await conn.query("DELETE FROM course_new WHERE ID = ?", [cid]);
 
   return { deleted: true, id: cid, deletedBatches, deletedStudents };
 };
