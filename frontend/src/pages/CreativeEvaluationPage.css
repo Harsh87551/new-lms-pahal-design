@@ -1,7 +1,6 @@
 .ce-page {
   width: 100%;
-  max-width: 1260px;
-  margin: 0 auto;
+  max-width: 100%;
   padding-bottom: 32px;
   box-sizing: border-box;
 }
