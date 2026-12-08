@@ -931,9 +931,10 @@ export const CreativeEvaluationPage = () => {
                               height: "42px",
                               fontWeight: 800,
                               fontSize: "15px",
-                              paddingRight: "64px",
-                              borderColor: isOverMax ? "#ef4444" : hasMarks ? "#10b981" : "#cbd5e1",
-                              background: "#ffffff",
+                              textAlign: "center"
+                              // paddingRight: "64px",
+                              // borderColor: isOverMax ? "#ef4444" : hasMarks ? "#10b981" : "#cbd5e1",
+                              // background: "#ffffff",
                             }}
                             placeholder={`0 - ${q.max_marks}`}
                             value={currentInput.marks}
