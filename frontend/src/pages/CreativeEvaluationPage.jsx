@@ -949,12 +949,12 @@ export const CreativeEvaluationPage = () => {
                           <span
                             style={{
                               position: "absolute",
-                              right: "12px",
-                              top: "50%",
+                              left: "50px",
+                              top: "48%",
                               transform: "translateY(-50%)",
-                              fontSize: "12px",
+                              fontSize: "15px",
                               fontWeight: 700,
-                              color: "#64748b",
+                              // color: "#64748b",
                               pointerEvents: "none",
                             }}
                           >
