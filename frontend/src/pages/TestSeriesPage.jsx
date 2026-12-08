@@ -2218,11 +2218,11 @@ export const TestSeriesPage = () => {
                       value={
                         formCourseId
                           ? {
-                              value: String(formCourseId),
-                              label:
-                                (options.courses || []).find((c) => String(c.id) === String(formCourseId))
-                                  ?.name || formCourseName || String(formCourseId),
-                            }
+                            value: String(formCourseId),
+                            label:
+                              (options.courses || []).find((c) => String(c.id) === String(formCourseId))
+                                ?.name || formCourseName || String(formCourseId),
+                          }
                           : { value: "", label: "-- Select Course --" }
                       }
                       onChange={(opt) => {
@@ -2366,14 +2366,14 @@ export const TestSeriesPage = () => {
                           value={
                             formCreativeFacultyName
                               ? facultySelectOptions.find(
-                                  (opt) =>
-                                    (formCreativeFacultyId && opt.value === String(formCreativeFacultyId)) ||
-                                    opt.name.toLowerCase() === formCreativeFacultyName.toLowerCase()
-                                ) || {
-                                  value: formCreativeFacultyId || formCreativeFacultyName,
-                                  name: formCreativeFacultyName,
-                                  label: formCreativeFacultyName,
-                                }
+                                (opt) =>
+                                  (formCreativeFacultyId && opt.value === String(formCreativeFacultyId)) ||
+                                  opt.name.toLowerCase() === formCreativeFacultyName.toLowerCase()
+                              ) || {
+                                value: formCreativeFacultyId || formCreativeFacultyName,
+                                name: formCreativeFacultyName,
+                                label: formCreativeFacultyName,
+                              }
                               : { value: "", name: "", label: "-- Select Faculty to Check Creative Test --" }
                           }
                           onChange={(opt) => {
@@ -2417,412 +2417,390 @@ export const TestSeriesPage = () => {
                       </span>
                     </div>
                   ) : (
-                  <div style={{ marginTop: "6px" }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        marginBottom: "6px",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "12px",
-                          fontWeight: "600",
-                          color: "#64748b",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "4px",
-                        }}
-                      >
-                        <GripVertical size={14} style={{ color: "#3b82f6" }} />
-                        Drag rows using handle or use ↑ ↓ to rearrange section order
-                      </span>
-                      {formSections.length > 1 && (
-                        <span
-                          style={{
-                            fontSize: "11px",
-                            background: "#eff6ff",
-                            color: "#2563eb",
-                            padding: "2px 8px",
-                            borderRadius: "12px",
-                            fontWeight: "600",
-                          }}
-                        >
-                          {formSections.length} Sections
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Header Columns */}
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns:
-                          formCreative && formNonCreative
-                            ? "32px 95px 1.3fr 125px 0.85fr 0.85fr 0.85fr 70px"
-                            : "32px 105px 1.5fr 1fr 1fr 1fr 70px",
-                        gap: "8px",
-                        marginBottom: "6px",
-                        paddingRight: "4px",
-                      }}
-                    >
-                      <div />
-                      <div />
+                    <div style={{ marginTop: "6px" }}>
                       <div
                         style={{
-                          background: "#f1f5f9",
-                          border: "1px solid #cbd5e1",
-                          borderRadius: "4px",
-                          padding: "6px 8px",
-                          textAlign: "center",
-                          fontSize: "12.5px",
-                          fontWeight: "700",
-                          color: "#334155",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          marginBottom: "6px",
                         }}
                       >
-                        Section Name
+                        <span
+                          style={{
+                            fontSize: "12px",
+                            fontWeight: "600",
+                            color: "#64748b",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                          }}
+                        >
+                          <GripVertical size={14} style={{ color: "#3b82f6" }} />
+                          Drag rows using handle or use ↑ ↓ to rearrange section order
+                        </span>
+                        {formSections.length > 1 && (
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              background: "#eff6ff",
+                              color: "#2563eb",
+                              padding: "2px 8px",
+                              borderRadius: "12px",
+                              fontWeight: "600",
+                            }}
+                          >
+                            {formSections.length} Sections
+                          </span>
+                        )}
                       </div>
-                      {formCreative && formNonCreative && (
+
+                      {/* Header Columns */}
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns:
+                            formCreative && formNonCreative
+                              ? "32px 95px 1.3fr 125px 0.85fr 0.85fr 0.85fr 70px"
+                              : "32px 105px 1.5fr 1fr 1fr 1fr 70px",
+                          gap: "8px",
+                          marginBottom: "6px",
+                          paddingRight: "4px",
+                        }}
+                      >
+                        <div />
+                        <div />
                         <div
                           style={{
-                            background: "#faf5ff",
-                            border: "1px solid #d8b4fe",
+                            background: "#f1f5f9",
+                            border: "1px solid #cbd5e1",
                             borderRadius: "4px",
                             padding: "6px 8px",
                             textAlign: "center",
                             fontSize: "12.5px",
                             fontWeight: "700",
-                            color: "#6b21a8",
+                            color: "#334155",
                           }}
                         >
-                          Section Type
+                          Section Name
                         </div>
-                      )}
-                      <div
-                        style={{
-                          background: "#f1f5f9",
-                          border: "1px solid #cbd5e1",
-                          borderRadius: "4px",
-                          padding: "6px 8px",
-                          textAlign: "center",
-                          fontSize: "12.5px",
-                          fontWeight: "700",
-                          color: "#334155",
-                        }}
-                      >
-                        Marks/Q
-                      </div>
-                      <div
-                        style={{
-                          background: "#f1f5f9",
-                          border: "1px solid #cbd5e1",
-                          borderRadius: "4px",
-                          padding: "6px 8px",
-                          textAlign: "center",
-                          fontSize: "12.5px",
-                          fontWeight: "700",
-                          color: "#334155",
-                        }}
-                      >
-                        Total Q
-                      </div>
-                      <div
-                        style={{
-                          background: "#f1f5f9",
-                          border: "1px solid #cbd5e1",
-                          borderRadius: "4px",
-                          padding: "6px 8px",
-                          textAlign: "center",
-                          fontSize: "12.5px",
-                          fontWeight: "700",
-                          color: "#334155",
-                        }}
-                      >
-                        NMarks/Q
-                      </div>
-                      <div />
-                    </div>
-
-                    {/* Section Rows (Draggable) */}
-                    {formSections.map((sec, idx) => {
-                      const isDragging = draggedSectionIndex === idx;
-                      const isOver = dragOverSectionIndex === idx && !isDragging;
-
-                      return (
+                        {formCreative && formNonCreative && (
+                          <div
+                            style={{
+                              background: "#faf5ff",
+                              border: "1px solid #d8b4fe",
+                              borderRadius: "4px",
+                              padding: "6px 8px",
+                              textAlign: "center",
+                              fontSize: "12.5px",
+                              fontWeight: "700",
+                              color: "#6b21a8",
+                            }}
+                          >
+                            Section Type
+                          </div>
+                        )}
                         <div
-                          key={sec.id ? `sec-${sec.id}` : `sec-idx-${idx}`}
-                          onDragOver={(e) => handleSectionDragOver(e, idx)}
-                          onDragLeave={(e) => handleSectionDragLeave(e, idx)}
-                          onDrop={(e) => handleSectionDrop(e, idx)}
                           style={{
-                            display: "grid",
-                            gridTemplateColumns:
-                              formCreative && formNonCreative
-                                ? "32px 95px 1.3fr 125px 0.85fr 0.85fr 0.85fr 70px"
-                                : "32px 105px 1.5fr 1fr 1fr 1fr 70px",
-                            gap: "8px",
-                            alignItems: "center",
-                            marginBottom: "8px",
-                            padding: "4px 6px",
-                            borderRadius: "6px",
-                            background: isDragging
-                              ? "#eff6ff"
-                              : isOver
-                              ? "#e0f2fe"
-                              : "transparent",
-                            border: isDragging
-                              ? "1.5px dashed #3b82f6"
-                              : isOver
-                              ? "1.5px solid #0284c7"
-                              : "1.5px solid transparent",
-                            boxShadow: isOver ? "0 2px 8px rgba(2, 132, 199, 0.15)" : "none",
-                            opacity: isDragging ? 0.45 : 1,
-                            transition: "all 0.15s ease",
+                            background: "#f1f5f9",
+                            border: "1px solid #cbd5e1",
+                            borderRadius: "4px",
+                            padding: "6px 8px",
+                            textAlign: "center",
+                            fontSize: "12.5px",
+                            fontWeight: "700",
+                            color: "#334155",
                           }}
                         >
-                          {/* Drag Handle */}
+                          Marks/Q
+                        </div>
+                        <div
+                          style={{
+                            background: "#f1f5f9",
+                            border: "1px solid #cbd5e1",
+                            borderRadius: "4px",
+                            padding: "6px 8px",
+                            textAlign: "center",
+                            fontSize: "12.5px",
+                            fontWeight: "700",
+                            color: "#334155",
+                          }}
+                        >
+                          Total Q
+                        </div>
+                        <div
+                          style={{
+                            background: "#f1f5f9",
+                            border: "1px solid #cbd5e1",
+                            borderRadius: "4px",
+                            padding: "6px 8px",
+                            textAlign: "center",
+                            fontSize: "12.5px",
+                            fontWeight: "700",
+                            color: "#334155",
+                          }}
+                        >
+                          NMarks/Q
+                        </div>
+                        <div />
+                      </div>
+
+                      {/* Section Rows (Draggable) */}
+                      {formSections.map((sec, idx) => {
+                        const isDragging = draggedSectionIndex === idx;
+                        const isOver = dragOverSectionIndex === idx && !isDragging;
+
+                        return (
                           <div
-                            draggable={true}
-                            onDragStart={(e) => handleSectionDragStart(e, idx)}
-                            onDragEnd={handleSectionDragEnd}
+                            key={sec.id ? `sec-${sec.id}` : `sec-idx-${idx}`}
+                            onDragOver={(e) => handleSectionDragOver(e, idx)}
+                            onDragLeave={(e) => handleSectionDragLeave(e, idx)}
+                            onDrop={(e) => handleSectionDrop(e, idx)}
                             style={{
-                              display: "flex",
+                              display: "grid",
+                              gridTemplateColumns:
+                                formCreative && formNonCreative
+                                  ? "32px 95px 1.3fr 125px 0.85fr 0.85fr 0.85fr 70px"
+                                  : "32px 105px 1.5fr 1fr 1fr 1fr 70px",
+                              gap: "8px",
                               alignItems: "center",
-                              justifyContent: "center",
-                              cursor: "grab",
-                              color: "#64748b",
-                              padding: "4px 2px",
-                              borderRadius: "4px",
-                              userSelect: "none",
-                            }}
-                            title="Drag to rearrange section"
-                            onMouseDown={(e) => (e.currentTarget.style.cursor = "grabbing")}
-                            onMouseUp={(e) => (e.currentTarget.style.cursor = "grab")}
-                          >
-                            <GripVertical size={18} />
-                          </div>
-
-                          {/* Section Number Label */}
-                          <label
-                            style={{
-                              fontWeight: "700",
-                              fontSize: "13.5px",
-                              color: "#1e293b",
-                              whiteSpace: "nowrap",
+                              marginBottom: "8px",
+                              padding: "4px 6px",
+                              borderRadius: "6px",
+                              background: isDragging
+                                ? "#eff6ff"
+                                : isOver
+                                  ? "#e0f2fe"
+                                  : "transparent",
+                              border: isDragging
+                                ? "1.5px dashed #3b82f6"
+                                : isOver
+                                  ? "1.5px solid #0284c7"
+                                  : "1.5px solid transparent",
+                              boxShadow: isOver ? "0 2px 8px rgba(2, 132, 199, 0.15)" : "none",
+                              opacity: isDragging ? 0.45 : 1,
+                              transition: "all 0.15s ease",
                             }}
                           >
-                            Section {idx + 1} :
-                          </label>
+                            {/* Drag Handle */}
+                            <div
+                              draggable={true}
+                              onDragStart={(e) => handleSectionDragStart(e, idx)}
+                              onDragEnd={handleSectionDragEnd}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                cursor: "grab",
+                                color: "#64748b",
+                                padding: "4px 2px",
+                                borderRadius: "4px",
+                                userSelect: "none",
+                              }}
+                              title="Drag to rearrange section"
+                              onMouseDown={(e) => (e.currentTarget.style.cursor = "grabbing")}
+                              onMouseUp={(e) => (e.currentTarget.style.cursor = "grab")}
+                            >
+                              <GripVertical size={18} />
+                            </div>
 
-                          {/* Section Name Input */}
-                          <input
-                            type="text"
-                            className="cv-form-input"
-                            style={{
-                              borderRadius: "4px",
-                              borderColor: "#94a3b8",
-                              padding: "6px 8px",
-                              fontSize: "13px",
-                            }}
-                            placeholder={sec.section_type === "Creative" ? "e.g. Creative Drawing" : "e.g. GAT"}
-                            value={sec.section_name}
-                            onChange={(e) =>
-                              handleSectionChange(idx, "section_name", e.target.value)
-                            }
-                            required={idx === 0}
-                          />
+                            {/* Section Number Label */}
+                            <label
+                              style={{
+                                fontWeight: "700",
+                                fontSize: "13.5px",
+                                color: "#1e293b",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              Section {idx + 1} :
+                            </label>
 
-                          {/* Section Type Selector (visible when BOTH Creative & Non-Creative are checked) */}
-                          {formCreative && formNonCreative && (
-                            <select
+                            {/* Section Name Input */}
+                            <input
+                              type="text"
                               className="cv-form-input"
                               style={{
                                 borderRadius: "4px",
-                                borderColor: sec.section_type === "Creative" ? "#c084fc" : "#93c5fd",
-                                background: sec.section_type === "Creative" ? "#faf5ff" : "#eff6ff",
-                                color: sec.section_type === "Creative" ? "#7e22ce" : "#1d4ed8",
-                                padding: "6px 6px",
-                                fontSize: "12.5px",
-                                fontWeight: 700,
-                                cursor: "pointer",
+                                borderColor: "#94a3b8",
+                                padding: "6px 8px",
+                                fontSize: "13px",
                               }}
-                              value={sec.section_type || "Non-Creative"}
-                              onChange={(e) => handleSectionChange(idx, "section_type", e.target.value)}
-                            >
-                              <option value="Non-Creative">Non-Creative</option>
-                              <option value="Creative">Creative</option>
-                            </select>
-                          )}
+                              placeholder={sec.section_type === "Creative" ? "e.g. Creative Drawing" : "e.g. GAT"}
+                              value={sec.section_name}
+                              onChange={(e) =>
+                                handleSectionChange(idx, "section_name", e.target.value)
+                              }
+                              required={idx === 0}
+                            />
 
-                          {/* Marks/Q Input */}
-                          <input
-                            type="number"
-                            step="any"
-                            className="cv-form-input"
-                            style={{
-                              borderRadius: "4px",
-                              borderColor: "#94a3b8",
-                              padding: "6px 8px",
-                              fontSize: "13px",
-                              textAlign: "center",
-                            }}
-                            value={sec.marks_per_q}
-                            onChange={(e) =>
-                              handleSectionChange(idx, "marks_per_q", Number(e.target.value) || 0)
-                            }
-                          />
+                            {/* Section Type Selector (visible when BOTH Creative & Non-Creative are checked) */}
+                            {formCreative && formNonCreative && (
+                              <select
+                                className="cv-form-input"
+                                style={{
+                                  borderRadius: "4px",
+                                  borderColor: sec.section_type === "Creative" ? "#c084fc" : "#93c5fd",
+                                  background: sec.section_type === "Creative" ? "#faf5ff" : "#eff6ff",
+                                  color: sec.section_type === "Creative" ? "#7e22ce" : "#1d4ed8",
+                                  padding: "6px 6px",
+                                  fontSize: "12.5px",
+                                  fontWeight: 700,
+                                  cursor: "pointer",
+                                }}
+                                value={sec.section_type || "Non-Creative"}
+                                onChange={(e) => handleSectionChange(idx, "section_type", e.target.value)}
+                              >
+                                <option value="Non-Creative">Non-Creative</option>
+                                <option value="Creative">Creative</option>
+                              </select>
+                            )}
 
-                          {/* Total Q Input */}
-                          <input
-                            type="number"
-                            min="0"
-                            className="cv-form-input"
-                            style={{
-                              borderRadius: "4px",
-                              borderColor: "#94a3b8",
-                              padding: "6px 8px",
-                              fontSize: "13px",
-                              textAlign: "center",
-                            }}
-                            value={sec.total_q}
-                            onChange={(e) =>
-                              handleSectionChange(idx, "total_q", Number(e.target.value) || 0)
-                            }
-                          />
-
-                          {/* Negative Marks/Q Input */}
-                          <input
-                            type="number"
-                            step="any"
-                            className="cv-form-input"
-                            style={{
-                              borderRadius: "4px",
-                              borderColor: "#94a3b8",
-                              padding: "6px 8px",
-                              fontSize: "13px",
-                              textAlign: "center",
-                            }}
-                            value={sec.negative_marks_per_q}
-                            onChange={(e) =>
-                              handleSectionChange(
-                                idx,
-                                "negative_marks_per_q",
-                                Number(e.target.value) || 0
-                              )
-                            }
-                          />
-
-                          {/* Action Buttons: Up/Down Arrows + Delete */}
-                          <div style={{ display: "flex", alignItems: "center", gap: "3px" }}>
-                            {/* Up Arrow */}
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => handleMoveSectionUp(idx)}
+                            {/* Marks/Q Input */}
+                            <input
+                              type="number"
+                              step="any"
+                              className="cv-form-input"
                               style={{
-                                background: idx === 0 ? "#f8fafc" : "#f1f5f9",
-                                border: "1px solid #cbd5e1",
-                                color: idx === 0 ? "#cbd5e1" : "#475569",
                                 borderRadius: "4px",
-                                width: "20px",
-                                height: "28px",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                cursor: idx === 0 ? "not-allowed" : "pointer",
-                                padding: 0,
+                                borderColor: "#94a3b8",
+                                padding: "6px 8px",
+                                fontSize: "13px",
+                                textAlign: "center",
                               }}
-                              title="Move section up"
-                            >
-                              <ArrowUp size={11} />
-                            </button>
+                              value={sec.marks_per_q}
+                              onChange={(e) =>
+                                handleSectionChange(idx, "marks_per_q", Number(e.target.value) || 0)
+                              }
+                            />
 
-                            {/* Down Arrow */}
-                            <button
-                              type="button"
-                              disabled={idx === formSections.length - 1}
-                              onClick={() => handleMoveSectionDown(idx)}
+                            {/* Total Q Input */}
+                            <input
+                              type="number"
+                              min="0"
+                              className="cv-form-input"
                               style={{
-                                background: idx === formSections.length - 1 ? "#f8fafc" : "#f1f5f9",
-                                border: "1px solid #cbd5e1",
-                                color: idx === formSections.length - 1 ? "#cbd5e1" : "#475569",
                                 borderRadius: "4px",
-                                width: "20px",
-                                height: "28px",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                cursor: idx === formSections.length - 1 ? "not-allowed" : "pointer",
-                                padding: 0,
+                                borderColor: "#94a3b8",
+                                padding: "6px 8px",
+                                fontSize: "13px",
+                                textAlign: "center",
                               }}
-                              title="Move section down"
-                            >
-                              <ArrowDown size={11} />
-                            </button>
+                              value={sec.total_q}
+                              onChange={(e) =>
+                                handleSectionChange(idx, "total_q", Number(e.target.value) || 0)
+                              }
+                            />
 
-                            {/* Delete Button */}
-                            {formSections.length > 1 ? (
+                            {/* Negative Marks/Q Input */}
+                            <input
+                              type="number"
+                              step="any"
+                              className="cv-form-input"
+                              style={{
+                                borderRadius: "4px",
+                                borderColor: "#94a3b8",
+                                padding: "6px 8px",
+                                fontSize: "13px",
+                                textAlign: "center",
+                              }}
+                              value={sec.negative_marks_per_q}
+                              onChange={(e) =>
+                                handleSectionChange(
+                                  idx,
+                                  "negative_marks_per_q",
+                                  Number(e.target.value) || 0
+                                )
+                              }
+                            />
+
+                            {/* Action Buttons: Up/Down Arrows + Delete */}
+                            <div style={{ display: "flex", alignItems: "center", gap: "3px" }}>
+                              {/* Up Arrow */}
                               <button
                                 type="button"
-                                onClick={() => handleRemoveSection(idx)}
+                                disabled={idx === 0}
+                                onClick={() => handleMoveSectionUp(idx)}
                                 style={{
-                                  background: "#fee2e2",
-                                  border: "1px solid #fca5a5",
-                                  color: "#ef4444",
+                                  background: idx === 0 ? "#f8fafc" : "#f1f5f9",
+                                  border: "1px solid #cbd5e1",
+                                  color: idx === 0 ? "#cbd5e1" : "#475569",
                                   borderRadius: "4px",
-                                  width: "24px",
+                                  width: "20px",
                                   height: "28px",
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "center",
-                                  cursor: "pointer",
+                                  cursor: idx === 0 ? "not-allowed" : "pointer",
                                   padding: 0,
                                 }}
-                                title="Delete this section"
+                                title="Move section up"
                               >
-                                <Trash2 size={12} />
+                                <ArrowUp size={11} />
                               </button>
-                            ) : (
-                              <div style={{ width: "24px" }} />
-                            )}
+
+                              {/* Down Arrow */}
+                              <button
+                                type="button"
+                                disabled={idx === formSections.length - 1}
+                                onClick={() => handleMoveSectionDown(idx)}
+                                style={{
+                                  background: idx === formSections.length - 1 ? "#f8fafc" : "#f1f5f9",
+                                  border: "1px solid #cbd5e1",
+                                  color: idx === formSections.length - 1 ? "#cbd5e1" : "#475569",
+                                  borderRadius: "4px",
+                                  width: "20px",
+                                  height: "28px",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  cursor: idx === formSections.length - 1 ? "not-allowed" : "pointer",
+                                  padding: 0,
+                                }}
+                                title="Move section down"
+                              >
+                                <ArrowDown size={11} />
+                              </button>
+
+                              {/* Delete Button */}
+                              {formSections.length > 1 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveSection(idx)}
+                                  style={{
+                                    background: "#fee2e2",
+                                    border: "1px solid #fca5a5",
+                                    color: "#ef4444",
+                                    borderRadius: "4px",
+                                    width: "24px",
+                                    height: "28px",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    cursor: "pointer",
+                                    padding: 0,
+                                  }}
+                                  title="Delete this section"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              ) : (
+                                <div style={{ width: "24px" }} />
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
 
-                    {/* Add Section Buttons */}
-                    <div style={{ marginLeft: "135px", marginTop: "4px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                      <button
-                        type="button"
-                        onClick={() => handleAddSection(formCreative && !formNonCreative ? "Creative" : "Non-Creative")}
-                        style={{
-                          background: "#f0fdf4",
-                          border: "1px dashed #86efac",
-                          color: "#16a34a",
-                          padding: "6px 14px",
-                          borderRadius: "4px",
-                          fontSize: "13px",
-                          fontWeight: "600",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "6px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <Plus size={14} />
-                        <span>{formCreative && formNonCreative ? "Add Non-Creative Section" : "Add Section"}</span>
-                      </button>
-
-                      {formCreative && formNonCreative && (
+                      {/* Add Section Buttons */}
+                      <div style={{ marginLeft: "135px", marginTop: "4px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                         <button
                           type="button"
-                          onClick={() => handleAddSection("Creative")}
+                          onClick={() => handleAddSection(formCreative && !formNonCreative ? "Creative" : "Non-Creative")}
                           style={{
-                            background: "#faf5ff",
-                            border: "1px dashed #c084fc",
-                            color: "#7e22ce",
+                            background: "#f0fdf4",
+                            border: "1px dashed #86efac",
+                            color: "#16a34a",
                             padding: "6px 14px",
                             borderRadius: "4px",
                             fontSize: "13px",
@@ -2834,11 +2812,33 @@ export const TestSeriesPage = () => {
                           }}
                         >
                           <Plus size={14} />
-                          <span>Add Creative Section</span>
+                          <span>{formCreative && formNonCreative ? "Add Non-Creative Section" : "Add Section"}</span>
                         </button>
-                      )}
+
+                        {formCreative && formNonCreative && (
+                          <button
+                            type="button"
+                            onClick={() => handleAddSection("Creative")}
+                            style={{
+                              background: "#faf5ff",
+                              border: "1px dashed #c084fc",
+                              color: "#7e22ce",
+                              padding: "6px 14px",
+                              borderRadius: "4px",
+                              fontSize: "13px",
+                              fontWeight: "600",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <Plus size={14} />
+                            <span>Add Creative Section</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
                   )}
 
                   {/* Schedule & Specs Card (2 Column Layout) */}
