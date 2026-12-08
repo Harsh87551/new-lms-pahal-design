@@ -978,10 +978,14 @@ export const CreativeEvaluationPage = () => {
                           <MessageSquare size={13} style={{ color: "#64748b" }} />
                           <span>Faculty Feedback / Remarks (Optional)</span>
                         </label>
-                        <input
-                          type="text"
-                          className="cv-input"
-                          style={{ height: "42px", fontSize: "13.5px", background: "#ffffff" }}
+                        <textarea
+                          style={{
+                            height: "42px",
+                            fontSize: "14px",
+                            width: "stretch",
+                            background: "rgb(255, 255, 255)",
+                            padding: "10px"
+                          }}
                           placeholder="e.g., Good perspective & proportion; work on shading and line clarity"
                           value={currentInput.feedback}
                           onChange={(e) =>
