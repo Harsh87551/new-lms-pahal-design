@@ -74,6 +74,8 @@ import {
   toggleTestComprehensionStatus,
   batchTestComprehensionActions,
   getTestReports,
+  getAttemptSubmissionForEvaluation,
+  evaluateAttemptSubmission,
   createTestReport,
   deleteTestReport,
   bulkDeleteTestReports,
@@ -195,6 +197,8 @@ router.post("/lms/test-series/upload-image", uploadTestSeriesImage);
 router.get("/test-series/tests/:id/reports", getTestReports);
 router.post("/test-series/tests/:id/reports", createTestReport);
 router.get("/test-series/reports", getTestReports);
+router.get("/test-series/reports/:id/submission", getAttemptSubmissionForEvaluation);
+router.post("/test-series/reports/:id/evaluate", evaluateAttemptSubmission);
 router.delete("/test-series/reports/:id", deleteTestReport);
 router.post("/test-series/reports/bulk-delete", bulkDeleteTestReports);
 
@@ -222,6 +226,8 @@ router.patch("/lms/test-series/questions/:id/status", toggleTestQuestionStatus);
 router.get("/lms/test-series/tests/:id/reports", getTestReports);
 router.post("/lms/test-series/tests/:id/reports", createTestReport);
 router.get("/lms/test-series/reports", getTestReports);
+router.get("/lms/test-series/reports/:id/submission", getAttemptSubmissionForEvaluation);
+router.post("/lms/test-series/reports/:id/evaluate", evaluateAttemptSubmission);
 router.delete("/lms/test-series/reports/:id", deleteTestReport);
 router.post("/lms/test-series/reports/bulk-delete", bulkDeleteTestReports);
 

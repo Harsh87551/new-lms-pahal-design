@@ -47,7 +47,7 @@ export const ensureTestSeriesTables = async () => {
 
     try {
       await pool.query("ALTER TABLE lms_course_tests ADD COLUMN IF NOT EXISTS instructions LONGTEXT DEFAULT NULL AFTER force_time");
-    } catch (_) {}
+    } catch (_) { }
 
     // 2. Test Sections
     await pool.query(`
@@ -83,13 +83,13 @@ export const ensureTestSeriesTables = async () => {
 
     try {
       await pool.query("ALTER TABLE lms_question_comprehensions ADD COLUMN before_question INT(11) DEFAULT 1 AFTER passage_text");
-    } catch (_) {}
+    } catch (_) { }
     try {
       await pool.query("ALTER TABLE lms_question_comprehensions ADD COLUMN status ENUM('Active', 'Inactive') DEFAULT 'Active' AFTER before_question");
-    } catch (_) {}
+    } catch (_) { }
     try {
       await pool.query("ALTER TABLE lms_question_comprehensions ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at");
-    } catch (_) {}
+    } catch (_) { }
 
     // 4. Test Questions (MCQ, MSQ, INTEGER, ONE_WORD)
     await pool.query(`
@@ -144,7 +144,7 @@ export const ensureTestSeriesTables = async () => {
       if (!secTypeCol || secTypeCol.length === 0) {
         await pool.query("ALTER TABLE lms_test_sections ADD COLUMN section_type VARCHAR(20) NOT NULL DEFAULT 'Non-Creative' AFTER section_name");
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // Ensure creative_faculty_id and creative_faculty_name exist on lms_course_tests
     try {
@@ -156,7 +156,7 @@ export const ensureTestSeriesTables = async () => {
       if (!facNameCol || facNameCol.length === 0) {
         await pool.query("ALTER TABLE lms_course_tests ADD COLUMN creative_faculty_name VARCHAR(255) DEFAULT NULL AFTER creative_faculty_id");
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 5. Live Exam Session Staging Table (MariaDB-compatible)
     await pool.query(`
@@ -198,7 +198,7 @@ export const ensureTestSeriesTables = async () => {
       await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS tab_switch_count INT(11) NOT NULL DEFAULT 0 AFTER time_taken_seconds");
       await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45) DEFAULT NULL AFTER tab_switch_count");
       await pool.query("ALTER TABLE justexam ADD COLUMN IF NOT EXISTS expires_at DATETIME DEFAULT NULL AFTER started_at");
-    } catch (_) {}
+    } catch (_) { }
 
     testSeriesSchemaChecked = true;
   } catch (err) {
@@ -291,7 +291,7 @@ const loadFacultyOptions = async () => {
         });
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 2. Also include any non-placeholder faculty names assigned on batches / online_classes
   try {
@@ -328,7 +328,7 @@ const loadFacultyOptions = async () => {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   return Array.from(facultyMap.values());
 };
@@ -845,7 +845,7 @@ export const deleteTestPaper = async (req, res) => {
     await pool.query("DELETE FROM lms_test_sections WHERE test_id = ?", [id]);
     try {
       await pool.query("DELETE FROM justexam WHERE test_id = ?", [id]);
-    } catch (_) {}
+    } catch (_) { }
     await pool.query("DELETE FROM lms_course_tests WHERE id = ?", [id]);
     return res.json({ success: true, message: "Test deleted successfully." });
   } catch (error) {
@@ -1930,6 +1930,21 @@ export const ensureAttemptsRankColumn = async (dbConn = pool) => {
   }
 };
 
+let attemptEvalColsChecked = false;
+export const ensureAttemptEvaluationColumns = async (dbConn = pool) => {
+  if (attemptEvalColsChecked) return;
+  try {
+    await dbConn.query("ALTER TABLE lms_test_attempts ADD COLUMN creative_marks_json LONGTEXT DEFAULT NULL");
+  } catch (_) {}
+  try {
+    await dbConn.query("ALTER TABLE lms_test_attempts ADD COLUMN evaluated_by VARCHAR(255) DEFAULT NULL");
+  } catch (_) {}
+  try {
+    await dbConn.query("ALTER TABLE lms_test_attempts ADD COLUMN evaluated_at DATETIME DEFAULT NULL");
+  } catch (_) {}
+  attemptEvalColsChecked = true;
+};
+
 export const computeCompetitionRanks = (items = []) => {
   const sorted = [...items].sort((a, b) => {
     const sa = a.score === null || a.score === undefined || a.score === "" ? -Infinity : Number(a.score);
@@ -1966,6 +1981,7 @@ export const recalculateTestRanks = async (testId, dbConn = pool) => {
     `SELECT id, student_id, score, time_taken_seconds, status
      FROM lms_test_attempts
      WHERE test_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)
+       AND (status IS NULL OR status != 'Pending Evaluation')
      ORDER BY COALESCE(score, -1) DESC, time_taken_seconds ASC, id ASC`,
     [testId]
   );
@@ -2006,7 +2022,7 @@ export const recalculateTestRanks = async (testId, dbConn = pool) => {
          WHERE r.test_id = ?`,
         [testId]
       );
-    } catch (_) {}
+    } catch (_) { }
   }
 
   return ranked;
@@ -2016,6 +2032,7 @@ export const getTestReports = async (req, res) => {
   try {
     await ensureTestSeriesTables();
     await ensureAttemptsRankColumn();
+    await ensureAttemptEvaluationColumns();
     let testId = req.params.id || req.query.test_id;
 
     if (!testId || testId === "all") {
@@ -2028,13 +2045,14 @@ export const getTestReports = async (req, res) => {
         success: true,
         test: null,
         attempts: [],
-        stats: { totalAttempts: 0, completed: 0, incomplete: 0, highestScore: 0, averageScore: 0 },
+        stats: { totalAttempts: 0, completed: 0, incomplete: 0, pending: 0, highestScore: 0, averageScore: 0 },
       });
     }
 
     // 1. Fetch test details
     const [testRows] = await pool.query(
-      `SELECT t.id, t.test_name AS title, t.total_marks, t.duration_minutes, t.course_name
+      `SELECT t.id, t.test_name AS title, t.total_marks, t.duration_minutes, t.course_name,
+              t.test_type, t.creative_faculty_id, t.creative_faculty_name
        FROM lms_course_tests t
        WHERE t.id = ? LIMIT 1`,
       [testId]
@@ -2075,7 +2093,7 @@ export const getTestReports = async (req, res) => {
     const [attempts] = await pool.query(
       `SELECT id, test_id, student_id, student_name, student_phone, student_email,
               status, score, total_marks, percentage, rank_num AS \`rank\`, correct_count, incorrect_count,
-              unattempted_count, time_taken_seconds, attempted_at
+              unattempted_count, time_taken_seconds, evaluated_by, evaluated_at, attempted_at
        FROM lms_test_attempts
        WHERE ${whereClauses.join(" AND ")}
        ORDER BY COALESCE(score, -1) DESC, time_taken_seconds ASC, id DESC
@@ -2083,12 +2101,13 @@ export const getTestReports = async (req, res) => {
       [...params, limit, offset]
     );
 
-    // 3. Compute 5 Stat Cards from live attempts
+    // 3. Compute Stat Cards from live attempts
     const [[statsRow]] = await pool.query(
       `SELECT
          COUNT(*) AS totalAttempts,
          SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) AS completed,
          SUM(CASE WHEN status = 'Incomplete' THEN 1 ELSE 0 END) AS incomplete,
+         SUM(CASE WHEN status = 'Pending Evaluation' THEN 1 ELSE 0 END) AS pending,
          MAX(score) AS highestScore,
          AVG(score) AS averageScore
        FROM lms_test_attempts
@@ -2110,12 +2129,259 @@ export const getTestReports = async (req, res) => {
         totalAttempts: Number(statsRow?.totalAttempts || totalFiltered),
         completed: Number(statsRow?.completed || 0),
         incomplete: Number(statsRow?.incomplete || 0),
+        pending: Number(statsRow?.pending || 0),
         highestScore: Number(statsRow?.highestScore || 0).toFixed(2),
         averageScore: Number(statsRow?.averageScore || 0).toFixed(2),
       },
     });
   } catch (error) {
     console.error("Error in getTestReports:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// GET /api/test-series/reports/:id/submission
+export const getAttemptSubmissionForEvaluation = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    await ensureAttemptsRankColumn();
+    await ensureAttemptEvaluationColumns();
+
+    const attemptId = req.params.id;
+    const [attempts] = await pool.query(
+      `SELECT a.*, t.test_name AS test_title, t.test_type, t.course_name,
+              t.creative_faculty_id, t.creative_faculty_name
+       FROM lms_test_attempts a
+       LEFT JOIN lms_course_tests t ON a.test_id = t.id
+       WHERE a.id = ? AND (a.is_hidden = 0 OR a.is_hidden IS NULL)
+       LIMIT 1`,
+      [attemptId]
+    );
+
+    if (attempts.length === 0) {
+      return res.status(404).json({ success: false, message: "Attempt record not found." });
+    }
+
+    const attempt = attempts[0];
+
+    const [questions] = await pool.query(
+      `SELECT q.id, q.section_id, q.question_number, q.question_type, q.question_text,
+              q.marks, q.negative_marks, q.sub_parts_count,
+              s.section_name, s.section_type, s.section_order,
+              s.marks_per_q AS section_marks_per_q
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')
+       ORDER BY COALESCE(s.section_order, 1) ASC, q.question_number ASC, q.id ASC`,
+      [attempt.test_id]
+    );
+
+    let answersMap = {};
+    if (attempt.answers) {
+      try {
+        answersMap = typeof attempt.answers === "string" ? JSON.parse(attempt.answers) : attempt.answers;
+      } catch (_) {}
+    }
+
+    let creativeMarksMap = {};
+    if (attempt.creative_marks_json) {
+      try {
+        creativeMarksMap =
+          typeof attempt.creative_marks_json === "string"
+            ? JSON.parse(attempt.creative_marks_json)
+            : attempt.creative_marks_json;
+      } catch (_) {}
+    }
+
+    const nonCreativeScore =
+      creativeMarksMap.__meta && creativeMarksMap.__meta.non_creative_score !== undefined
+        ? Number(creativeMarksMap.__meta.non_creative_score)
+        : attempt.status === "Pending Evaluation"
+          ? Number(attempt.score || 0)
+          : 0;
+
+    const mappedQuestions = questions.map((q, idx) => {
+      const maxMarks = Number(q.marks || q.section_marks_per_q || 1);
+      const isCreative =
+        String(q.question_type || "").toUpperCase() === "CREATIVE" ||
+        String(q.section_type || "").toLowerCase() === "creative" ||
+        Number(attempt.test_type) === 1;
+      const savedEval = creativeMarksMap[q.id] || null;
+      return {
+        id: q.id,
+        number: idx + 1,
+        section_name: q.section_name || "General",
+        section_type: q.section_type || "non-creative",
+        question_type: q.question_type || "MCQ",
+        is_creative: isCreative,
+        question_text: q.question_text,
+        max_marks: maxMarks,
+        sub_parts_count: Number(q.sub_parts_count || 1),
+        student_answer: answersMap[q.id] || null,
+        awarded_marks: savedEval && savedEval.marks !== undefined ? Number(savedEval.marks) : "",
+        faculty_feedback: savedEval?.feedback || "",
+      };
+    });
+
+    return res.json({
+      success: true,
+      submission: {
+        id: attempt.id,
+        test_id: attempt.test_id,
+        test_title: attempt.test_title || `Test #${attempt.test_id}`,
+        test_type: attempt.test_type,
+        course_name: attempt.course_name || "Course Test",
+        creative_faculty_id: attempt.creative_faculty_id || null,
+        creative_faculty_name: attempt.creative_faculty_name || null,
+        student_id: attempt.student_id,
+        student_name: attempt.student_name,
+        student_phone: attempt.student_phone,
+        student_email: attempt.student_email,
+        status: attempt.status,
+        score: Number(attempt.score || 0),
+        non_creative_score: nonCreativeScore,
+        total_marks: Number(attempt.total_marks || 100),
+        percentage: Number(attempt.percentage || 0),
+        evaluated_by: attempt.evaluated_by || null,
+        evaluated_at: attempt.evaluated_at || null,
+        attempted_at: attempt.attempted_at,
+        questions: mappedQuestions,
+      },
+    });
+  } catch (error) {
+    console.error("Error in getAttemptSubmissionForEvaluation:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/test-series/reports/:id/evaluate
+export const evaluateAttemptSubmission = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    await ensureAttemptsRankColumn();
+    await ensureAttemptEvaluationColumns();
+
+    const attemptId = req.params.id;
+    const { marks_by_question = {}, evaluated_by } = req.body || {};
+
+    const [attempts] = await pool.query(
+      `SELECT a.*, t.test_type, t.creative_faculty_name
+       FROM lms_test_attempts a
+       LEFT JOIN lms_course_tests t ON a.test_id = t.id
+       WHERE a.id = ? AND (a.is_hidden = 0 OR a.is_hidden IS NULL)
+       LIMIT 1`,
+      [attemptId]
+    );
+
+    if (attempts.length === 0) {
+      return res.status(404).json({ success: false, message: "Attempt record not found." });
+    }
+
+    const attempt = attempts[0];
+
+    const [questions] = await pool.query(
+      `SELECT q.id, q.question_type, q.marks, s.section_type, s.marks_per_q AS section_marks_per_q
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')
+       ORDER BY COALESCE(s.section_order, 1) ASC, q.question_number ASC, q.id ASC`,
+      [attempt.test_id]
+    );
+
+    let existingCreativeMap = {};
+    if (attempt.creative_marks_json) {
+      try {
+        existingCreativeMap =
+          typeof attempt.creative_marks_json === "string"
+            ? JSON.parse(attempt.creative_marks_json)
+            : attempt.creative_marks_json;
+      } catch (_) {}
+    }
+
+    let nonCreativeScore = 0;
+    if (existingCreativeMap.__meta && existingCreativeMap.__meta.non_creative_score !== undefined) {
+      nonCreativeScore = Number(existingCreativeMap.__meta.non_creative_score) || 0;
+    } else if (attempt.status === "Pending Evaluation") {
+      nonCreativeScore = Number(attempt.score || 0);
+    } else {
+      const prevCreativeTotal = Object.entries(existingCreativeMap).reduce((sum, [key, val]) => {
+        if (key === "__meta") return sum;
+        return sum + (Number(val?.marks) || 0);
+      }, 0);
+      nonCreativeScore = Math.max(0, Number(attempt.score || 0) - prevCreativeTotal);
+    }
+
+    const newCreativeMap = { __meta: { non_creative_score: nonCreativeScore } };
+    let creativeTotal = 0;
+
+    for (let idx = 0; idx < questions.length; idx++) {
+      const q = questions[idx];
+      const isCreative =
+        String(q.question_type || "").toUpperCase() === "CREATIVE" ||
+        String(q.section_type || "").toLowerCase() === "creative" ||
+        Number(attempt.test_type) === 1;
+      if (!isCreative) continue;
+
+      const maxMarks = Number(q.marks || q.section_marks_per_q || 1);
+      const entry = marks_by_question[q.id] ?? marks_by_question[String(q.id)] ?? {};
+      const rawMarks = entry.marks === "" || entry.marks === undefined || entry.marks === null ? 0 : Number(entry.marks);
+
+      if (!Number.isFinite(rawMarks) || rawMarks < 0 || rawMarks > maxMarks) {
+        return res.status(400).json({
+          success: false,
+          message: `Marks for Question #${idx + 1} must be between 0 and ${maxMarks}.`,
+        });
+      }
+
+      const marksVal = Number(rawMarks.toFixed(2));
+      creativeTotal += marksVal;
+      newCreativeMap[q.id] = {
+        marks: marksVal,
+        feedback: String(entry.feedback || "").trim(),
+      };
+    }
+
+    const finalScore = Number((nonCreativeScore + creativeTotal).toFixed(2));
+    const totalMarks = Number(attempt.total_marks || 100);
+    const percentage = totalMarks > 0 ? Number(((finalScore / totalMarks) * 100).toFixed(2)) : 0;
+    const passingMarks = Math.round(totalMarks * 0.4);
+    const passed = finalScore >= passingMarks;
+    const evaluatorName = String(
+      evaluated_by || req.user?.name || req.user?.username || attempt.creative_faculty_name || "Faculty / Admin"
+    ).trim();
+
+    await pool.query(
+      `UPDATE lms_test_attempts
+       SET score = ?, percentage = ?, status = 'Completed',
+           creative_marks_json = ?, evaluated_by = ?, evaluated_at = NOW()
+       WHERE id = ?`,
+      [finalScore, percentage, JSON.stringify(newCreativeMap), evaluatorName, attemptId]
+    );
+
+    try {
+      await pool.query(
+        `UPDATE lms_results
+         SET marks_obtained = ?, status = ?
+         WHERE test_id = ? AND student_id = ?`,
+        [finalScore, passed ? "Passed" : "Needs Improvement", attempt.test_id, attempt.student_id]
+      );
+    } catch (_) {}
+
+    await recalculateTestRanks(attempt.test_id);
+
+    return res.json({
+      success: true,
+      message: "Creative evaluation submitted and result published!",
+      data: {
+        id: Number(attemptId),
+        score: finalScore,
+        percentage,
+        status: "Completed",
+        evaluated_by: evaluatorName,
+      },
+    });
+  } catch (error) {
+    console.error("Error in evaluateAttemptSubmission:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -2492,7 +2758,7 @@ export const getStudentDashboardData = async (req, res) => {
         "SELECT COUNT(*) as materialCount FROM lms_materials WHERE status = 'Published'"
       );
       matCount = materialCount;
-    } catch (_) {}
+    } catch (_) { }
 
     const [latestAttempts] = await pool.query(
       `SELECT a.*, COALESCE(t.test_name, p.title) as test_title, p.paper_format
@@ -2576,7 +2842,7 @@ export const studentLogin = async (req, res) => {
         [userIdentifier, userIdentifier]
       );
       if (rows.length > 0) student = rows[0];
-    } catch (_) {}
+    } catch (_) { }
 
     const studentName = student?.fullname || userIdentifier.split("@")[0] || "Aspirant";
 
@@ -2703,12 +2969,12 @@ export const getExamSession = async (req, res) => {
       success: true,
       session: session
         ? {
-            ...session,
-            answers: parseJsonSafe(session.answers_json, {}),
-            marked_for_review: parseJsonSafe(session.marked_for_review_json, []),
-            visited_questions: parseJsonSafe(session.visited_questions_json, []),
-            creative_uploads: parseJsonSafe(session.creative_uploads_json, {}),
-          }
+          ...session,
+          answers: parseJsonSafe(session.answers_json, {}),
+          marked_for_review: parseJsonSafe(session.marked_for_review_json, []),
+          visited_questions: parseJsonSafe(session.visited_questions_json, []),
+          creative_uploads: parseJsonSafe(session.creative_uploads_json, {}),
+        }
         : null,
     });
   } catch (error) {

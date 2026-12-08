@@ -1727,7 +1727,9 @@ const TestSeriesPage = () => {
   // RENDER: RESULTS & PERFORMANCE REPORT VIEW
   // -------------------------------------------------------------
   if (viewMode === "REPORT" && currentReport) {
-    const isPassed = currentReport.score >= (currentReport.passing_marks || 20);
+    const isPendingEval =
+      Boolean(currentReport.is_pending_evaluation) || currentReport.status === "Pending Evaluation";
+    const isPassed = !isPendingEval && currentReport.score >= (currentReport.passing_marks || 20);
 
     return (
       <>
@@ -1738,13 +1740,48 @@ const TestSeriesPage = () => {
 
         <div className="page-body">
           <div className="report-container">
+            {isPendingEval && (
+              <div
+                style={{
+                  background: "#fffbeb",
+                  border: "1px solid #fde68a",
+                  borderRadius: "12px",
+                  padding: "14px 18px",
+                  marginBottom: "16px",
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: "12px",
+                  color: "#92400e",
+                }}
+              >
+                <Clock size={20} style={{ flexShrink: 0, marginTop: "2px", color: "#d97706" }} />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: "14px", marginBottom: "2px" }}>
+                    Result in Process — Pending Faculty Evaluation
+                  </div>
+                  <div style={{ fontSize: "13px", lineHeight: 1.5 }}>
+                    Your test has been submitted successfully. Your Creative sheets are awaiting evaluation by the
+                    assigned faculty. Non-Creative sections (if any) have been auto-graded, and your final score &amp;
+                    All-India rank will appear once faculty evaluation is complete.
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Hero Scorecard Card */}
             <div className="report-hero-card">
               <div className="report-hero-top">
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
                     <span className="test-exam-tag">{currentReport.exam_name || "Entrance Mock"}</span>
-                    {isPassed ? (
+                    {isPendingEval ? (
+                      <span
+                        className="test-difficulty-pill"
+                        style={{ background: "#fef3c7", color: "#b45309", border: "1px solid #fde68a" }}
+                      >
+                        Result in Process
+                      </span>
+                    ) : isPassed ? (
                       <span className="test-difficulty-pill diff-easy">Passed Successfully</span>
                     ) : (
                       <span className="test-difficulty-pill diff-hard">Needs Improvement</span>
@@ -1778,17 +1815,32 @@ const TestSeriesPage = () => {
               <div className="report-score-row">
                 <div className="report-score-box">
                   <span className="report-box-label">Score Obtained</span>
-                  <span className="report-box-val" style={{ color: "#2563eb" }}>
-                    {currentReport.score}{" "}
-                    <span style={{ fontSize: "15px", color: "var(--text-muted)", fontWeight: 500 }}>
-                      / {currentReport.total_marks}
-                    </span>
+                  <span className="report-box-val" style={{ color: isPendingEval ? "#d97706" : "#2563eb" }}>
+                    {isPendingEval ? (
+                      <>
+                        {Number(currentReport.score || 0) > 0 ? `${currentReport.score} ` : "In Process "}
+                        <span style={{ fontSize: "13px", color: "#b45309", fontWeight: 600 }}>
+                          {Number(currentReport.score || 0) > 0
+                            ? `(Provisional / ${currentReport.total_marks})`
+                            : `(Pending / ${currentReport.total_marks})`}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {currentReport.score}{" "}
+                        <span style={{ fontSize: "15px", color: "var(--text-muted)", fontWeight: 500 }}>
+                          / {currentReport.total_marks}
+                        </span>
+                      </>
+                    )}
                   </span>
                 </div>
 
                 <div className="report-score-box">
                   <span className="report-box-label">Percentage</span>
-                  <span className="report-box-val">{currentReport.percentage}%</span>
+                  <span className="report-box-val">
+                    {isPendingEval ? "Pending" : `${currentReport.percentage}%`}
+                  </span>
                 </div>
 
                 <div className="report-score-box">

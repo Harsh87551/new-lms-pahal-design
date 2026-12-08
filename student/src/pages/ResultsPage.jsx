@@ -531,6 +531,7 @@ const ResultsPage = () => {
                 <tbody>
                   {paginatedAttempts.map((a) => {
                     const isCompleted = a.status === "Completed";
+                    const isPendingEval = a.status === "Pending Evaluation";
                     const scoreVal = Number(a.score || 0);
                     const totalMarks = Number(a.total_marks || 100);
                     const pct =
@@ -568,19 +569,43 @@ const ResultsPage = () => {
                         <td>
                           <span
                             className={`results-status-badge ${
-                              isCompleted ? "results-status-completed" : "results-status-incomplete"
+                              isCompleted
+                                ? "results-status-completed"
+                                : isPendingEval
+                                  ? ""
+                                  : "results-status-incomplete"
                             }`}
+                            style={
+                              isPendingEval
+                                ? {
+                                    background: "#fef3c7",
+                                    color: "#b45309",
+                                    border: "1px solid #fde68a",
+                                  }
+                                : undefined
+                            }
                           >
-                            <span className="results-status-dot" />
-                            {isCompleted ? "Completed" : a.status || "Incomplete"}
+                            <span
+                              className="results-status-dot"
+                              style={isPendingEval ? { background: "#d97706" } : undefined}
+                            />
+                            {isPendingEval ? "Result in Process" : isCompleted ? "Completed" : a.status || "Incomplete"}
                           </span>
                         </td>
 
                         {/* 3. Score */}
                         <td>
                           <div className="results-score-cell">
-                            <span>{scoreVal.toFixed(2)}</span>
-                            <span className="results-score-total">/ {totalMarks.toFixed(0)}</span>
+                            {isPendingEval ? (
+                              <span style={{ color: "#b45309", fontWeight: 600, fontSize: "12.5px" }}>
+                                {scoreVal > 0 ? `${scoreVal.toFixed(2)} (Prov.)` : "In Process"}
+                              </span>
+                            ) : (
+                              <>
+                                <span>{scoreVal.toFixed(2)}</span>
+                                <span className="results-score-total">/ {totalMarks.toFixed(0)}</span>
+                              </>
+                            )}
                           </div>
                         </td>
 
@@ -827,6 +852,23 @@ const ResultsPage = () => {
             {/* Modal Body */}
             <div className="scorecard-modal-body">
               {/* Modal 4 Stat Ribbon */}
+              {selectedReport.status === "Pending Evaluation" && (
+                <div
+                  style={{
+                    background: "#fffbeb",
+                    border: "1px solid #fde68a",
+                    borderRadius: "10px",
+                    padding: "10px 14px",
+                    marginBottom: "14px",
+                    fontSize: "12.5px",
+                    color: "#92400e",
+                    fontWeight: 500,
+                  }}
+                >
+                  <strong>Result in Process:</strong> Creative sheets are currently under faculty evaluation. Final
+                  marks &amp; rank will be updated once the faculty submits the evaluation.
+                </div>
+              )}
               <div className="scorecard-ribbon">
                 <div className="scorecard-ribbon-card">
                   <span className="scorecard-ribbon-label">Score Secured</span>

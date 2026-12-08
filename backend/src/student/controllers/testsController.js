@@ -13,6 +13,15 @@ const ensureAttemptsAnswersColumn = async () => {
   if (attemptsAnswersColChecked) return;
   try {
     await pool.query("ALTER TABLE lms_test_attempts MODIFY COLUMN answers LONGTEXT DEFAULT NULL");
+  } catch (_) { }
+  try {
+    await pool.query("ALTER TABLE lms_test_attempts ADD COLUMN creative_marks_json LONGTEXT DEFAULT NULL");
+  } catch (_) {}
+  try {
+    await pool.query("ALTER TABLE lms_test_attempts ADD COLUMN evaluated_by VARCHAR(255) DEFAULT NULL");
+  } catch (_) {}
+  try {
+    await pool.query("ALTER TABLE lms_test_attempts ADD COLUMN evaluated_at DATETIME DEFAULT NULL");
   } catch (_) {}
   attemptsAnswersColChecked = true;
 };
@@ -444,7 +453,7 @@ export const getStudentBatchEnrollmentContext = async (studentDbId, studentCode)
             enrolledCourseNames.add(b.package.trim().toLowerCase());
           }
         });
-      } catch (_e) {}
+      } catch (_e) { }
     }
   }
 
@@ -826,7 +835,7 @@ export const getTestDetails = async (req, res) => {
         try {
           const p = JSON.parse(q.subparts_json);
           if (Array.isArray(p)) parsedSubparts = p;
-        } catch (_) {}
+        } catch (_) { }
       }
       const cleanPreview = String(q.question_text || "")
         .replace(/<[^>]*>/g, " ")
@@ -986,7 +995,7 @@ export const getTestQuestionsForExam = async (req, res) => {
         try {
           const p = JSON.parse(q.subparts_json);
           if (Array.isArray(p)) parsedSubparts = p;
-        } catch (_) {}
+        } catch (_) { }
       }
       return {
         id: q.id,
@@ -1055,7 +1064,7 @@ export const submitTestAttempt = async (req, res) => {
 
     // 1. Fetch test metadata
     const [tests] = await pool.query(
-      `SELECT id, course_id, course_name, batch_id, batch_name, test_name, start_date, end_date, start_time, end_time,
+      `SELECT id, course_id, course_name, batch_id, batch_name, test_name, test_type, start_date, end_date, start_time, end_time,
               total_marks, duration_minutes, status
        FROM lms_course_tests
        WHERE id = ? AND status = 'Published'
@@ -1186,6 +1195,16 @@ export const submitTestAttempt = async (req, res) => {
     const accuracy = attemptedCount > 0 ? Number(((correctCount / attemptedCount) * 100).toFixed(1)) : 0;
     const sectionPerformance = Array.from(sectionMap.values()).sort((a, b) => a.section_order - b.section_order);
 
+    const hasCreativeQuestions =
+      Number(testPaper.test_type) === 1 ||
+      Number(testPaper.test_type) === 2 ||
+      questions.some(
+        (q) =>
+          String(q.question_type || "").toUpperCase() === "CREATIVE" ||
+          String(q.section_type || "").toLowerCase() === "creative"
+      );
+    const attemptStatus = hasCreativeQuestions ? "Pending Evaluation" : "Completed";
+
     // 3. Transaction: save attempt + compute real rank + insert result
     conn = await pool.getConnection();
     await conn.beginTransaction();
@@ -1195,13 +1214,14 @@ export const submitTestAttempt = async (req, res) => {
        (test_id, student_id, student_name, student_phone, student_email, status, 
         score, total_marks, percentage, correct_count, incorrect_count, unattempted_count, 
         time_taken_seconds, answers, attempted_at)
-       VALUES (?, ?, ?, ?, ?, 'Completed', ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
       [
         testId,
         studentDbId,
         studentName,
         studentPhone,
         studentEmail,
+        attemptStatus,
         finalScore,
         finalTotalMarks,
         percentage,
@@ -1248,7 +1268,7 @@ export const submitTestAttempt = async (req, res) => {
           finalTotalMarks,
           dynamicRank,
           dynamicPercentile,
-          passed ? "Passed" : "Needs Improvement",
+          hasCreativeQuestions ? "Pending Evaluation" : (passed ? "Passed" : "Needs Improvement"),
         ]
       );
     } catch (_resErr) {
@@ -1257,23 +1277,27 @@ export const submitTestAttempt = async (req, res) => {
 
     try {
       await conn.query("DELETE FROM justexam WHERE test_id = ? AND student_id = ?", [testId, studentDbId]);
-    } catch (_) {}
+    } catch (_) { }
 
     await conn.commit();
 
     try {
       await recalculateTestRanks(testId);
-    } catch (_) {}
+    } catch (_) { }
 
     return res.json({
       success: true,
-      message: "Test submitted and evaluated successfully!",
+      message: hasCreativeQuestions
+        ? "Test submitted! Creative answers are pending faculty evaluation."
+        : "Test submitted and evaluated successfully!",
       report: {
         attemptId,
         test_id: testId,
         test_title: testPaper.test_name,
         course_name: testPaper.course_name,
         student_name: studentName,
+        status: attemptStatus,
+        is_pending_evaluation: hasCreativeQuestions,
         score: finalScore,
         total_marks: finalTotalMarks,
         percentage,
@@ -1297,7 +1321,7 @@ export const submitTestAttempt = async (req, res) => {
     if (conn) {
       try {
         await conn.rollback();
-      } catch (_) {}
+      } catch (_) { }
     }
     console.error("Submit test attempt error:", err);
     return res.status(500).json({ success: false, message: err.message });
@@ -1369,8 +1393,20 @@ export const getTestAttemptReport = async (req, res) => {
     if (attempt.answers) {
       try {
         storedAnswersMap = typeof attempt.answers === "string" ? JSON.parse(attempt.answers) : attempt.answers;
+      } catch (_) { }
+    }
+
+    let creativeMarksMap = {};
+    if (attempt.creative_marks_json) {
+      try {
+        creativeMarksMap =
+          typeof attempt.creative_marks_json === "string"
+            ? JSON.parse(attempt.creative_marks_json)
+            : attempt.creative_marks_json;
       } catch (_) {}
     }
+
+    const isPendingEvaluation = attempt.status === "Pending Evaluation";
 
     return res.json({
       success: true,
@@ -1380,12 +1416,16 @@ export const getTestAttemptReport = async (req, res) => {
         test_title: attempt.test_title || `Test #${attempt.test_id}`,
         course_name: attempt.course_name || "Course Test",
         student_name: attempt.student_name,
+        status: attempt.status || "Completed",
+        is_pending_evaluation: isPendingEvaluation,
+        evaluated_by: attempt.evaluated_by || null,
+        evaluated_at: attempt.evaluated_at || null,
         score: Number(attempt.score),
         total_marks: totalMarks,
         percentage: Number(attempt.percentage),
-        rank: attempt.rank_num && Number(attempt.score) > 0 ? Number(attempt.rank_num) : null,
+        rank: !isPendingEvaluation && attempt.rank_num && Number(attempt.score) > 0 ? Number(attempt.rank_num) : null,
         passing_marks: passingMarks,
-        passed: Number(attempt.score) >= passingMarks,
+        passed: !isPendingEvaluation && Number(attempt.score) >= passingMarks,
         accuracy,
         correct_count: Number(attempt.correct_count),
         incorrect_count: Number(attempt.incorrect_count),
@@ -1398,6 +1438,7 @@ export const getTestAttemptReport = async (req, res) => {
           const { marks } = resolveQuestionMarks(q);
           const studentAns = storedAnswersMap[q.id] || null;
           const comp = resolveComprehensionForQuestion(q, idx, comprehensions);
+          const creativeEval = creativeMarksMap[q.id] || null;
           return {
             id: q.id,
             number: idx + 1,
@@ -1411,7 +1452,8 @@ export const getTestAttemptReport = async (req, res) => {
             answer_range_min: q.answer_range_min,
             answer_range_max: q.answer_range_max,
             explanation: q.explanation || null,
-            marks_awarded: 0,
+            marks_awarded: creativeEval ? Number(creativeEval.marks || 0) : 0,
+            faculty_feedback: creativeEval?.feedback || null,
             max_marks: marks,
             type: q.question_type || "MCQ",
           };

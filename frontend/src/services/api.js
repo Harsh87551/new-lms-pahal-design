@@ -812,6 +812,8 @@ export const lmsAPI = {
   deleteTestComprehension: (id) => api.delete(`/test-series/comprehensions/${id}`),
   // Student Reports & Results (Screenshot 3)
   getTestReports: (testId, params) => api.get(`/test-series/tests/${testId}/reports`, { params }),
+  getAttemptSubmission: (attemptId) => api.get(`/test-series/reports/${attemptId}/submission`),
+  evaluateAttemptSubmission: (attemptId, data) => api.post(`/test-series/reports/${attemptId}/evaluate`, data),
   createTestReport: (testId, data) => api.post(`/test-series/tests/${testId}/reports`, data),
   deleteTestReport: (id) => api.delete(`/test-series/reports/${id}`),
   bulkDeleteTestReports: (ids) => api.post("/test-series/reports/bulk-delete", { ids }),
