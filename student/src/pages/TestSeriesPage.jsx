@@ -36,10 +36,11 @@ import {
   Zap,
   Users,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import "./TestSeriesPage.css";
 
 const TestSeriesPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   // Page modes: 'DASHBOARD' | 'DETAILS' | 'EXAM' | 'REPORT'
   const [viewMode, setViewMode] = useState("DASHBOARD");
 
@@ -96,6 +97,21 @@ const TestSeriesPage = () => {
     fetchTests();
   }, []);
 
+  // Keep Browser Back button & Sidebar /tests clicks returning to Test Series Dashboard
+  useEffect(() => {
+    const viewParam = searchParams.get("view");
+    if (!viewParam && (viewMode === "DETAILS" || viewMode === "REPORT")) {
+      setViewMode("DASHBOARD");
+    }
+  }, [searchParams, viewMode]);
+
+  const handleBackToDashboard = () => {
+    setViewMode("DASHBOARD");
+    if (searchParams.get("view")) {
+      setSearchParams({});
+    }
+  };
+
   // Timer Countdown Effect
   useEffect(() => {
     if (viewMode === "EXAM" && remainingSeconds > 0) {
@@ -145,6 +161,7 @@ const TestSeriesPage = () => {
     setActiveTest(test);
     setAgreedToTerms(false);
     setViewMode("DETAILS");
+    setSearchParams({ view: "details", testId: String(test.id) });
     try {
       const res = await API.get(`/tests/${test.id}`);
       if (res.data.success && res.data.test) {
@@ -444,6 +461,7 @@ const TestSeriesPage = () => {
       if (res.data.success) {
         setCurrentReport(res.data.report);
         setViewMode("REPORT");
+        setSearchParams({ view: "report", attemptId: String(attempt.id) });
       } else {
         alert(res.data.message || "Failed to load report.");
       }
@@ -556,11 +574,11 @@ const TestSeriesPage = () => {
           : Array.isArray(val)
             ? val.length > 0
             : Boolean(
-                val?.text?.trim() ||
-                  val?.image ||
-                  (val?.subparts &&
-                    Object.values(val.subparts).some((sp) => Boolean(sp?.fileData || sp?.note?.trim())))
-              ));
+              val?.text?.trim() ||
+              val?.image ||
+              (val?.subparts &&
+                Object.values(val.subparts).some((sp) => Boolean(sp?.fileData || sp?.note?.trim())))
+            ));
     const isRev = !!markedForReview[q.id];
     const isVis = !!visitedQuestions[q.id];
 
@@ -827,10 +845,10 @@ const TestSeriesPage = () => {
         {(() => {
           const structMatch = Array.isArray(activeTest?.marking_structure)
             ? activeTest.marking_structure.find(
-                (m) =>
-                  Number(m.id) === Number(currentQ?.id) ||
-                  Number(m.question_number) === Number(currentQ?.question_number)
-              )
+              (m) =>
+                Number(m.id) === Number(currentQ?.id) ||
+                Number(m.question_number) === Number(currentQ?.question_number)
+            )
             : null;
           const rawLabels =
             Array.isArray(currentQ?.subparts) && currentQ.subparts.length > 0
@@ -838,20 +856,20 @@ const TestSeriesPage = () => {
               : Array.isArray(structMatch?.subparts) && structMatch.subparts.length > 0
                 ? structMatch.subparts
                 : (() => {
-                    try {
-                      const p = currentQ?.subparts_json ? JSON.parse(currentQ.subparts_json) : [];
-                      return Array.isArray(p) ? p : [];
-                    } catch {
-                      return [];
-                    }
-                  })();
+                  try {
+                    const p = currentQ?.subparts_json ? JSON.parse(currentQ.subparts_json) : [];
+                    return Array.isArray(p) ? p : [];
+                  } catch {
+                    return [];
+                  }
+                })();
           const subpartsTotal = Math.max(
             Number(
               currentQ?.subpartsCount ||
-                currentQ?.subparts_count ||
-                structMatch?.subparts_count ||
-                rawLabels.length ||
-                1
+              currentQ?.subparts_count ||
+              structMatch?.subparts_count ||
+              rawLabels.length ||
+              1
             ),
             1
           );
@@ -1428,8 +1446,10 @@ const TestSeriesPage = () => {
   // -------------------------------------------------------------
   if (viewMode === "DETAILS" && activeTest) {
     const pastAttempt = attemptsList.find((att) => String(att.test_id) === String(activeTest.id));
+    const canReattempt = Boolean(activeTest.allow_reattempt);
+    const isAttemptedLocked = Boolean(pastAttempt) && !canReattempt;
     const availStatus = activeTest.availability_status || "AVAILABLE";
-    const canStart = availStatus === "AVAILABLE";
+    const canStart = availStatus === "AVAILABLE" && !isAttemptedLocked;
 
     return (
       <>
@@ -1666,10 +1686,10 @@ const TestSeriesPage = () => {
                     Number(q.subparts_count || 1) > 1 ||
                     String(q.question_type || "").toUpperCase() === "CREATIVE"
                 ) && (
-                  <li>
-                    <b>Sub-parts, PDF/Image Uploads &amp; Notes:</b> For Creative / sub-part questions, upload one clear PDF or image file for each sub-part slot shown and write a brief note or caption explaining your work.
-                  </li>
-                )}
+                    <li>
+                      <b>Sub-parts, PDF/Image Uploads &amp; Notes:</b> For Creative / sub-part questions, upload one clear PDF or image file for each sub-part slot shown and write a brief note or caption explaining your work.
+                    </li>
+                  )}
                 <li>
                   <b>Question Formats:</b> Depending on the paper, questions may include Single Choice (`MCQ`), Multiple-Select (`MSQ`), Numerical (`INTEGER`), `ONE_WORD`, and `CREATIVE` drawing/upload questions.
                 </li>
@@ -1682,47 +1702,60 @@ const TestSeriesPage = () => {
               </ol>
             </div>
 
-            {/* Instruction Agreement Checkbox */}
-            <label className="test-confirm-agreement">
-              <input
-                type="checkbox"
-                checked={agreedToTerms}
-                onChange={(e) => setAgreedToTerms(e.target.checked)}
-                style={{ width: "18px", height: "18px", cursor: "pointer" }}
-              />
-              <span>
-                I have read, understood and agree to all the examination rules, marking scheme, and guidelines stated above.
-              </span>
-            </label>
+            {/* Instruction Agreement Checkbox (Hidden when already attempted & re-attempt is disabled) */}
+            {!isAttemptedLocked && (
+              <label className="test-confirm-agreement">
+                <input
+                  type="checkbox"
+                  checked={agreedToTerms}
+                  onChange={(e) => setAgreedToTerms(e.target.checked)}
+                  style={{ width: "18px", height: "18px", cursor: "pointer" }}
+                />
+                <span>
+                  I have read, understood and agree to all the examination rules, marking scheme, and guidelines stated above.
+                </span>
+              </label>
+            )}
 
             {/* Actions */}
             <div style={{ display: "flex", gap: "12px", justifyContent: "space-between", alignItems: "center" }}>
-              <button className="test-btn-details" onClick={() => setViewMode("DASHBOARD")}>
+              <button className="test-btn-details" onClick={handleBackToDashboard}>
                 &larr; Back to Test Series
               </button>
 
-              <button
-                className="test-btn-start"
-                disabled={!agreedToTerms || !canStart}
-                onClick={() => handleStartExam(activeTest)}
-                style={{
-                  opacity: agreedToTerms && canStart ? 1 : 0.5,
-                  cursor: agreedToTerms && canStart ? "pointer" : "not-allowed",
-                  padding: "12px 28px",
-                  fontSize: "14px",
-                }}
-              >
-                <Play size={16} />
-                <span>
-                  {availStatus === "UPCOMING"
-                    ? "Not Started Yet"
-                    : availStatus === "EXPIRED"
-                      ? "Test Window Closed"
-                      : pastAttempt
-                        ? "Re-attempt Test"
-                        : "Start Test Now"}
-                </span>
-              </button>
+              {isAttemptedLocked ? (
+                <button
+                  className="test-btn-start"
+                  style={{ background: "#059669", padding: "12px 28px", fontSize: "14px" }}
+                  onClick={() => handleViewPastReport(pastAttempt)}
+                >
+                  <BarChart2 size={16} />
+                  <span>View Result</span>
+                </button>
+              ) : (
+                <button
+                  className="test-btn-start"
+                  disabled={!agreedToTerms || !canStart}
+                  onClick={() => handleStartExam(activeTest)}
+                  style={{
+                    opacity: agreedToTerms && canStart ? 1 : 0.5,
+                    cursor: agreedToTerms && canStart ? "pointer" : "not-allowed",
+                    padding: "12px 28px",
+                    fontSize: "14px",
+                  }}
+                >
+                  <Play size={16} />
+                  <span>
+                    {availStatus === "UPCOMING"
+                      ? "Not Started Yet"
+                      : availStatus === "EXPIRED"
+                        ? "Test Window Closed"
+                        : pastAttempt
+                          ? "Re-attempt Test"
+                          : "Start Test Now"}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1802,19 +1835,25 @@ const TestSeriesPage = () => {
                 </div>
 
                 <div style={{ display: "flex", gap: "10px" }}>
-                  <button className="test-btn-details" onClick={() => setViewMode("DASHBOARD")}>
+                  <button className="test-btn-details" onClick={handleBackToDashboard}>
                     &larr; Back to Dashboard
                   </button>
-                  <button
-                    className="test-btn-start"
-                    onClick={() => {
-                      const testObj = testsList.find((t) => String(t.id) === String(currentReport.test_id));
-                      if (testObj) handleOpenDetails(testObj);
-                    }}
-                  >
-                    <RotateCcw size={15} />
-                    <span>Practice Again</span>
-                  </button>
+                  {(() => {
+                    const reportTestObj = testsList.find((t) => String(t.id) === String(currentReport.test_id));
+                    const canReattemptReport = Boolean(reportTestObj?.allow_reattempt || currentReport?.allow_reattempt);
+                    if (!canReattemptReport) return null;
+                    return (
+                      <button
+                        className="test-btn-start"
+                        onClick={() => {
+                          if (reportTestObj) handleOpenDetails(reportTestObj);
+                        }}
+                      >
+                        <RotateCcw size={15} />
+                        <span>Practice Again</span>
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -2613,7 +2652,7 @@ const TestSeriesPage = () => {
                   {/* Action Buttons */}
                   <div className="test-card-actions">
                     <button
-                      className="test-btn-details"
+                      className="test-btn-details" style={{ display: "flex" }}
                       onClick={() => handleOpenDetails(test)}
                     >
                       <Eye size={14} style={{ display: "inline", marginRight: "4px" }} />

@@ -598,7 +598,9 @@ const fetchCourseTestsFromDb = async (batchContext) => {
         total_questions: totalQuestions,
         passing_marks: totalMarks > 0 ? Math.round(totalMarks * 0.4) : 0,
         negative_marking: maxNeg,
+      allow_reattempt: Number(t.allow_reattempt || 0) === 1,
         force_time: t.force_time,
+        allow_reattempt: Number(t.allow_reattempt || 0) === 1,
         availability_status: availability.status,
         is_enrolled: true,
         sections: testSections,
@@ -898,6 +900,7 @@ export const getTestDetails = async (req, res) => {
       total_questions: totalQuestions,
       passing_marks: totalMarks > 0 ? Math.round(totalMarks * 0.4) : 0,
       negative_marking: maxNeg,
+      allow_reattempt: Number(t.allow_reattempt || 0) === 1,
       availability_status: availability.status,
       sections,
       question_type_breakdown: typeCounts,
@@ -938,7 +941,7 @@ export const getTestQuestionsForExam = async (req, res) => {
 
     const [tests] = await pool.query(
       `SELECT id, course_id, course_name, batch_id, batch_name, test_type, test_name, start_date, end_date,
-              start_time, end_time, duration_minutes, total_marks, total_questions, force_time
+              start_time, end_time, duration_minutes, total_marks, total_questions, force_time, allow_reattempt
        FROM lms_course_tests
        WHERE id = ? AND status = 'Published'
        LIMIT 1`,
@@ -972,6 +975,22 @@ export const getTestQuestionsForExam = async (req, res) => {
         success: false,
         message: "This test window has closed and is no longer accepting attempts.",
       });
+    }
+
+    if (Number(t.allow_reattempt || 0) !== 1) {
+      const hasStudentCode = Boolean(studentCode && String(studentCode).trim() !== "");
+      const ownerWhere = hasStudentCode ? "(student_id = ? OR student_id = ?)" : "student_id = ?";
+      const ownerParams = hasStudentCode ? [studentDbId, String(studentCode).trim(), testId] : [studentDbId, testId];
+      const [[existingAttempt]] = await pool.query(
+        `SELECT id FROM lms_test_attempts WHERE ${ownerWhere} AND test_id = ? LIMIT 1`,
+        ownerParams
+      );
+      if (existingAttempt) {
+        return res.status(403).json({
+          success: false,
+          message: "Re-attempt is not enabled for this test. You can view your submitted details and result.",
+        });
+      }
     }
 
     const [sections] = await pool.query(
@@ -1083,7 +1102,7 @@ export const submitTestAttempt = async (req, res) => {
     // 1. Fetch test metadata
     const [tests] = await pool.query(
       `SELECT id, course_id, course_name, batch_id, batch_name, test_name, test_type, start_date, end_date, start_time, end_time,
-              total_marks, duration_minutes, status
+              total_marks, duration_minutes, allow_reattempt, status
        FROM lms_course_tests
        WHERE id = ? AND status = 'Published'
        LIMIT 1`,
@@ -1102,6 +1121,22 @@ export const submitTestAttempt = async (req, res) => {
         success: false,
         message: "Submission rejected: You are not enrolled in the batch assigned to this test series.",
       });
+    }
+
+    if (Number(testPaper.allow_reattempt || 0) !== 1) {
+      const hasStudentCode = Boolean(studentCode && String(studentCode).trim() !== "");
+      const ownerWhere = hasStudentCode ? "(student_id = ? OR student_id = ?)" : "student_id = ?";
+      const ownerParams = hasStudentCode ? [studentDbId, String(studentCode).trim(), testId] : [studentDbId, testId];
+      const [[existingAttempt]] = await pool.query(
+        `SELECT id FROM lms_test_attempts WHERE ${ownerWhere} AND test_id = ? LIMIT 1`,
+        ownerParams
+      );
+      if (existingAttempt) {
+        return res.status(403).json({
+          success: false,
+          message: "Re-attempt is not enabled for this test.",
+        });
+      }
     }
 
     const [comprehensions] = await pool.query(

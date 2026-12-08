@@ -247,6 +247,7 @@ export const TestSeriesPage = () => {
   const [formEndTime, setFormEndTime] = useState("");
   const [formDuration, setFormDuration] = useState(15);
   const [formForceTime, setFormForceTime] = useState("");
+  const [formAllowReattempt, setFormAllowReattempt] = useState(false);
   const [formInstructions, setFormInstructions] = useState("");
   const [formStatus, setFormStatus] = useState("Published");
 
@@ -1006,6 +1007,7 @@ export const TestSeriesPage = () => {
     setFormEndTime("");
     setFormDuration(15);
     setFormForceTime("");
+    setFormAllowReattempt(false);
     setFormInstructions("");
     setFormStatus("Published");
     setShowCreateModal(true);
@@ -1046,6 +1048,7 @@ export const TestSeriesPage = () => {
     setFormEndTime(item.end_time || "");
     setFormDuration(item.duration_minutes !== undefined ? item.duration_minutes : 15);
     setFormForceTime(item.force_time || "");
+    setFormAllowReattempt(Boolean(Number(item.allow_reattempt)));
     setFormInstructions(item.instructions || item.description || "");
     setFormStatus(item.status || "Published");
     setShowEditModal(true);
@@ -1097,6 +1100,7 @@ export const TestSeriesPage = () => {
         total_marks: calcTotalMarks,
         total_questions: calcTotalQ,
         force_time: formForceTime,
+        allow_reattempt: formAllowReattempt ? 1 : 0,
         instructions: formInstructions.trim() || null,
         status: formStatus,
       };
@@ -1160,6 +1164,7 @@ export const TestSeriesPage = () => {
         total_marks: calcTotalMarks,
         total_questions: calcTotalQ,
         force_time: formForceTime,
+        allow_reattempt: formAllowReattempt ? 1 : 0,
         instructions: formInstructions.trim(),
         status: formStatus,
       };
@@ -1177,6 +1182,28 @@ export const TestSeriesPage = () => {
       showToast("error", err.response?.data?.message || "Error updating test");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // Quick toggle Re-attempt flag directly from table
+  const handleToggleReattempt = async (item) => {
+    const nextVal = Number(item.allow_reattempt) === 1 ? 0 : 1;
+    try {
+      const res = await lmsAPI.updateTestPaper(item.id, { allow_reattempt: nextVal });
+      if (res.data?.success) {
+        setTests((prev) =>
+          prev.map((t) => (t.id === item.id ? { ...t, allow_reattempt: nextVal } : t))
+        );
+        showToast(
+          "success",
+          `Re-attempt ${nextVal === 1 ? "enabled" : "disabled"} for "${item.test_name || item.title}"`
+        );
+      } else {
+        showToast("error", res.data?.message || "Failed to update re-attempt setting");
+      }
+    } catch (err) {
+      console.error("Toggle re-attempt error:", err);
+      showToast("error", "Failed to update re-attempt setting");
     }
   };
 
@@ -1621,6 +1648,13 @@ export const TestSeriesPage = () => {
                         </span>
                       </th>
 
+                      {/* Re-attempt */}
+                      <th className="ts-col-reattempt" style={{ textAlign: "center", width: "110px" }}>
+                        <span className="cv-th-content">
+                          RE-ATTEMPT
+                        </span>
+                      </th>
+
                       {/* QBank */}
                       <th className="ts-col-qbank">
                         <span className="cv-th-content">
@@ -1647,7 +1681,7 @@ export const TestSeriesPage = () => {
                   <tbody>
                     {loading ? (
                       <tr>
-                        <td colSpan={9} className="cv-loading-cell">
+                        <td colSpan={10} className="cv-loading-cell">
                           <div className="cv-skeleton-loader">
                             <div className="cv-skeleton-row" />
                             <div className="cv-skeleton-row" />
@@ -1658,7 +1692,7 @@ export const TestSeriesPage = () => {
                       </tr>
                     ) : filteredTests.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="cv-empty-cell">
+                        <td colSpan={10} className="cv-empty-cell">
                           <div className="cv-empty-state">
                             <div className="cv-empty-icon-wrapper">
                               <Award size={36} className="cv-empty-icon" />
@@ -1811,6 +1845,36 @@ export const TestSeriesPage = () => {
                                   </span>
                                 )}
                               </div>
+                            </td>
+
+                            {/* 4.5. Re-attempt Toggle */}
+                            <td className="ts-col-reattempt" style={{ textAlign: "center" }}>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleReattempt(item)}
+                                title={
+                                  Number(item.allow_reattempt) === 1
+                                    ? "Re-attempt is enabled (Click to disable)"
+                                    : "Re-attempt is disabled (Click to enable)"
+                                }
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                  padding: "4px 10px",
+                                  borderRadius: "999px",
+                                  fontSize: "11.5px",
+                                  fontWeight: 700,
+                                  cursor: "pointer",
+                                  border: `1px solid ${Number(item.allow_reattempt) === 1 ? "#86efac" : "#cbd5e1"}`,
+                                  background: Number(item.allow_reattempt) === 1 ? "#dcfce7" : "#f8fafc",
+                                  color: Number(item.allow_reattempt) === 1 ? "#15803d" : "#64748b",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                <RotateCw size={11} />
+                                <span>{Number(item.allow_reattempt) === 1 ? "Allowed" : "No"}</span>
+                              </button>
                             </td>
 
                             {/* 5. QBank Icon */}
@@ -3075,6 +3139,46 @@ export const TestSeriesPage = () => {
                           onChange={(e) => setFormForceTime(e.target.value)}
                         />
                       </div>
+                    </div>
+
+                    {/* Allow Re-attempt Toggle */}
+                    <div
+                      style={{
+                        marginTop: "12px",
+                        paddingTop: "12px",
+                        borderTop: "1px dashed #cbd5e1",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        flexWrap: "wrap",
+                        gap: "10px",
+                      }}
+                    >
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "9px",
+                          cursor: "pointer",
+                          userSelect: "none",
+                          fontWeight: 700,
+                          fontSize: "13.5px",
+                          color: formAllowReattempt ? "#15803d" : "#334155",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={formAllowReattempt}
+                          onChange={(e) => setFormAllowReattempt(e.target.checked)}
+                          style={{ width: "16px", height: "16px", accentColor: "#16a34a", cursor: "pointer" }}
+                        />
+                        <span>Allow Re-attempt</span>
+                      </label>
+                      <span style={{ fontSize: "12px", color: "#64748b" }}>
+                        {formAllowReattempt
+                          ? "Students can re-attempt this test after completing it."
+                          : "Students can attempt only once (only Details & Result will show)."}
+                      </span>
                     </div>
 
                     {/* Test Instructions */}

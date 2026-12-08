@@ -156,6 +156,10 @@ export const ensureTestSeriesTables = async () => {
       if (!facNameCol || facNameCol.length === 0) {
         await pool.query("ALTER TABLE lms_course_tests ADD COLUMN creative_faculty_name VARCHAR(255) DEFAULT NULL AFTER creative_faculty_id");
       }
+      const [reattemptCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'allow_reattempt'");
+      if (!reattemptCol || reattemptCol.length === 0) {
+        await pool.query("ALTER TABLE lms_course_tests ADD COLUMN allow_reattempt TINYINT(1) NOT NULL DEFAULT 0 AFTER force_time");
+      }
     } catch (_) { }
 
     // 5. Live Exam Session Staging Table (MariaDB-compatible)
@@ -428,6 +432,7 @@ export const getTestSeriesPapers = async (req, res) => {
         t.test_type = normalizeTestTypeCode(t.test_type);
         t.test_type_label = getTestTypeLabel(t.test_type);
         t.test_types = getTestTypeList(t.test_type);
+        t.allow_reattempt = Number(t.allow_reattempt || 0) === 1 ? 1 : 0;
         t.sections = sectionsByTestId[t.id] || [];
         t.title = t.test_name; // alias for backwards compatibility
         t.sections_count = t.sections.length;
@@ -475,6 +480,7 @@ export const getTestPaperById = async (req, res) => {
     test.test_type = normalizeTestTypeCode(test.test_type);
     test.test_type_label = getTestTypeLabel(test.test_type);
     test.test_types = getTestTypeList(test.test_type);
+    test.allow_reattempt = Number(test.allow_reattempt || 0) === 1 ? 1 : 0;
     const [sections] = await pool.query(
       `SELECT * FROM lms_test_sections WHERE test_id = ? ORDER BY section_order ASC`,
       [id]
@@ -511,6 +517,7 @@ export const createTestPaper = async (req, res) => {
       total_marks = 0,
       total_questions = 0,
       force_time = null,
+      allow_reattempt = 0,
       instructions = null,
       description = null,
       status = "Published",
@@ -549,13 +556,16 @@ export const createTestPaper = async (req, res) => {
       );
     }
 
+    const resolvedAllowReattempt =
+      Number(allow_reattempt) === 1 || allow_reattempt === true ? 1 : 0;
+
     const [result] = await pool.query(
       `INSERT INTO lms_course_tests (
         course_id, course_name, test_type, creative_faculty_id, creative_faculty_name, test_name,
         start_date, end_date, start_time, end_time,
         duration_minutes, total_marks, total_questions,
-        force_time, instructions, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        force_time, allow_reattempt, instructions, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         resolvedCourseId,
         resolvedCourseName,
@@ -571,6 +581,7 @@ export const createTestPaper = async (req, res) => {
         calcTotalMarks,
         calcTotalQ,
         force_time || null,
+        resolvedAllowReattempt,
         (instructions ?? description) ? String(instructions ?? description).trim() : null,
         status || "Published",
       ]
@@ -651,6 +662,7 @@ export const updateTestPaper = async (req, res) => {
       total_marks,
       total_questions,
       force_time,
+      allow_reattempt,
       instructions,
       description,
       status,
@@ -687,6 +699,14 @@ export const updateTestPaper = async (req, res) => {
     const rawFacultyId = String(creative_faculty_id ?? faculty_id ?? "").trim() || null;
     const rawFacultyName = String(creative_faculty_name ?? faculty_name ?? "").trim() || null;
     const clearFaculty = resolvedTestType === 0;
+    const resolvedAllowReattempt =
+      allow_reattempt !== undefined
+        ? (Number(allow_reattempt) === 1 || allow_reattempt === true ? 1 : 0)
+        : null;
+    const totalsProvided =
+      (Array.isArray(sections) && sections.length > 0) ||
+      total_marks !== undefined ||
+      total_questions !== undefined;
 
     await pool.query(
       `UPDATE lms_course_tests SET
@@ -709,9 +729,10 @@ export const updateTestPaper = async (req, res) => {
         start_time = COALESCE(?, start_time),
         end_time = COALESCE(?, end_time),
         duration_minutes = COALESCE(?, duration_minutes),
-        total_marks = ?,
-        total_questions = ?,
+        total_marks = CASE WHEN ? = 1 THEN ? ELSE total_marks END,
+        total_questions = CASE WHEN ? = 1 THEN ? ELSE total_questions END,
         force_time = COALESCE(?, force_time),
+        allow_reattempt = COALESCE(?, allow_reattempt),
         instructions = COALESCE(?, instructions),
         status = COALESCE(?, status)
       WHERE id = ?`,
@@ -732,9 +753,12 @@ export const updateTestPaper = async (req, res) => {
         start_time || null,
         end_time || null,
         duration_minutes !== undefined ? Number(duration_minutes) : null,
+        totalsProvided ? 1 : 0,
         calcTotalMarks,
+        totalsProvided ? 1 : 0,
         calcTotalQ,
         force_time || null,
+        resolvedAllowReattempt,
         instructions !== undefined || description !== undefined
           ? String(instructions ?? description ?? "").trim()
           : null,
