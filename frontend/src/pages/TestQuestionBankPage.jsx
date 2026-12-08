@@ -734,7 +734,7 @@ export const TestQuestionBankPage = () => {
       try {
         const parsed = JSON.parse(q.subparts_json);
         if (Array.isArray(parsed)) spLabels = parsed.map(String);
-      } catch (_) {}
+      } catch (_) { }
     }
     while (spLabels.length < spCount) {
       spLabels.push(`Sub-part ${spLabels.length + 1}`);
@@ -1025,7 +1025,7 @@ export const TestQuestionBankPage = () => {
         (c) =>
           (selectedTestObj.course_id && String(c.ID) === String(selectedTestObj.course_id)) ||
           String(c.coursename || "").trim().toLowerCase() ===
-            String(selectedTestObj.course_name || selectedTestObj.full_course_name || "").trim().toLowerCase()
+          String(selectedTestObj.course_name || selectedTestObj.full_course_name || "").trim().toLowerCase()
       );
       if (matchedCourse) {
         setImportCourseId(String(matchedCourse.ID));
@@ -3385,8 +3385,8 @@ export const TestQuestionBankPage = () => {
                       !importCourseId
                         ? "Select a course first..."
                         : importFilteredTests.length === 0
-                        ? "No tests found for this course"
-                        : "-- Select Test --"
+                          ? "No tests found for this course"
+                          : "-- Select Test --"
                     }
                     options={importFilteredTests.map((t) => ({
                       value: String(t.id),
@@ -3559,10 +3559,10 @@ export const TestQuestionBankPage = () => {
                         {!importCourseId
                           ? "Select a Course above first to enable file upload"
                           : !importTargetTestId
-                          ? "Select a Target Test above to enable file upload"
-                          : importFileName
-                          ? `Loaded: ${importFileName} (Click or drop another file to replace)`
-                          : "Click to upload or drag & drop Excel / CSV question file"}
+                            ? "Select a Target Test above to enable file upload"
+                            : importFileName
+                              ? `Loaded: ${importFileName} (Click or drop another file to replace)`
+                              : "Click to upload or drag & drop Excel / CSV question file"}
                       </div>
                       <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "3px" }}>
                         Supports Type: MCQ, MSQ, Integer, One word (.xlsx, .xls, .csv)
