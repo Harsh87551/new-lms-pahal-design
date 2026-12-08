@@ -1821,10 +1821,10 @@ export const TestSeriesPage = () => {
                                   background: "transparent",
                                   border: "none",
                                   padding: "2px 0",
-                                  display: "inline-flex",
                                   alignItems: "center",
-                                  justifyContent: "flex-start",
+                                  justifyContent: "center",
                                   cursor: "pointer",
+                                  textAlign: "center",
                                   transition: "transform 0.15s ease",
                                 }}
                                 title={`Open Question Bank for ${item.test_name}`}

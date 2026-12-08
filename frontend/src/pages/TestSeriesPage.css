@@ -1020,7 +1020,7 @@ html body .ts-page-container .compact-ts-table tbody tr.compact-ts-row td {
   padding: 7px 10px !important;
   vertical-align: middle !important;
   font-size: 15px !important;
-  text-align: left !important;
+  text-align: center;
 }
 
 .ts-page-container .ts-test-title {
