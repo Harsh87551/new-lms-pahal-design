@@ -729,7 +729,9 @@ export const CreativeEvaluationPage = () => {
                         >
                           Marks Awarded (0 - {q.max_marks})
                         </label>
-                        <div className={`ce-marks-box ${isOverMax ? "is-error" : hasMarks ? "is-valid" : ""}`}>
+                        <div className={`ce-marks-box ${isOverMax ? "is-error" : hasMarks ? "is-valid" : ""}`} style={{
+                          width: "fit-content"
+                        }}>
                           <input
                             type="number"
                             min="0"
@@ -746,6 +748,9 @@ export const CreativeEvaluationPage = () => {
                                 [q.id]: { ...currentInput, marks: e.target.value },
                               }))
                             }
+                            style={{
+                              textAlign: "center"
+                            }}
                           />
                           <span className="ce-marks-suffix">/ {q.max_marks}</span>
                         </div>
