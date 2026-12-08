@@ -21,6 +21,7 @@ import {
 import { lmsAPI, getBackendOrigin } from "../services/api";
 import AdminLayout from "../components/layout/AdminLayout";
 import "./TestSeriesPage.css";
+import "./CreativeEvaluationPage.css";
 
 export const CreativeEvaluationPage = () => {
   const navigate = useNavigate();
@@ -174,7 +175,7 @@ export const CreativeEvaluationPage = () => {
       }
       actions={headerActions}
     >
-      <div className="cv-modern-container" style={{ maxWidth: "1260px", margin: "0 auto", paddingBottom: "32px" }}>
+      <div className="cv-modern-container ce-page">
         {toast && (
           <div className={`cv-toast cv-toast-${toast.type}`}>
             {toast.type === "success" ? (
@@ -230,88 +231,32 @@ export const CreativeEvaluationPage = () => {
             </button>
           </div>
         ) : (
-          <form onSubmit={handleEvalSubmit} style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+          <form onSubmit={handleEvalSubmit} className="ce-form">
             {/* Hero Student & Score Overview Card */}
-            <div
-              style={{
-                background: "#ffffff",
-                border: "1px solid #e2e8f0",
-                borderRadius: "16px",
-                overflow: "hidden",
-                boxShadow: "0 4px 20px rgba(15, 23, 42, 0.05)",
-              }}
-            >
+            <div className="ce-hero-card">
               {/* Top Identity Banner */}
-              <div
-                style={{
-                  background: "linear-gradient(135deg, #f8fafc 0%, #eff6ff 60%, #faf5ff 100%)",
-                  borderBottom: "1px solid #e2e8f0",
-                  padding: "18px 24px",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "14px",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
-                  <div
-                    style={{
-                      width: "46px",
-                      height: "46px",
-                      borderRadius: "12px",
-                      background: "linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)",
-                      color: "#ffffff",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "18px",
-                      fontWeight: 800,
-                      boxShadow: "0 4px 12px rgba(37, 99, 235, 0.28)",
-                    }}
-                  >
+              <div className="ce-hero-banner">
+                <div className="ce-student-wrap">
+                  <div className="ce-avatar">
                     {studentInitial}
                   </div>
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                      <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 800, color: "#0f172a" }}>
+                  <div className="ce-student-meta">
+                    <div className="ce-student-title-row">
+                      <h2 className="ce-student-name">
                         {submission.student_name}
                       </h2>
-                      <span
-                        style={{
-                          fontSize: "12px",
-                          fontWeight: 700,
-                          color: "#334155",
-                          background: "#ffffff",
-                          border: "1px solid #cbd5e1",
-                          padding: "2px 10px",
-                          borderRadius: "999px",
-                        }}
-                      >
+                      <span className="ce-test-pill">
                         {submission.test_title}
                       </span>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "6px", flexWrap: "wrap" }}>
+                    <div className="ce-submeta-row">
                       {submission.creative_faculty_name && (
-                        <span
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "5px",
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            color: "#6b21a8",
-                            background: "#f3e8ff",
-                            border: "1px solid #e9d5ff",
-                            padding: "3px 10px",
-                            borderRadius: "999px",
-                          }}
-                        >
+                        <span className="ce-faculty-pill">
                           <UserCheck size={12} />
                           <span>Assigned Faculty: {submission.creative_faculty_name}</span>
                         </span>
                       )}
-                      <span style={{ fontSize: "12px", color: "#64748b", fontWeight: 600 }}>
+                      <span className="ce-progress-text">
                         Creative Progress: <strong style={{ color: "#0f172a" }}>{gradedCount} / {creativeQuestions.length}</strong> graded
                       </span>
                     </div>
@@ -340,47 +285,20 @@ export const CreativeEvaluationPage = () => {
               </div>
 
               {/* 4 KPI Metric Tiles */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-                  gap: "14px",
-                  padding: "18px 24px",
-                  background: "#ffffff",
-                }}
-              >
+              <div className="ce-kpi-grid">
                 {/* Tile 1: Non-Creative */}
                 <div
-                  style={{
-                    background: "#f8fafc",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "12px",
-                    padding: "14px 16px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "12px",
-                  }}
+                  className="ce-kpi-tile"
+                  style={{ background: "#f8fafc", border: "1px solid #e2e8f0" }}
                 >
-                  <div
-                    style={{
-                      width: "40px",
-                      height: "40px",
-                      borderRadius: "10px",
-                      background: "#e0e7ff",
-                      color: "#4338ca",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
+                  <div className="ce-kpi-icon" style={{ background: "#e0e7ff", color: "#4338ca" }}>
                     <Calculator size={18} />
                   </div>
                   <div>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", letterSpacing: "0.04em" }}>
+                    <div className="ce-kpi-label" style={{ color: "#64748b" }}>
                       NON-CREATIVE (AUTO)
                     </div>
-                    <div style={{ fontSize: "20px", fontWeight: 800, color: "#0f172a", marginTop: "2px" }}>
+                    <div className="ce-kpi-value" style={{ color: "#0f172a" }}>
                       {nonCreative.toFixed(2)}
                     </div>
                   </div>
@@ -388,36 +306,17 @@ export const CreativeEvaluationPage = () => {
 
                 {/* Tile 2: Creative Marks */}
                 <div
-                  style={{
-                    background: "#fffbeb",
-                    border: "1px solid #fde68a",
-                    borderRadius: "12px",
-                    padding: "14px 16px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "12px",
-                  }}
+                  className="ce-kpi-tile"
+                  style={{ background: "#fffbeb", border: "1px solid #fde68a" }}
                 >
-                  <div
-                    style={{
-                      width: "40px",
-                      height: "40px",
-                      borderRadius: "10px",
-                      background: "#fef3c7",
-                      color: "#d97706",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
+                  <div className="ce-kpi-icon" style={{ background: "#fef3c7", color: "#d97706" }}>
                     <Sparkles size={18} />
                   </div>
                   <div>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#92400e", letterSpacing: "0.04em" }}>
+                    <div className="ce-kpi-label" style={{ color: "#92400e" }}>
                       CREATIVE MARKS
                     </div>
-                    <div style={{ fontSize: "20px", fontWeight: 800, color: "#d97706", marginTop: "2px" }}>
+                    <div className="ce-kpi-value" style={{ color: "#d97706" }}>
                       {creativeSum.toFixed(2)}
                     </div>
                   </div>
@@ -425,50 +324,24 @@ export const CreativeEvaluationPage = () => {
 
                 {/* Tile 3: Projected Total */}
                 <div
-                  style={{
-                    background: "#ecfdf5",
-                    border: "1px solid #a7f3d0",
-                    borderRadius: "12px",
-                    padding: "14px 16px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "12px",
-                  }}
+                  className="ce-kpi-tile"
+                  style={{ background: "#ecfdf5", border: "1px solid #a7f3d0" }}
                 >
-                  <div
-                    style={{
-                      width: "40px",
-                      height: "40px",
-                      borderRadius: "10px",
-                      background: "#d1fae5",
-                      color: "#059669",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
+                  <div className="ce-kpi-icon" style={{ background: "#d1fae5", color: "#059669" }}>
                     <TrendingUp size={18} />
                   </div>
                   <div>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#065f46", letterSpacing: "0.04em" }}>
+                    <div className="ce-kpi-label" style={{ color: "#065f46" }}>
                       PROJECTED TOTAL ({projectedPct}%)
                     </div>
-                    <div style={{ fontSize: "20px", fontWeight: 800, color: "#059669", marginTop: "2px" }}>
+                    <div className="ce-kpi-value" style={{ color: "#059669" }}>
                       {projectedTotal} <span style={{ fontSize: "14px", fontWeight: 600, color: "#047857" }}>/ {submission.total_marks}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Tile 4: Evaluator Name */}
-                <div
-                  style={{
-                    background: "#faf5ff",
-                    border: "1px solid #e9d5ff",
-                    borderRadius: "12px",
-                    padding: "12px 14px",
-                  }}
-                >
+                <div className="ce-evaluator-tile">
                   <label
                     style={{
                       display: "flex",
@@ -486,15 +359,7 @@ export const CreativeEvaluationPage = () => {
                   </label>
                   <input
                     type="text"
-                    className="cv-input"
-                    style={{
-                      height: "36px",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      padding: "4px 10px",
-                      background: "#ffffff",
-                      borderColor: "#d8b4fe",
-                    }}
+                    className="ce-evaluator-input"
                     placeholder="Enter Faculty Name"
                     value={evaluatorName}
                     onChange={(e) => setEvaluatorName(e.target.value)}
@@ -530,29 +395,9 @@ export const CreativeEvaluationPage = () => {
                 const isOverMax = hasMarks && marksNum > maxNum;
 
                 return (
-                  <div
-                    key={q.id}
-                    style={{
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "16px",
-                      background: "#ffffff",
-                      boxShadow: "0 4px 16px rgba(15, 23, 42, 0.04)",
-                      overflow: "hidden",
-                    }}
-                  >
+                  <div key={q.id} className="ce-question-card">
                     {/* Question Card Header */}
-                    <div
-                      style={{
-                        background: "#f8fafc",
-                        borderBottom: "1px solid #e2e8f0",
-                        padding: "14px 22px",
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: "10px",
-                      }}
-                    >
+                    <div className="ce-question-header">
                       <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                         <span
                           style={{
@@ -626,18 +471,10 @@ export const CreativeEvaluationPage = () => {
                     </div>
 
                     {/* Question Body */}
-                    <div style={{ padding: "20px 22px", display: "flex", flexDirection: "column", gap: "16px" }}>
+                    <div className="ce-question-body">
                       {/* Question Prompt */}
                       <div
-                        style={{
-                          fontSize: "14px",
-                          color: "#1e293b",
-                          background: "#f8fafc",
-                          borderLeft: "4px solid #6366f1",
-                          padding: "14px 16px",
-                          borderRadius: "0 10px 10px 0",
-                          lineHeight: 1.6,
-                        }}
+                        className="ce-question-prompt"
                         dangerouslySetInnerHTML={{ __html: q.question_text || "" }}
                       />
 
@@ -666,13 +503,7 @@ export const CreativeEvaluationPage = () => {
                           <div style={{ fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "10px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                             Submitted Sheets &amp; Attachments ({subpartKeys.length})
                           </div>
-                          <div
-                            style={{
-                              display: "grid",
-                              gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
-                              gap: "14px",
-                            }}
-                          >
+                          <div className="ce-attachments-grid">
                             {subpartKeys.map((spIdx) => {
                               const sp = subpartsObj[spIdx] || {};
                               const fileUrl = resolveUploadUrl(sp.fileData);
@@ -682,17 +513,7 @@ export const CreativeEvaluationPage = () => {
                                 fileUrl.toLowerCase().endsWith(".pdf");
 
                               return (
-                                <div
-                                  key={spIdx}
-                                  style={{
-                                    border: "1px solid #cbd5e1",
-                                    borderRadius: "12px",
-                                    background: "#f8fafc",
-                                    overflow: "hidden",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                  }}
-                                >
+                                <div key={spIdx} className="ce-attachment-card">
                                   {/* Sub-part Header */}
                                   <div
                                     style={{
@@ -895,47 +716,27 @@ export const CreativeEvaluationPage = () => {
                       ) : null}
                     </div>
 
-                    {/* Grading & Feedback Footer Dock */}
-                    <div
-                      style={{
-                        background: "#f8fafc",
-                        borderTop: "1px solid #e2e8f0",
-                        padding: "16px 22px",
-                        display: "grid",
-                        gridTemplateColumns: "minmax(200px, 240px) 1fr",
-                        gap: "16px",
-                        alignItems: "end",
-                      }}
-                    >
-                      <div>
+                    {/* Grading & Feedback Footer Dock (Marks Awarded on Line 1, Feedback on Line 2) */}
+                    <div className="ce-grading-dock">
+                      <div className="ce-marks-row">
                         <label
                           style={{
                             display: "block",
-                            fontSize: "12px",
+                            fontSize: "12.5px",
                             fontWeight: 700,
                             color: "#1e293b",
-                            marginBottom: "6px",
                           }}
                         >
                           Marks Awarded (0 - {q.max_marks})
                         </label>
-                        <div style={{ position: "relative" }}>
+                        <div className={`ce-marks-box ${isOverMax ? "is-error" : hasMarks ? "is-valid" : ""}`}>
                           <input
                             type="number"
                             min="0"
                             max={q.max_marks}
                             step="0.5"
                             required
-                            className="cv-input"
-                            style={{
-                              height: "42px",
-                              fontWeight: 800,
-                              fontSize: "15px",
-                              textAlign: "center"
-                              // paddingRight: "64px",
-                              // borderColor: isOverMax ? "#ef4444" : hasMarks ? "#10b981" : "#cbd5e1",
-                              // background: "#ffffff",
-                            }}
+                            className="ce-marks-input"
                             placeholder={`0 - ${q.max_marks}`}
                             value={currentInput.marks}
                             onWheel={(e) => e.currentTarget.blur()}
@@ -946,46 +747,27 @@ export const CreativeEvaluationPage = () => {
                               }))
                             }
                           />
-                          <span
-                            style={{
-                              position: "absolute",
-                              left: "50px",
-                              top: "48%",
-                              transform: "translateY(-50%)",
-                              fontSize: "15px",
-                              fontWeight: 700,
-                              // color: "#64748b",
-                              pointerEvents: "none",
-                            }}
-                          >
-                            / {q.max_marks}
-                          </span>
+                          <span className="ce-marks-suffix">/ {q.max_marks}</span>
                         </div>
                       </div>
 
-                      <div>
+                      <div className="ce-feedback-row">
                         <label
                           style={{
                             display: "flex",
                             alignItems: "center",
                             gap: "5px",
-                            fontSize: "12px",
+                            fontSize: "12.5px",
                             fontWeight: 700,
                             color: "#1e293b",
-                            marginBottom: "6px",
                           }}
                         >
                           <MessageSquare size={13} style={{ color: "#64748b" }} />
                           <span>Faculty Feedback / Remarks (Optional)</span>
                         </label>
                         <textarea
-                          style={{
-                            height: "42px",
-                            fontSize: "14px",
-                            width: "stretch",
-                            background: "rgb(255, 255, 255)",
-                            padding: "10px"
-                          }}
+                          rows={2}
+                          className="ce-feedback-input"
                           placeholder="e.g., Good perspective & proportion; work on shading and line clarity"
                           value={currentInput.feedback}
                           onChange={(e) =>
@@ -1003,24 +785,7 @@ export const CreativeEvaluationPage = () => {
             )}
 
             {/* Sticky Bottom Publish Bar */}
-            <div
-              style={{
-                position: "sticky",
-                bottom: "16px",
-                zIndex: 20,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: "12px",
-                background: "rgba(255, 255, 255, 0.96)",
-                backdropFilter: "blur(8px)",
-                border: "1px solid #cbd5e1",
-                borderRadius: "14px",
-                padding: "14px 22px",
-                boxShadow: "0 10px 28px rgba(15, 23, 42, 0.12)",
-              }}
-            >
+            <div className="ce-sticky-footer">
               <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap", fontSize: "13px", color: "#475569", fontWeight: 600 }}>
                 <span>
                   Graded: <strong style={{ color: "#0f172a" }}>{gradedCount}/{creativeQuestions.length}</strong> Questions
@@ -1031,7 +796,7 @@ export const CreativeEvaluationPage = () => {
                 </span>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <div className="ce-footer-actions">
                 <button
                   type="button"
                   className="cv-btn-modal-cancel"
