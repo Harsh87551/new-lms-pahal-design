@@ -49,19 +49,30 @@ const Sidebar = ({ isOpen = true, onClose }) => {
   return (
     <aside className={`sidebar ${!isOpen ? "collapsed" : ""}`}>
       {/* Brand Header */}
-      <div className="sidebar-header">
-         <img
-            src="/assets/logopahal.jpg.jpeg"
-            alt="Pahal Design"
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "contain",
-              display: "block",
-              transform: sidebarOpen ? "scale(1.45)" : "scale(1.25)",
-              transformOrigin: "center center",
-            }}
-          />
+      <div
+        className="sidebar-header"
+        style={{
+          padding: isOpen ? "6px 14px" : "6px",
+          overflow: "hidden",
+          backgroundColor: "#ffffff",
+          justifyContent: "center",
+          borderBottom: "1px solid #e2e8f0",
+        }}
+      >
+        <img
+          src="/assets/logopahal.jpg.jpeg"
+          alt="Pahal Design"
+          style={{
+            width: "100%",
+            height: "100%",
+            maxHeight: "48px",
+            objectFit: "contain",
+            display: "block",
+            transform: isOpen ? "scale(1.25)" : "scale(1.1)",
+            transformOrigin: "center center",
+            transition: "transform 0.22s ease",
+          }}
+        />
       </div>
 
       {/* Nav List */}
