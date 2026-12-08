@@ -356,6 +356,20 @@ const getAppBasename = () => {
 };
 
 export default function App() {
+  useEffect(() => {
+    const handleWheelCapture = (e) => {
+      const active = document.activeElement;
+      if (active && active.tagName === "INPUT" && active.type === "number") {
+        active.blur();
+      }
+      if (e.target && e.target.tagName === "INPUT" && e.target.type === "number") {
+        e.target.blur();
+      }
+    };
+    document.addEventListener("wheel", handleWheelCapture, { passive: true, capture: true });
+    return () => document.removeEventListener("wheel", handleWheelCapture, { capture: true });
+  }, []);
+
   return (
     <BrowserRouter basename={getAppBasename()}>
       <ScrollToTop />
