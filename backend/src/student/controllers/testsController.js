@@ -512,7 +512,7 @@ const fetchCourseTestsFromDb = async (batchContext) => {
       `SELECT t.id, t.course_id, t.course_name, t.batch_id, t.batch_name, t.test_type, t.test_name,
               t.start_date, t.end_date, t.start_time, t.end_time,
               t.duration_minutes, t.total_marks, t.total_questions,
-              t.force_time, t.status, t.created_at, t.updated_at,
+              t.force_time, t.allow_reattempt, t.status, t.created_at, t.updated_at,
               (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count,
               (SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0)
                FROM lms_test_questions q

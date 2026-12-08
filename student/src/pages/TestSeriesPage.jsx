@@ -2650,24 +2650,49 @@ const TestSeriesPage = () => {
                   </div>
 
                   {/* Action Buttons */}
-                  <div className="test-card-actions">
+                  <div className="test-card-actions" style={{ flexWrap: "wrap", gap: "8px" }}>
                     <button
-                      className="test-btn-details" style={{ display: "flex" }}
+                      className="test-btn-details"
+                      style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
                       onClick={() => handleOpenDetails(test)}
                     >
-                      <Eye size={14} style={{ display: "inline", marginRight: "4px" }} />
-                      Details
+                      <Eye size={14} />
+                      <span>Details</span>
                     </button>
 
                     {attempt ? (
-                      <button
-                        className="test-btn-start"
-                        style={{ background: "#059669" }}
-                        onClick={() => handleViewPastReport(attempt)}
-                      >
-                        <BarChart2 size={15} />
-                        <span>View Report</span>
-                      </button>
+                      <>
+                        <button
+                          className="test-btn-start"
+                          style={{
+                            background: "#059669",
+                            flex: 1,
+                            minWidth: test.allow_reattempt ? "110px" : "130px",
+                            padding: "9px 12px",
+                            fontSize: "12.5px",
+                          }}
+                          onClick={() => handleViewPastReport(attempt)}
+                        >
+                          <BarChart2 size={14} />
+                          <span>View Report</span>
+                        </button>
+                        {Boolean(test.allow_reattempt) && availStatus === "AVAILABLE" && (
+                          <button
+                            className="test-btn-start"
+                            style={{
+                              background: "#2563eb",
+                              flex: 1,
+                              minWidth: "110px",
+                              padding: "9px 12px",
+                              fontSize: "12.5px",
+                            }}
+                            onClick={() => handleOpenDetails(test)}
+                          >
+                            <RotateCcw size={14} />
+                            <span>Re-attempt</span>
+                          </button>
+                        )}
+                      </>
                     ) : (
                       <button
                         className="test-btn-start"
