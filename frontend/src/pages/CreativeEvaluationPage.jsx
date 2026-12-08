@@ -771,7 +771,7 @@ export const CreativeEvaluationPage = () => {
                           <span>Faculty Feedback / Remarks (Optional)</span>
                         </label>
                         <textarea
-                          rows={2}
+                          rows={1}
                           className="ce-feedback-input"
                           placeholder="e.g., Good perspective & proportion; work on shading and line clarity"
                           value={currentInput.feedback}
