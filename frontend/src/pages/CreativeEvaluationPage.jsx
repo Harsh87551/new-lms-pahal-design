@@ -669,7 +669,7 @@ export const CreativeEvaluationPage = () => {
                           <div
                             style={{
                               display: "grid",
-                              gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
+                              // gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
                               gap: "14px",
                             }}
                           >
@@ -902,7 +902,7 @@ export const CreativeEvaluationPage = () => {
                         borderTop: "1px solid #e2e8f0",
                         padding: "16px 22px",
                         display: "grid",
-                        gridTemplateColumns: "minmax(200px, 240px) 1fr",
+                        // gridTemplateColumns: "minmax(200px, 240px) 1fr",
                         gap: "16px",
                         alignItems: "end",
                       }}
