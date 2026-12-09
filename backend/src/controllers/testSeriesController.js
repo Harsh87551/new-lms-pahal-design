@@ -449,10 +449,8 @@ export const getTestSeriesPapers = async (req, res) => {
         t.sections_count = t.sections.length;
         const actualQ = Number(qCountByTestId[t.id] || 0);
         t.actual_question_count = actualQ;
-        if (actualQ > 0) {
-          t.total_q = actualQ;
-          t.total_questions = actualQ;
-        }
+        t.total_q = actualQ;
+        t.total_questions = actualQ;
       });
     }
 
@@ -970,9 +968,13 @@ export const resequenceTestQuestions = async (testId) => {
       [i + 1, rows[i].id]
     );
   }
+  const [[activeRow]] = await pool.query(
+    "SELECT COUNT(*) AS cnt FROM lms_test_questions WHERE test_id = ? AND (status = 1 OR status = 'Active')",
+    [testId]
+  );
   await pool.query(
     "UPDATE lms_course_tests SET total_questions = ? WHERE id = ?",
-    [rows.length, testId]
+    [Number(activeRow?.cnt || 0), testId]
   );
 };
 
@@ -2018,16 +2020,35 @@ export const recalculateTestRanks = async (testId, dbConn = pool) => {
   if (!testId) return [];
   await ensureAttemptsRankColumn(dbConn);
 
-  const [rows] = await dbConn.query(
-    `SELECT id, student_id, score, time_taken_seconds, status
+  const [allRows] = await dbConn.query(
+    `SELECT id, student_id, score, time_taken_seconds, status, attempted_at
      FROM lms_test_attempts
      WHERE test_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)
-       AND (status IS NULL OR status != 'Pending Evaluation')
-     ORDER BY COALESCE(score, -1) DESC, time_taken_seconds ASC, id ASC`,
+     ORDER BY attempted_at ASC, id ASC`,
     [testId]
   );
 
-  const ranked = computeCompetitionRanks(rows);
+  // Only each student's FIRST attempt counts toward competition rank; re-attempts get rank = NULL
+  const seenStudents = new Set();
+  const eligibleFirstAttempts = [];
+  const unrankedAttempts = [];
+
+  for (const row of allRows) {
+    const sKey = String(row.student_id ?? "").trim();
+    if (!seenStudents.has(sKey)) {
+      seenStudents.add(sKey);
+      if (row.status === "Pending Evaluation") {
+        unrankedAttempts.push({ ...row, rank: null });
+      } else {
+        eligibleFirstAttempts.push(row);
+      }
+    } else {
+      unrankedAttempts.push({ ...row, rank: null });
+    }
+  }
+
+  const rankedFirst = computeCompetitionRanks(eligibleFirstAttempts);
+  const ranked = [...rankedFirst, ...unrankedAttempts];
 
   if (ranked.length > 0) {
     // Bulk update lms_test_attempts in chunks of 500 using CASE WHEN (avoids N+1 row updates)
@@ -2053,15 +2074,20 @@ export const recalculateTestRanks = async (testId, dbConn = pool) => {
       );
     }
 
-    // Sync lms_results ranks for this test in a single JOIN update
+    // Sync lms_results ranks for this test using each student's first attempt only
     try {
       await dbConn.query(
         `UPDATE lms_results r
-         INNER JOIN lms_test_attempts a
-           ON a.test_id = r.test_id AND a.student_id = r.student_id
+         INNER JOIN (
+           SELECT test_id, student_id, MIN(id) AS first_attempt_id
+           FROM lms_test_attempts
+           WHERE test_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)
+           GROUP BY test_id, student_id
+         ) fa ON fa.test_id = r.test_id AND fa.student_id = r.student_id
+         INNER JOIN lms_test_attempts a ON a.id = fa.first_attempt_id
          SET r.rank = a.rank_num
          WHERE r.test_id = ?`,
-        [testId]
+        [testId, testId]
       );
     } catch (_) { }
   }

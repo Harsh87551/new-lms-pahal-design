@@ -16,13 +16,13 @@ const ensureAttemptsAnswersColumn = async () => {
   } catch (_) { }
   try {
     await pool.query("ALTER TABLE lms_test_attempts ADD COLUMN creative_marks_json LONGTEXT DEFAULT NULL");
-  } catch (_) {}
+  } catch (_) { }
   try {
     await pool.query("ALTER TABLE lms_test_attempts ADD COLUMN evaluated_by VARCHAR(255) DEFAULT NULL");
-  } catch (_) {}
+  } catch (_) { }
   try {
     await pool.query("ALTER TABLE lms_test_attempts ADD COLUMN evaluated_at DATETIME DEFAULT NULL");
-  } catch (_) {}
+  } catch (_) { }
   attemptsAnswersColChecked = true;
 };
 
@@ -598,7 +598,7 @@ const fetchCourseTestsFromDb = async (batchContext) => {
         total_questions: totalQuestions,
         passing_marks: totalMarks > 0 ? Math.round(totalMarks * 0.4) : 0,
         negative_marking: maxNeg,
-      allow_reattempt: Number(t.allow_reattempt || 0) === 1,
+        allow_reattempt: Number(t.allow_reattempt || 0) === 1,
         force_time: t.force_time,
         allow_reattempt: Number(t.allow_reattempt || 0) === 1,
         availability_status: availability.status,
@@ -1262,6 +1262,16 @@ export const submitTestAttempt = async (req, res) => {
     conn = await pool.getConnection();
     await conn.beginTransaction();
 
+    // Check if student already has a prior attempt (only first attempt counts for rank)
+    const [[priorAttempt]] = await conn.query(
+      `SELECT id FROM lms_test_attempts
+       WHERE test_id = ? AND (student_id = ? OR student_id = ?) AND (is_hidden = 0 OR is_hidden IS NULL)
+       ORDER BY attempted_at ASC, id ASC
+       LIMIT 1`,
+      [testId, studentDbId, req.student.student_id || String(studentDbId)]
+    );
+    const isReattempt = Boolean(priorAttempt);
+
     const [attemptInsert] = await conn.query(
       `INSERT INTO lms_test_attempts 
        (test_id, student_id, student_name, student_phone, student_email, status, 
@@ -1288,44 +1298,60 @@ export const submitTestAttempt = async (req, res) => {
 
     const attemptId = attemptInsert.insertId;
 
-    // Compute dynamic rank & percentile among attempts for this test
-    const [[rankStats]] = await conn.query(
-      `SELECT 
-         COUNT(*) AS total_attempts,
-         SUM(CASE WHEN score > ? THEN 1 ELSE 0 END) AS higher_scores,
-         SUM(CASE WHEN score <= ? THEN 1 ELSE 0 END) AS le_scores
-       FROM lms_test_attempts
-       WHERE test_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)`,
-      [finalScore, finalScore, testId]
-    );
+    // Compute dynamic rank & percentile among first attempts only (re-attempts do not get ranked)
+    let dynamicRank = null;
+    let dynamicPercentile = null;
 
-    const totalPeers = Number(rankStats?.total_attempts || 1);
-    const dynamicRank = finalScore > 0 ? Number(rankStats?.higher_scores || 0) + 1 : null;
-    const dynamicPercentile = totalPeers > 1
-      ? Number((((Number(rankStats?.le_scores || 1)) / totalPeers) * 100).toFixed(2))
-      : percentage;
-
-    try {
-      await conn.query(
-        `INSERT INTO lms_results 
-         (test_id, student_id, student_name, roll_no, course, batch, marks_obtained, max_marks, rank, percentile, status, result_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE())`,
-        [
-          testId,
-          studentDbId,
-          studentName,
-          req.student.student_id || String(studentDbId),
-          testPaper.course_name || "Course Test",
-          req.student.batch_name || "Regular",
-          finalScore,
-          finalTotalMarks,
-          dynamicRank,
-          dynamicPercentile,
-          hasCreativeQuestions ? "Pending Evaluation" : (passed ? "Passed" : "Needs Improvement"),
-        ]
+    if (!isReattempt && !hasCreativeQuestions) {
+      const [[rankStats]] = await conn.query(
+        `SELECT 
+           COUNT(*) AS total_attempts,
+           SUM(CASE WHEN first_score > ? THEN 1 ELSE 0 END) AS higher_scores,
+           SUM(CASE WHEN first_score <= ? THEN 1 ELSE 0 END) AS le_scores
+         FROM (
+           SELECT a.score AS first_score
+           FROM lms_test_attempts a
+           INNER JOIN (
+             SELECT student_id, MIN(id) AS first_id
+             FROM lms_test_attempts
+             WHERE test_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)
+             GROUP BY student_id
+           ) fa ON fa.first_id = a.id
+           WHERE a.status IS NULL OR a.status != 'Pending Evaluation'
+         ) first_attempts`,
+        [finalScore, finalScore, testId]
       );
-    } catch (_resErr) {
-      // Non-blocking if lms_results insert fails
+
+      const totalPeers = Number(rankStats?.total_attempts || 1);
+      dynamicRank = finalScore > 0 ? Number(rankStats?.higher_scores || 0) + 1 : null;
+      dynamicPercentile = totalPeers > 1
+        ? Number((((Number(rankStats?.le_scores || 1)) / totalPeers) * 100).toFixed(2))
+        : percentage;
+    }
+
+    if (!isReattempt) {
+      try {
+        await conn.query(
+          `INSERT INTO lms_results 
+           (test_id, student_id, student_name, roll_no, course, batch, marks_obtained, max_marks, rank, percentile, status, result_date)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE())`,
+          [
+            testId,
+            studentDbId,
+            studentName,
+            req.student.student_id || String(studentDbId),
+            testPaper.course_name || "Course Test",
+            req.student.batch_name || "Regular",
+            finalScore,
+            finalTotalMarks,
+            dynamicRank,
+            dynamicPercentile,
+            hasCreativeQuestions ? "Pending Evaluation" : (passed ? "Passed" : "Needs Improvement"),
+          ]
+        );
+      } catch (_resErr) {
+        // Non-blocking if lms_results insert fails
+      }
     }
 
     try {
@@ -1456,7 +1482,7 @@ export const getTestAttemptReport = async (req, res) => {
           typeof attempt.creative_marks_json === "string"
             ? JSON.parse(attempt.creative_marks_json)
             : attempt.creative_marks_json;
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const isPendingEvaluation = attempt.status === "Pending Evaluation";
