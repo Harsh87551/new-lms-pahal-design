@@ -146,6 +146,8 @@ export const TestSeriesPage = () => {
     total: 0,
     published: 0,
     draft: 0,
+    hidden: 0,
+    archived: 0,
     coursesCount: 0,
   });
 
@@ -756,6 +758,7 @@ export const TestSeriesPage = () => {
     () => stats.draft ?? tests.filter((t) => t.status === "Draft").length,
     [stats.draft, tests]
   );
+  const archiveCount = Number(stats.archived ?? stats.hidden ?? 0);
   const coursesCount = useMemo(() => {
     if (stats.coursesCount) return stats.coursesCount;
     const set = new Set(tests.map((t) => t.course_id || t.course_name));
@@ -917,13 +920,13 @@ export const TestSeriesPage = () => {
     }
   };
 
-  // Delete Single Test Paper
+  // Delete Single Test Paper (Safe Hide -> Archive Tests)
   const handleDeleteSingle = async (item) => {
     const confirmed = await showConfirm(
-      `Are you sure you want to delete test "${item.title}"? This cannot be undone.`,
+      `Hide test "${item.title}"? You can restore or permanently delete it later from Archive Tests.`,
       {
-        title: "Delete Test Paper",
-        confirmButtonText: "Yes, Delete Test",
+        title: "Hide Test Paper",
+        confirmButtonText: "Yes, Hide Test",
         isDanger: true,
       }
     );
@@ -931,12 +934,12 @@ export const TestSeriesPage = () => {
 
     try {
       await lmsAPI.deleteTestPaper(item.id);
-      showSuccess(`Deleted test paper "${item.title}"`);
+      showSuccess(`Moved "${item.title}" to Archive Tests`);
       setSelectedIds((prev) => prev.filter((id) => id !== item.id));
       await fetchTests();
     } catch (err) {
       console.error("Delete test error:", err);
-      showError("Failed to delete test paper record");
+      showError("Failed to hide test paper record");
     }
   };
 
@@ -966,14 +969,14 @@ export const TestSeriesPage = () => {
     }
   };
 
-  // Bulk Delete
+  // Bulk Hide
   const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
     const confirmed = await showConfirm(
-      `Permanently delete ${selectedIds.length} selected test papers? This action cannot be reversed.`,
+      `Hide ${selectedIds.length} selected test paper(s)? They will be moved to Archive Tests.`,
       {
-        title: "Delete Selected Tests",
-        confirmButtonText: "Yes, Delete All",
+        title: "Hide Selected Tests",
+        confirmButtonText: "Yes, Hide All",
         isDanger: true,
       }
     );
@@ -981,12 +984,12 @@ export const TestSeriesPage = () => {
 
     try {
       await lmsAPI.batchTestPaperActions("delete", selectedIds);
-      showSuccess(`Deleted ${selectedIds.length} test papers`);
+      showSuccess(`Moved ${selectedIds.length} test paper(s) to Archive Tests`);
       setSelectedIds([]);
       await fetchTests();
     } catch (err) {
       console.error("Bulk delete error:", err);
-      showError("Failed to delete selected tests");
+      showError("Failed to hide selected tests");
     }
   };
 
@@ -1317,25 +1320,24 @@ export const TestSeriesPage = () => {
                 </div>
               </div>
 
-              {/* Card 3: DRAFT / HIDDEN */}
+              {/* Card 3: ARCHIVE TESTS (Hidden / Archived Console) */}
               <div
-                className={`cv-kpi-card cv-card-red ${statusFilter === "Draft" ? "cv-card-selected-red" : ""
-                  }`}
-                onClick={() => handleCardFilterClick("Draft")}
+                className="cv-kpi-card cv-card-red"
+                onClick={() => navigate("/hidden-items?tab=tests")}
                 role="button"
                 tabIndex={0}
-                title="Click to filter unpublished drafts"
+                title="Click to view, restore, or permanently delete archived/hidden tests"
               >
                 <div className="cv-kpi-title-row">
-                  <span className="cv-kpi-label">DRAFT / HIDDEN</span>
+                  <span className="cv-kpi-label">ARCHIVE TESTS</span>
                   <span className="cv-kpi-chip cv-chip-red">
-                    <AlertCircle size={11} /> {draftCount} Drafts
+                    <Archive size={11} /> Archive Tab
                   </span>
                 </div>
                 <div className="cv-kpi-bottom-row">
-                  <div className="cv-kpi-value cv-val-red">{draftCount}</div>
+                  <div className="cv-kpi-value cv-val-red">{archiveCount}</div>
                   <div className="cv-kpi-icon-box cv-box-red">
-                    <XCircle size={20} />
+                    <Archive size={20} />
                   </div>
                 </div>
               </div>
@@ -1389,7 +1391,7 @@ export const TestSeriesPage = () => {
                         statusFilter === "Published"
                           ? "Published (Live on Web)"
                           : statusFilter === "Draft"
-                            ? "Draft (Hidden)"
+                            ? "Draft"
                             : statusFilter === "Archived"
                               ? "Archived"
                               : "All Status",
@@ -1508,14 +1510,7 @@ export const TestSeriesPage = () => {
                   >
                     <Globe size={14} /> Publish to Web
                   </button>
-                  <button
-                    type="button"
-                    className="cv-btn-bulk cv-btn-bulk-inactive"
-                    onClick={() => handleBulkStatus("Draft")}
-                    title="Set selected tests to Draft"
-                  >
-                    <XCircle size={14} /> Set as Draft
-                  </button>
+                 
                   <button
                     type="button"
                     className="cv-btn-bulk cv-btn-bulk-inactive"
@@ -1529,9 +1524,9 @@ export const TestSeriesPage = () => {
                     type="button"
                     className="cv-btn-bulk cv-btn-bulk-delete"
                     onClick={handleBulkDelete}
-                    title="Delete selected tests"
+                    title="Hide selected tests (move to Archive Tests)"
                   >
-                    <Trash2 size={14} /> Delete Selected
+                    <Trash2 size={14} /> Hide Selected
                   </button>
                   <button
                     type="button"
@@ -1959,7 +1954,7 @@ export const TestSeriesPage = () => {
                                   type="button"
                                   className="cv-action-btn cv-action-delete"
                                   onClick={() => handleDeleteSingle(item)}
-                                  title="Delete test paper record"
+                                  title="Hide test paper (move to Archive Tests)"
                                 >
                                   <Trash2 size={14} />
                                 </button>
@@ -3329,10 +3324,7 @@ export const TestSeriesPage = () => {
                           <span>Live on Web</span>
                         </span>
                       ) : (
-                        <span className="ts-status-draft">
-                          <span className="ts-dot-draft" />
-                          <span>Draft (Hidden)</span>
-                        </span>
+                        <></>
                       )}
                     </div>
                   </div>

@@ -160,6 +160,18 @@ export const ensureTestSeriesTables = async () => {
       if (!reattemptCol || reattemptCol.length === 0) {
         await pool.query("ALTER TABLE lms_course_tests ADD COLUMN allow_reattempt TINYINT(1) NOT NULL DEFAULT 0 AFTER force_time");
       }
+      const [hiddenCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'is_hidden'");
+      if (!hiddenCol || hiddenCol.length === 0) {
+        await pool.query("ALTER TABLE lms_course_tests ADD COLUMN is_hidden TINYINT(1) NOT NULL DEFAULT 0");
+      }
+      const [hiddenAtCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'hidden_at'");
+      if (!hiddenAtCol || hiddenAtCol.length === 0) {
+        await pool.query("ALTER TABLE lms_course_tests ADD COLUMN hidden_at DATETIME DEFAULT NULL");
+      }
+      const [hiddenReasonCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'hidden_reason'");
+      if (!hiddenReasonCol || hiddenReasonCol.length === 0) {
+        await pool.query("ALTER TABLE lms_course_tests ADD COLUMN hidden_reason VARCHAR(255) DEFAULT NULL");
+      }
     } catch (_) { }
 
     // 5. Live Exam Session Staging Table (MariaDB-compatible)
@@ -381,7 +393,10 @@ export const getTestSeriesPapers = async (req, res) => {
       search,
     } = req.query;
 
-    let query = `SELECT * FROM lms_course_tests WHERE 1=1`;
+    let query = `SELECT * FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL)`;
+    if (status !== "Archived") {
+      query += ` AND (status IS NULL OR status != 'Archived')`;
+    }
     const params = [];
 
     if (course && course !== "all" && course !== "All Courses") {
@@ -455,10 +470,11 @@ export const getTestSeriesPapers = async (req, res) => {
     }
 
     // Statistics
-    const [[statTotal]] = await pool.query("SELECT COUNT(*) as total FROM lms_course_tests");
-    const [[statPublished]] = await pool.query("SELECT COUNT(*) as published FROM lms_course_tests WHERE status = 'Published'");
-    const [[statDraft]] = await pool.query("SELECT COUNT(*) as draft FROM lms_course_tests WHERE status = 'Draft'");
-    const [[statCourses]] = await pool.query("SELECT COUNT(DISTINCT course_id) as coursesCount FROM lms_course_tests");
+    const [[statTotal]] = await pool.query("SELECT COUNT(*) as total FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL) AND (status IS NULL OR status != 'Archived')");
+    const [[statPublished]] = await pool.query("SELECT COUNT(*) as published FROM lms_course_tests WHERE status = 'Published' AND (is_hidden = 0 OR is_hidden IS NULL)");
+    const [[statDraft]] = await pool.query("SELECT COUNT(*) as draft FROM lms_course_tests WHERE status = 'Draft' AND (is_hidden = 0 OR is_hidden IS NULL)");
+    const [[statArchived]] = await pool.query("SELECT COUNT(*) as archived FROM lms_course_tests WHERE is_hidden = 1 OR status = 'Archived'");
+    const [[statCourses]] = await pool.query("SELECT COUNT(DISTINCT course_id) as coursesCount FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL) AND (status IS NULL OR status != 'Archived')");
 
     return res.json({
       success: true,
@@ -468,6 +484,8 @@ export const getTestSeriesPapers = async (req, res) => {
         total: Number(statTotal?.total || 0),
         published: Number(statPublished?.published || 0),
         draft: Number(statDraft?.draft || 0),
+        hidden: Number(statArchived?.archived || 0),
+        archived: Number(statArchived?.archived || 0),
         coursesCount: Number(statCourses?.coursesCount || 0),
       },
     });
@@ -876,17 +894,16 @@ export const updateTestPaper = async (req, res) => {
   }
 };
 
-// DELETE /api/test-series/tests/:id
+// DELETE /api/test-series/tests/:id (Safe Hide -> Archive / Hidden Tests)
 export const deleteTestPaper = async (req, res) => {
   try {
     await ensureTestSeriesTables();
     const { id } = req.params;
-    await pool.query("DELETE FROM lms_test_sections WHERE test_id = ?", [id]);
-    try {
-      await pool.query("DELETE FROM justexam WHERE test_id = ?", [id]);
-    } catch (_) { }
-    await pool.query("DELETE FROM lms_course_tests WHERE id = ?", [id]);
-    return res.json({ success: true, message: "Test deleted successfully." });
+    await pool.query(
+      "UPDATE lms_course_tests SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual' WHERE id = ?",
+      [id]
+    );
+    return res.json({ success: true, message: "Test hidden and moved to Archive Tests." });
   } catch (error) {
     console.error("Error in deleteTestPaper:", error);
     return res.status(500).json({ success: false, message: error.message });
@@ -930,9 +947,11 @@ export const batchTestPaperActions = async (req, res) => {
     }
 
     if (action === "delete") {
-      await pool.query("DELETE FROM lms_test_sections WHERE test_id IN (?)", [ids]);
-      await pool.query("DELETE FROM lms_course_tests WHERE id IN (?)", [ids]);
-      return res.json({ success: true, message: `${ids.length} tests deleted successfully.` });
+      await pool.query(
+        "UPDATE lms_course_tests SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual' WHERE id IN (?)",
+        [ids]
+      );
+      return res.json({ success: true, message: `${ids.length} test(s) hidden and moved to Archive Tests.` });
     }
 
     if (action === "status" || action === "publish" || action === "draft") {

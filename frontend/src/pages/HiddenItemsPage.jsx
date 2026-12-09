@@ -19,6 +19,7 @@ import {
   Sparkles,
   Trash2,
   X,
+  FileText,
 } from "lucide-react";
 import AdminLayout from "../components/layout/AdminLayout";
 import { crmAPI } from "../services/api";
@@ -86,18 +87,29 @@ const PERMANENT_DELETE_CONFIG = {
     singleApi: (id) => crmAPI.permanentDeleteAdmission(id),
     bulkApi: (ids) => crmAPI.bulkPermanentDeleteAdmissions(ids),
   },
+  tests: {
+    singular: "Test",
+    plural: "test(s)",
+    getName: (t) => t.test_name || `Test #${t.id}`,
+    singleWarning:
+      "all sections, questions, comprehensions, student attempts, and results for this test",
+    bulkWarning:
+      "all sections, questions, comprehensions, student attempts, and results for these tests",
+    singleApi: (id) => crmAPI.permanentDeleteTest(id),
+    bulkApi: (ids) => crmAPI.bulkPermanentDeleteTests(ids),
+  },
 };
 
 const HiddenItemsPage = () => {
   const [searchParams] = useSearchParams();
   const queryTab = searchParams.get("tab");
   const [activeTab, setActiveTab] = useState(
-    queryTab && ["courses", "batches", "students", "admissions"].includes(queryTab) ? queryTab : "courses"
+    queryTab && ["courses", "batches", "students", "admissions", "tests"].includes(queryTab) ? queryTab : "courses"
   );
 
   useEffect(() => {
     const currentTab = searchParams.get("tab");
-    if (currentTab && ["courses", "batches", "students", "admissions"].includes(currentTab)) {
+    if (currentTab && ["courses", "batches", "students", "admissions", "tests"].includes(currentTab)) {
       setActiveTab(currentTab);
     }
   }, [searchParams]);
@@ -112,12 +124,14 @@ const HiddenItemsPage = () => {
     hiddenBatches: 0,
     hiddenStudents: 0,
     hiddenAdmissions: 0,
+    hiddenTests: 0,
     totalHidden: 0,
   });
   const [hiddenCourses, setHiddenCourses] = useState([]);
   const [hiddenBatches, setHiddenBatches] = useState([]);
   const [hiddenStudents, setHiddenStudents] = useState([]);
   const [hiddenAdmissions, setHiddenAdmissions] = useState([]);
+  const [hiddenTests, setHiddenTests] = useState([]);
 
   // Fetch all hidden items
   const fetchHiddenData = async (isManualRefresh = false) => {
@@ -133,6 +147,7 @@ const HiddenItemsPage = () => {
         setHiddenBatches(data.hiddenBatches || []);
         setHiddenStudents(data.hiddenStudents || []);
         setHiddenAdmissions(data.admissions || data.hiddenAdmissions || []);
+        setHiddenTests(data.hiddenTests || []);
       }
     } catch (err) {
       console.error("Error fetching hidden items:", err);
@@ -212,6 +227,57 @@ const HiddenItemsPage = () => {
         (a.branchname || "").toLowerCase().includes(q)
     );
   }, [hiddenAdmissions, search]);
+
+  const filteredTests = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return hiddenTests;
+    return hiddenTests.filter(
+      (t) =>
+        String(t.id || t.ID).includes(q) ||
+        (t.test_name || "").toLowerCase().includes(q) ||
+        (t.course_name || "").toLowerCase().includes(q)
+    );
+  }, [hiddenTests, search]);
+
+  // Restore Single Test
+  const handleRestoreTest = async (test) => {
+    const confirmed = await showUnhideConfirm({
+      entityType: "test",
+      entityName: test.test_name,
+    });
+    if (!confirmed) return;
+
+    try {
+      await crmAPI.unhideTest(test.id || test.ID);
+      showSuccess("Test restored successfully.");
+      fetchHiddenData();
+      setSelectedIds((prev) => prev.filter((id) => id !== (test.id || test.ID)));
+    } catch (err) {
+      console.error("Error restoring test:", err);
+      showError("Failed to restore test.");
+    }
+  };
+
+  // Bulk Restore Tests
+  const handleBulkRestoreTests = async () => {
+    if (selectedIds.length === 0) return;
+    const confirmed = await showUnhideConfirm({
+      entityType: "test",
+      count: selectedIds.length,
+      isBulk: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await crmAPI.bulkUnhideTests(selectedIds);
+      showSuccess("Selected tests restored successfully.");
+      setSelectedIds([]);
+      fetchHiddenData();
+    } catch (err) {
+      console.error("Error bulk restoring tests:", err);
+      showError("Failed to restore selected tests.");
+    }
+  };
 
   // Selection toggle
   const handleSelectAll = (e, currentList) => {
@@ -412,7 +478,7 @@ const HiddenItemsPage = () => {
       const res = await cfg.singleApi(itemId);
       showSuccess(
         res?.data?.message ||
-          `${cfg.singular} and all related records permanently deleted.`
+        `${cfg.singular} and all related records permanently deleted.`
       );
       setSelectedIds((prev) => prev.filter((id) => id !== itemId));
       await fetchHiddenData();
@@ -420,7 +486,7 @@ const HiddenItemsPage = () => {
       console.error(`Error permanently deleting ${entityKey}:`, err);
       showError(
         err?.response?.data?.message ||
-          `Failed to permanently delete ${cfg.singular.toLowerCase()}.`
+        `Failed to permanently delete ${cfg.singular.toLowerCase()}.`
       );
     } finally {
       setDeletingKey(null);
@@ -445,7 +511,7 @@ const HiddenItemsPage = () => {
       const res = await cfg.bulkApi(selectedIds);
       showSuccess(
         res?.data?.message ||
-          `Selected ${cfg.plural} and all related records permanently deleted.`
+        `Selected ${cfg.plural} and all related records permanently deleted.`
       );
       setSelectedIds([]);
       await fetchHiddenData();
@@ -453,7 +519,7 @@ const HiddenItemsPage = () => {
       console.error(`Error bulk permanently deleting ${activeTab}:`, err);
       showError(
         err?.response?.data?.message ||
-          `Failed to permanently delete selected ${cfg.plural}.`
+        `Failed to permanently delete selected ${cfg.plural}.`
       );
     } finally {
       setDeletingKey(null);
@@ -504,7 +570,7 @@ const HiddenItemsPage = () => {
       hideBreadcrumbTrail={true}
     >
       <div className="hic-container">
-     
+
 
         {/* Dynamic KPI Metric Summary Cards matching Students, Received Fee & Outstanding Fee pages */}
         <div className="cv-kpi-grid">
@@ -583,6 +649,8 @@ const HiddenItemsPage = () => {
               </div>
             </div>
           </div>
+
+         
         </div>
 
         {/* Tab Selector */}
@@ -623,6 +691,15 @@ const HiddenItemsPage = () => {
             <span>Hidden Admissions</span>
             <span className="hic-tab-count">{hiddenAdmissions.length}</span>
           </button>
+          <button
+            type="button"
+            className={`hic-tab-btn ${activeTab === "tests" ? "active" : ""}`}
+            onClick={() => handleTabChange("tests")}
+          >
+            <FileText size={16} />
+            <span>Archive Tests</span>
+            <span className="hic-tab-count">{hiddenTests.length}</span>
+          </button>
         </div>
 
         {/* Table Card */}
@@ -640,6 +717,8 @@ const HiddenItemsPage = () => {
                     ? "Search hidden batches by name, faculty..."
                     : activeTab === "students"
                     ? "Search hidden students by name, email, roll..."
+                    : activeTab === "tests"
+                    ? "Search archived tests by name, course..."
                     : "Search hidden admissions by student, course, batch, admission no..."
                 }
                 value={search}
@@ -680,6 +759,8 @@ const HiddenItemsPage = () => {
                       ? handleBulkRestoreBatches
                       : activeTab === "students"
                       ? handleBulkRestoreStudents
+                      : activeTab === "tests"
+                      ? handleBulkRestoreTests
                       : handleBulkRestoreAdmissions
                   }
                 >
@@ -1294,6 +1375,105 @@ const HiddenItemsPage = () => {
                                 <Trash2 size={13} />
                                 <span>
                                   {deletingKey === `admissions-${admId}` ? "Deleting..." : "Delete"}
+                                </span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            )}
+
+            {/* 5. ARCHIVE TESTS TABLE */}
+            {!loading && activeTab === "tests" && (
+              <table className="hic-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: "42px", textAlign: "center" }}>
+                      <input
+                        type="checkbox"
+                        checked={
+                          filteredTests.length > 0 &&
+                          selectedIds.length === filteredTests.length
+                        }
+                        onChange={(e) => handleSelectAll(e, filteredTests)}
+                      />
+                    </th>
+                    <th>Test Name</th>
+                    <th>Course</th>
+                    <th>Questions</th>
+                    <th>Marks &amp; Duration</th>
+                    <th>Archived / Hidden Date</th>
+                    <th style={{ textAlign: "center" }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredTests.length === 0 ? (
+                    <tr>
+                      <td colSpan={7}>
+                        <div className="hic-empty">
+                          <FileText size={32} color="#94a3b8" />
+                          <h4>No Archived Tests</h4>
+                          <p>Any archived or hidden test papers from Test Series will appear here.</p>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTests.map((t) => {
+                      const testId = t.id || t.ID;
+                      const qCount = Number(t.actual_question_count || t.total_questions || 0);
+                      return (
+                        <tr key={testId}>
+                          <td style={{ textAlign: "center" }}>
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(testId)}
+                              onChange={() => handleToggleSelect(testId)}
+                            />
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 700, color: "#0f172a" }}>
+                              {t.test_name || `Test #${testId}`}
+                            </div>
+                            <div style={{ fontSize: "11.5px", color: "#64748b" }}>
+                              ID #{testId} · {Number(t.test_type) === 2 ? "Creative, Non-Creative" : Number(t.test_type) === 1 ? "Creative" : "Non-Creative"}
+                            </div>
+                          </td>
+                          <td style={{ fontWeight: 600, color: "#0369a1" }}>
+                            {t.course_name || "General"}
+                          </td>
+                          <td style={{ fontWeight: 600 }}>{qCount} Qs</td>
+                          <td style={{ fontSize: "12px", color: "#475569" }}>
+                            {t.total_marks || 0} Marks · {t.duration_minutes || 60} mins
+                          </td>
+                          <td style={{ color: "#64748b", fontSize: "12px" }}>
+                            {formatDate(t.hidden_at)}
+                          </td>
+                          <td style={{ textAlign: "center" }}>
+                            <div className="hic-action-group">
+                              <button
+                                type="button"
+                                className="hic-btn-restore"
+                                disabled={deletingKey !== null}
+                                onClick={() => handleRestoreTest(t)}
+                                title="Restore test to Test Series"
+                              >
+                                <Eye size={13} />
+                                <span>Restore</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hic-btn-delete"
+                                disabled={deletingKey !== null}
+                                onClick={() => handlePermanentDelete("tests", t)}
+                                title="Permanently delete this test"
+                              >
+                                <Trash2 size={13} />
+                                <span>
+                                  {deletingKey === `tests-${testId}` ? "Deleting..." : "Delete"}
                                 </span>
                               </button>
                             </div>

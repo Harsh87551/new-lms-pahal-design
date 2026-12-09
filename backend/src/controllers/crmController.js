@@ -29,7 +29,7 @@ const ensureStudentExtendedCols = async () => {
       if (!existing || existing.length === 0) {
         await pool.query(`ALTER TABLE \`students\` ADD COLUMN \`${col.name}\` ${col.def}`);
       }
-    } catch (_) {}
+    } catch (_) { }
   }
   // Remove legacy `address` column after preserving any non-empty values into `address1`
   try {
@@ -393,7 +393,7 @@ export const createStudent = async (req, res) => {
         } else {
           resolvedBranchName = resolvedBranchId;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     // 3. Create ONLY student profile (zero course, zero batch, zero fees, no admission)
@@ -8004,6 +8004,20 @@ export const getHiddenItems = async (req, res) => {
       } catch (_) { }
     }
 
+    let hiddenTests = [];
+    try {
+      const [testRows] = await pool.query(
+        `SELECT t.id, t.id AS ID, t.test_name, t.course_id, t.course_name, t.test_type,
+                t.duration_minutes, t.total_marks, t.total_questions, t.status,
+                t.is_hidden, COALESCE(t.hidden_at, t.updated_at, t.created_at) AS hidden_at, t.hidden_reason, t.created_at,
+                (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count
+         FROM lms_course_tests t
+         WHERE t.is_hidden = 1 OR t.status = 'Archived'
+         ORDER BY COALESCE(t.hidden_at, t.updated_at, t.created_at) DESC, t.id DESC`
+      );
+      hiddenTests = testRows;
+    } catch (_) { }
+
     return res.json({
       success: true,
       stats: {
@@ -8011,13 +8025,20 @@ export const getHiddenItems = async (req, res) => {
         hiddenBatches: hiddenBatches.length,
         hiddenStudents: hiddenStudents.length,
         hiddenAdmissions: hiddenAdmissions.length,
-        totalHidden: hiddenCourses.length + hiddenBatches.length + hiddenStudents.length + hiddenAdmissions.length,
+        hiddenTests: hiddenTests.length,
+        totalHidden:
+          hiddenCourses.length +
+          hiddenBatches.length +
+          hiddenStudents.length +
+          hiddenAdmissions.length +
+          hiddenTests.length,
       },
       hiddenCourses,
       hiddenBatches,
       hiddenStudents,
       hiddenAdmissions,
       admissions: hiddenAdmissions,
+      hiddenTests,
     });
   } catch (err) {
     console.error("getHiddenItems error:", err);
@@ -8467,6 +8488,73 @@ export const permanentDeleteStudent = (req, res) =>
 
 export const bulkPermanentDeleteStudents = (req, res) =>
   runBulkPermanentDelete(res, req.body?.ids, permanentDeleteStudentCore, "student(s)");
+
+// Hidden / Archived Tests: Restore & Permanent Delete
+export const unhideTest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await pool.query(
+      `UPDATE lms_course_tests
+       SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL,
+           status = CASE WHEN status = 'Archived' THEN 'Draft' ELSE status END
+       WHERE id = ?`,
+      [id]
+    );
+    return res.json({ success: true, message: "Test restored successfully." });
+  } catch (err) {
+    console.error("unhideTest error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const bulkUnhideTests = async (req, res) => {
+  try {
+    const { ids } = req.body || {};
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No tests selected" });
+    }
+    await pool.query(
+      `UPDATE lms_course_tests
+       SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL,
+           status = CASE WHEN status = 'Archived' THEN 'Draft' ELSE status END
+       WHERE id IN (?)`,
+      [ids]
+    );
+    return res.json({ success: true, message: `${ids.length} test(s) restored successfully.` });
+  } catch (err) {
+    console.error("bulkUnhideTests error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+const permanentDeleteTestCore = async (conn, testId, { requireHidden = true } = {}) => {
+  const [rows] = await conn.query("SELECT id, is_hidden, status FROM lms_course_tests WHERE id = ? LIMIT 1", [testId]);
+  if (rows.length === 0) return { deleted: false, reason: "not_found" };
+  if (requireHidden && Number(rows[0].is_hidden) !== 1 && rows[0].status !== "Archived") {
+    return { deleted: false, reason: "not_hidden" };
+  }
+
+  for (const tbl of [
+    "lms_test_sections",
+    "lms_test_questions",
+    "lms_question_comprehensions",
+    "justexam",
+    "lms_test_attempts",
+    "lms_results",
+  ]) {
+    try {
+      await conn.query(`DELETE FROM ${tbl} WHERE test_id = ?`, [testId]);
+    } catch (_) { }
+  }
+  await conn.query("DELETE FROM lms_course_tests WHERE id = ?", [testId]);
+  return { deleted: true };
+};
+
+export const permanentDeleteTest = (req, res) =>
+  runSinglePermanentDelete(res, req.params.id, permanentDeleteTestCore, "Test");
+
+export const bulkPermanentDeleteTests = (req, res) =>
+  runBulkPermanentDelete(res, req.body?.ids, permanentDeleteTestCore, "test(s)");
 
 export const permanentDeleteAdmissionCore = async (conn, admissionIdOrRow, { requireHidden = true } = {}) => {
   let adm = null;

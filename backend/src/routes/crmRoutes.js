@@ -119,6 +119,10 @@ import {
   bulkPermanentDeleteBatches,
   permanentDeleteStudent,
   bulkPermanentDeleteStudents,
+  unhideTest,
+  bulkUnhideTests,
+  permanentDeleteTest,
+  bulkPermanentDeleteTests,
   getCourseReport,
   updateStudentAttendance,
 } from "../controllers/crmController.js";
@@ -301,6 +305,10 @@ router.delete("/hidden-items/students/:id", permanentDeleteStudent);
 router.post("/hidden-items/students/bulk-delete", bulkPermanentDeleteStudents);
 router.delete("/hidden-items/admissions/:id", permanentDeleteAdmission);
 router.post("/hidden-items/admissions/bulk-delete", bulkPermanentDeleteAdmissions);
+router.post("/hidden-items/tests/:id/unhide", unhideTest);
+router.post("/hidden-items/tests/bulk-unhide", bulkUnhideTests);
+router.delete("/hidden-items/tests/:id", permanentDeleteTest);
+router.post("/hidden-items/tests/bulk-delete", bulkPermanentDeleteTests);
 
 router.post("/settings/sources", createLeadSource);
 router.put("/settings/sources/:id", updateLeadSource);
