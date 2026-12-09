@@ -630,6 +630,15 @@ export const TestQuestionBankPage = () => {
     if (match) setSelectedTestObj(match);
   };
 
+  const sectionQuestionCounts = useMemo(() => {
+    const counts = {};
+    (questions || []).forEach((q) => {
+      const sid = String(q.section_id || "");
+      if (sid) counts[sid] = (counts[sid] || 0) + 1;
+    });
+    return counts;
+  }, [questions]);
+
   const isCreativeSectionObj = (sec) => {
     if (!sec) return false;
     const st = String(sec.section_type || "").trim().toLowerCase();
@@ -657,11 +666,30 @@ export const TestQuestionBankPage = () => {
 
   // Open Create Question Modal
   const openCreateQuestionModal = () => {
+    if (
+      sections.length > 0 &&
+      sections.every((s) => (sectionQuestionCounts[String(s.id)] || 0) >= Number(s.total_q || 0))
+    ) {
+      showToast(
+        "error",
+        "All sections have reached their Total Q limit. Increase Total Q in Test Series to add more questions."
+      );
+      return;
+    }
+
     setEditingQuestion(null);
 
-    // Default to filtered section or first section of test
+    // Default to filtered section (if it has capacity) or first section with remaining capacity
+    const filteredSec =
+      sectionFilter !== "all" ? sections.find((s) => String(s.id) === String(sectionFilter)) : null;
+    const filteredHasRoom =
+      filteredSec && (sectionQuestionCounts[String(filteredSec.id)] || 0) < Number(filteredSec.total_q || 0);
+    const firstAvailableSec = sections.find(
+      (s) => (sectionQuestionCounts[String(s.id)] || 0) < Number(s.total_q || 0)
+    );
     const defaultSec =
-      (sectionFilter !== "all" && sections.find((s) => String(s.id) === String(sectionFilter))) ||
+      (filteredHasRoom ? filteredSec : null) ||
+      firstAvailableSec ||
       (sections.length > 0 ? sections[0] : null);
     const defSecId = defaultSec ? defaultSec.id : "";
     const isCreativeDefault =
@@ -766,6 +794,22 @@ export const TestQuestionBankPage = () => {
       return;
     }
 
+    const targetSec = sections.find((s) => String(s.id) === String(formSectionId));
+    const isMovingSection = editingQuestion && String(editingQuestion.section_id) !== String(formSectionId);
+    if (targetSec && (!editingQuestion || isMovingSection)) {
+      const maxAllowed = Number(targetSec.total_q || 0);
+      const currentCount = sectionQuestionCounts[String(formSectionId)] || 0;
+      if (currentCount >= maxAllowed) {
+        showToast(
+          "error",
+          maxAllowed <= 0
+            ? `Section "${targetSec.section_name}" has Total Q set to 0. Update Total Q in Test Series first.`
+            : `Section "${targetSec.section_name}" limit reached (${currentCount}/${maxAllowed} questions). Cannot add more.`
+        );
+        return;
+      }
+    }
+
     // Determine correct answer string based on question type
     let finalCorrectAnswer = "";
     if (formQType === "MCQ") {
@@ -834,18 +878,28 @@ export const TestQuestionBankPage = () => {
         showToast("success", "New question added to Question Bank!");
 
         if (addAndCopy) {
-          // Keep modal open, increment question number, clear text
-          setFormQNumber((prev) => Number(prev) + 1);
-          setFormQText("");
-          setFormOptA("");
-          setFormOptB("");
-          setFormOptC("");
-          setFormOptD("");
-          setFormOptE("");
-          setFormQExplanation("");
-          setFormCorrectAnswerInteger("");
-          setFormCorrectAnswerOneWord("");
-          // Keep section & question type intact for fast batch creation!
+          const maxAllowed = Number(targetSec?.total_q || 0);
+          const nextCount = (sectionQuestionCounts[String(formSectionId)] || 0) + 1;
+          if (targetSec && nextCount >= maxAllowed) {
+            setShowQuestionModal(false);
+            showToast(
+              "info",
+              `Section "${targetSec.section_name}" is now full (${nextCount}/${maxAllowed} questions).`
+            );
+          } else {
+            // Keep modal open, increment question number, clear text
+            setFormQNumber((prev) => Number(prev) + 1);
+            setFormQText("");
+            setFormOptA("");
+            setFormOptB("");
+            setFormOptC("");
+            setFormOptD("");
+            setFormOptE("");
+            setFormQExplanation("");
+            setFormCorrectAnswerInteger("");
+            setFormCorrectAnswerOneWord("");
+            // Keep section & question type intact for fast batch creation!
+          }
         } else {
           setShowQuestionModal(false);
         }
@@ -1680,17 +1734,25 @@ export const TestQuestionBankPage = () => {
             <Select
               options={[
                 { value: "all", label: "Select Section (All)" },
-                ...sections.map((sec) => ({
-                  value: String(sec.id),
-                  label: `${sec.section_name} (${sec.marks_per_q} Marks)`,
-                })),
+                ...sections.map((sec) => {
+                  const cnt = sectionQuestionCounts[String(sec.id)] || 0;
+                  const maxQ = Number(sec.total_q || 0);
+                  return {
+                    value: String(sec.id),
+                    label: `${sec.section_name} (${cnt}/${maxQ} Qs · ${sec.marks_per_q} Marks)`,
+                  };
+                }),
               ]}
               value={(() => {
                 if (sectionFilter === "all") return { value: "all", label: "Select Section (All)" };
                 const match = sections.find((sec) => String(sec.id) === String(sectionFilter));
-                return match
-                  ? { value: String(match.id), label: `${match.section_name} (${match.marks_per_q} Marks)` }
-                  : { value: "all", label: "Select Section (All)" };
+                if (!match) return { value: "all", label: "Select Section (All)" };
+                const cnt = sectionQuestionCounts[String(match.id)] || 0;
+                const maxQ = Number(match.total_q || 0);
+                return {
+                  value: String(match.id),
+                  label: `${match.section_name} (${cnt}/${maxQ} Qs · ${match.marks_per_q} Marks)`,
+                };
               })()}
               onChange={(opt) => setSectionFilter(opt?.value || "all")}
               isSearchable
@@ -2530,19 +2592,24 @@ export const TestQuestionBankPage = () => {
                     <Select
                       options={[
                         { value: "", label: "Select Section" },
-                        ...sections.map((sec) => ({
-                          value: String(sec.id),
-                          label: `${sec.section_name} (${Number(sec.marks_per_q).toFixed(2)} Marks)`,
-                        })),
+                        ...sections.map((sec) => {
+                          const cnt = sectionQuestionCounts[String(sec.id)] || 0;
+                          const maxQ = Number(sec.total_q || 0);
+                          return {
+                            value: String(sec.id),
+                            label: `${sec.section_name} (${cnt}/${maxQ} Qs${cnt >= maxQ ? " - Full" : ""} · ${Number(sec.marks_per_q).toFixed(2)} Marks)`,
+                          };
+                        }),
                       ]}
                       value={(() => {
                         const match = sections.find((sec) => String(sec.id) === String(formSectionId));
-                        return match
-                          ? {
-                            value: String(match.id),
-                            label: `${match.section_name} (${Number(match.marks_per_q).toFixed(2)} Marks)`,
-                          }
-                          : { value: "", label: "Select Section" };
+                        if (!match) return { value: "", label: "Select Section" };
+                        const cnt = sectionQuestionCounts[String(match.id)] || 0;
+                        const maxQ = Number(match.total_q || 0);
+                        return {
+                          value: String(match.id),
+                          label: `${match.section_name} (${cnt}/${maxQ} Qs${cnt >= maxQ ? " - Full" : ""} · ${Number(match.marks_per_q).toFixed(2)} Marks)`,
+                        };
                       })()}
                       onChange={(opt) => handleFormSectionChange(opt?.value || "")}
                       isSearchable

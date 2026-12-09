@@ -1252,6 +1252,41 @@ export const isOneWordAnswerMatch = (studentAns, correctAns) => {
   });
 };
 
+const checkSectionQuestionCapacity = async (sectionId, incomingCount = 1, excludeQuestionId = null) => {
+  const [[sec]] = await pool.query(
+    "SELECT id, section_name, total_q FROM lms_test_sections WHERE id = ? LIMIT 1",
+    [sectionId]
+  );
+  if (!sec) {
+    return { ok: false, message: "Selected section not found." };
+  }
+  const maxAllowed = Number(sec.total_q || 0);
+  const countSql = excludeQuestionId
+    ? "SELECT COUNT(*) AS cnt FROM lms_test_questions WHERE section_id = ? AND id != ?"
+    : "SELECT COUNT(*) AS cnt FROM lms_test_questions WHERE section_id = ?";
+  const countParams = excludeQuestionId ? [sectionId, excludeQuestionId] : [sectionId];
+  const [[row]] = await pool.query(countSql, countParams);
+  const currentCount = Number(row?.cnt || 0);
+
+  if (currentCount + incomingCount > maxAllowed) {
+    const remaining = Math.max(0, maxAllowed - currentCount);
+    return {
+      ok: false,
+      secName: sec.section_name,
+      currentCount,
+      maxAllowed,
+      remaining,
+      message:
+        maxAllowed <= 0
+          ? `Section "${sec.section_name}" has Total Q set to 0. Please update Total Q in Test Series before adding questions.`
+          : incomingCount === 1
+            ? `Section "${sec.section_name}" question limit reached (${currentCount}/${maxAllowed}). You cannot add more than ${maxAllowed} questions.`
+            : `Cannot add ${incomingCount} questions to "${sec.section_name}". Limit is ${maxAllowed} (${currentCount} already added, ${remaining} remaining).`,
+    };
+  }
+  return { ok: true, secName: sec.section_name, currentCount, maxAllowed };
+};
+
 // POST /api/test-series/tests/:id/questions (Add Question to Bank)
 export const createTestQuestion = async (req, res) => {
   try {
@@ -1323,6 +1358,11 @@ export const createTestQuestion = async (req, res) => {
         success: false,
         message: "No section found for this test series. Please create a section first."
       });
+    }
+
+    const capCheck = await checkSectionQuestionCapacity(secId, 1);
+    if (!capCheck.ok) {
+      return res.status(400).json({ success: false, message: capCheck.message });
     }
 
     // Auto-calculate question number if omitted
@@ -1416,11 +1456,17 @@ export const updateTestQuestion = async (req, res) => {
       status,
     } = req.body || {};
 
-    const [existing] = await pool.query("SELECT id, test_id FROM lms_test_questions WHERE id = ?", [id]);
+    const [existing] = await pool.query("SELECT id, test_id, section_id FROM lms_test_questions WHERE id = ?", [id]);
     if (existing.length === 0) {
       return res.status(404).json({ success: false, message: "Question not found" });
     }
     const testId = existing[0].test_id;
+    if (section_id && Number(section_id) !== Number(existing[0].section_id)) {
+      const capCheck = await checkSectionQuestionCapacity(Number(section_id), 1, id);
+      if (!capCheck.ok) {
+        return res.status(400).json({ success: false, message: capCheck.message });
+      }
+    }
     const resolvedSubpartsCount =
       subparts_count !== undefined && subparts_count !== null && subparts_count !== ""
         ? Math.min(Math.max(Number(subparts_count) || 1, 1), 20)
@@ -1560,7 +1606,7 @@ export const importTestQuestions = async (req, res) => {
 
     // Load sections for this test so section_name or target_section_id resolves cleanly
     const [testSections] = await pool.query(
-      "SELECT id, section_name, marks_per_q, negative_marks_per_q FROM lms_test_sections WHERE test_id = ? ORDER BY section_order ASC",
+      "SELECT id, section_name, total_q, marks_per_q, negative_marks_per_q FROM lms_test_sections WHERE test_id = ? ORDER BY section_order ASC",
       [testId]
     );
     const sectionByName = new Map();
@@ -1590,6 +1636,11 @@ export const importTestQuestions = async (req, res) => {
         `SELECT * FROM lms_test_questions WHERE id IN (${placeholders})`,
         question_ids
       );
+
+      const capCheck = await checkSectionQuestionCapacity(secId, sourceRows.length);
+      if (!capCheck.ok) {
+        return res.status(400).json({ success: false, message: capCheck.message });
+      }
 
       for (const q of sourceRows) {
         nextNum += 1;
@@ -1634,6 +1685,24 @@ export const importTestQuestions = async (req, res) => {
       };
 
       const defaultSec = testSections.find((s) => Number(s.id) === Number(secId)) || testSections[0];
+
+      // Pre-validate per-section Total Q capacity before inserting any uploaded rows
+      const incomingBySec = new Map();
+      for (const q of uploadedQuestions) {
+        const qText = String(q.question_text || "").trim();
+        if (!qText) continue;
+        const matchedSec = q.section_name
+          ? sectionByName.get(String(q.section_name).trim().toLowerCase())
+          : null;
+        const rowSecId = Number(matchedSec ? matchedSec.id : secId);
+        incomingBySec.set(rowSecId, (incomingBySec.get(rowSecId) || 0) + 1);
+      }
+      for (const [targetSecId, incomingCount] of incomingBySec.entries()) {
+        const capCheck = await checkSectionQuestionCapacity(targetSecId, incomingCount);
+        if (!capCheck.ok) {
+          return res.status(400).json({ success: false, message: capCheck.message });
+        }
+      }
 
       for (const q of uploadedQuestions) {
         const qText = String(q.question_text || "").trim();
