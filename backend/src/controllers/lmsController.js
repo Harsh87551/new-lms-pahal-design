@@ -1369,6 +1369,56 @@ export const getLmsCourses = async (req, res) => {
   }
 };
 
+const createDefaultBatchForCourse = async ({
+  courseId,
+  courseName,
+  fees = "0",
+  adminId = 2,
+  createdon,
+  todayStr,
+}) => {
+  if (!courseId || !courseName) return;
+  const defaultBatchName = `${String(courseName).trim()} 2026`;
+  try {
+    const [existing] = await pool.query(
+      "SELECT ID FROM batches WHERE course = ? AND LOWER(TRIM(batchname)) = LOWER(?) LIMIT 1",
+      [courseId, defaultBatchName]
+    );
+    if (existing.length > 0) return;
+
+    const batchSessionId = `${todayStr.replace(/-/g, "").slice(2)}${Math.floor(1000000 + Math.random() * 9000000)}`;
+    await pool.query(
+      `INSERT INTO batches (
+        batchname, package, course, fees, faculty, center_name, batch_type,
+        year, sortorder, status, createdon, sessionid, adminid, batch_id, description, published_web,
+        start_date, end_date
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        defaultBatchName,
+        String(courseName).trim(),
+        courseId,
+        fees || "0",
+        "",
+        "",
+        "Online Batch",
+        "2026-27",
+        1,
+        1,
+        createdon,
+        batchSessionId,
+        adminId,
+        defaultBatchName,
+        null,
+        "Published",
+        todayStr,
+        null,
+      ]
+    );
+  } catch (batchErr) {
+    console.warn("Auto-create default 2026 batch warning:", batchErr.message);
+  }
+};
+
 // POST /api/lms/courses
 export const createLmsCourse = async (req, res) => {
   try {
@@ -1394,6 +1444,7 @@ export const createLmsCourse = async (req, res) => {
     const mm = String(now.getMonth() + 1).padStart(2, "0");
     const yyyy = now.getFullYear();
     const timeStr = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+    const todayStr = `${yyyy}-${mm}-${dd}`;
     let createdon = `${dd}/${mm}/${yyyy}, ${timeStr}`;
     if (createdon.length > 25) createdon = createdon.slice(0, 25);
 
@@ -1433,16 +1484,32 @@ export const createLmsCourse = async (req, res) => {
         "INSERT INTO course_new (coursename, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [namesToInsert[0], safeTagline, fees || "0", safeStatus, safeSortOrder, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
       );
+      await createDefaultBatchForCourse({
+        courseId: result.insertId,
+        courseName: namesToInsert[0],
+        fees: fees || "0",
+        adminId: activeAdminId,
+        createdon,
+        todayStr,
+      });
       return res.json({ success: true, message: "Course created successfully", id: result.insertId });
     }
 
     for (let i = 0; i < namesToInsert.length; i++) {
       const name = namesToInsert[i];
       const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
-      await pool.query(
+      const [result] = await pool.query(
         "INSERT INTO course_new (coursename, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [name, safeTagline, fees || "0", safeStatus, safeSortOrder + i, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
       );
+      await createDefaultBatchForCourse({
+        courseId: result.insertId,
+        courseName: name,
+        fees: fees || "0",
+        adminId: activeAdminId,
+        createdon,
+        todayStr,
+      });
     }
 
     return res.json({
