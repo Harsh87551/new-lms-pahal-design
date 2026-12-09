@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { crmAPI, lmsAPI } from "../services/api";
 import { DEFAULT_LMS_HIERARCHY, DEFAULT_INACTIVE_SIDEBAR_ITEMS, hydrateHierarchy } from "../lib/consoleSettings";
-import { isMenuItemPermitted } from "../utils/permissionUtils";
+import { isMenuItemPermitted, isUserAdmin, isUserSuperAdmin } from "../utils/permissionUtils";
 import "../pages/Dashboard.css";
 
 // Map database tab_icon string, Lucide component, or page name to icons
@@ -677,14 +677,8 @@ const Sidebar = ({
         menuList = DEFAULT_LMS_SIDEBAR_MENU;
       }
 
-      // 5. Admin permission handling
-      const isAdmin =
-        !isImpersonating &&
-        (Number(user?.id) === 1 ||
-          Number(user?.admin) === 1 ||
-          (user?.role || "").toLowerCase().includes("admin") ||
-          (user?.type || "").toLowerCase().includes("admin") ||
-          (user?.designation || "").toLowerCase().includes("admin"));
+      // 5. Admin permission handling (users with explicit Panel Module Permissions strictly obey them)
+      const isAdmin = isUserAdmin(user, isImpersonating) || isUserSuperAdmin(user, isImpersonating);
 
       if (!isAdmin) {
         menuList = menuList
@@ -879,17 +873,8 @@ const Sidebar = ({
     const inactiveSet = new Set(inactiveSidebarList);
     inactiveSet.delete("section:crm");
 
-    // Admin permission check
-    const isAdmin =
-      !isImpersonating &&
-      (Number(user?.id) === 1 ||
-        Number(user?.admin) === 1 ||
-        (user?.role || "").toLowerCase().includes("admin") ||
-        (user?.type || "").toLowerCase().includes("admin") ||
-        (user?.designation || "").toLowerCase().includes("admin") ||
-        (user?.role || "").toLowerCase().includes("super") ||
-        (user?.type || "").toLowerCase().includes("super") ||
-        (user?.designation || "").toLowerCase().includes("super"));
+    // Admin permission check (users with explicit Panel Module Permissions strictly obey them)
+    const isAdmin = isUserAdmin(user, isImpersonating) || isUserSuperAdmin(user, isImpersonating);
 
     activeHierarchy.forEach((sec, secIdx) => {
       // 1. Skip inactive section

@@ -96,29 +96,32 @@ export const requireAdminAuth = async (req, res, next) => {
     const lowerRole = (adminUser.role || "").toLowerCase();
     const lowerType = (adminUser.type || "").toLowerCase();
     const lowerDesig = (adminUser.designation || "").toLowerCase();
+    const permSet = new Set(
+      String(adminUser.permissions || "")
+        .split(",")
+        .map((s) => Number(s.trim()))
+        .filter((n) => !isNaN(n) && n > 0)
+    );
+    const hasExplicitPerms = permSet.size > 0;
     const isMasterAdmin =
       Number(adminUser.ID) === 1 ||
-      Number(adminUser.admin) === 1 ||
-      lowerRole === "admin" ||
-      lowerType === "admin" ||
-      lowerDesig === "web admin" ||
-      lowerDesig === "admin";
+      (!hasExplicitPerms &&
+        (Number(adminUser.admin) === 1 ||
+          lowerRole === "admin" ||
+          lowerType === "admin" ||
+          lowerDesig === "web admin" ||
+          lowerDesig === "admin"));
     const isSuperAdmin =
-      lowerRole.includes("super admin") ||
-      lowerRole.includes("superadmin") ||
-      lowerType.includes("super admin") ||
-      lowerType.includes("superadmin") ||
-      lowerDesig.includes("super admin") ||
-      lowerDesig.includes("superadmin") ||
-      Number(adminUser.ID) === 2;
+      !hasExplicitPerms &&
+      (lowerRole.includes("super admin") ||
+        lowerRole.includes("superadmin") ||
+        lowerType.includes("super admin") ||
+        lowerType.includes("superadmin") ||
+        lowerDesig.includes("super admin") ||
+        lowerDesig.includes("superadmin") ||
+        Number(adminUser.ID) === 2);
 
     if (!isMasterAdmin) {
-      const permSet = new Set(
-        String(adminUser.permissions || "")
-          .split(",")
-          .map((s) => Number(s.trim()))
-          .filter((n) => !isNaN(n) && n > 0)
-      );
 
       // Super Admin has full access except Page Structure / Icon Menu unless explicitly granted
       if (isSuperAdmin) {

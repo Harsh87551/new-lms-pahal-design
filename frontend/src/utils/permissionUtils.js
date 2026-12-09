@@ -165,15 +165,36 @@ export const ROUTE_PERMISSION_MAP = {
 export const DEFAULT_ACCOUNT_PERMISSION_IDS = [801, 802, 803];
 
 /**
+ * Parse permissions string into a Set of numeric IDs
+ */
+export const getUserPermissionSet = (user) => {
+  if (!user || !user.permissions) return new Set();
+  const raw = String(user.permissions).split(",");
+  const set = new Set();
+  raw.forEach((s) => {
+    const n = Number(s.trim());
+    if (!isNaN(n) && n > 0) set.add(n);
+  });
+  return set;
+};
+
+/**
+ * Check if the user has explicit Panel Module Permissions configured
+ */
+export const hasExplicitPermissions = (user) => getUserPermissionSet(user).size > 0;
+
+/**
  * Check if the active user is a Master Web Admin
+ * Any non-root user (id !== 1) with explicit Panel Module Permissions strictly obeys those permissions.
  */
 export const isUserAdmin = (user, isImpersonating = false) => {
   if (!user || isImpersonating) return false;
+  if (Number(user.id) === 1) return true;
+  if (hasExplicitPermissions(user)) return false;
   const lowerRole = (user.role || "").toLowerCase();
   const lowerType = (user.type || "").toLowerCase();
   const lowerDesig = (user.designation || "").toLowerCase();
   return (
-    Number(user.id) === 1 ||
     Number(user.admin) === 1 ||
     lowerRole === "admin" ||
     lowerType === "admin" ||
@@ -183,10 +204,11 @@ export const isUserAdmin = (user, isImpersonating = false) => {
 };
 
 /**
- * Check if the active user is a Super Admin
+ * Check if the active user is a Super Admin (without explicit restricted permissions)
  */
 export const isUserSuperAdmin = (user, isImpersonating = false) => {
   if (!user || isImpersonating) return false;
+  if (hasExplicitPermissions(user)) return false;
   const lowerRole = (user.role || "").toLowerCase();
   const lowerType = (user.type || "").toLowerCase();
   const lowerDesig = (user.designation || "").toLowerCase();
@@ -199,20 +221,6 @@ export const isUserSuperAdmin = (user, isImpersonating = false) => {
     lowerDesig.includes("superadmin") ||
     Number(user.id) === 2
   );
-};
-
-/**
- * Parse permissions string into a Set of numeric IDs
- */
-export const getUserPermissionSet = (user) => {
-  if (!user || !user.permissions) return new Set();
-  const raw = String(user.permissions).split(",");
-  const set = new Set();
-  raw.forEach((s) => {
-    const n = Number(s.trim());
-    if (!isNaN(n) && n > 0) set.add(n);
-  });
-  return set;
 };
 
 /**
