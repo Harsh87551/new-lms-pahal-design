@@ -394,9 +394,6 @@ export const getTestSeriesPapers = async (req, res) => {
     } = req.query;
 
     let query = `SELECT * FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL)`;
-    if (status !== "Archived") {
-      query += ` AND (status IS NULL OR status != 'Archived')`;
-    }
     const params = [];
 
     if (course && course !== "all" && course !== "All Courses") {
@@ -470,11 +467,12 @@ export const getTestSeriesPapers = async (req, res) => {
     }
 
     // Statistics
-    const [[statTotal]] = await pool.query("SELECT COUNT(*) as total FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL) AND (status IS NULL OR status != 'Archived')");
+    const [[statTotal]] = await pool.query("SELECT COUNT(*) as total FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL)");
     const [[statPublished]] = await pool.query("SELECT COUNT(*) as published FROM lms_course_tests WHERE status = 'Published' AND (is_hidden = 0 OR is_hidden IS NULL)");
     const [[statDraft]] = await pool.query("SELECT COUNT(*) as draft FROM lms_course_tests WHERE status = 'Draft' AND (is_hidden = 0 OR is_hidden IS NULL)");
-    const [[statArchived]] = await pool.query("SELECT COUNT(*) as archived FROM lms_course_tests WHERE is_hidden = 1 OR status = 'Archived'");
-    const [[statCourses]] = await pool.query("SELECT COUNT(DISTINCT course_id) as coursesCount FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL) AND (status IS NULL OR status != 'Archived')");
+    const [[statArchived]] = await pool.query("SELECT COUNT(*) as archived FROM lms_course_tests WHERE status = 'Archived' AND (is_hidden = 0 OR is_hidden IS NULL)");
+    const [[statHidden]] = await pool.query("SELECT COUNT(*) as hidden FROM lms_course_tests WHERE is_hidden = 1");
+    const [[statCourses]] = await pool.query("SELECT COUNT(DISTINCT course_id) as coursesCount FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL)");
 
     return res.json({
       success: true,
@@ -484,7 +482,7 @@ export const getTestSeriesPapers = async (req, res) => {
         total: Number(statTotal?.total || 0),
         published: Number(statPublished?.published || 0),
         draft: Number(statDraft?.draft || 0),
-        hidden: Number(statArchived?.archived || 0),
+        hidden: Number(statHidden?.hidden || 0),
         archived: Number(statArchived?.archived || 0),
         coursesCount: Number(statCourses?.coursesCount || 0),
       },

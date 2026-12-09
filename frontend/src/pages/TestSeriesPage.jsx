@@ -1322,18 +1322,18 @@ export const TestSeriesPage = () => {
                 </div>
               </div>
 
-              {/* Card 3: ARCHIVE TESTS (Hidden / Archived Console) */}
+              {/* Card 3: ARCHIVE TESTS (Filter Archived) */}
               <div
-                className="cv-kpi-card cv-card-red"
-                onClick={() => navigate("/hidden-items?tab=tests")}
+                className={`cv-kpi-card cv-card-red ${statusFilter === "Archived" ? "cv-card-selected-red" : ""}`}
+                onClick={() => handleCardFilterClick("Archived")}
                 role="button"
                 tabIndex={0}
-                title="Click to view, restore, or permanently delete archived/hidden tests"
+                title="Click to filter archived tests"
               >
                 <div className="cv-kpi-title-row">
                   <span className="cv-kpi-label">ARCHIVE TESTS</span>
                   <span className="cv-kpi-chip cv-chip-red">
-                    <Archive size={11} /> Archive Tab
+                    <Archive size={11} /> {archiveCount} Archived
                   </span>
                 </div>
                 <div className="cv-kpi-bottom-row">
