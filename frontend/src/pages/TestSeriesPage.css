@@ -1070,6 +1070,12 @@ html body .ts-page-container .compact-ts-table tbody tr.compact-ts-row td.cv-td-
   min-width: 172px;
   max-width: 172px;
   white-space: nowrap;
+  text-align: center !important;
+}
+
+html body .ts-page-container .compact-ts-table thead tr th.ts-col-type .cv-th-content {
+  justify-content: center !important;
+  text-align: center !important;
 }
 
 .compact-ts-table thead tr th.ts-col-qbank,

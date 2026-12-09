@@ -1642,8 +1642,8 @@ export const TestSeriesPage = () => {
                       </th>
 
                       {/* Type */}
-                      <th className="ts-col-type">
-                        <span className="cv-th-content">
+                      <th className="ts-col-type" style={{ textAlign: "center" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center", textAlign: "center" }}>
                           TYPE
                         </span>
                       </th>
@@ -1810,7 +1810,9 @@ export const TestSeriesPage = () => {
                                   whiteSpace: "nowrap",
                                 }}
                               >
-                                {item.total_q || item.total_questions || 0}
+                                {item.actual_question_count > 0
+                                  ? item.actual_question_count
+                                  : item.total_q || item.total_questions || 0}
                               </span>
                             </td>
 

@@ -872,9 +872,9 @@ export const TestReportsPage = () => {
                               rep.attempted_at || rep.attempt_date || rep.created_at
                             )}
                           </div>
-                          {rep.time_taken_seconds > 0 && (
-                            <div style={{ fontSize: "11px", color: "#64748b", display: "inline-flex", alignItems: "center", gap: "4px", marginTop: "2px" }}>
-                              <Clock size={11} /> {formatDuration(rep.time_taken_seconds)}
+                          {Number(rep.time_taken_seconds || 0) > 0 && (
+                            <div style={{ fontSize: "11px", color: "#475569", display: "inline-flex", alignItems: "center", gap: "4px", marginTop: "2px", fontWeight: 600 }}>
+                              <Clock size={11} /> Time Taken: {formatDuration(rep.time_taken_seconds)}
                             </div>
                           )}
                         </td>

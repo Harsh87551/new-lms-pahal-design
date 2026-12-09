@@ -100,10 +100,10 @@ const TestSeriesPage = () => {
   // Keep Browser Back button & Sidebar /tests clicks returning to Test Series Dashboard
   useEffect(() => {
     const viewParam = searchParams.get("view");
-    if (!viewParam && (viewMode === "DETAILS" || viewMode === "REPORT")) {
-      setViewMode("DASHBOARD");
+    if (!viewParam) {
+      setViewMode((prev) => (prev === "DETAILS" || prev === "REPORT" ? "DASHBOARD" : prev));
     }
-  }, [searchParams, viewMode]);
+  }, [searchParams]);
 
   const handleBackToDashboard = () => {
     setViewMode("DASHBOARD");
@@ -144,6 +144,17 @@ const TestSeriesPage = () => {
       }
     }
   }, [currentQIndex, viewMode, examQuestions]);
+
+  const formatDurationText = (secs) => {
+    const s = Math.max(0, Number(secs || 0));
+    if (!s) return "0s";
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    if (hrs > 0) return `${hrs}h ${mins}m ${rem}s`;
+    if (mins > 0) return `${mins}m ${rem}s`;
+    return `${rem}s`;
+  };
 
   // Format Seconds to MM:SS or HH:MM:SS
   const formatTime = (secs) => {
@@ -1769,7 +1780,7 @@ const TestSeriesPage = () => {
                   <h1 className="report-hero-title">{currentReport.test_title}</h1>
                   <div style={{ fontSize: "12.5px", color: "var(--text-muted)" }}>
                     Candidate: <b>{currentReport.student_name}</b> • Time Taken:{" "}
-                    <b>{Math.round(currentReport.time_taken_seconds / 60)} Mins ({currentReport.time_taken_seconds}s)</b>
+                    <b>{formatDurationText(currentReport.time_taken_seconds)}</b>
                   </div>
                 </div>
 
@@ -2568,14 +2579,23 @@ const TestSeriesPage = () => {
 
                     {/* Attempt Status Indicator */}
                     {attempt ? (
-                      <div className="test-attempt-indicator attempt-done">
+                      <div className="test-attempt-indicator attempt-done" style={{ flexWrap: "wrap", gap: "6px" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                           <CheckCircle size={14} />
                           <span>Attempted</span>
                         </div>
-                        <span>
-                          Score: {attempt.score} ({attempt.percentage}%)
-                        </span>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                          {Number(attempt.time_taken_seconds || 0) > 0 && (
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", color: "#047857" }}>
+                              <Clock size={12} /> {formatDurationText(attempt.time_taken_seconds)}
+                            </span>
+                          )}
+                          <span>
+                            {attempt.status === "Pending Evaluation"
+                              ? "Result in Process"
+                              : `Score: ${attempt.score} (${attempt.percentage}%)`}
+                          </span>
+                        </div>
                       </div>
                     ) : (
                       <div className="test-attempt-indicator attempt-ready">

@@ -423,6 +423,17 @@ export const getTestSeriesPapers = async (req, res) => {
         `SELECT * FROM lms_test_sections WHERE test_id IN (?) ORDER BY section_order ASC`,
         [testIds]
       );
+      const [qCounts] = await pool.query(
+        `SELECT test_id, COUNT(*) AS cnt
+         FROM lms_test_questions
+         WHERE test_id IN (?) AND (status = 1 OR status = 'Active')
+         GROUP BY test_id`,
+        [testIds]
+      );
+      const qCountByTestId = {};
+      qCounts.forEach((r) => {
+        qCountByTestId[r.test_id] = Number(r.cnt || 0);
+      });
       const sectionsByTestId = {};
       allSections.forEach((sec) => {
         if (!sectionsByTestId[sec.test_id]) sectionsByTestId[sec.test_id] = [];
@@ -436,6 +447,12 @@ export const getTestSeriesPapers = async (req, res) => {
         t.sections = sectionsByTestId[t.id] || [];
         t.title = t.test_name; // alias for backwards compatibility
         t.sections_count = t.sections.length;
+        const actualQ = Number(qCountByTestId[t.id] || 0);
+        t.actual_question_count = actualQ;
+        if (actualQ > 0) {
+          t.total_q = actualQ;
+          t.total_questions = actualQ;
+        }
       });
     }
 
@@ -2268,6 +2285,7 @@ export const getAttemptSubmissionForEvaluation = async (req, res) => {
         percentage: Number(attempt.percentage || 0),
         evaluated_by: attempt.evaluated_by || null,
         evaluated_at: attempt.evaluated_at || null,
+        time_taken_seconds: Number(attempt.time_taken_seconds || 0),
         attempted_at: attempt.attempted_at,
         questions: mappedQuestions,
       },
