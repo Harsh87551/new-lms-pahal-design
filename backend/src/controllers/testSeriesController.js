@@ -551,6 +551,8 @@ export const createTestPaper = async (req, res) => {
       total_questions = 0,
       force_time = null,
       allow_reattempt = 0,
+      source_test_id = null,
+      copy_from_test_id = null,
       instructions = null,
       description = null,
       status = "Published",
@@ -621,6 +623,8 @@ export const createTestPaper = async (req, res) => {
     );
 
     const testId = result.insertId;
+    const oldSecIdToNewSecId = new Map();
+    const oldOrderToNewSecId = new Map();
 
     // Insert dynamic sections
     if (Array.isArray(sections) && sections.length > 0) {
@@ -634,7 +638,7 @@ export const createTestPaper = async (req, res) => {
               : String(sec.section_type || "").toLowerCase().includes("creative") && !String(sec.section_type || "").toLowerCase().includes("non")
                 ? "Creative"
                 : "Non-Creative";
-        await pool.query(
+        const [secRes] = await pool.query(
           `INSERT INTO lms_test_sections (
             test_id, section_order, section_name, section_type, marks_per_q, total_q, negative_marks_per_q
           ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -648,6 +652,78 @@ export const createTestPaper = async (req, res) => {
             Number(sec.negative_marks_per_q !== undefined ? sec.negative_marks_per_q : (sec.nmarks || 0)),
           ]
         );
+        const newSecId = secRes.insertId;
+        const origSecId = Number(sec.source_section_id || sec.id || 0);
+        if (origSecId > 0) oldSecIdToNewSecId.set(origSecId, newSecId);
+        oldOrderToNewSecId.set(i + 1, newSecId);
+      }
+    }
+
+    // Clone Comprehensions & Questions when copying from an existing test
+    let copiedQuestionsCount = 0;
+    const resolvedSourceTestId = Number(source_test_id || copy_from_test_id || 0);
+    if (resolvedSourceTestId > 0) {
+      const oldCompToNewComp = new Map();
+      try {
+        const [srcComps] = await pool.query(
+          "SELECT * FROM lms_question_comprehensions WHERE test_id = ? ORDER BY id ASC",
+          [resolvedSourceTestId]
+        );
+        for (const comp of srcComps) {
+          const [compRes] = await pool.query(
+            `INSERT INTO lms_question_comprehensions (test_id, title, passage_text, before_question, status)
+             VALUES (?, ?, ?, ?, ?)`,
+            [testId, comp.title, comp.passage_text, comp.before_question ?? 1, comp.status || "Active"]
+          );
+          oldCompToNewComp.set(Number(comp.id), compRes.insertId);
+        }
+      } catch (_) {}
+
+      try {
+        const [srcQuestions] = await pool.query(
+          "SELECT * FROM lms_test_questions WHERE test_id = ? ORDER BY question_number ASC, id ASC",
+          [resolvedSourceTestId]
+        );
+        const fallbackSecId = oldOrderToNewSecId.get(1) || null;
+        for (const q of srcQuestions) {
+          const mappedSecId = oldSecIdToNewSecId.get(Number(q.section_id)) || fallbackSecId;
+          const mappedCompId = q.comprehension_id
+            ? oldCompToNewComp.get(Number(q.comprehension_id)) || null
+            : null;
+          await pool.query(
+            `INSERT INTO lms_test_questions (
+              test_id, section_id, comprehension_id, question_number, question_type,
+              question_text, option_a, option_b, option_c, option_d, option_e,
+              correct_answer, answer_range_min, answer_range_max,
+              subparts_count, subparts_json, explanation, marks, negative_marks, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              testId,
+              mappedSecId,
+              mappedCompId,
+              q.question_number,
+              q.question_type || "MCQ",
+              q.question_text,
+              q.option_a ?? null,
+              q.option_b ?? null,
+              q.option_c ?? null,
+              q.option_d ?? null,
+              q.option_e ?? null,
+              q.correct_answer ?? "",
+              q.answer_range_min ?? null,
+              q.answer_range_max ?? null,
+              q.subparts_count ?? 1,
+              q.subparts_json ?? null,
+              q.explanation ?? null,
+              q.marks ?? null,
+              q.negative_marks ?? null,
+              q.status || "Active",
+            ]
+          );
+          copiedQuestionsCount++;
+        }
+      } catch (qCopyErr) {
+        console.error("Copy test questions warning:", qCopyErr.message);
       }
     }
 
@@ -662,7 +738,11 @@ export const createTestPaper = async (req, res) => {
       success: true,
       id: testId,
       test_id: testId,
-      message: `Test "${resolvedName}" created successfully and ${status === "Published" ? "is published" : "saved as draft"}.`,
+      copiedQuestionsCount,
+      message:
+        resolvedSourceTestId > 0
+          ? `Test "${resolvedName}" copied successfully${copiedQuestionsCount > 0 ? ` with ${copiedQuestionsCount} questions` : ""}.`
+          : `Test "${resolvedName}" created successfully and ${status === "Published" ? "is published" : "saved as draft"}.`,
       test: newTest[0],
     });
   } catch (error) {

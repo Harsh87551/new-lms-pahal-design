@@ -51,6 +51,7 @@ import {
   GripVertical,
   ArrowUp,
   ArrowDown,
+  Copy,
 } from "lucide-react";
 import { lmsAPI, crmAPI } from "../services/api";
 import tsQbankIcon from "../assets/ts-qbank-icon.png";
@@ -232,6 +233,8 @@ export const TestSeriesPage = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [createMode, setCreateMode] = useState("single"); // 'single' | 'copy'
+  const [selectedCopyTestId, setSelectedCopyTestId] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   // Form Fields for Add / Edit Test
@@ -995,8 +998,86 @@ export const TestSeriesPage = () => {
     }
   };
 
+  const populateFormFromTest = (item) => {
+    if (!item) return;
+    const today = new Date().toISOString().slice(0, 10);
+    setFormCourseId(item.course_id || "");
+    setFormCourseName(item.course_name || "");
+    const rawType = Number(item.test_type);
+    const hasBoth = rawType === 2;
+    const hasCreative = rawType === 1 || hasBoth;
+    const hasNonCreative = rawType === 0 || hasBoth || !hasCreative;
+    setFormNonCreative(hasNonCreative);
+    setFormCreative(hasCreative);
+    setFormCreativeFacultyId(hasCreative && item.creative_faculty_id ? String(item.creative_faculty_id) : "");
+    setFormCreativeFacultyName(hasCreative ? (item.creative_faculty_name || "") : "");
+    setFormTestName(`${item.test_name || item.title || "Test"} (Copy)`);
+    const defaultSecType = hasCreative && !hasNonCreative ? "Creative" : "Non-Creative";
+    const loadedSections =
+      Array.isArray(item.sections) && item.sections.length > 0
+        ? item.sections.map((s) => ({
+            id: null,
+            source_section_id: s.id || null,
+            section_name: s.section_name || "",
+            section_type: s.section_type || defaultSecType,
+            marks_per_q: Number(s.marks_per_q) || 1,
+            total_q: Number(s.total_q) || 0,
+            negative_marks_per_q: Number(s.negative_marks_per_q) || 0,
+          }))
+        : [makeStarterSection(defaultSecType)];
+    setFormSections(loadedSections);
+    setFormStartDate(today);
+    if (item.start_date && item.end_date) {
+      const s = new Date(item.start_date);
+      const e = new Date(item.end_date);
+      if (!isNaN(s.getTime()) && !isNaN(e.getTime()) && e > s) {
+        const diffDays = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+        const newEnd = new Date();
+        newEnd.setDate(newEnd.getDate() + diffDays);
+        setFormEndDate(newEnd.toISOString().slice(0, 10));
+      } else {
+        setFormEndDate("");
+      }
+    } else {
+      setFormEndDate("");
+    }
+    setFormStartTime(item.start_time || "");
+    setFormEndTime(item.end_time || "");
+    setFormDuration(item.duration_minutes !== undefined ? item.duration_minutes : 15);
+    setFormForceTime(item.force_time || "");
+    setFormAllowReattempt(Boolean(Number(item.allow_reattempt)));
+    setFormInstructions(item.instructions || item.description || "");
+    setFormStatus(item.status || "Published");
+  };
+
+  const handleCopyTestSelect = (testId) => {
+    setSelectedCopyTestId(testId);
+    if (!testId) return;
+    const found = tests.find((t) => String(t.id) === String(testId));
+    if (found) populateFormFromTest(found);
+  };
+
+  const handleQuickCopyTest = (item) => {
+    setShowEditModal(false);
+    setEditingItem(null);
+    setCreateMode("copy");
+    setSelectedCopyTestId(item.id);
+    populateFormFromTest(item);
+    setShowCreateModal(true);
+  };
+
   // Open Create Modal
-  const openCreateModal = () => {
+  const openCreateModal = (mode = "single") => {
+    const resolvedMode = typeof mode === "string" ? mode : "single";
+    setShowEditModal(false);
+    setEditingItem(null);
+    setCreateMode(resolvedMode);
+    setSelectedCopyTestId("");
+    if (resolvedMode === "copy" && tests.length > 0) {
+      handleCopyTestSelect(tests[0].id);
+      setShowCreateModal(true);
+      return;
+    }
     const firstCourse = options.courses?.[0];
     setFormCourseId(firstCourse?.id || "");
     setFormCourseName(firstCourse?.name || "");
@@ -1106,6 +1187,7 @@ export const TestSeriesPage = () => {
         total_questions: calcTotalQ,
         force_time: formForceTime,
         allow_reattempt: formAllowReattempt ? 1 : 0,
+        source_test_id: createMode === "copy" && selectedCopyTestId ? Number(selectedCopyTestId) : null,
         instructions: formInstructions.trim() || null,
         status: formStatus,
       };
@@ -1113,7 +1195,10 @@ export const TestSeriesPage = () => {
       const res = await lmsAPI.createTestPaper(payload);
       if (res.data?.success) {
         setShowCreateModal(false);
-        showSuccess(`Test "${formTestName.trim()}" created successfully!`);
+        showSuccess(
+          res.data?.message ||
+            `Test "${formTestName.trim()}" ${createMode === "copy" ? "copied" : "created"} successfully!`
+        );
         await fetchTests();
       } else {
         showToast("error", res.data?.message || "Failed to create test");
@@ -1232,7 +1317,7 @@ export const TestSeriesPage = () => {
         <button
           type="button"
           className="cv-btn-primary"
-          onClick={openCreateModal}
+          onClick={() => openCreateModal("single")}
           title="Upload or create a new test for subjects and batches"
         >
           <Plus size={16} strokeWidth={2.5} />
@@ -1940,6 +2025,15 @@ export const TestSeriesPage = () => {
 
                                 <button
                                   type="button"
+                                  className="cv-action-btn cv-action-copy"
+                                  onClick={() => handleQuickCopyTest(item)}
+                                  title="Copy / Clone this test series immediately"
+                                >
+                                  <Copy size={14} />
+                                </button>
+
+                                <button
+                                  type="button"
                                   className="cv-action-btn"
                                   style={{
                                     background: item.status === "Archived" ? "#f0fdf4" : "#fffbeb",
@@ -2213,9 +2307,21 @@ export const TestSeriesPage = () => {
                     fontWeight: "700",
                     letterSpacing: "0.5px",
                     color: "#ffffff",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
                   }}
                 >
-                  {showEditModal ? "EDIT TEST" : "ADD/EDIT TEST"}
+                  {showEditModal ? (
+                    "EDIT TEST"
+                  ) : createMode === "copy" ? (
+                    <>
+                      <Copy size={18} />
+                      <span>COPY &amp; CREATE TEST SERIES</span>
+                    </>
+                  ) : (
+                    "ADD/EDIT TEST"
+                  )}
                 </h3>
                 <button
                   type="button"
@@ -2243,6 +2349,61 @@ export const TestSeriesPage = () => {
                 </button>
               </div>
 
+              {/* Mode Tabs for Create Modal (Single Test vs Copy Test) */}
+              {!showEditModal && (
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "8px",
+                    padding: "10px 28px 0 28px",
+                    background: "#f8fafc",
+                    borderBottom: "1px solid #e2e8f0",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openCreateModal("single")}
+                    style={{
+                      padding: "8px 14px",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      border: "none",
+                      borderBottom: createMode === "single" ? "2.5px solid #005b96" : "2.5px solid transparent",
+                      background: "transparent",
+                      color: createMode === "single" ? "#005b96" : "#64748b",
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <Plus size={14} />
+                    <span>New Test</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openCreateModal("copy")}
+                    disabled={tests.length === 0}
+                    style={{
+                      padding: "8px 14px",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      border: "none",
+                      borderBottom: createMode === "copy" ? "2.5px solid #2563eb" : "2.5px solid transparent",
+                      background: "transparent",
+                      color: createMode === "copy" ? "#2563eb" : "#64748b",
+                      cursor: tests.length === 0 ? "not-allowed" : "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <Copy size={14} />
+                    <span>Copy Existing Test</span>
+                  </button>
+                </div>
+              )}
+
               <form
                 onSubmit={showEditModal ? handleEditSubmit : handleCreateSubmit}
                 style={{ background: "#ffffff" }}
@@ -2258,6 +2419,41 @@ export const TestSeriesPage = () => {
                     gap: "18px",
                   }}
                 >
+                  {/* Copy Test Callout Selector */}
+                  {!showEditModal && createMode === "copy" && (
+                    <div className="ts-copy-callout">
+                      <div className="ts-copy-callout-header">
+                        <Copy size={12} /> Select Test Series to Copy <span style={{ color: "#ef4444" }}>*</span>
+                      </div>
+                      <Select
+                        options={tests.map((t) => ({
+                          value: t.id,
+                          label: `${t.test_name || t.title} (${t.course_name || "General"} • ${t.test_type_label || "Non-Creative"} • ${t.total_questions || 0} Qs)`,
+                        }))}
+                        value={
+                          selectedCopyTestId
+                            ? tests
+                                .filter((t) => String(t.id) === String(selectedCopyTestId))
+                                .map((t) => ({
+                                  value: t.id,
+                                  label: `${t.test_name || t.title} (${t.course_name || "General"} • ${t.test_type_label || "Non-Creative"} • ${t.total_questions || 0} Qs)`,
+                                }))[0] || null
+                            : null
+                        }
+                        onChange={(opt) => handleCopyTestSelect(opt ? opt.value : "")}
+                        isSearchable
+                        placeholder="Search or choose test series to clone..."
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                        }}
+                      />
+                      <div className="ts-copy-callout-hint">
+                        All fields, sections, and question bank items are auto-populated from the chosen test. Just customize the Test Name!
+                      </div>
+                    </div>
+                  )}
                   {/* Row 1: Course */}
                   <div
                     style={{
@@ -3242,10 +3438,14 @@ export const TestSeriesPage = () => {
                       <Save size={16} />
                       <span>
                         {submitting
-                          ? "Saving..."
+                          ? createMode === "copy"
+                            ? "Copying..."
+                            : "Saving..."
                           : showEditModal
                             ? "Update Test"
-                            : "Create Test"}
+                            : createMode === "copy"
+                              ? "Copy & Create Test"
+                              : "Create Test"}
                       </span>
                     </button>
                   </div>
