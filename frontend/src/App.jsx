@@ -49,7 +49,7 @@ import ContactUsPage from "./pages/ContactUsPage";
 import LeadIntegrationPage from "./pages/LeadIntegrationPage";
 import HiddenItemsPage from "./pages/HiddenItemsPage";
 import { getUserMainLandingRoute } from "./utils/userNavigation";
-import { isRoutePermitted, getUserPermissionSet } from "./utils/permissionUtils";
+import { isRoutePermitted, getUserPermissionSet, isUserAdmin, isUserSuperAdmin } from "./utils/permissionUtils";
 import { useEffect } from "react";
 
 const ProtectedRoute = ({ children, requiredRoute }) => {
@@ -105,18 +105,7 @@ const MasterAdminRoute = ({ children }) => {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  const lowerRole = (user.role || "").toLowerCase();
-  const lowerType = (user.type || "").toLowerCase();
-  const lowerDesig = (user.designation || "").toLowerCase();
-  const isAdmin =
-    Number(user.id) === 1 ||
-    Number(user.admin) === 1 ||
-    lowerRole.includes("admin") ||
-    lowerType.includes("admin") ||
-    lowerDesig.includes("admin") ||
-    lowerRole.includes("super") ||
-    lowerType.includes("super") ||
-    lowerDesig.includes("super");
+  const isAdmin = isUserAdmin(user, isImpersonating) || isUserSuperAdmin(user, isImpersonating);
 
   if (isImpersonating || !isAdmin) {
     return <Navigate to="/dashboard" replace />;
@@ -129,23 +118,7 @@ const DashboardRouteWrapper = () => {
   if (loading) return null;
   if (!user) return <Navigate to="/login" replace />;
 
-  const lowerRole = (user.role || "").toLowerCase();
-  const lowerType = (user.type || "").toLowerCase();
-  const lowerDesig = (user.designation || "").toLowerCase();
-  const isPrivilegedAdmin = !isImpersonating &&
-    (Number(user.admin) === 1 ||
-      lowerRole.includes("super admin") ||
-      lowerRole.includes("superadmin") ||
-      lowerType.includes("super admin") ||
-      lowerType.includes("superadmin") ||
-      lowerDesig.includes("super admin") ||
-      lowerDesig.includes("superadmin") ||
-      lowerRole.includes("admin") ||
-      lowerType.includes("admin") ||
-      lowerDesig.includes("admin") ||
-      lowerRole.includes("manager") ||
-      lowerType.includes("manager") ||
-      lowerDesig.includes("manager"));
+  const isPrivilegedAdmin = isUserAdmin(user, isImpersonating) || isUserSuperAdmin(user, isImpersonating);
 
   const permSet = getUserPermissionSet(user);
   const hasDashboardPerm =

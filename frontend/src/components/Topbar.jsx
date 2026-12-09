@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { lmsAPI } from "../services/api";
+import { isUserAdmin, isUserSuperAdmin } from "../utils/permissionUtils";
 import "../pages/Dashboard.css";
 const Topbar = ({ onMenuClick, sidebarOpen = true }) => {
   const { user, isImpersonating, stopImpersonation, logout } = useAuth();
@@ -70,23 +71,9 @@ const Topbar = ({ onMenuClick, sidebarOpen = true }) => {
       lowerDesig.includes("manager");
     return !isAdmin && !isManager;
   }, [user, isImpersonating]);
-  // Any admin or super admin is allowed to access Page Structure and Menu
+  // Any master/super admin without explicit restricted permissions is allowed to access Page Structure and Menu
   const isMasterAdmin = useMemo(() => {
-    if (isImpersonating) return false;
-    if (!user) return false;
-    const lowerRole = (user.role || "").toLowerCase();
-    const lowerType = (user.type || "").toLowerCase();
-    const lowerDesig = (user.designation || "").toLowerCase();
-    return (
-      Number(user.id) === 1 ||
-      Number(user.admin) === 1 ||
-      lowerRole.includes("admin") ||
-      lowerType.includes("admin") ||
-      lowerDesig.includes("admin") ||
-      lowerRole.includes("super") ||
-      lowerType.includes("super") ||
-      lowerDesig.includes("super")
-    );
+    return isUserAdmin(user, isImpersonating) || isUserSuperAdmin(user, isImpersonating);
   }, [user, isImpersonating]);
   // Website Settings permission check: master admin or user with permission '11' / '7'
   const canAccessWebsiteSettings = useMemo(() => {
@@ -99,21 +86,7 @@ const Topbar = ({ onMenuClick, sidebarOpen = true }) => {
     return false;
   }, [user, isMasterAdmin, isImpersonating]);
   const canAccessSuperAdmin = useMemo(() => {
-    if (isImpersonating) return false;
-    if (!user) return false;
-    if (Number(user.id) === 1) return true;
-    const lowerRole = (user.role || "").toLowerCase();
-    const lowerType = (user.type || "").toLowerCase();
-    const lowerDesig = (user.designation || "").toLowerCase();
-    return (
-      Number(user.admin) === 1 ||
-      lowerType.includes("admin") ||
-      lowerRole.includes("admin") ||
-      lowerDesig.includes("admin") ||
-      lowerType.includes("super") ||
-      lowerRole.includes("super") ||
-      lowerDesig.includes("super")
-    );
+    return isUserAdmin(user, isImpersonating) || isUserSuperAdmin(user, isImpersonating);
   }, [user, isImpersonating]);
   // Dynamic Settings Dropdown ordering & active status (Web Admin Control)
   const [consoleSettings, setConsoleSettings] = useState(() => {
