@@ -8006,6 +8006,15 @@ export const getHiddenItems = async (req, res) => {
 
     let hiddenTests = [];
     try {
+      for (const ddl of [
+        "ALTER TABLE lms_course_tests ADD COLUMN is_hidden TINYINT(1) NOT NULL DEFAULT 0",
+        "ALTER TABLE lms_course_tests ADD COLUMN hidden_at DATETIME DEFAULT NULL",
+        "ALTER TABLE lms_course_tests ADD COLUMN hidden_reason VARCHAR(255) DEFAULT NULL",
+      ]) {
+        try {
+          await pool.query(ddl);
+        } catch (_) { }
+      }
       const [testRows] = await pool.query(
         `SELECT t.id, t.id AS ID, t.test_name, t.course_id, t.course_name, t.test_type,
                 t.duration_minutes, t.total_marks, t.total_questions, t.status,
@@ -8016,7 +8025,20 @@ export const getHiddenItems = async (req, res) => {
          ORDER BY COALESCE(t.hidden_at, t.updated_at, t.created_at) DESC, t.id DESC`
       );
       hiddenTests = testRows;
-    } catch (_) { }
+    } catch (_testErr) {
+      try {
+        const [fallbackRows] = await pool.query(
+          `SELECT t.id, t.id AS ID, t.test_name, t.course_id, t.course_name, t.test_type,
+                  t.duration_minutes, t.total_marks, t.total_questions, t.status,
+                  COALESCE(t.updated_at, t.created_at) AS hidden_at, t.created_at,
+                  (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count
+           FROM lms_course_tests t
+           WHERE t.status = 'Archived'
+           ORDER BY COALESCE(t.updated_at, t.created_at) DESC, t.id DESC`
+        );
+        hiddenTests = fallbackRows;
+      } catch (_) { }
+    }
 
     return res.json({
       success: true,

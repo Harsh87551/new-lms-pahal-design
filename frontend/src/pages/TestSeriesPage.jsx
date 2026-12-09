@@ -758,7 +758,9 @@ export const TestSeriesPage = () => {
     () => stats.draft ?? tests.filter((t) => t.status === "Draft").length,
     [stats.draft, tests]
   );
-  const archiveCount = Number(stats.archived ?? stats.hidden ?? 0);
+  const archiveCount = Number(
+    stats.archived ?? stats.hidden ?? tests.filter((t) => t.status === "Archived").length
+  );
   const coursesCount = useMemo(() => {
     if (stats.coursesCount) return stats.coursesCount;
     const set = new Set(tests.map((t) => t.course_id || t.course_name));
