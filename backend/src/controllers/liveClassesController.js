@@ -2034,25 +2034,7 @@ export const getStaffInstructors = async (req, res) => {
   try {
     const facultyMap = new Map();
 
-    // 1. Core LMS Faculty Mentors
-    const coreFaculty = [
-      { id: "core_1", name: "Ar. Vikram Mehta", role: "Design Faculty", designation: "NID Specialist" },
-      { id: "core_2", name: "Ms. Neha Verma", role: "Creative Ability Mentor", designation: "UCEED Head" },
-      { id: "core_3", name: "Prof. Arvind Sharma", role: "Architecture Professor", designation: "NATA/JEE Lead" },
-      { id: "core_4", name: "Ar. Shweta Roy", role: "Architecture Faculty", designation: "Spatial Design Lead" },
-      { id: "core_5", name: "Karthik Ramanathan", role: "Senior Design Mentor", designation: "Chennai Centre Lead" },
-      { id: "core_6", name: "Shiv Anand", role: "Lead Academic Faculty", designation: "Foundation & Creative Head" },
-      { id: "core_7", name: "Ms. Priya Sharma", role: "Design Faculty", designation: "Foundation & Sketching" },
-      { id: "core_8", name: "Ar. Rahul Verma", role: "Studio Mentor", designation: "DAT & Portfolio Specialist" },
-      { id: "core_9", name: "Prof. Ananya Sen", role: "Aptitude Mentor", designation: "Design Aptitude Specialist" },
-      { id: "core_10", name: "Prof. Narendra", role: "Faculty Mentor", designation: "General Design" },
-      { id: "core_11", name: "Er. Amit Kumar", role: "Technical Mentor", designation: "Analytical & Spatial" },
-      { id: "core_12", name: "Ankit Garg", role: "Senior Mentor", designation: "Academic Mentor" },
-      { id: "core_13", name: "Anju Deoskar", role: "Faculty Counselor", designation: "Academic Guidance" },
-    ];
-    coreFaculty.forEach((f) => facultyMap.set(f.name.toLowerCase().trim(), f));
-
-    // 2. Query distinct faculty from online_classes and batches
+    // 1. Query distinct faculty from online_classes and batches
     try {
       const [ocRows] = await pool.query(
         "SELECT DISTINCT faculty FROM online_classes WHERE faculty IS NOT NULL AND faculty != ''"
@@ -2067,7 +2049,16 @@ export const getStaffInstructors = async (req, res) => {
         const parts = r.faculty.split(/[,&/]/).map((s) => s.trim()).filter(Boolean);
         for (const name of parts) {
           const key = name.toLowerCase();
-          if (key === "demo" || key === "dem2" || key === "none" || key.length < 3) continue;
+          if (
+            key === "demo" ||
+            key === "dem2" ||
+            key === "none" ||
+            key === "assigned faculty" ||
+            key === "unassigned faculty" ||
+            key.length < 3
+          ) {
+            continue;
+          }
           if (!facultyMap.has(key)) {
             facultyMap.set(key, {
               id: `fac_${facultyMap.size + 1}`,
@@ -2080,13 +2071,22 @@ export const getStaffInstructors = async (req, res) => {
       }
     } catch (_e) { }
 
-    // 3. Query 25_admin_sr for human staff (filtering out branch center names)
+    // 2. Query 25_admin_sr for human staff (filtering out branch center names)
     try {
       const [adminRows] = await pool.query(`
         SELECT ID, pre, name, email, contact, role, designation, sessionid 
         FROM \`25_admin_sr\` 
-        WHERE (type = 'Staff' OR role LIKE '%Teacher%' OR role LIKE '%Faculty%' OR role LIKE '%Mentor%')
+        WHERE (
+          type = 'Staff'
+          OR role LIKE '%Teacher%'
+          OR role LIKE '%Faculty%'
+          OR role LIKE '%Mentor%'
+          OR designation LIKE '%Teacher%'
+          OR designation LIKE '%Faculty%'
+          OR designation LIKE '%Mentor%'
+        )
           AND (hide = 0 OR hide IS NULL)
+          AND (status = 1 OR status IS NULL)
         ORDER BY name ASC
       `);
       const branchRegex = /(banglore|bhopal|gurugram|hauz khas|indore|jabalpur|jaipur|kolkata|ludhiana|nirman|noida|patna|pitampura|ranchi|southex|pahal design|chandigarh|varanasi)/i;

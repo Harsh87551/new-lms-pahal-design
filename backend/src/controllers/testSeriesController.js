@@ -307,7 +307,7 @@ const loadFacultyOptions = async () => {
           name: fullName,
           email: r.email || "",
           role: r.role || "Faculty",
-          designation: r.role || r.designation || "Faculty",
+          designation: r.role || r.designation || "",
         });
       }
     }
