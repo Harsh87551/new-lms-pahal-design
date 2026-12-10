@@ -597,7 +597,7 @@ export const UserAccessPage = () => {
                       <Select options={roleOptions} value={roleOptions.find((opt) => opt.value === formRole) || roleOptions[0]} onChange={(opt) => {
                         const nextRole = opt ? opt.value : "Operator";
                         setFormRole(nextRole);
-                        if (nextRole === "Test Admin") {
+                        if (nextRole === "Test Admin" || nextRole === "Faculty") {
                             setFormPermissions(Array.from(new Set([321, 323, ...DEFAULT_ACCOUNT_PERMISSION_IDS])));
                         }
                     }} isSearchable styles={standard38SelectStyles} menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}/>

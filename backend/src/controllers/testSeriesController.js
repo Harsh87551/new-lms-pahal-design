@@ -146,15 +146,15 @@ export const ensureTestSeriesTables = async () => {
       }
     } catch (_) { }
 
-    // Ensure creative_faculty_id and creative_faculty_name exist on lms_course_tests
+    // Ensure creative_faculty_id exists on lms_course_tests and drop legacy creative_faculty_name (resolved from 25_admin_sr)
     try {
       const [facIdCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'creative_faculty_id'");
       if (!facIdCol || facIdCol.length === 0) {
         await pool.query("ALTER TABLE lms_course_tests ADD COLUMN creative_faculty_id VARCHAR(100) DEFAULT NULL AFTER test_type");
       }
       const [facNameCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'creative_faculty_name'");
-      if (!facNameCol || facNameCol.length === 0) {
-        await pool.query("ALTER TABLE lms_course_tests ADD COLUMN creative_faculty_name VARCHAR(255) DEFAULT NULL AFTER creative_faculty_id");
+      if (facNameCol && facNameCol.length > 0) {
+        await pool.query("ALTER TABLE lms_course_tests DROP COLUMN creative_faculty_name");
       }
       const [reattemptCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'allow_reattempt'");
       if (!reattemptCol || reattemptCol.length === 0) {
@@ -360,38 +360,42 @@ export const getTestSeriesPapers = async (req, res) => {
       search,
     } = req.query;
 
-    let query = `SELECT * FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL)`;
+    let query = `SELECT t.*,
+      NULLIF(TRIM(CONCAT(COALESCE(f.pre, ''), ' ', COALESCE(f.name, ''))), '') AS creative_faculty_name
+      FROM lms_course_tests t
+      LEFT JOIN \`25_admin_sr\` f ON CAST(f.ID AS CHAR) = CAST(t.creative_faculty_id AS CHAR)
+      WHERE (t.is_hidden = 0 OR t.is_hidden IS NULL)`;
     const params = [];
 
     if (course && course !== "all" && course !== "All Courses") {
-      query += ` AND (course_name LIKE ? OR course_id = ?)`;
+      query += ` AND (t.course_name LIKE ? OR t.course_id = ?)`;
       params.push(`%${course}%`, Number(course) || 0);
     }
     if (course_id && course_id !== "all") {
-      query += ` AND course_id = ?`;
+      query += ` AND t.course_id = ?`;
       params.push(Number(course_id));
     }
     if (test_type !== undefined && test_type !== null && test_type !== "all") {
       const reqType = Number(test_type);
       if (reqType === 2) {
-        query += ` AND test_type = 2`;
+        query += ` AND t.test_type = 2`;
       } else if (reqType === 1) {
-        query += ` AND test_type IN (1, 2)`;
+        query += ` AND t.test_type IN (1, 2)`;
       } else {
-        query += ` AND test_type IN (0, 2)`;
+        query += ` AND t.test_type IN (0, 2)`;
       }
     }
     if (status && status !== "all") {
-      query += ` AND status = ?`;
+      query += ` AND t.status = ?`;
       params.push(status);
     }
     if (search && search.trim() !== "") {
       const q = `%${search.trim()}%`;
-      query += ` AND (test_name LIKE ? OR course_name LIKE ? OR test_type LIKE ? OR creative_faculty_name LIKE ?)`;
-      params.push(q, q, q, q);
+      query += ` AND (t.test_name LIKE ? OR t.course_name LIKE ? OR t.test_type LIKE ? OR f.name LIKE ? OR f.pre LIKE ?)`;
+      params.push(q, q, q, q, q);
     }
 
-    query += ` ORDER BY id DESC`;
+    query += ` ORDER BY t.id DESC`;
 
     const [tests] = await pool.query(query, params);
 
@@ -501,9 +505,7 @@ export const createTestPaper = async (req, res) => {
       course_name,
       test_type = "Non Creative Test",
       creative_faculty_id = null,
-      creative_faculty_name = null,
       faculty_id = null,
-      faculty_name = null,
       test_name,
       title,
       sections = [],
@@ -534,9 +536,6 @@ export const createTestPaper = async (req, res) => {
     const resolvedFacultyId = hasCreativeType
       ? (String(creative_faculty_id || faculty_id || "").trim() || null)
       : null;
-    const resolvedFacultyName = hasCreativeType
-      ? (String(creative_faculty_name || faculty_name || "").trim() || null)
-      : null;
 
     let resolvedCourseId = Number(course_id) || 1;
     let resolvedCourseName = (course_name || "").trim();
@@ -564,17 +563,16 @@ export const createTestPaper = async (req, res) => {
 
     const [result] = await pool.query(
       `INSERT INTO lms_course_tests (
-        course_id, course_name, test_type, creative_faculty_id, creative_faculty_name, test_name,
+        course_id, course_name, test_type, creative_faculty_id, test_name,
         start_date, end_date, start_time, end_time,
         duration_minutes, total_marks, total_questions,
         force_time, allow_reattempt, is_paid, instructions, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         resolvedCourseId,
         resolvedCourseName,
         resolvedTestType,
         resolvedFacultyId,
-        resolvedFacultyName,
         resolvedName,
         start_date || null,
         end_date || null,
@@ -730,9 +728,7 @@ export const updateTestPaper = async (req, res) => {
       course_name,
       test_type,
       creative_faculty_id,
-      creative_faculty_name,
       faculty_id,
-      faculty_name,
       test_name,
       title,
       sections,
@@ -776,11 +772,8 @@ export const updateTestPaper = async (req, res) => {
 
     const facultyPayloadProvided =
       creative_faculty_id !== undefined ||
-      creative_faculty_name !== undefined ||
-      faculty_id !== undefined ||
-      faculty_name !== undefined;
+      faculty_id !== undefined;
     const rawFacultyId = String(creative_faculty_id ?? faculty_id ?? "").trim() || null;
-    const rawFacultyName = String(creative_faculty_name ?? faculty_name ?? "").trim() || null;
     const clearFaculty = resolvedTestType === 0;
     const resolvedAllowReattempt =
       allow_reattempt !== undefined
@@ -805,11 +798,6 @@ export const updateTestPaper = async (req, res) => {
           WHEN ? = 1 THEN ?
           ELSE creative_faculty_id
         END,
-        creative_faculty_name = CASE
-          WHEN ? = 1 THEN NULL
-          WHEN ? = 1 THEN ?
-          ELSE creative_faculty_name
-        END,
         test_name = CASE WHEN ? != '' THEN ? ELSE test_name END,
         start_date = COALESCE(?, start_date),
         end_date = COALESCE(?, end_date),
@@ -831,9 +819,6 @@ export const updateTestPaper = async (req, res) => {
         clearFaculty ? 1 : 0,
         facultyPayloadProvided ? 1 : 0,
         rawFacultyId,
-        clearFaculty ? 1 : 0,
-        facultyPayloadProvided ? 1 : 0,
-        rawFacultyName,
         resolvedName,
         resolvedName,
         start_date || null,
@@ -1301,6 +1286,21 @@ export const createTestQuestion = async (req, res) => {
       return res.status(400).json({ success: false, message: "Question statement is required" });
     }
 
+    const [testTypeRows] = await pool.query(
+      "SELECT test_type FROM lms_course_tests WHERE id = ? LIMIT 1",
+      [testId]
+    );
+    if (
+      testTypeRows.length > 0 &&
+      Number(testTypeRows[0].test_type) === 0 &&
+      String(question_type || "").trim().toUpperCase() === "CREATIVE"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Creative questions cannot be added to a Non-Creative test.",
+      });
+    }
+
     if (
       question_type !== "INTEGER" &&
       question_type !== "CREATIVE" &&
@@ -1439,6 +1439,18 @@ export const updateTestQuestion = async (req, res) => {
       return res.status(404).json({ success: false, message: "Question not found" });
     }
     const testId = existing[0].test_id;
+    if (question_type && String(question_type).trim().toUpperCase() === "CREATIVE") {
+      const [testTypeRows] = await pool.query(
+        "SELECT test_type FROM lms_course_tests WHERE id = ? LIMIT 1",
+        [testId]
+      );
+      if (testTypeRows.length > 0 && Number(testTypeRows[0].test_type) === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Creative questions cannot be added to a Non-Creative test.",
+        });
+      }
+    }
     if (section_id && Number(section_id) !== Number(existing[0].section_id)) {
       const capCheck = await checkSectionQuestionCapacity(Number(section_id), 1, id);
       if (!capCheck.ok) {
@@ -1582,6 +1594,13 @@ export const importTestQuestions = async (req, res) => {
       return res.status(400).json({ success: false, message: "Please select or upload at least one question to import" });
     }
 
+    const [targetTestRows] = await pool.query(
+      "SELECT test_type FROM lms_course_tests WHERE id = ? LIMIT 1",
+      [testId]
+    );
+    const isNonCreativeTargetTest =
+      targetTestRows.length > 0 && Number(targetTestRows[0].test_type) === 0;
+
     // Load sections for this test so section_name or target_section_id resolves cleanly
     const [testSections] = await pool.query(
       "SELECT id, section_name, total_q, marks_per_q, negative_marks_per_q FROM lms_test_sections WHERE test_id = ? ORDER BY section_order ASC",
@@ -1614,6 +1633,16 @@ export const importTestQuestions = async (req, res) => {
         `SELECT * FROM lms_test_questions WHERE id IN (${placeholders})`,
         question_ids
       );
+
+      if (
+        isNonCreativeTargetTest &&
+        sourceRows.some((q) => String(q.question_type || "").trim().toUpperCase() === "CREATIVE")
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Creative questions cannot be imported into a Non-Creative test.",
+        });
+      }
 
       const capCheck = await checkSectionQuestionCapacity(secId, sourceRows.length);
       if (!capCheck.ok) {
@@ -1664,6 +1693,16 @@ export const importTestQuestions = async (req, res) => {
         if (t.includes("ONE_WORD") || t.includes("ONEWORD") || t.includes("WORD")) return "ONE_WORD";
         return "MCQ";
       };
+
+      if (
+        isNonCreativeTargetTest &&
+        uploadedQuestions.some((q) => normalizeType(q.question_type) === "CREATIVE")
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Creative questions cannot be imported into a Non-Creative test.",
+        });
+      }
 
       const defaultSec = testSections.find((s) => Number(s.id) === Number(secId)) || testSections[0];
 
@@ -1810,6 +1849,18 @@ export const deleteTestQuestion = async (req, res) => {
     }
 
     const testId = existing[0].test_id;
+    if (question_type && String(question_type).trim().toUpperCase() === "CREATIVE") {
+      const [testTypeRows] = await pool.query(
+        "SELECT test_type FROM lms_course_tests WHERE id = ? LIMIT 1",
+        [testId]
+      );
+      if (testTypeRows.length > 0 && Number(testTypeRows[0].test_type) === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Creative questions cannot be added to a Non-Creative test.",
+        });
+      }
+    }
     await pool.query("DELETE FROM lms_test_questions WHERE id = ?", [id]);
 
     await resequenceTestQuestions(testId);
@@ -2266,8 +2317,10 @@ export const getTestReports = async (req, res) => {
     // 1. Fetch test details
     const [testRows] = await pool.query(
       `SELECT t.id, t.test_name AS title, t.total_marks, t.duration_minutes, t.course_name,
-              t.test_type, t.creative_faculty_id, t.creative_faculty_name
+              t.test_type, t.creative_faculty_id,
+              NULLIF(TRIM(CONCAT(COALESCE(f.pre, ''), ' ', COALESCE(f.name, ''))), '') AS creative_faculty_name
        FROM lms_course_tests t
+       LEFT JOIN \`25_admin_sr\` f ON CAST(f.ID AS CHAR) = CAST(t.creative_faculty_id AS CHAR)
        WHERE t.id = ? LIMIT 1`,
       [testId]
     );
@@ -2364,9 +2417,11 @@ export const getAttemptSubmissionForEvaluation = async (req, res) => {
     const attemptId = req.params.id;
     const [attempts] = await pool.query(
       `SELECT a.*, t.test_name AS test_title, t.test_type, t.course_name,
-              t.creative_faculty_id, t.creative_faculty_name
+              t.creative_faculty_id,
+              NULLIF(TRIM(CONCAT(COALESCE(f.pre, ''), ' ', COALESCE(f.name, ''))), '') AS creative_faculty_name
        FROM lms_test_attempts a
        LEFT JOIN lms_course_tests t ON a.test_id = t.id
+       LEFT JOIN \`25_admin_sr\` f ON CAST(f.ID AS CHAR) = CAST(t.creative_faculty_id AS CHAR)
        WHERE a.id = ? AND (a.is_hidden = 0 OR a.is_hidden IS NULL)
        LIMIT 1`,
       [attemptId]
@@ -2480,9 +2535,11 @@ export const evaluateAttemptSubmission = async (req, res) => {
     const { marks_by_question = {}, evaluated_by } = req.body || {};
 
     const [attempts] = await pool.query(
-      `SELECT a.*, t.test_type, t.creative_faculty_name
+      `SELECT a.*, t.test_type,
+              NULLIF(TRIM(CONCAT(COALESCE(f.pre, ''), ' ', COALESCE(f.name, ''))), '') AS creative_faculty_name
        FROM lms_test_attempts a
        LEFT JOIN lms_course_tests t ON a.test_id = t.id
+       LEFT JOIN \`25_admin_sr\` f ON CAST(f.ID AS CHAR) = CAST(t.creative_faculty_id AS CHAR)
        WHERE a.id = ? AND (a.is_hidden = 0 OR a.is_hidden IS NULL)
        LIMIT 1`,
       [attemptId]

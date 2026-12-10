@@ -9,6 +9,7 @@ import {
   getPerformanceUserScope,
 } from "../utils/userContext.js";
 import { resolveClassBatchesAndStudents } from "./liveClassesController.js";
+import { finalizeClassAttendance } from "../services/autoAttendanceService.js";
 
 let studentExtendedColsEnsured = false;
 export const ensureStudentExtendedCols = async () => {
@@ -2719,7 +2720,20 @@ export const updateOnlineClass = async (req, res) => {
       params
     );
 
-    return res.json({ success: true, message: "Class updated successfully" });
+    let autoAttendance = null;
+    if (String(classstatus || "").trim().toLowerCase() === "completed") {
+      try {
+        autoAttendance = await finalizeClassAttendance(`online-${id}`, "Auto-Attendance (Class Ended)");
+      } catch (attErr) {
+        console.warn("Auto-attendance finalize warning:", attErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: "Class updated successfully",
+      autoAttendance,
+    });
   } catch (err) {
     console.error("updateOnlineClass error:", err);
     return res.status(500).json({ success: false, message: err.message });
@@ -5646,6 +5660,11 @@ export const createUserAccess = async (req, res) => {
     const sessionid = crypto.randomBytes(10).toString("hex");
     const rd = new Date().toISOString().slice(0, 10);
 
+    const roleLower = String(role || designation || "").trim().toLowerCase();
+    const resolvedPermissions =
+      String(permissions || "").trim() ||
+      (roleLower === "faculty" || roleLower === "test admin" ? "321,323,801,802,803" : "");
+
     const [result] = await pool.query(
       `INSERT INTO \`25_admin_sr\` (
         pre, name, contact, email, designation, city, role, type, admin, status, password,
@@ -5667,7 +5686,7 @@ export const createUserAccess = async (req, res) => {
         pic || "",
         sessionid,
         rd,
-        permissions || "",
+        resolvedPermissions,
       ]
     );
 

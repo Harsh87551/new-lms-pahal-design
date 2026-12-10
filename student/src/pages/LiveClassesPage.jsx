@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from "react";
 import Header from "../components/Header";
-import API from "../services/api";
+import API, { getBackendOrigin } from "../services/api";
 import {
   Video,
   Clock,
@@ -39,9 +39,88 @@ const LiveClassesPage = () => {
   // Video Player Modal state
   const [activeVideo, setActiveVideo] = useState(null);
 
+  // Active online class attendance session (backend-tracked)
+  const [activeSession, setActiveSession] = useState(null);
+
   useEffect(() => {
     fetchClasses();
   }, []);
+
+  useEffect(() => {
+    if (!activeSession?.id) return undefined;
+    const classId = activeSession.id;
+
+    const sendHeartbeat = async () => {
+      try {
+        const res = await API.post(`/classes/${encodeURIComponent(classId)}/heartbeat`);
+        if (res.data?.success) {
+          if (res.data.ended) {
+            setActiveSession(null);
+            return;
+          }
+          setActiveSession((prev) =>
+            prev && prev.id === classId
+              ? {
+                  ...prev,
+                  attendedSeconds: res.data.attendedSeconds ?? prev.attendedSeconds,
+                  totalDurationSeconds: res.data.totalDurationSeconds ?? prev.totalDurationSeconds,
+                  percentage: res.data.percentage ?? prev.percentage,
+                }
+              : prev
+          );
+        }
+      } catch (_) {}
+    };
+
+    const interval = setInterval(sendHeartbeat, 20000);
+
+    const handleUnloadLeave = () => {
+      try {
+        fetch(`${getBackendOrigin()}/api/student/classes/${encodeURIComponent(classId)}/leave`, {
+          method: "POST",
+          credentials: "include",
+          keepalive: true,
+        });
+      } catch (_) {}
+    };
+
+    window.addEventListener("pagehide", handleUnloadLeave);
+    window.addEventListener("beforeunload", handleUnloadLeave);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("pagehide", handleUnloadLeave);
+      window.removeEventListener("beforeunload", handleUnloadLeave);
+    };
+  }, [activeSession?.id]);
+
+  const handleJoinClass = async (cls) => {
+    try {
+      const res = await API.post(`/classes/${encodeURIComponent(cls.id)}/join`);
+      if (res.data?.success) {
+        setActiveSession({
+          id: cls.id,
+          title: cls.title,
+          attendedSeconds: 0,
+          totalDurationSeconds: res.data.totalDurationSeconds || 3600,
+          percentage: 0,
+        });
+      }
+    } catch (err) {
+      console.warn("Could not start attendance tracking:", err?.message);
+    }
+    if (cls.student_link) {
+      window.open(cls.student_link, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleLeaveClass = async () => {
+    if (!activeSession?.id) return;
+    const classId = activeSession.id;
+    try {
+      await API.post(`/classes/${encodeURIComponent(classId)}/leave`);
+    } catch (_) {}
+    setActiveSession(null);
+  };
 
   const fetchClasses = async () => {
     try {
@@ -121,6 +200,50 @@ const LiveClassesPage = () => {
       />
 
       <div className="page-body">
+        {activeSession && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              flexWrap: "wrap",
+              padding: "12px 16px",
+              marginBottom: "14px",
+              borderRadius: "10px",
+              background: "#ecfdf5",
+              border: "1px solid #86efac",
+              color: "#065f46",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "13px", fontWeight: 600 }}>
+              <CheckCircle2 size={18} style={{ color: "#16a34a", flexShrink: 0 }} />
+              <span>
+                Attendance Tracking Active: <strong>{activeSession.title}</strong> — Connected{" "}
+                {Math.floor((activeSession.attendedSeconds || 0) / 60)}m{" "}
+                {Math.floor((activeSession.attendedSeconds || 0) % 60)}s (
+                {Number(activeSession.percentage || 0).toFixed(1)}% of class)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleLeaveClass}
+              style={{
+                padding: "6px 12px",
+                borderRadius: "6px",
+                border: "1px solid #fca5a5",
+                background: "#fef2f2",
+                color: "#b91c1c",
+                fontSize: "12px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              Leave Class
+            </button>
+          </div>
+        )}
+
         {/* Top Enrolled Scope Banner */}
         <div className="classes-scope-banner">
           <div className="classes-scope-left">
@@ -395,31 +518,29 @@ const LiveClassesPage = () => {
                   <div className="lecture-actions">
                     {/* If Live: Join Classroom */}
                     {isLive && cls.student_link && (
-                      <a
-                        href={cls.student_link}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => handleJoinClass(cls)}
                         className="lecture-btn-join lecture-btn-live"
                       >
                         <Video size={16} />
                         <span>Join Live Classroom</span>
                         <ExternalLink size={14} />
-                      </a>
+                      </button>
                     )}
 
                     {/* If Upcoming: Scheduled Join button */}
                     {isUpcoming && (
                       cls.student_link ? (
-                        <a
-                          href={cls.student_link}
-                          target="_blank"
-                          rel="noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => handleJoinClass(cls)}
                           className="lecture-btn-join"
                         >
                           <Video size={15} />
                           <span>Join Classroom</span>
                           <ExternalLink size={13} />
-                        </a>
+                        </button>
                       ) : (
                         <button
                           disabled

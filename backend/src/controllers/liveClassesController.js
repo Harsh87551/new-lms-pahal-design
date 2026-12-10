@@ -3,6 +3,10 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { Readable } from "stream";
+import {
+  resolveCanonicalClassInfo,
+  finalizeClassAttendance,
+} from "../services/autoAttendanceService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1291,7 +1295,16 @@ export const changeLiveClassStatus = async (req, res) => {
       [ocStatus, dbId || cleanId, sessionId, cleanId]
     ).catch(() => { });
 
-    return res.json({ success: true, status, message: `Class status updated to ${status}` });
+    let autoAttendance = null;
+    if (String(status).toLowerCase() === "completed") {
+      try {
+        autoAttendance = await finalizeClassAttendance(cleanId, "Auto-Attendance (Class Ended)");
+      } catch (attErr) {
+        console.warn("changeLiveClassStatus auto-attendance warning:", attErr.message);
+      }
+    }
+
+    return res.json({ success: true, status, message: `Class status updated to ${status}`, autoAttendance });
   } catch (err) {
     console.error("changeLiveClassStatus error:", err);
     return res.status(500).json({ success: false, message: err.message });
@@ -2311,26 +2324,78 @@ export const getClassAttendanceReport = async (req, res) => {
       classItem.status === "in_progress" ||
       classItem.classstatus === "Live";
 
+    const canonicalInfo = await resolveCanonicalClassInfo(id);
+    if ((isCompleted || canonicalInfo?.isEnded) && attendanceRows.length === 0) {
+      try {
+        await finalizeClassAttendance(id, "Auto-Attendance (Class Ended)");
+        const [refreshedAtt] = await pool.query(
+          "SELECT * FROM lms_attendance WHERE class_key = ? OR class_id IN (?)",
+          [canonicalInfo?.classKey || "", classIdsForAtt.length > 0 ? classIdsForAtt : [0]]
+        );
+        attendanceRows = refreshedAtt || [];
+        attendanceRows.forEach((r) => {
+          if (r.student_id) attendanceMap.set(String(r.student_id), r);
+          if (r.student_name) attendanceMap.set(r.student_name.trim().toLowerCase(), r);
+        });
+      } catch (_) {}
+    }
+
+    const sessionStatsByStudent = new Map();
+    if (canonicalInfo?.classKey) {
+      try {
+        const [sessRows] = await pool.query(
+          `SELECT student_id, MIN(joined_at) AS first_join, COALESCE(SUM(duration_seconds), 0) AS total_secs
+           FROM lms_class_attendance_sessions
+           WHERE class_key = ?
+           GROUP BY student_id`,
+          [canonicalInfo.classKey]
+        );
+        sessRows.forEach((sr) => {
+          sessionStatsByStudent.set(Number(sr.student_id), {
+            firstJoin: sr.first_join,
+            totalSecs: Number(sr.total_secs || 0),
+          });
+        });
+      } catch (_) {}
+    }
+
     // 5. Build roster with true sync (Attended, Absent, Pending, Expected)
     const roster = uniqueStudents.map((st) => {
       const attRecord =
         attendanceMap.get(String(st.id)) ||
         (st.name ? attendanceMap.get(st.name.trim().toLowerCase()) : null);
+      const sessInfo = sessionStatsByStudent.get(Number(st.id));
 
       let attended = false;
       let statusLabel = "Expected";
-      let joinTime = "-";
-      let durationMins = 0;
-      let device = "-";
+      let joinTime = sessInfo?.firstJoin
+        ? new Date(sessInfo.firstJoin).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
+        : "-";
+      let durationMins = sessInfo ? Math.round(sessInfo.totalSecs / 60) : 0;
+      let totalDurationMins = Math.round((canonicalInfo?.totalDurationSeconds || (classItem.duration_minutes || 60) * 60) / 60);
+      let attendancePercentage =
+        totalDurationMins > 0 && sessInfo
+          ? Math.min(100, Number(((sessInfo.totalSecs / (totalDurationMins * 60)) * 100).toFixed(2)))
+          : 0;
+      let device = sessInfo ? "Browser (Live Class)" : "-";
       let remarks = "";
 
       if (attRecord) {
         const rawAttStatus = (attRecord.status || "").toLowerCase();
         attended = rawAttStatus === "present" || rawAttStatus === "late" || rawAttStatus === "attended";
-        statusLabel = attended ? (rawAttStatus === "late" ? "Late" : "Attended") : (rawAttStatus === "absent" ? "Absent" : "Pending");
-        joinTime = attended ? "10:05 AM" : "-";
-        durationMins = attended ? (classItem.duration_minutes || 60) - (rawAttStatus === "late" ? 15 : 0) : 0;
-        device = attended ? "Browser (Whiteboard)" : "-";
+        statusLabel = attended ? (rawAttStatus === "late" ? "Late" : "Present") : (rawAttStatus === "absent" ? "Absent" : "Pending");
+        if (attRecord.attended_duration_seconds > 0) {
+          durationMins = Math.round(Number(attRecord.attended_duration_seconds) / 60);
+        } else if (!sessInfo && attended) {
+          durationMins = classItem.duration_minutes || 60;
+        }
+        if (attRecord.total_class_duration_seconds > 0) {
+          totalDurationMins = Math.round(Number(attRecord.total_class_duration_seconds) / 60);
+        }
+        if (attRecord.attendance_percentage !== undefined && attRecord.attendance_percentage !== null) {
+          attendancePercentage = Number(attRecord.attendance_percentage);
+        }
+        device = attended || sessInfo ? "Browser (Live Class)" : "-";
         remarks = attRecord.remarks || (attended ? "Attended live session" : "Marked absent");
       } else if (isCompleted) {
         attended = false;
@@ -2338,8 +2403,8 @@ export const getClassAttendanceReport = async (req, res) => {
         remarks = "Attendance pending verification";
       } else if (isLive) {
         attended = false;
-        statusLabel = "In Session";
-        remarks = "Live whiteboard room active";
+        statusLabel = sessInfo ? "In Session" : "Expected";
+        remarks = sessInfo ? "Live session active (tracking time)" : "Live whiteboard room active";
       } else {
         attended = false;
         statusLabel = "Expected";
@@ -2374,6 +2439,8 @@ export const getClassAttendanceReport = async (req, res) => {
         status: statusLabel,
         join_time: joinTime,
         duration_minutes: durationMins,
+        total_duration_minutes: totalDurationMins,
+        attendance_percentage: attendancePercentage,
         device,
         remarks,
       };

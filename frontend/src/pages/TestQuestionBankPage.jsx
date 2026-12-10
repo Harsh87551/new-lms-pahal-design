@@ -653,7 +653,8 @@ export const TestQuestionBankPage = () => {
     setFormSectionId(secId);
     const sec = sections.find((s) => Number(s.id) === Number(secId));
     if (sec) {
-      const isCreativeSec = isCreativeSectionObj(sec);
+      const isNonCreativeTest = selectedTestObj && Number(selectedTestObj.test_type) === 0;
+      const isCreativeSec = !isNonCreativeTest && isCreativeSectionObj(sec);
       setFormQMarks(Number(sec.marks_per_q || 1.0));
       setFormQNegative(isCreativeSec ? 0.0 : Number(sec.negative_marks_per_q || 0.0));
       if (isCreativeSec) {
@@ -1240,8 +1241,13 @@ export const TestQuestionBankPage = () => {
             };
 
             let errorReason = "";
+            const selectedImportTest = tests.find((t) => String(t.id) === String(importTargetTestId));
+            const isNonCreativeImport = selectedImportTest && Number(selectedImportTest.test_type) === 0;
+
             if (!item.question_text) {
               errorReason = "Missing Question";
+            } else if (isNonCreativeImport && item.question_type === "CREATIVE") {
+              errorReason = "Creative questions not allowed in Non-Creative test";
             } else if (item.question_type === "MCQ") {
               if (!item.option_a || !item.option_b) {
                 errorReason = "Need at least Option A & B";
@@ -2704,7 +2710,9 @@ export const TestQuestionBankPage = () => {
                         { value: "MSQ", label: "MSQ" },
                         { value: "INTEGER", label: "Integer Type" },
                         { value: "ONE_WORD", label: "One Word" },
-                        { value: "CREATIVE", label: "Creative / Drawing" },
+                        ...(selectedTestObj && Number(selectedTestObj.test_type) === 0
+                          ? []
+                          : [{ value: "CREATIVE", label: "Creative / Drawing" }]),
                       ]}
                       value={{
                         value: formQType,
@@ -3161,56 +3169,35 @@ export const TestQuestionBankPage = () => {
                       </div>
                     </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
                         Sub-parts:
                       </label>
-                      {[1, 2, 3, 4].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => {
-                            setFormSubpartsCount(preset);
+                      <div style={{ minWidth: "165px" }}>
+                        <Select
+                          options={Array.from({ length: 10 }, (_, i) => ({
+                            value: i + 1,
+                            label: `${i + 1} ${i === 0 ? "Sub-part" : "Sub-parts"}`,
+                          }))}
+                          value={{
+                            value: Number(formSubpartsCount) || 1,
+                            label: `${Number(formSubpartsCount) || 1} ${(Number(formSubpartsCount) || 1) === 1 ? "Sub-part" : "Sub-parts"}`,
+                          }}
+                          onChange={(opt) => {
+                            const next = Math.min(Math.max(Number(opt?.value) || 1, 1), 10);
+                            setFormSubpartsCount(next);
                             setFormSubpartLabels((prev) =>
-                              Array.from({ length: preset }, (_, i) => prev[i] || `Sub-part ${i + 1}`)
+                              Array.from({ length: next }, (_, i) => prev[i] || `Sub-part ${i + 1}`)
                             );
                           }}
-                          style={{
-                            padding: "4px 9px",
-                            borderRadius: "4px",
-                            fontSize: "12px",
-                            fontWeight: 700,
-                            border: Number(formSubpartsCount) === preset ? "1px solid #16a34a" : "1px solid #cbd5e1",
-                            background: Number(formSubpartsCount) === preset ? "#16a34a" : "#ffffff",
-                            color: Number(formSubpartsCount) === preset ? "#ffffff" : "#334155",
-                            cursor: "pointer",
+                          isSearchable={false}
+                          menuPortalTarget={document.body}
+                          styles={{
+                            ...standard38SelectStyles,
+                            menuPortal: (base) => ({ ...base, zIndex: 10050 }),
                           }}
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                      <input
-                        type="number"
-                        min={1}
-                        max={20}
-                        value={formSubpartsCount}
-                        onChange={(e) => {
-                          const next = Math.min(Math.max(Number(e.target.value) || 1, 1), 20);
-                          setFormSubpartsCount(next);
-                          setFormSubpartLabels((prev) =>
-                            Array.from({ length: next }, (_, i) => prev[i] || `Sub-part ${i + 1}`)
-                          );
-                        }}
-                        style={{
-                          width: "56px",
-                          textAlign: "center",
-                          padding: "4px",
-                          borderRadius: "4px",
-                          border: "1px solid #cbd5e1",
-                          fontSize: "12px",
-                          fontWeight: 700,
-                        }}
-                      />
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -4060,20 +4047,30 @@ export const TestQuestionBankPage = () => {
                       <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                         {bankQuestions.map((bq) => {
                           const isChecked = selectedBankIds.includes(bq.id);
+                          const selectedImportTest = tests.find((t) => String(t.id) === String(importTargetTestId));
+                          const isCreativeBlocked =
+                            selectedImportTest &&
+                            Number(selectedImportTest.test_type) === 0 &&
+                            String(bq.question_type || "").toUpperCase() === "CREATIVE";
                           return (
                             <div
                               key={bq.id}
                               style={{
                                 border: isChecked ? "1.5px solid #16a34a" : "1px solid #e2e8f0",
-                                background: isChecked ? "#f0fdf4" : "#ffffff",
+                                background: isCreativeBlocked ? "#fef2f2" : isChecked ? "#f0fdf4" : "#ffffff",
+                                opacity: isCreativeBlocked ? 0.6 : 1,
                                 borderRadius: "6px",
                                 padding: "10px 14px",
                                 display: "flex",
                                 alignItems: "flex-start",
                                 gap: "12px",
-                                cursor: "pointer",
+                                cursor: isCreativeBlocked ? "not-allowed" : "pointer",
                               }}
                               onClick={() => {
+                                if (isCreativeBlocked) {
+                                  showToast("error", "Creative questions cannot be added to a Non-Creative test.");
+                                  return;
+                                }
                                 setSelectedBankIds((prev) =>
                                   prev.includes(bq.id) ? prev.filter((i) => i !== bq.id) : [...prev, bq.id]
                                 );
