@@ -313,43 +313,6 @@ const loadFacultyOptions = async () => {
     }
   } catch (_) { }
 
-  // 2. Also include any non-placeholder faculty names assigned on batches / online_classes
-  try {
-    const [ocRows] = await pool.query(
-      "SELECT DISTINCT faculty FROM online_classes WHERE faculty IS NOT NULL AND faculty != ''"
-    );
-    const [bRows] = await pool.query(
-      "SELECT DISTINCT faculty FROM batches WHERE faculty IS NOT NULL AND faculty != ''"
-    );
-    for (const r of [...ocRows, ...bRows]) {
-      if (!r.faculty) continue;
-      const parts = r.faculty.split(/[,&/]/).map((s) => s.trim()).filter(Boolean);
-      for (const name of parts) {
-        const key = name.toLowerCase();
-        if (
-          key === "demo" ||
-          key === "dem2" ||
-          key === "none" ||
-          key === "assigned faculty" ||
-          key === "unassigned faculty" ||
-          key === "faculty" ||
-          key === "faculty mentor" ||
-          key.length < 3
-        ) {
-          continue;
-        }
-        if (!facultyMap.has(key)) {
-          facultyMap.set(key, {
-            id: `fac_${facultyMap.size + 1}`,
-            name,
-            role: "Faculty",
-            designation: "Faculty",
-          });
-        }
-      }
-    }
-  } catch (_) { }
-
   return Array.from(facultyMap.values());
 };
 
