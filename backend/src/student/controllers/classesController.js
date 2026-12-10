@@ -1,9 +1,4 @@
 import pool from "../config/db.js";
-import {
-  recordStudentClassJoin,
-  recordStudentClassHeartbeat,
-  recordStudentClassLeave,
-} from "../../services/autoAttendanceService.js";
 
 /**
  * Helper to normalize string for comparison
@@ -283,57 +278,6 @@ export const getStudentClasses = async (req, res) => {
     });
   } catch (err) {
     console.error("Classes Controller Error:", err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-/**
- * POST /api/student/classes/:id/join
- * Records a backend-timestamped join session for the authenticated student.
- */
-export const joinStudentClass = async (req, res) => {
-  try {
-    const result = await recordStudentClassJoin(req.params.id, req.student);
-    if (!result.found) {
-      return res.status(404).json({ success: false, message: "Online class not found." });
-    }
-    return res.json({ success: true, ...result });
-  } catch (err) {
-    console.error("joinStudentClass error:", err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-/**
- * POST /api/student/classes/:id/heartbeat
- * Updates backend session heartbeat using server timestamps (never trusts client duration).
- */
-export const heartbeatStudentClass = async (req, res) => {
-  try {
-    const result = await recordStudentClassHeartbeat(req.params.id, req.student);
-    if (!result.found) {
-      return res.status(404).json({ success: false, message: "Online class not found." });
-    }
-    return res.json({ success: true, ...result });
-  } catch (err) {
-    console.error("heartbeatStudentClass error:", err);
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-/**
- * POST /api/student/classes/:id/leave
- * Closes the student's active session on leave/disconnect using server timestamps.
- */
-export const leaveStudentClass = async (req, res) => {
-  try {
-    const result = await recordStudentClassLeave(req.params.id, req.student);
-    if (!result.found) {
-      return res.status(404).json({ success: false, message: "Online class not found." });
-    }
-    return res.json({ success: true, ...result });
-  } catch (err) {
-    console.error("leaveStudentClass error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };

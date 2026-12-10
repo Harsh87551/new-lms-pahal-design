@@ -21,9 +21,8 @@ export const getStudentAttendance = async (req, res) => {
     if (admissions.length > 0) {
       // Fetch attendance records matching this student and name/code
       const [recs] = await pool.query(
-        `SELECT id, batch_id, class_id, class_key, class_date, student_id, student_name, 
-                status, total_class_duration_seconds, attended_duration_seconds,
-                attendance_percentage, auto_marked, remarks, created_at 
+        `SELECT id, batch_id, class_id, class_date, student_id, student_name, 
+                status, remarks, created_at 
          FROM lms_attendance 
          WHERE ((student_id = ? AND LOWER(TRIM(student_name)) = LOWER(TRIM(?))) OR student_id = ?) 
            AND (is_hidden = 0 OR is_hidden IS NULL)
