@@ -12,6 +12,27 @@ const Layout = () => {
   });
 
   const location = useLocation();
+  const [isExamMode, setIsExamMode] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    const v = params.get("view");
+    return window.location.pathname.startsWith("/tests") && (v === "details" || v === "exam");
+  });
+
+  // Listen for active exam mode so sidebar & navbar stay hidden until test is submitted
+  useEffect(() => {
+    const handleExamMode = (e) => {
+      setIsExamMode(Boolean(e?.detail?.active));
+    };
+    window.addEventListener("pahal-exam-mode", handleExamMode);
+    return () => window.removeEventListener("pahal-exam-mode", handleExamMode);
+  }, []);
+
+  useEffect(() => {
+    if (!location.pathname.startsWith("/tests")) {
+      setIsExamMode(false);
+    }
+  }, [location.pathname]);
 
   // Auto-close sidebar on small mobile navigation (< 768px)
   useEffect(() => {
@@ -25,16 +46,19 @@ const Layout = () => {
   };
 
   return (
-    <div className={`app-container ${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}`}>
-      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      {sidebarOpen && (
+    <div className={`app-container ${!isExamMode && sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}`}>
+      {!isExamMode && <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />}
+      {!isExamMode && sidebarOpen && (
         <div
           className="sidebar-backdrop"
           onClick={() => setSidebarOpen(false)}
         />
       )}
-      <div className="main-wrapper">
-        <TopNavbar onToggleSidebar={toggleSidebar} sidebarOpen={sidebarOpen} />
+      <div
+        className="main-wrapper"
+        style={isExamMode ? { marginLeft: 0, width: "100%" } : undefined}
+      >
+        {!isExamMode && <TopNavbar onToggleSidebar={toggleSidebar} sidebarOpen={sidebarOpen} />}
         <Outlet />
       </div>
     </div>

@@ -9,23 +9,15 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const checkUser = async () => {
-      const savedToken = localStorage.getItem("pahal_student_token");
-      if (!savedToken) {
-        setLoading(false);
-        return;
-      }
-
       try {
         const res = await API.get("/auth/me");
         if (res.data.success) {
           setStudent(res.data.student);
           localStorage.setItem("pahal_student_user", JSON.stringify(res.data.student));
         } else {
-          localStorage.removeItem("pahal_student_token");
           localStorage.removeItem("pahal_student_user");
         }
       } catch (err) {
-        localStorage.removeItem("pahal_student_token");
         localStorage.removeItem("pahal_student_user");
       } finally {
         setLoading(false);
@@ -38,7 +30,6 @@ export const AuthProvider = ({ children }) => {
   const login = async (identifier, password, rememberMe) => {
     const res = await API.post("/auth/login", { identifier, password, rememberMe });
     if (res.data.success) {
-      localStorage.setItem("pahal_student_token", res.data.token);
       localStorage.setItem("pahal_student_user", JSON.stringify(res.data.student));
       setStudent(res.data.student);
     }
@@ -49,7 +40,6 @@ export const AuthProvider = ({ children }) => {
     try {
       await API.post("/auth/logout");
     } catch (_) {}
-    localStorage.removeItem("pahal_student_token");
     localStorage.removeItem("pahal_student_user");
     setStudent(null);
   };

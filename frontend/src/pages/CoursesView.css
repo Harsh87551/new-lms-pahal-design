@@ -1434,11 +1434,12 @@
 }
 
 .cv-status-sup {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 400;
   vertical-align: super;
   position: relative;
-  top: -5px;
+  left: -1px;
+  top: -6px;
   margin-left: 0 !important;
   padding-left: 0 !important;
   letter-spacing: 0.02em;

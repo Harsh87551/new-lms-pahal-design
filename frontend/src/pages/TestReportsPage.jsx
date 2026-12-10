@@ -694,7 +694,13 @@ export const TestReportsPage = () => {
                   </tr>
                 ) : (
                   paginatedReports.map((rep, idx) => {
-                    const isCompleted = rep.status === "Completed";
+                    const isCreativeOrMixed =
+                      Number(selectedTestObj?.test_type) === 1 ||
+                      Number(selectedTestObj?.test_type) === 2;
+                    const isEvaluated = Boolean(rep.evaluated_by || rep.evaluated_at);
+                    const isPendingEval =
+                      rep.status === "Pending Evaluation" || (isCreativeOrMixed && !isEvaluated);
+                    const isCompleted = !isPendingEval && rep.status === "Completed";
                     const maxM = Number(rep.total_marks || selectedTestObj?.total_marks || 100);
                     const pct = rep.percentage !== undefined
                       ? Number(rep.percentage)
@@ -722,7 +728,7 @@ export const TestReportsPage = () => {
                           />
                         </td>
                         <td style={{ textAlign: "center" }}>
-                          {rep.rank && Number(rep.score) > 0 ? (
+                          {!isPendingEval && rep.rank && Number(rep.score) > 0 ? (
                             <span
                               style={{
                                 display: "inline-flex",
@@ -811,7 +817,7 @@ export const TestReportsPage = () => {
                           </div>
                         </td>
                         <td style={{ textAlign: "center" }}>
-                          {rep.status === "Pending Evaluation" ? (
+                          {isPendingEval ? (
                             <span
                               style={{
                                 display: "inline-flex",
@@ -840,31 +846,39 @@ export const TestReportsPage = () => {
                           )}
                         </td>
                         <td>
-                          <div className="ts-report-score-box" style={{ minWidth: "130px" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
-                              <span className="ts-report-score-val">
-                                {Number(rep.score || 0).toFixed(2)} / {maxM.toFixed(0)}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: "11px",
-                                  color: barColor,
-                                  fontWeight: 700,
-                                }}
-                              >
-                                {pct.toFixed(1)}%
-                              </span>
+                          {isPendingEval ? (
+                            <div style={{ fontSize: "12px", fontWeight: 600, color: "#b45309" }}>
+                              {Number(rep.score || 0) > 0
+                                ? `${Number(rep.score).toFixed(2)} / ${maxM.toFixed(0)} (Prov.)`
+                                : "Awaiting Evaluation"}
                             </div>
-                            <div style={{ width: "100%", height: "5px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden", marginTop: "4px" }}>
-                              <div style={{ width: `${Math.min(100, Math.max(0, pct))}%`, height: "100%", background: barColor, borderRadius: "999px" }} />
-                            </div>
-                            {(rep.correct_count !== undefined || rep.incorrect_count !== undefined) && (
-                              <div style={{ fontSize: "10.5px", color: "#64748b", marginTop: "3px", display: "flex", gap: "8px" }}>
-                                <span style={{ color: "#059669", fontWeight: 600 }}>✓ {rep.correct_count || 0}</span>
-                                <span style={{ color: "#dc2626", fontWeight: 600 }}>✗ {rep.incorrect_count || 0}</span>
+                          ) : (
+                            <div className="ts-report-score-box" style={{ minWidth: "130px" }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+                                <span className="ts-report-score-val">
+                                  {Number(rep.score || 0).toFixed(2)} / {maxM.toFixed(0)}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: "11px",
+                                    color: barColor,
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {pct.toFixed(1)}%
+                                </span>
                               </div>
-                            )}
-                          </div>
+                              <div style={{ width: "100%", height: "5px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden", marginTop: "4px" }}>
+                                <div style={{ width: `${Math.min(100, Math.max(0, pct))}%`, height: "100%", background: barColor, borderRadius: "999px" }} />
+                              </div>
+                              {(rep.correct_count !== undefined || rep.incorrect_count !== undefined) && (
+                                <div style={{ fontSize: "10.5px", color: "#64748b", marginTop: "3px", display: "flex", gap: "8px" }}>
+                                  <span style={{ color: "#059669", fontWeight: 600 }}>✓ {rep.correct_count || 0}</span>
+                                  <span style={{ color: "#dc2626", fontWeight: 600 }}>✗ {rep.incorrect_count || 0}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td style={{ fontSize: "12px", color: "#475569", whiteSpace: "nowrap" }}>
                           <div>
@@ -880,10 +894,7 @@ export const TestReportsPage = () => {
                         </td>
                         <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
                           <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                            {(rep.status === "Pending Evaluation" ||
-                              Number(selectedTestObj?.test_type) === 1 ||
-                              Number(selectedTestObj?.test_type) === 2 ||
-                              rep.evaluated_by) && (
+                            {(isPendingEval || isCreativeOrMixed || isEvaluated) && (
                               <button
                                 type="button"
                                 className="cv-btn-primary"
@@ -891,25 +902,27 @@ export const TestReportsPage = () => {
                                   padding: "4px 10px",
                                   fontSize: "11.5px",
                                   height: "28px",
-                                  background: rep.status === "Pending Evaluation" ? "#d97706" : "#2563eb",
+                                  background: isPendingEval ? "#d97706" : "#2563eb",
                                 }}
                                 onClick={() => openEvaluationPage(rep)}
-                                title="Open Creative Evaluation page"
+                                title={isPendingEval ? "Evaluate student submission" : "Re-check evaluated submission"}
                               >
                                 <ClipboardCheck size={12} />
-                                <span>{rep.status === "Pending Evaluation" ? "Evaluate" : "Re-check"}</span>
+                                <span>{isPendingEval ? "Evaluate" : "Re-check"}</span>
                               </button>
                             )}
-                            <button
-                              type="button"
-                              className="cv-btn-secondary"
-                              style={{ padding: "4px 8px", fontSize: "11.5px", height: "28px" }}
-                              onClick={() => openBreakdownModal(rep)}
-                              title="View performance breakdown"
-                            >
-                              <Eye size={12} />
-                              <span>Breakdown</span>
-                            </button>
+                            {!isPendingEval && (
+                              <button
+                                type="button"
+                                className="cv-btn-secondary"
+                                style={{ padding: "4px 8px", fontSize: "11.5px", height: "28px" }}
+                                onClick={() => openBreakdownModal(rep)}
+                                title="View performance breakdown"
+                              >
+                                <Eye size={12} />
+                                <span>Breakdown</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="cv-action-btn cv-action-delete"

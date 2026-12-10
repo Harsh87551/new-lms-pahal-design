@@ -2902,6 +2902,28 @@ const StudentsPage = () => {
                                   title="Click to view 360° Academic & Attendance Report"
                                 >
                                   {row.name}
+                                  {row.category &&
+                                    String(row.category).trim() !== "" &&
+                                    String(row.category).trim() !== "0" && (
+                                      <>
+                                        {" "}
+                                        <sup
+                                          className="cv-status-sup"
+                                          style={{
+                                            fontSize: "11px",
+                                            fontWeight: 600,
+                                            color:
+                                              String(row.category).toLowerCase().includes("test series") ||
+                                              String(row.category).toLowerCase().includes("website")
+                                                ? "#2563eb"
+                                                : "#64748b",
+                                          }}
+                                          title={`Registration Source: ${row.category}`}
+                                        >
+                                          {row.category}
+                                        </sup>
+                                      </>
+                                    )}
                                 </span>
 
                                 <button

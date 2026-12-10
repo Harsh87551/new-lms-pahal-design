@@ -22,15 +22,34 @@ dotenv.config();
 initializeLmsTables().catch(err => console.error("LMS init error:", err));
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 5001;
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
 
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  try {
+    const { hostname, protocol } = new URL(origin);
+    if (hostname === "pahaldesign.com" || hostname.endsWith(".pahaldesign.com")) {
+      return protocol === "https:" || protocol === "http:";
+    }
+    if (hostname === "localhost" || hostname === "127.0.0.1") {
+      return true;
+    }
+  } catch (_) {}
+  if (CLIENT_URL && origin === CLIENT_URL) return true;
+  return false;
+};
+
 app.use(cors({
   origin: function (origin, callback) {
-    // Allow any origin for local development, or fallback to true if no origin
-    callback(null, true);
+    if (isAllowedOrigin(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error("CORS origin not allowed: " + origin));
   },
   credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 }));
 
 app.use(express.json({ limit: "50mb" }));

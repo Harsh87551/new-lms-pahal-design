@@ -180,10 +180,16 @@ const ResultsPage = () => {
   }, [filteredAttempts, page]);
 
   const handleViewBreakdown = async (attempt) => {
+    if (attempt?.status === "Pending Evaluation" || attempt?.is_pending_evaluation) {
+      return;
+    }
     setBreakdownLoading(true);
     try {
       const res = await API.get(`/tests/attempt/${attempt.id}`);
       if (res.data?.success && res.data.report) {
+        if (res.data.report.is_pending_evaluation || res.data.report.status === "Pending Evaluation") {
+          return;
+        }
         setSelectedReport({
           ...res.data.report,
           rank: attempt.rank,
@@ -537,8 +543,8 @@ const ResultsPage = () => {
                 </thead>
                 <tbody>
                   {paginatedAttempts.map((a) => {
-                    const isCompleted = a.status === "Completed";
-                    const isPendingEval = a.status === "Pending Evaluation";
+                    const isPendingEval = a.status === "Pending Evaluation" || Boolean(a.is_pending_evaluation);
+                    const isCompleted = !isPendingEval && a.status === "Completed";
                     const scoreVal = Number(a.score || 0);
                     const totalMarks = Number(a.total_marks || 100);
                     const pct =
@@ -596,7 +602,7 @@ const ResultsPage = () => {
                               className="results-status-dot"
                               style={isPendingEval ? { background: "#d97706" } : undefined}
                             />
-                            {isPendingEval ? "Result in Process" : isCompleted ? "Completed" : a.status || "Incomplete"}
+                            {isPendingEval ? "Test is Evaluating" : isCompleted ? "Completed" : a.status || "Incomplete"}
                           </span>
                         </td>
 
@@ -674,16 +680,34 @@ const ResultsPage = () => {
 
                         {/* 7. Action Button */}
                         <td style={{ textAlign: "right" }}>
-                          <button
-                            type="button"
-                            className="results-action-btn"
-                            onClick={() => handleViewBreakdown(a)}
-                            disabled={breakdownLoading}
-                            title="View detailed scorecard and question breakdown"
-                          >
-                            <Eye size={13} />
-                            <span>Details</span>
-                          </button>
+                          {isPendingEval ? (
+                            <button
+                              type="button"
+                              className="results-action-btn"
+                              disabled
+                              title="Evaluation in progress by teacher"
+                              style={{
+                                background: "#fef3c7",
+                                color: "#b45309",
+                                borderColor: "#fcd34d",
+                                cursor: "not-allowed",
+                              }}
+                            >
+                              <Clock size={13} />
+                              <span>Evaluating...</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="results-action-btn"
+                              onClick={() => handleViewBreakdown(a)}
+                              disabled={breakdownLoading}
+                              title="View detailed scorecard and question breakdown"
+                            >
+                              <Eye size={13} />
+                              <span>Details</span>
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -695,7 +719,8 @@ const ResultsPage = () => {
             /* ================= GRID VIEW ================= */
             <div className="results-grid-view">
               {paginatedAttempts.map((a) => {
-                const isCompleted = a.status === "Completed";
+                const isPendingEval = a.status === "Pending Evaluation" || Boolean(a.is_pending_evaluation);
+                const isCompleted = !isPendingEval && a.status === "Completed";
                 const scoreVal = Number(a.score || 0);
                 const totalMarks = Number(a.total_marks || 100);
                 const pct =
@@ -724,9 +749,13 @@ const ResultsPage = () => {
                           className={`results-status-badge ${
                             isCompleted ? "results-status-completed" : "results-status-incomplete"
                           }`}
+                          style={isPendingEval ? { background: "#fef3c7", color: "#b45309", borderColor: "#fcd34d" } : undefined}
                         >
-                          <span className="results-status-dot" />
-                          {isCompleted ? "Completed" : "Incomplete"}
+                          <span
+                            className="results-status-dot"
+                            style={isPendingEval ? { background: "#d97706" } : undefined}
+                          />
+                          {isPendingEval ? "Test is Evaluating" : isCompleted ? "Completed" : "Incomplete"}
                         </span>
                       </div>
 
@@ -771,15 +800,33 @@ const ResultsPage = () => {
                     </div>
 
                     {/* Footer Details Button */}
-                    <button
-                      type="button"
-                      className="results-card-btn"
-                      onClick={() => handleViewBreakdown(a)}
-                      disabled={breakdownLoading}
-                    >
-                      <Eye size={15} />
-                      <span>View Detailed Scorecard</span>
-                    </button>
+                    {isPendingEval ? (
+                      <button
+                        type="button"
+                        className="results-card-btn"
+                        disabled
+                        title="Evaluation in progress by teacher"
+                        style={{
+                          background: "#fef3c7",
+                          color: "#b45309",
+                          borderColor: "#fcd34d",
+                          cursor: "not-allowed",
+                        }}
+                      >
+                        <Clock size={15} />
+                        <span>Evaluating...</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="results-card-btn"
+                        onClick={() => handleViewBreakdown(a)}
+                        disabled={breakdownLoading}
+                      >
+                        <Eye size={15} />
+                        <span>View Detailed Scorecard</span>
+                      </button>
+                    )}
                   </div>
                 );
               })}

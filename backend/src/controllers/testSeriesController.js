@@ -172,6 +172,10 @@ export const ensureTestSeriesTables = async () => {
       if (!hiddenReasonCol || hiddenReasonCol.length === 0) {
         await pool.query("ALTER TABLE lms_course_tests ADD COLUMN hidden_reason VARCHAR(255) DEFAULT NULL");
       }
+      const [isPaidCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'is_paid'");
+      if (!isPaidCol || isPaidCol.length === 0) {
+        await pool.query("ALTER TABLE lms_course_tests ADD COLUMN is_paid TINYINT(1) NOT NULL DEFAULT 0 AFTER allow_reattempt");
+      }
     } catch (_) { }
 
     // 5. Live Exam Session Staging Table (MariaDB-compatible)
@@ -549,6 +553,7 @@ export const createTestPaper = async (req, res) => {
       total_questions = 0,
       force_time = null,
       allow_reattempt = 0,
+      is_paid = 0,
       source_test_id = null,
       copy_from_test_id = null,
       instructions = null,
@@ -591,14 +596,16 @@ export const createTestPaper = async (req, res) => {
 
     const resolvedAllowReattempt =
       Number(allow_reattempt) === 1 || allow_reattempt === true ? 1 : 0;
+    const resolvedIsPaid =
+      Number(is_paid) === 1 || is_paid === true ? 1 : 0;
 
     const [result] = await pool.query(
       `INSERT INTO lms_course_tests (
         course_id, course_name, test_type, creative_faculty_id, creative_faculty_name, test_name,
         start_date, end_date, start_time, end_time,
         duration_minutes, total_marks, total_questions,
-        force_time, allow_reattempt, instructions, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        force_time, allow_reattempt, is_paid, instructions, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         resolvedCourseId,
         resolvedCourseName,
@@ -615,6 +622,7 @@ export const createTestPaper = async (req, res) => {
         calcTotalQ,
         force_time || null,
         resolvedAllowReattempt,
+        resolvedIsPaid,
         (instructions ?? description) ? String(instructions ?? description).trim() : null,
         status || "Published",
       ]
@@ -774,6 +782,7 @@ export const updateTestPaper = async (req, res) => {
       total_questions,
       force_time,
       allow_reattempt,
+      is_paid,
       instructions,
       description,
       status,
@@ -814,6 +823,10 @@ export const updateTestPaper = async (req, res) => {
       allow_reattempt !== undefined
         ? (Number(allow_reattempt) === 1 || allow_reattempt === true ? 1 : 0)
         : null;
+    const resolvedIsPaid =
+      is_paid !== undefined
+        ? (Number(is_paid) === 1 || is_paid === true ? 1 : 0)
+        : null;
     const totalsProvided =
       (Array.isArray(sections) && sections.length > 0) ||
       total_marks !== undefined ||
@@ -844,6 +857,7 @@ export const updateTestPaper = async (req, res) => {
         total_questions = CASE WHEN ? = 1 THEN ? ELSE total_questions END,
         force_time = COALESCE(?, force_time),
         allow_reattempt = COALESCE(?, allow_reattempt),
+        is_paid = COALESCE(?, is_paid),
         instructions = COALESCE(?, instructions),
         status = COALESCE(?, status)
       WHERE id = ?`,
@@ -870,6 +884,7 @@ export const updateTestPaper = async (req, res) => {
         calcTotalQ,
         force_time || null,
         resolvedAllowReattempt,
+        resolvedIsPaid,
         instructions !== undefined || description !== undefined
           ? String(instructions ?? description ?? "").trim()
           : null,
@@ -1677,10 +1692,13 @@ export const importTestQuestions = async (req, res) => {
     if (hasUploaded) {
       const normalizeType = (rawType) => {
         const t = String(rawType || "MCQ").trim().toUpperCase().replace(/[\s-]+/g, "_");
-        if (t.includes("CREATIVE") || t.includes("SUBJECTIVE") || t.includes("DRAW")) return "CREATIVE";
+        if (t.includes("CREATIVE") || t.includes("SUBJECTIVE") || t.includes("DRAW") || t.includes("SKETCH")) return "CREATIVE";
         if (t.includes("MSQ") || t.includes("MULTI")) return "MSQ";
+        if (t === "TRUE_FALSE" || t === "TRUEFALSE" || t === "TF" || t === "T_F") return "TRUE_FALSE";
         if (t.includes("INT") || t.includes("NAT") || t.includes("NUM")) return "INTEGER";
-        if (t.includes("ONE_WORD") || t.includes("ONEWORD") || t.includes("WORD") || t.includes("SHORT")) return "ONE_WORD";
+        if (t === "SHORT_ANSWER" || t === "SHORTANSWER") return "SHORT_ANSWER";
+        if (t === "LONG_DESCRIPTIVE" || t === "LONG" || t === "DESCRIPTIVE") return "LONG_DESCRIPTIVE";
+        if (t.includes("ONE_WORD") || t.includes("ONEWORD") || t.includes("WORD")) return "ONE_WORD";
         return "MCQ";
       };
 

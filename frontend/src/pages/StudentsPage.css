@@ -1786,18 +1786,74 @@ input[type="number"] {
   animation: fadeInModal 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
-.batch-report-modal {
+.batch-report-modal,
+.batch-report-card {
   background: #ffffff !important;
   border-radius: 16px !important;
   box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.35), 0 0 0 1px rgba(15, 23, 42, 0.08) !important;
   width: 100% !important;
-  max-width: 1140px !important;
-  max-height: 92vh !important;
-  height: min(92vh, 880px) !important;
+  max-width: 1120px !important;
+  max-height: 90vh !important;
+  height: min(90vh, 840px) !important;
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
   animation: slideUpModal 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.batch-report-avatar {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 11px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-weight: 800 !important;
+  font-size: 15px !important;
+  flex-shrink: 0 !important;
+}
+
+.batch-report-name-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+
+.batch-report-title {
+  margin: 0 !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+}
+
+.batch-report-meta-sub {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  margin-top: 5px !important;
+  font-size: 12px !important;
+  color: #cbd5e1 !important;
+}
+
+@media (max-width: 768px) {
+  .batch-report-backdrop {
+    padding: 10px !important;
+  }
+  .batch-report-modal,
+  .batch-report-card {
+    max-height: 95vh !important;
+    height: 95vh !important;
+    border-radius: 12px !important;
+  }
+  .batch-report-header {
+    padding: 14px 16px !important;
+    align-items: flex-start !important;
+  }
+  .batch-report-body {
+    padding: 14px 16px !important;
+  }
 }
 
 /* Modal Header */

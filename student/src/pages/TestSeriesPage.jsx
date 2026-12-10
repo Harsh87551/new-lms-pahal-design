@@ -44,6 +44,15 @@ const TestSeriesPage = () => {
   // Page modes: 'DASHBOARD' | 'DETAILS' | 'EXAM' | 'REPORT'
   const [viewMode, setViewMode] = useState("DASHBOARD");
 
+  // Hide Student Portal sidebar during test overview/instructions and active exam until submitted/done
+  useEffect(() => {
+    const active = viewMode === "EXAM" || viewMode === "DETAILS";
+    window.dispatchEvent(new CustomEvent("pahal-exam-mode", { detail: { active } }));
+    return () => {
+      window.dispatchEvent(new CustomEvent("pahal-exam-mode", { detail: { active: false } }));
+    };
+  }, [viewMode]);
+
   // Dashboard state
   const [data, setData] = useState({ tests: [], attempts: [], results: [], meta: { courses: [], sections: [], batches: [] }, enrolledBatches: [] });
   const [loading, setLoading] = useState(true);
@@ -94,7 +103,19 @@ const TestSeriesPage = () => {
   };
 
   useEffect(() => {
-    fetchTests();
+    const initialTestId = searchParams.get("testId");
+    const init = async () => {
+      if (initialTestId) {
+        try {
+          await API.post(`/tests/${encodeURIComponent(initialTestId)}/select`);
+        } catch (_) {}
+      }
+      await fetchTests();
+      if (initialTestId) {
+        handleOpenDetails({ id: Number(initialTestId) });
+      }
+    };
+    init();
   }, []);
 
   // Keep Browser Back button & Sidebar /tests clicks returning to Test Series Dashboard
@@ -466,10 +487,18 @@ const TestSeriesPage = () => {
 
   // View past report from dashboard
   const handleViewPastReport = async (attempt) => {
+    if (attempt?.status === "Pending Evaluation" || attempt?.is_pending_evaluation) {
+      alert("This test is currently being evaluated by the teacher. Your report will be available once evaluation is complete.");
+      return;
+    }
     try {
       setLoading(true);
       const res = await API.get(`/tests/attempt/${attempt.id}`);
       if (res.data.success) {
+        if (res.data.report?.is_pending_evaluation || res.data.report?.status === "Pending Evaluation") {
+          alert("This test is currently being evaluated by the teacher. Your report will be available once evaluation is complete.");
+          return;
+        }
         setCurrentReport(res.data.report);
         setViewMode("REPORT");
         setSearchParams({ view: "report", attemptId: String(attempt.id) });
@@ -1674,14 +1703,37 @@ const TestSeriesPage = () => {
               </button>
 
               {isAttemptedLocked ? (
-                <button
-                  className="test-btn-start"
-                  style={{ background: "#059669", padding: "12px 28px", fontSize: "14px" }}
-                  onClick={() => handleViewPastReport(pastAttempt)}
-                >
-                  <BarChart2 size={16} />
-                  <span>View Result</span>
-                </button>
+                (pastAttempt?.status === "Pending Evaluation" ||
+                  pastAttempt?.is_pending_evaluation ||
+                  ((Number(activeTest?.test_type) === 1 || Number(activeTest?.test_type) === 2) &&
+                    !pastAttempt?.evaluated_by &&
+                    !pastAttempt?.evaluated_at)) ? (
+                  <button
+                    type="button"
+                    className="test-btn-start"
+                    disabled
+                    style={{
+                      background: "#f59e0b",
+                      color: "#ffffff",
+                      padding: "12px 28px",
+                      fontSize: "14px",
+                      cursor: "not-allowed",
+                      opacity: 0.92,
+                    }}
+                  >
+                    <Clock size={16} />
+                    <span>Test is Evaluating</span>
+                  </button>
+                ) : (
+                  <button
+                    className="test-btn-start"
+                    style={{ background: "#059669", padding: "12px 28px", fontSize: "14px" }}
+                    onClick={() => handleViewPastReport(pastAttempt)}
+                  >
+                    <BarChart2 size={16} />
+                    <span>View Result</span>
+                  </button>
+                )
               ) : (
                 <button
                   className="test-btn-start"
@@ -2578,34 +2630,72 @@ const TestSeriesPage = () => {
                     )}
 
                     {/* Attempt Status Indicator */}
-                    {attempt ? (
-                      <div className="test-attempt-indicator attempt-done" style={{ flexWrap: "wrap", gap: "6px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                          <CheckCircle size={14} />
-                          <span>Attempted</span>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                          {Number(attempt.time_taken_seconds || 0) > 0 && (
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", color: "#047857" }}>
-                              <Clock size={12} /> {formatDurationText(attempt.time_taken_seconds)}
-                            </span>
+                    {(() => {
+                      const isCreativeOrMixedCard =
+                        Number(test.test_type) === 1 ||
+                        Number(test.test_type) === 2 ||
+                        String(test.test_type_label || "").toLowerCase().includes("creative") ||
+                        String(test.sections || "").toLowerCase().includes("creative");
+                      const isAttemptPendingEval = Boolean(
+                        attempt &&
+                          (attempt.status === "Pending Evaluation" ||
+                            attempt.is_pending_evaluation ||
+                            (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at))
+                      );
+                      return (
+                        <>
+                          {attempt ? (
+                            <div
+                              className="test-attempt-indicator attempt-done"
+                              style={{
+                                flexWrap: "wrap",
+                                gap: "6px",
+                                ...(isAttemptPendingEval
+                                  ? {
+                                      background: "#fffbeb",
+                                      borderColor: "#fde68a",
+                                      color: "#b45309",
+                                    }
+                                  : {}),
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                {isAttemptPendingEval ? <Clock size={14} /> : <CheckCircle size={14} />}
+                                <span>{isAttemptPendingEval ? "Submitted" : "Attempted"}</span>
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                                {Number(attempt.time_taken_seconds || 0) > 0 && (
+                                  <span
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "4px",
+                                      fontSize: "12px",
+                                      color: isAttemptPendingEval ? "#b45309" : "#047857",
+                                    }}
+                                  >
+                                    <Clock size={12} /> {formatDurationText(attempt.time_taken_seconds)}
+                                  </span>
+                                )}
+                                <span>
+                                  {isAttemptPendingEval
+                                    ? "Test is Evaluating"
+                                    : `Score: ${attempt.score} (${attempt.percentage}%)`}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="test-attempt-indicator attempt-ready">
+                              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                <Play size={13} />
+                                <span>{availStatus === "UPCOMING" ? "Scheduled" : availStatus === "EXPIRED" ? "Ended" : "Ready to Attempt"}</span>
+                              </div>
+                              <span>Passing: {test.passing_marks || 0}</span>
+                            </div>
                           )}
-                          <span>
-                            {attempt.status === "Pending Evaluation"
-                              ? "Result in Process"
-                              : `Score: ${attempt.score} (${attempt.percentage}%)`}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="test-attempt-indicator attempt-ready">
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                          <Play size={13} />
-                          <span>{availStatus === "UPCOMING" ? "Scheduled" : availStatus === "EXPIRED" ? "Ended" : "Ready to Attempt"}</span>
-                        </div>
-                        <span>Passing: {test.passing_marks || 0}</span>
-                      </div>
-                    )}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   {/* Action Buttons */}
@@ -2621,20 +2711,54 @@ const TestSeriesPage = () => {
 
                     {attempt ? (
                       <>
-                        <button
-                          className="test-btn-start"
-                          style={{
-                            background: "#059669",
-                            flex: 1,
-                            minWidth: test.allow_reattempt ? "110px" : "130px",
-                            padding: "9px 12px",
-                            fontSize: "12.5px",
-                          }}
-                          onClick={() => handleViewPastReport(attempt)}
-                        >
-                          <BarChart2 size={14} />
-                          <span>View Report</span>
-                        </button>
+                        {(() => {
+                          const isCreativeOrMixedCard =
+                            Number(test.test_type) === 1 ||
+                            Number(test.test_type) === 2 ||
+                            String(test.test_type_label || "").toLowerCase().includes("creative") ||
+                            String(test.sections || "").toLowerCase().includes("creative");
+                          const isAttemptPendingEval = Boolean(
+                            attempt.status === "Pending Evaluation" ||
+                              attempt.is_pending_evaluation ||
+                              (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at)
+                          );
+                          return isAttemptPendingEval ? (
+                            <button
+                              type="button"
+                              className="test-btn-start"
+                              disabled
+                              title="Your test is currently being evaluated by the teacher"
+                              style={{
+                                background: "#f59e0b",
+                                color: "#ffffff",
+                                flex: 1,
+                                minWidth: test.allow_reattempt ? "110px" : "130px",
+                                padding: "9px 12px",
+                                fontSize: "12.5px",
+                                cursor: "not-allowed",
+                                opacity: 0.92,
+                              }}
+                            >
+                              <Clock size={14} />
+                              <span>Evaluating...</span>
+                            </button>
+                          ) : (
+                            <button
+                              className="test-btn-start"
+                              style={{
+                                background: "#059669",
+                                flex: 1,
+                                minWidth: test.allow_reattempt ? "110px" : "130px",
+                                padding: "9px 12px",
+                                fontSize: "12.5px",
+                              }}
+                              onClick={() => handleViewPastReport(attempt)}
+                            >
+                              <BarChart2 size={14} />
+                              <span>View Report</span>
+                            </button>
+                          );
+                        })()}
                         {Boolean(test.allow_reattempt) && availStatus === "AVAILABLE" && (
                           <button
                             className="test-btn-start"

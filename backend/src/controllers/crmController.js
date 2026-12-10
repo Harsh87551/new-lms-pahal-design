@@ -11,7 +11,7 @@ import {
 import { resolveClassBatchesAndStudents } from "./liveClassesController.js";
 
 let studentExtendedColsEnsured = false;
-const ensureStudentExtendedCols = async () => {
+export const ensureStudentExtendedCols = async () => {
   if (studentExtendedColsEnsured) return;
   const cols = [
     { name: "password", def: "VARCHAR(255) NULL DEFAULT NULL" },
@@ -259,7 +259,7 @@ export const getStudents = async (req, res) => {
 };
 
 // POST /api/students - Register New Student Profile ONLY
-const generateNextAttendanceId = async () => {
+export const generateNextAttendanceId = async () => {
   try {
     const [col] = await pool.query("SHOW COLUMNS FROM `students` LIKE 'attendance_id'");
     if (!col || col.length === 0) {

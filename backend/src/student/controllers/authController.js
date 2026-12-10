@@ -1,8 +1,189 @@
+import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import pool from "../config/db.js";
+import { ensureStudentExtendedCols, generateNextAttendanceId } from "../../controllers/crmController.js";
 
 const JWT_SECRET = process.env.JWT_SECRET || "pahal_student_super_secure_jwt_secret_2026_design_lms";
+
+const getStudentCookieOptions = (req, maxAgeMs) => {
+  const origin = String(req.headers.origin || "");
+  const host = String(req.headers.host || "");
+  const isHttps =
+    Boolean(req.secure) ||
+    req.headers["x-forwarded-proto"] === "https" ||
+    origin.startsWith("https://");
+  const isPahalDomain =
+    host.includes("pahaldesign.com") || origin.includes("pahaldesign.com");
+
+  const opts = {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: "lax",
+    path: "/",
+  };
+  if (typeof maxAgeMs === "number") {
+    opts.maxAge = maxAgeMs;
+  }
+  if (isPahalDomain) {
+    opts.domain = ".pahaldesign.com";
+  }
+  return opts;
+};
+
+const signAndSetStudentCookie = (req, res, student, rememberMe = true) => {
+  const expiresIn = rememberMe ? "30d" : "2d";
+  const maxAgeMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 2 * 24 * 60 * 60 * 1000;
+  const token = jwt.sign(
+    {
+      studentDbId: student.ID,
+      studentId: student.student_id || String(student.ID),
+      name: student.name,
+    },
+    JWT_SECRET,
+    { expiresIn }
+  );
+  res.cookie("pahal_student_token", token, getStudentCookieOptions(req, maxAgeMs));
+  return token;
+};
+
+/**
+ * Student Self-Registration (from Test Series Website)
+ * Creates a single canonical student in CRM `students` table with category = 'Test Series Website',
+ * issues a cross-subdomain HttpOnly JWT cookie, and prevents duplicate accounts.
+ */
+export const register = async (req, res) => {
+  let conn;
+  try {
+    const { name, email, contact, phone, password, city = "", state = "" } = req.body || {};
+    const trimmedName = String(name || "").trim();
+    const trimmedEmail = String(email || "").trim().toLowerCase();
+    const rawContact = String(contact || phone || "").trim();
+    const digitsOnly = rawContact.replace(/\D/g, "");
+    const normalizedContact = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : rawContact;
+    const plainPassword = String(password || "").trim();
+
+    if (!trimmedName || trimmedName.length < 2) {
+      return res.status(400).json({ success: false, message: "Full name is required." });
+    }
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return res.status(400).json({ success: false, message: "A valid email address is required." });
+    }
+    if (!normalizedContact || normalizedContact.length < 10) {
+      return res.status(400).json({ success: false, message: "A valid 10-digit mobile number is required." });
+    }
+    if (!plainPassword || plainPassword.length < 6) {
+      return res.status(400).json({ success: false, message: "Password must be at least 6 characters long." });
+    }
+
+    await ensureStudentExtendedCols();
+
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    // Prevent duplicate student accounts by mobile number or email
+    const [existing] = await conn.query(
+      `SELECT ID, student_id, name, email, contact
+       FROM students
+       WHERE (TRIM(contact) = ? OR LOWER(TRIM(email)) = ?)
+         AND (is_hidden = 0 OR is_hidden IS NULL)
+       LIMIT 1`,
+      [normalizedContact, trimmedEmail]
+    );
+
+    if (existing.length > 0) {
+      await conn.rollback();
+      return res.status(409).json({
+        success: false,
+        message: "An account with this mobile number or email already exists. Please sign in to continue.",
+        existingStudentId: existing[0].student_id || String(existing[0].ID),
+      });
+    }
+
+    const now = new Date();
+    const yy = String(now.getFullYear()).slice(-2);
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const generatedId = `${yy}${mm}${dd}${Math.floor(100000 + Math.random() * 900000)}`;
+    const sessionid = crypto.randomBytes(10).toString("hex");
+    const todayStr = now.toISOString().slice(0, 10);
+    const createdon = `${dd}/${mm}/${now.getFullYear()}, ${now.toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })}`;
+    const attendanceId = await generateNextAttendanceId();
+    const hashedPassword = await bcrypt.hash(plainPassword, 10);
+
+    const [insertRes] = await conn.query(
+      `INSERT INTO students (
+        student_id, attendance_id, academic_session, gender, name, email, contact, password,
+        address1, address2, father_name, mother_name, father_contact, mother_contact, dob,
+        course, batchname, batchid, branchid, city, state, pincode, school_college,
+        counselor_id, category, remarks, total_fee, paid_amount, net_fee,
+        discount, discount_reason, payment_mode, transaction_id, admission_date,
+        register_date, date, status, sessionid, createdon, adminid, is_hidden
+      ) VALUES (?, ?, '2026-27', '', ?, ?, ?, ?, '', '', '', '', '', '', NULL,
+        '0', '0', '0', '', ?, ?, '', '', '', 'Test Series Website',
+        'Registered via Test Series Website', '0', '0', '0', '0', '', 'Cash', '', ?,
+        ?, ?, 1, ?, ?, 1, 0)`,
+      [
+        generatedId,
+        attendanceId,
+        trimmedName,
+        trimmedEmail,
+        normalizedContact,
+        hashedPassword,
+        String(city || "").trim(),
+        String(state || "").trim(),
+        todayStr,
+        todayStr,
+        todayStr,
+        sessionid,
+        createdon,
+      ]
+    );
+
+    const [createdRows] = await conn.query(
+      `SELECT ID, student_id, name, email, contact, city, category, admission_date
+       FROM students WHERE ID = ? LIMIT 1`,
+      [insertRes.insertId]
+    );
+
+    await conn.commit();
+
+    const student = createdRows[0];
+    signAndSetStudentCookie(req, res, student, true);
+
+    return res.status(201).json({
+      success: true,
+      message: "Registration successful! Redirecting to your Student Panel.",
+      student: {
+        id: student.ID,
+        student_id: student.student_id || String(student.ID),
+        name: student.name,
+        email: student.email,
+        contact: student.contact,
+        city: student.city,
+        category: student.category || "Test Series Website",
+        admission_date: student.admission_date,
+      },
+    });
+  } catch (err) {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch (_) {}
+    }
+    console.error("Student registration error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Registration failed: " + err.message,
+    });
+  } finally {
+    if (conn) conn.release();
+  }
+};
 
 /**
  * Student Login
@@ -85,29 +266,12 @@ export const login = async (req, res) => {
       });
     }
 
-    // Sign JWT
-    const expiresIn = rememberMe ? "30d" : "2d";
-    const token = jwt.sign(
-      {
-        studentDbId: student.ID,
-        studentId: student.student_id || String(student.ID),
-        name: student.name,
-      },
-      JWT_SECRET,
-      { expiresIn }
-    );
-
-    // Set cookie
-    res.cookie("pahal_student_token", token, {
-      httpOnly: true,
-      maxAge: rememberMe ? 30 * 24 * 60 * 60 * 1000 : 2 * 24 * 60 * 60 * 1000,
-      sameSite: "lax",
-    });
+    // Sign JWT & set cross-subdomain HttpOnly cookie
+    signAndSetStudentCookie(req, res, student, Boolean(rememberMe));
 
     return res.json({
       success: true,
       message: "Welcome back, " + student.name + "!",
-      token,
       mustSetPassword,
       student: {
         id: student.ID,
@@ -198,9 +362,9 @@ export const setPassword = async (req, res) => {
 };
 
 /**
- * Student Logout
+ * Student Logout (clears cross-subdomain HttpOnly cookie)
  */
 export const logout = async (req, res) => {
-  res.clearCookie("pahal_student_token");
+  res.clearCookie("pahal_student_token", getStudentCookieOptions(req));
   return res.json({ success: true, message: "Logged out successfully" });
 };

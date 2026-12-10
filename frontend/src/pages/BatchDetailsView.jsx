@@ -2037,14 +2037,7 @@ export const BatchDetailsView = ({ onRefresh, embedded = false }) => {
                           >
                             <FileBarChart2 size={15} />
                           </button>
-                          <button
-                            type="button"
-                            className={`cv-action-btn ${(item.published_web || "Published").toLowerCase() === "published" ? "cv-action-web-pub" : "cv-action-web-unpub"}`}
-                            onClick={() => handleToggleWebPublish(item)}
-                            title={(item.published_web || "Published").toLowerCase() === "published" ? "Published on Web (Click to Unpublish)" : "Unpublished (Click to Publish on Web)"}
-                          >
-                            <Globe size={14} />
-                          </button>
+
                           <button
                             type="button"
                             className="cv-action-btn cv-action-hide"

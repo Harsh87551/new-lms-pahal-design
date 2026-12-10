@@ -19,11 +19,11 @@ const resolveApiBase = () => {
 
     // Localhost dev environment (pointing to merged backend on port 5001)
     if (hostname === "localhost" || hostname === "127.0.0.1") {
-      return "http://localhost:3009/api/student";
+      return "http://localhost:5001/api/student";
     }
   }
 
-  return "http://localhost:3009/api/student";
+  return "http://localhost:5001/api/student";
 };
 
 export const API_BASE = resolveApiBase();
@@ -43,22 +43,12 @@ const API = axios.create({
   withCredentials: true,
 });
 
-// Attach token from localStorage if available
-API.interceptors.request.use((config) => {
-  const token = localStorage.getItem("pahal_student_token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
 // Intercept 401s for clean logout
 API.interceptors.response.use(
   (res) => res,
   (error) => {
     if (error.response && error.response.status === 401) {
       if (!window.location.pathname.includes("/login")) {
-        localStorage.removeItem("pahal_student_token");
         localStorage.removeItem("pahal_student_user");
         window.location.href = "/login";
       }

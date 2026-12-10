@@ -3620,32 +3620,35 @@ const AdmissionsPage = () => {
                     <span className="cv-status-pill cv-status-pill-active">
                       <CheckCircle2 size={12} /> Active Student
                     </span>
-                    <span
-                      style={{
-                        fontSize: "11.5px",
-                        fontWeight: 700,
-                        padding: "3px 9px",
-                        borderRadius: "12px",
-                        background:
-                          reportData?.stats?.computedPaymentStatus === "Paid"
-                            ? "#dcfce7"
-                            : reportData?.stats?.computedPaymentStatus === "Partial"
-                              ? "#fef3c7"
-                              : "#fee2e2",
-                        color:
-                          reportData?.stats?.computedPaymentStatus === "Paid"
-                            ? "#15803d"
-                            : reportData?.stats?.computedPaymentStatus === "Partial"
-                              ? "#b45309"
-                              : "#b91c1c",
-                      }}
-                    >
-                      {reportData?.stats?.computedPaymentStatus === "Paid"
-                        ? "Fee Cleared"
-                        : reportData?.stats?.computedPaymentStatus === "Partial"
-                          ? "Partially Paid"
-                          : "Fee Unpaid"}
-                    </span>
+                    {(() => {
+                      const netF = Number(reportData?.stats?.netFee || 0);
+                      const paidA = Number(reportData?.stats?.paidAmount || 0);
+                      const ps = reportData?.stats?.computedPaymentStatus;
+                      const isComp = netF === 0 && paidA === 0;
+                      const label = isComp
+                        ? "Complimentary / Cleared"
+                        : ps === "Paid"
+                          ? "Fee Cleared"
+                          : ps === "Partial"
+                            ? "Partially Paid"
+                            : "Fee Unpaid";
+                      const bg = isComp || ps === "Paid" ? "#dcfce7" : ps === "Partial" ? "#fef3c7" : "#fee2e2";
+                      const fg = isComp || ps === "Paid" ? "#15803d" : ps === "Partial" ? "#b45309" : "#b91c1c";
+                      return (
+                        <span
+                          style={{
+                            fontSize: "11.5px",
+                            fontWeight: 700,
+                            padding: "3px 9px",
+                            borderRadius: "12px",
+                            background: bg,
+                            color: fg,
+                          }}
+                        >
+                          {label}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <div className="batch-report-meta-sub">
                     <span>
@@ -3897,10 +3900,14 @@ const AdmissionsPage = () => {
                                 #{i + 1}
                               </td>
                               <td>
-                                <div style={{ fontWeight: 700, color: "#1e293b" }}>{c.subject}</div>
-                                <div style={{ fontSize: "11px", color: "#64748b" }}>
-                                  Batch: {c.batchname}
+                                <div style={{ fontWeight: 700, color: "#1e293b" }}>
+                                  {c.subject || c.classname || c.topic || `Live Session #${i + 1}`}
                                 </div>
+                                {isRealBatchName(c.batchname) && (
+                                  <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                    Batch: {c.batchname}
+                                  </div>
+                                )}
                               </td>
                               <td>{c.faculty || "Faculty Mentor"}</td>
                               <td>

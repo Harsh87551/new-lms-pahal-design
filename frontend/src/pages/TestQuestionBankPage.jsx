@@ -1134,10 +1134,13 @@ export const TestQuestionBankPage = () => {
   // Parse Excel / CSV question file (MCQ, MSQ, Integer, One Word)
   const normalizeImportQuestionType = (raw) => {
     const t = String(raw || "MCQ").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (t === "CREATIVE" || t === "SUBJECTIVE" || t === "DRAWING" || t === "CAT") return "CREATIVE";
+    if (t === "CREATIVE" || t === "SUBJECTIVE" || t === "DRAWING" || t === "SKETCHING" || t === "CAT") return "CREATIVE";
     if (t === "MSQ" || t === "MULTIPLESELECT" || t === "MULTI" || t === "MULTISELECT") return "MSQ";
+    if (t === "TRUEFALSE" || t === "TF" || t === "BOOLEAN") return "TRUE_FALSE";
     if (t === "INTEGER" || t === "INT" || t === "NAT" || t === "NUMERIC" || t === "NUMERICAL") return "INTEGER";
-    if (t === "ONEWORD" || t === "SHORT" || t === "TEXT" || t === "WORD") return "ONE_WORD";
+    if (t === "SHORTANSWER" || t === "SHORT") return "SHORT_ANSWER";
+    if (t === "LONGDESCRIPTIVE" || t === "LONG" || t === "DESCRIPTIVE") return "LONG_DESCRIPTIVE";
+    if (t === "ONEWORD" || t === "TEXT" || t === "WORD") return "ONE_WORD";
     return "MCQ";
   };
 
@@ -1222,20 +1225,68 @@ export const TestQuestionBankPage = () => {
                 .join(",");
             } else if (item.question_type === "MCQ" && item.correct_answer) {
               item.correct_answer = item.correct_answer.trim().toUpperCase();
+            } else if (item.question_type === "TRUE_FALSE" && item.correct_answer) {
+              const tf = item.correct_answer.trim().toUpperCase();
+              if (tf === "T" || tf === "TRUE" || tf === "YES" || tf === "1") item.correct_answer = "True";
+              else if (tf === "F" || tf === "FALSE" || tf === "NO" || tf === "0") item.correct_answer = "False";
             }
+
+            const optValues = {
+              A: item.option_a,
+              B: item.option_b,
+              C: item.option_c,
+              D: item.option_d,
+              E: item.option_e,
+            };
 
             let errorReason = "";
             if (!item.question_text) {
               errorReason = "Missing Question";
-            } else if (item.question_type === "MCQ" || item.question_type === "MSQ") {
-              if (!item.option_a || !item.option_b) errorReason = "Need Option A & B";
-              else if (!item.correct_answer) errorReason = "Missing Correct Answer";
+            } else if (item.question_type === "MCQ") {
+              if (!item.option_a || !item.option_b) {
+                errorReason = "Need at least Option A & B";
+              } else if (!["A", "B", "C", "D", "E"].includes(item.correct_answer)) {
+                errorReason = "Correct Answer must be A, B, C, D, or E";
+              } else if (!optValues[item.correct_answer]) {
+                errorReason = `Option ${item.correct_answer} is empty`;
+              }
+            } else if (item.question_type === "MSQ") {
+              const keys = item.correct_answer ? item.correct_answer.split(",").filter(Boolean) : [];
+              if (!item.option_a || !item.option_b) {
+                errorReason = "Need at least Option A & B";
+              } else if (keys.length === 0) {
+                errorReason = "Missing Correct Answer (e.g. A,C)";
+              } else if (keys.some((k) => !["A", "B", "C", "D", "E"].includes(k) || !optValues[k])) {
+                errorReason = "Correct Answer references an empty/invalid option";
+              }
+            } else if (item.question_type === "TRUE_FALSE") {
+              if (!["True", "False"].includes(item.correct_answer)) {
+                errorReason = "Correct Answer must be True or False";
+              }
             } else if (item.question_type === "INTEGER") {
-              if (!item.correct_answer && item.answer_range_min === "" && item.answer_range_max === "") {
-                errorReason = "Missing Numeric Answer / Range";
+              const hasAns = item.correct_answer !== "" && !Number.isNaN(Number(item.correct_answer));
+              const hasRange =
+                item.answer_range_min !== "" &&
+                item.answer_range_max !== "" &&
+                !Number.isNaN(Number(item.answer_range_min)) &&
+                !Number.isNaN(Number(item.answer_range_max)) &&
+                Number(item.answer_range_min) <= Number(item.answer_range_max);
+              if (!hasAns && !hasRange) {
+                errorReason = "Need valid numeric Answer or Range Min <= Max";
               }
             } else if (item.question_type === "ONE_WORD") {
-              if (!item.correct_answer) errorReason = "Missing Answer";
+              if (!item.correct_answer) errorReason = "Missing Correct Answer";
+            }
+
+            if (!errorReason && item.marks !== "" && (Number.isNaN(Number(item.marks)) || Number(item.marks) < 0)) {
+              errorReason = "Marks must be a valid number >= 0";
+            }
+            if (
+              !errorReason &&
+              item.negative_marks !== "" &&
+              (Number.isNaN(Number(item.negative_marks)) || Number(item.negative_marks) < 0)
+            ) {
+              errorReason = "Negative Marks must be >= 0";
             }
 
             return { ...item, _isValid: !errorReason, _errorReason: errorReason };
@@ -1271,9 +1322,17 @@ export const TestQuestionBankPage = () => {
   };
 
   const handleDownloadQuestionTemplate = () => {
-    const sample = [
+    const selectedTestObj = tests.find((x) => String(x.id) === String(importTargetTestId));
+    const selectedSecObj = importTargetSections.find(
+      (s) => String(s.id) === String(importTargetSectionId)
+    );
+    const defaultSectionName = selectedSecObj?.section_name || "";
+    const isCreativeTestType = Number(selectedTestObj?.test_type) === 1;
+
+    const buildNonCreativeSamples = (secName, marksVal, negVal) => [
       {
-        "Type": "MCQ",
+        "Question Type": "MCQ",
+        "Section": secName,
         "Question": "Which colour scheme uses opposite colours on the colour wheel?",
         "Option A": "Monochromatic",
         "Option B": "Analogous",
@@ -1283,13 +1342,13 @@ export const TestQuestionBankPage = () => {
         "Correct Answer": "C",
         "Range Min": "",
         "Range Max": "",
-        "Marks": 4,
-        "Negative Marks": 1,
+        "Marks": marksVal,
+        "Negative Marks": negVal,
         "Explanation": "Complementary colours sit directly opposite each other on the colour wheel.",
-        "Section": "",
       },
       {
-        "Type": "MSQ",
+        "Question Type": "MSQ",
+        "Section": secName,
         "Question": "Which of the following are warm colours?",
         "Option A": "Red",
         "Option B": "Blue",
@@ -1299,13 +1358,29 @@ export const TestQuestionBankPage = () => {
         "Correct Answer": "A,C,D",
         "Range Min": "",
         "Range Max": "",
-        "Marks": 4,
-        "Negative Marks": 1,
+        "Marks": marksVal,
+        "Negative Marks": negVal,
         "Explanation": "Red, Orange, and Yellow are warm colours.",
-        "Section": "",
       },
       {
-        "Type": "Integer",
+        "Question Type": "TRUE_FALSE",
+        "Section": secName,
+        "Question": "Perspective drawing with two vanishing points is called two-point perspective.",
+        "Option A": "",
+        "Option B": "",
+        "Option C": "",
+        "Option D": "",
+        "Option E": "",
+        "Correct Answer": "True",
+        "Range Min": "",
+        "Range Max": "",
+        "Marks": marksVal,
+        "Negative Marks": negVal,
+        "Explanation": "Two-point perspective uses two vanishing points on the horizon line.",
+      },
+      {
+        "Question Type": "INTEGER",
+        "Section": secName,
         "Question": "How many faces does a regular cube have?",
         "Option A": "",
         "Option B": "",
@@ -1315,13 +1390,13 @@ export const TestQuestionBankPage = () => {
         "Correct Answer": "6",
         "Range Min": "6",
         "Range Max": "6",
-        "Marks": 4,
+        "Marks": marksVal,
         "Negative Marks": 0,
         "Explanation": "A cube has 6 square faces.",
-        "Section": "",
       },
       {
-        "Type": "One word",
+        "Question Type": "ONE_WORD",
+        "Section": secName,
         "Question": "Name the famous museum in Paris that houses the Mona Lisa.",
         "Option A": "",
         "Option B": "",
@@ -1331,16 +1406,130 @@ export const TestQuestionBankPage = () => {
         "Correct Answer": "Louvre",
         "Range Min": "",
         "Range Max": "",
-        "Marks": 4,
+        "Marks": marksVal,
         "Negative Marks": 0,
         "Explanation": "The Mona Lisa is displayed at the Louvre Museum.",
-        "Section": "",
       },
     ];
+
+    const buildCreativeSample = (secName, marksVal) => [
+      {
+        "Question Type": "CREATIVE",
+        "Section": secName,
+        "Question": "Design a poster on Sustainable Urban Living with a 3-line concept note.",
+        "Option A": "",
+        "Option B": "",
+        "Option C": "",
+        "Option D": "",
+        "Option E": "",
+        "Correct Answer": "",
+        "Range Min": "",
+        "Range Max": "",
+        "Marks": marksVal,
+        "Negative Marks": 0,
+        "Explanation": "Evaluated on composition, originality, and clarity of concept.",
+      },
+    ];
+
+    let sample = [];
+    if (importTargetSections.length > 0) {
+      importTargetSections.forEach((sec) => {
+        const secName = sec.section_name || defaultSectionName;
+        const marksVal = Number(sec.marks_per_q || 4);
+        const negVal = Number(sec.negative_marks_per_q || 0);
+        const isSecCreative =
+          String(sec.section_type || "").toLowerCase() === "creative" ||
+          (isCreativeTestType && String(sec.section_type || "").toLowerCase() !== "non-creative");
+        if (isSecCreative) {
+          sample.push(...buildCreativeSample(secName, marksVal));
+        } else {
+          sample.push(...buildNonCreativeSamples(secName, marksVal, negVal));
+        }
+      });
+    } else {
+      sample = [
+        ...buildNonCreativeSamples(defaultSectionName, 4, 1),
+        ...buildCreativeSample(defaultSectionName, 25),
+      ];
+    }
+
+    const sectionRows =
+      importTargetSections.length > 0
+        ? importTargetSections.map((sec, idx) => ({
+            "S.No": idx + 1,
+            "Test Name": selectedTestObj?.test_name || `Test #${importTargetTestId}`,
+            "Course": selectedTestObj?.course_name || "",
+            "Section Name (Copy Exact)": sec.section_name,
+            "Section Type": sec.section_type || (isCreativeTestType ? "Creative" : "Non-Creative"),
+            "Target Questions": Number(sec.total_q || 0),
+            "Marks per Q": Number(sec.marks_per_q || 0),
+            "Negative Marks per Q": Number(sec.negative_marks_per_q || 0),
+          }))
+        : [
+            {
+              "S.No": 1,
+              "Test Name": "No test selected",
+              "Course": "",
+              "Section Name (Copy Exact)": "Select a Course & Test in the modal first",
+              "Section Type": "-",
+              "Target Questions": 0,
+              "Marks per Q": 0,
+              "Negative Marks per Q": 0,
+            },
+          ];
+
+    const instructions = [
+      { Column: "Question Type", Required: "Yes", Format_Rules: "MCQ | MSQ | TRUE_FALSE | INTEGER | ONE_WORD | SHORT_ANSWER | CREATIVE" },
+      { Column: "Section", Required: "Optional", Format_Rules: "Copy exact Section Name from the 'Test Sections' sheet; leave blank to use the Target Section dropdown." },
+      { Column: "Question", Required: "Yes", Format_Rules: "Full question text / prompt." },
+      { Column: "Option A - E", Required: "MCQ / MSQ", Format_Rules: "Provide at least Option A and Option B for MCQ/MSQ." },
+      { Column: "Correct Answer", Required: "Objective", Format_Rules: "MCQ: A..E | MSQ: A,C,D | TRUE_FALSE: True or False | INTEGER: number | ONE_WORD: exact word" },
+      { Column: "Range Min / Max", Required: "Optional (INTEGER)", Format_Rules: "Numeric tolerance range (Min <= Max) for Integer/NAT questions." },
+      { Column: "Marks / Negative Marks", Required: "Optional", Format_Rules: "Positive numbers; leave blank to inherit section default marks." },
+      { Column: "Explanation", Required: "Optional", Format_Rules: "Solution or evaluation rubric shown in report." },
+    ];
+
     const ws = XLSX.utils.json_to_sheet(sample);
+    ws["!cols"] = [
+      { wch: 16 },
+      { wch: 24 },
+      { wch: 52 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 14 },
+      { wch: 16 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 10 },
+      { wch: 14 },
+      { wch: 44 },
+    ];
+    const wsSections = XLSX.utils.json_to_sheet(sectionRows);
+    wsSections["!cols"] = [
+      { wch: 8 },
+      { wch: 26 },
+      { wch: 18 },
+      { wch: 28 },
+      { wch: 16 },
+      { wch: 18 },
+      { wch: 14 },
+      { wch: 20 },
+    ];
+    const wsGuide = XLSX.utils.json_to_sheet(instructions);
+    wsGuide["!cols"] = [{ wch: 24 }, { wch: 20 }, { wch: 84 }];
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Questions");
-    XLSX.writeFile(wb, "Test_Questions_Import_Template.xlsx");
+    XLSX.utils.book_append_sheet(wb, wsSections, "Test Sections");
+    XLSX.utils.book_append_sheet(wb, wsGuide, "Instructions");
+
+    const safeTestSlug = String(selectedTestObj?.test_name || "Test")
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    XLSX.writeFile(wb, `${safeTestSlug}_Questions_Import_Template.xlsx`);
   };
 
   // Execute Import (File OR Question Bank)
@@ -3584,7 +3773,9 @@ export const TestQuestionBankPage = () => {
                         lineHeight: 1.5,
                       }}
                     >
-                      <b>Supported Types:</b> <code>MCQ</code> (Answer: <code>A</code>), <code>MSQ</code> (Answer: <code>A,C,D</code>), <code>Integer</code> (Numeric Answer or <code>Range Min</code>/<code>Range Max</code>), <code>One word</code> (Exact word answer). Columns: <code>Type</code>, <code>Question</code>, <code>Option A..E</code>, <code>Correct Answer</code>, <code>Range Min</code>, <code>Range Max</code>, <code>Marks</code>, <code>Negative Marks</code>, <code>Explanation</code>, <code>Section</code>.
+                      <b>Supported Types:</b> <code>MCQ</code> (<code>A</code>), <code>MSQ</code> (<code>A,C,D</code>), <code>TRUE_FALSE</code> (<code>True</code>/<code>False</code>), <code>INTEGER</code> (numeric or <code>Range Min</code>/<code>Range Max</code>), <code>ONE_WORD</code>, <code>SHORT_ANSWER</code>, <code>CREATIVE</code>.
+                      <br />
+                      <b>Template Columns:</b> <code>Question Type</code>, <code>Section</code>, <code>Question</code>, <code>Option A..E</code>, <code>Correct Answer</code>, <code>Range Min</code>, <code>Range Max</code>, <code>Marks</code>, <code>Negative Marks</code>, <code>Explanation</code>. (Includes an <i>Instructions</i> sheet inside the Excel.)
                     </div>
 
                     {/* Upload Dropzone */}
@@ -3632,7 +3823,7 @@ export const TestQuestionBankPage = () => {
                               : "Click to upload or drag & drop Excel / CSV question file"}
                       </div>
                       <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "3px" }}>
-                        Supports Type: MCQ, MSQ, Integer, One word (.xlsx, .xls, .csv)
+                        Supports: MCQ, MSQ, True/False, Integer, One word, Short Answer, Creative (.xlsx, .xls, .csv)
                       </div>
                     </div>
 
@@ -3644,6 +3835,7 @@ export const TestQuestionBankPage = () => {
                             <tr style={{ background: "#f1f5f9", color: "#475569", textAlign: "left", position: "sticky", top: 0 }}>
                               <th style={{ padding: "7px 10px" }}>#</th>
                               <th style={{ padding: "7px 10px" }}>Type</th>
+                              <th style={{ padding: "7px 10px" }}>Section</th>
                               <th style={{ padding: "7px 10px" }}>Question</th>
                               <th style={{ padding: "7px 10px" }}>Answer</th>
                               <th style={{ padding: "7px 10px" }}>Marks</th>
@@ -3651,13 +3843,21 @@ export const TestQuestionBankPage = () => {
                             </tr>
                           </thead>
                           <tbody>
-                            {importFileRows.map((r) => (
+                            {importFileRows.map((r) => {
+                              const resolvedSecLabel =
+                                r.section_name ||
+                                importTargetSections.find((s) => String(s.id) === String(importTargetSectionId))?.section_name ||
+                                "Default";
+                              return (
                               <tr key={r._rowId} style={{ borderBottom: "1px solid #f1f5f9", background: r._isValid ? "#fff" : "#fef2f2" }}>
                                 <td style={{ padding: "7px 10px", color: "#64748b" }}>{r._rowId}</td>
                                 <td style={{ padding: "7px 10px" }}>
                                   <span style={{ background: "#eff6ff", color: "#1d4ed8", padding: "2px 6px", borderRadius: "4px", fontWeight: 700, fontSize: "11px" }}>
                                     {r.question_type}
                                   </span>
+                                </td>
+                                <td style={{ padding: "7px 10px", color: "#475569", fontSize: "11.5px" }}>
+                                  {resolvedSecLabel}
                                 </td>
                                 <td style={{ padding: "7px 10px", maxWidth: "320px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.question_text}>
                                   {r.question_text || <span style={{ color: "#dc2626" }}>Missing question</span>}
@@ -3676,7 +3876,8 @@ export const TestQuestionBankPage = () => {
                                   )}
                                 </td>
                               </tr>
-                            ))}
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>

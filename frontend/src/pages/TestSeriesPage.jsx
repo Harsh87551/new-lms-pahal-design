@@ -253,6 +253,7 @@ export const TestSeriesPage = () => {
   const [formDuration, setFormDuration] = useState(15);
   const [formForceTime, setFormForceTime] = useState("");
   const [formAllowReattempt, setFormAllowReattempt] = useState(false);
+  const [formIsPaid, setFormIsPaid] = useState(false);
   const [formInstructions, setFormInstructions] = useState("");
   const [formStatus, setFormStatus] = useState("Published");
 
@@ -851,6 +852,8 @@ export const TestSeriesPage = () => {
       setStatusFilter((prev) => (prev === "Published" ? "all" : "Published"));
     } else if (filterType === "Draft") {
       setStatusFilter((prev) => (prev === "Draft" ? "all" : "Draft"));
+    } else if (filterType === "Archived") {
+      setStatusFilter((prev) => (prev === "Archived" ? "all" : "Archived"));
     }
   };
 
@@ -1046,6 +1049,7 @@ export const TestSeriesPage = () => {
     setFormDuration(item.duration_minutes !== undefined ? item.duration_minutes : 15);
     setFormForceTime(item.force_time || "");
     setFormAllowReattempt(Boolean(Number(item.allow_reattempt)));
+    setFormIsPaid(Boolean(Number(item.is_paid)));
     setFormInstructions(item.instructions || item.description || "");
     setFormStatus(item.status || "Published");
   };
@@ -1094,6 +1098,7 @@ export const TestSeriesPage = () => {
     setFormDuration(15);
     setFormForceTime("");
     setFormAllowReattempt(false);
+    setFormIsPaid(false);
     setFormInstructions("");
     setFormStatus("Published");
     setShowCreateModal(true);
@@ -1135,6 +1140,7 @@ export const TestSeriesPage = () => {
     setFormDuration(item.duration_minutes !== undefined ? item.duration_minutes : 15);
     setFormForceTime(item.force_time || "");
     setFormAllowReattempt(Boolean(Number(item.allow_reattempt)));
+    setFormIsPaid(Boolean(Number(item.is_paid)));
     setFormInstructions(item.instructions || item.description || "");
     setFormStatus(item.status || "Published");
     setShowEditModal(true);
@@ -1187,6 +1193,7 @@ export const TestSeriesPage = () => {
         total_questions: calcTotalQ,
         force_time: formForceTime,
         allow_reattempt: formAllowReattempt ? 1 : 0,
+        is_paid: formIsPaid ? 1 : 0,
         source_test_id: createMode === "copy" && selectedCopyTestId ? Number(selectedCopyTestId) : null,
         instructions: formInstructions.trim() || null,
         status: formStatus,
@@ -1255,6 +1262,7 @@ export const TestSeriesPage = () => {
         total_questions: calcTotalQ,
         force_time: formForceTime,
         allow_reattempt: formAllowReattempt ? 1 : 0,
+        is_paid: formIsPaid ? 1 : 0,
         instructions: formInstructions.trim(),
         status: formStatus,
       };
@@ -3373,6 +3381,48 @@ export const TestSeriesPage = () => {
                         {formAllowReattempt
                           ? "Students can re-attempt this test after completing it."
                           : "Students can attempt only once (only Details & Result will show)."}
+                      </span>
+                    </div>
+
+                    {/* Free / Paid Visibility for Test Series Website */}
+                    <div
+                      style={{
+                        marginTop: "10px",
+                        padding: "10px 14px",
+                        borderRadius: "8px",
+                        background: formIsPaid ? "#fffbeb" : "#f0fdf4",
+                        border: `1px solid ${formIsPaid ? "#fde68a" : "#bbf7d0"}`,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        flexWrap: "wrap",
+                        gap: "10px",
+                      }}
+                    >
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "9px",
+                          cursor: "pointer",
+                          userSelect: "none",
+                          fontWeight: 700,
+                          fontSize: "13.5px",
+                          color: formIsPaid ? "#b45309" : "#15803d",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={formIsPaid}
+                          onChange={(e) => setFormIsPaid(e.target.checked)}
+                          style={{ width: "16px", height: "16px", accentColor: "#d97706", cursor: "pointer" }}
+                        />
+                        <span>Paid Exam (Hide from Public Test Website)</span>
+                      </label>
+                      <span style={{ fontSize: "12px", color: "#64748b" }}>
+                        {formIsPaid
+                          ? "Paid: Only enrolled students in Student Panel can see this test."
+                          : "Free: Shown publicly on the Test Series Website."}
                       </span>
                     </div>
 

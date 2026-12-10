@@ -371,6 +371,12 @@ export const ensureTestSeriesBatchSchema = async () => {
         "ALTER TABLE lms_course_tests ADD COLUMN batch_id INT(11) NULL DEFAULT NULL AFTER course_name, ADD COLUMN batch_name VARCHAR(255) NULL DEFAULT NULL AFTER batch_id"
       );
     }
+    const [paidCols] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'is_paid'");
+    if (!paidCols || paidCols.length === 0) {
+      await pool.query(
+        "ALTER TABLE lms_course_tests ADD COLUMN is_paid TINYINT(1) NOT NULL DEFAULT 0 AFTER allow_reattempt"
+      );
+    }
     batchSchemaChecked = true;
   } catch (err) {
     console.error("[testsController] ensureTestSeriesBatchSchema error:", err.message);
@@ -661,8 +667,8 @@ export const getStudentTestsAndResults = async (req, res) => {
       const [rows] = await pool.query(
         `SELECT a.id, a.test_id, a.student_id, a.student_name, a.status, a.score, 
                 a.total_marks, a.percentage, a.rank_num AS \`rank\`, a.correct_count, a.incorrect_count, 
-                a.unattempted_count, a.time_taken_seconds, a.attempted_at,
-                t.test_name as test_title, t.duration_minutes, t.course_name, t.batch_name
+                a.unattempted_count, a.time_taken_seconds, a.evaluated_by, a.evaluated_at, a.attempted_at,
+                t.test_name as test_title, t.duration_minutes, t.course_name, t.batch_name, t.test_type
          FROM lms_test_attempts a
          LEFT JOIN lms_course_tests t ON a.test_id = t.id
          WHERE ${ownerWhere}
@@ -700,10 +706,18 @@ export const getStudentTestsAndResults = async (req, res) => {
     }
 
     attempts = attempts.map((a) => {
+      const isCreativeOrMixed = Number(a.test_type) === 1 || Number(a.test_type) === 2;
+      const isEvaluated = Boolean(a.evaluated_by || a.evaluated_at);
+      const isPendingEval = a.status === "Pending Evaluation" || (isCreativeOrMixed && !isEvaluated);
       const scoreVal = a.score === null || a.score === undefined ? NaN : Number(a.score);
-      const computedRank = Number.isFinite(scoreVal) && scoreVal > 0 ? (attemptRankMap.get(a.id) ?? a.rank ?? null) : null;
+      const computedRank =
+        !isPendingEval && Number.isFinite(scoreVal) && scoreVal > 0
+          ? (attemptRankMap.get(a.id) ?? a.rank ?? null)
+          : null;
       return {
         ...a,
+        status: isPendingEval ? "Pending Evaluation" : a.status,
+        is_pending_evaluation: isPendingEval,
         rank: computedRank,
         total_candidates: testTotalCandidatesMap.get(String(a.test_id)) || 0,
       };
@@ -907,14 +921,24 @@ export const getTestDetails = async (req, res) => {
       marking_structure: markingStructure,
     };
 
-    const [attempts] = await pool.query(
+    const [attemptRows] = await pool.query(
       `SELECT id, score, total_marks, percentage, correct_count, incorrect_count, 
-              unattempted_count, time_taken_seconds, status, attempted_at 
+              unattempted_count, time_taken_seconds, status, evaluated_by, evaluated_at, attempted_at 
        FROM lms_test_attempts 
        WHERE test_id = ? AND (student_id = ? OR student_id = ?)
        ORDER BY attempted_at DESC`,
       [testId, studentDbId, studentCode]
     );
+    const isCreativeOrMixedTest = Number(t.test_type) === 1 || Number(t.test_type) === 2;
+    const attempts = attemptRows.map((a) => {
+      const isPendingEval =
+        a.status === "Pending Evaluation" || (isCreativeOrMixedTest && !a.evaluated_by && !a.evaluated_at);
+      return {
+        ...a,
+        status: isPendingEval ? "Pending Evaluation" : a.status,
+        is_pending_evaluation: isPendingEval,
+      };
+    });
 
     return res.json({
       success: true,
@@ -1425,7 +1449,7 @@ export const getTestAttemptReport = async (req, res) => {
     const ownerParams = hasStudentCode ? [attemptId, studentDbId, String(studentCode).trim()] : [attemptId, studentDbId];
 
     const [attempts] = await pool.query(
-      `SELECT a.*, t.test_name as test_title, t.duration_minutes, t.course_name
+      `SELECT a.*, t.test_name as test_title, t.duration_minutes, t.course_name, t.test_type
        FROM lms_test_attempts a
        LEFT JOIN lms_course_tests t ON a.test_id = t.id
        WHERE ${ownerWhere}
@@ -1485,7 +1509,10 @@ export const getTestAttemptReport = async (req, res) => {
       } catch (_) { }
     }
 
-    const isPendingEvaluation = attempt.status === "Pending Evaluation";
+    const isCreativeOrMixed = Number(attempt.test_type) === 1 || Number(attempt.test_type) === 2;
+    const isEvaluated = Boolean(attempt.evaluated_by || attempt.evaluated_at);
+    const isPendingEvaluation =
+      attempt.status === "Pending Evaluation" || (isCreativeOrMixed && !isEvaluated);
 
     return res.json({
       success: true,
@@ -1495,7 +1522,7 @@ export const getTestAttemptReport = async (req, res) => {
         test_title: attempt.test_title || `Test #${attempt.test_id}`,
         course_name: attempt.course_name || "Course Test",
         student_name: attempt.student_name,
-        status: attempt.status || "Completed",
+        status: isPendingEvaluation ? "Pending Evaluation" : (attempt.status || "Completed"),
         is_pending_evaluation: isPendingEvaluation,
         evaluated_by: attempt.evaluated_by || null,
         evaluated_at: attempt.evaluated_at || null,
@@ -1560,5 +1587,397 @@ export const getTestAttemptReport = async (req, res) => {
   } catch (err) {
     console.error("Get test attempt report error:", err);
     return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * Public Test Series Catalog for Test Series Website (no auth required, published non-hidden tests only)
+ * GET /api/student/tests/public/catalog
+ */
+export const getPublicTestSeriesCatalog = async (_req, res) => {
+  try {
+    await ensureTestSeriesBatchSchema();
+    const [rows] = await pool.query(
+      `SELECT t.id, t.course_id, t.course_name, t.batch_id, t.batch_name,
+              t.test_type, t.test_name, t.duration_minutes, t.total_marks,
+              t.total_questions, t.start_date, t.end_date,
+              COALESCE(c.coursename, t.course_name, 'General Course') AS resolved_course_name,
+              COALESCE(NULLIF(t.batch_name, ''), b.batchname, 'All Batches') AS resolved_batch_name,
+              (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count,
+              (SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0)
+               FROM lms_test_questions q
+               LEFT JOIN lms_test_sections s ON q.section_id = s.id
+               WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_total_marks
+       FROM lms_course_tests t
+       LEFT JOIN course_new c ON c.ID = t.course_id
+       LEFT JOIN batches b ON b.ID = t.batch_id
+       WHERE t.status = 'Published'
+         AND (t.is_hidden = 0 OR t.is_hidden IS NULL)
+         AND (t.is_paid = 0 OR t.is_paid IS NULL)
+       ORDER BY t.id DESC`
+    );
+
+    const examsMap = new Map();
+    const batchesMap = new Map();
+    const flatTests = [];
+
+    for (const t of rows) {
+      const courseKey = String(t.course_id || t.resolved_course_name || "general");
+      const courseName = String(t.resolved_course_name || "General Course").trim();
+      const batchName = String(t.resolved_batch_name || "All Batches").trim();
+      const batchKey = String(t.batch_id || batchName || "all-batches");
+      const testTypeCode = Number(t.test_type || 0);
+      const classKey =
+        testTypeCode === 1
+          ? "creative"
+          : testTypeCode === 2
+            ? "mixed"
+            : "non-creative";
+      const className =
+        testTypeCode === 1
+          ? "Creative / Drawing"
+          : testTypeCode === 2
+            ? "Creative + Non-Creative"
+            : "Non-Creative / Objective";
+
+      const questionCount =
+        Number(t.actual_question_count || 0) > 0
+          ? Number(t.actual_question_count)
+          : Number(t.total_questions || 0);
+      const totalMarks =
+        Number(t.actual_total_marks || 0) > 0
+          ? Number(t.actual_total_marks)
+          : Number(t.total_marks || 100);
+
+      const paper = {
+        id: t.id,
+        title: t.test_name,
+        description: `${courseName}${batchName ? ` • Batch: ${batchName}` : ""}`,
+        format: testTypeCode === 1 ? "Sketching" : "MCQ",
+        scope: "Full",
+        year: String(new Date().getFullYear()),
+        durationMinutes: Number(t.duration_minutes || 60),
+        totalMarks,
+        questionCount,
+        course_id: t.course_id,
+        course_name: courseName,
+        batch_id: t.batch_id,
+        batch_name: batchName,
+        test_type: testTypeCode,
+        testUrl: `/tests?view=details&testId=${t.id}`,
+      };
+      flatTests.push(paper);
+
+      const globalBatchKey = `${courseKey}::${batchKey}`;
+      if (!batchesMap.has(globalBatchKey)) {
+        batchesMap.set(globalBatchKey, {
+          id: globalBatchKey,
+          batch_id: t.batch_id || null,
+          name: batchName,
+          course_id: t.course_id || null,
+          course_name: courseName,
+          testCount: 0,
+        });
+      }
+      batchesMap.get(globalBatchKey).testCount += 1;
+
+      if (!examsMap.has(courseKey)) {
+        examsMap.set(courseKey, {
+          id: courseKey,
+          name: courseName,
+          subjectsMap: new Map(),
+        });
+      }
+
+      const examNode = examsMap.get(courseKey);
+      if (!examNode.subjectsMap.has(batchKey)) {
+        examNode.subjectsMap.set(batchKey, {
+          id: `${courseKey}-batch-${batchKey}`,
+          batch_id: t.batch_id || null,
+          name: batchName,
+          classificationsMap: new Map(),
+        });
+      }
+      const batchNode = examNode.subjectsMap.get(batchKey);
+      const clsMap = batchNode.classificationsMap;
+      if (!clsMap.has(classKey)) {
+        clsMap.set(classKey, {
+          id: `${courseKey}-${batchKey}-${classKey}`,
+          name: className,
+          count: 0,
+          papers: [],
+        });
+      }
+      const clsNode = clsMap.get(classKey);
+      clsNode.papers.push(paper);
+      clsNode.count = clsNode.papers.length;
+    }
+
+    const exams = Array.from(examsMap.values()).map((ex) => ({
+      id: ex.id,
+      name: ex.name,
+      subjects: Array.from(ex.subjectsMap.values()).map((sub) => ({
+        id: sub.id,
+        batch_id: sub.batch_id,
+        name: sub.name,
+        classifications: Array.from(sub.classificationsMap.values()),
+      })),
+    }));
+
+    return res.json({
+      success: true,
+      exams,
+      batches: Array.from(batchesMap.values()),
+      tests: flatTests,
+    });
+  } catch (err) {
+    console.error("Get public test series catalog error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * Select Test & Automatically Create Idempotent LMS Course/Batch Admission
+ * POST /api/student/tests/:id/select
+ */
+export const selectTestAndAutoAdmit = async (req, res) => {
+  let conn;
+  try {
+    await ensureTestSeriesBatchSchema();
+    const testId = Number(req.params.id);
+    if (!Number.isFinite(testId) || testId <= 0) {
+      return res.status(400).json({ success: false, message: "Valid test ID is required." });
+    }
+
+    const studentDbId = req.student.id;
+    const studentCode = req.student.student_id || String(studentDbId);
+
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    // 1. Fetch test configuration
+    const [testRows] = await conn.query(
+      `SELECT id, course_id, course_name, batch_id, batch_name, test_name, duration_minutes, total_marks
+       FROM lms_course_tests
+       WHERE id = ? AND status = 'Published' AND (is_hidden = 0 OR is_hidden IS NULL)
+       LIMIT 1`,
+      [testId]
+    );
+
+    if (testRows.length === 0) {
+      await conn.rollback();
+      return res.status(404).json({ success: false, message: "Selected test was not found or is not published." });
+    }
+
+    const test = testRows[0];
+
+    // 2. Resolve canonical Course from course_new (fallback to course)
+    let resolvedCourseId = test.course_id ? Number(test.course_id) : null;
+    let resolvedCourseName = String(test.course_name || "").trim();
+
+    if (resolvedCourseId || resolvedCourseName) {
+      const [cnRows] = await conn.query(
+        `SELECT ID, coursename FROM course_new
+         WHERE (ID = ? OR (? != '' AND LOWER(TRIM(coursename)) = LOWER(?)))
+           AND (is_hidden = 0 OR is_hidden IS NULL)
+         LIMIT 1`,
+        [resolvedCourseId || -1, resolvedCourseName, resolvedCourseName]
+      );
+      if (cnRows.length > 0) {
+        resolvedCourseId = cnRows[0].ID;
+        resolvedCourseName = cnRows[0].coursename;
+      } else {
+        const [cRows] = await conn.query(
+          `SELECT ID, coursename FROM course
+           WHERE (ID = ? OR (? != '' AND LOWER(TRIM(coursename)) = LOWER(?)))
+           LIMIT 1`,
+          [resolvedCourseId || -1, resolvedCourseName, resolvedCourseName]
+        ).catch(() => [[]]);
+        if (cRows.length > 0) {
+          resolvedCourseId = cRows[0].ID;
+          resolvedCourseName = cRows[0].coursename;
+        }
+      }
+    }
+
+    if (!resolvedCourseName) {
+      resolvedCourseName = "General Test Series";
+    }
+
+    // 3. Resolve canonical Batch from batches
+    let resolvedBatchId = test.batch_id ? Number(test.batch_id) : null;
+    let resolvedBatchName = String(test.batch_name || "").trim();
+
+    if (resolvedBatchId) {
+      const [bRows] = await conn.query(
+        "SELECT ID, batchname FROM batches WHERE ID = ? AND (is_hidden = 0 OR is_hidden IS NULL) LIMIT 1",
+        [resolvedBatchId]
+      );
+      if (bRows.length > 0) {
+        resolvedBatchId = bRows[0].ID;
+        resolvedBatchName = bRows[0].batchname;
+      }
+    } else if (resolvedBatchName) {
+      const [bRows] = await conn.query(
+        "SELECT ID, batchname FROM batches WHERE LOWER(TRIM(batchname)) = LOWER(?) AND (is_hidden = 0 OR is_hidden IS NULL) LIMIT 1",
+        [resolvedBatchName]
+      );
+      if (bRows.length > 0) {
+        resolvedBatchId = bRows[0].ID;
+        resolvedBatchName = bRows[0].batchname;
+      }
+    } else if (resolvedCourseId || resolvedCourseName) {
+      const [bRows] = await conn.query(
+        `SELECT ID, batchname FROM batches
+         WHERE (course = ? OR LOWER(TRIM(package)) = LOWER(?))
+           AND (is_hidden = 0 OR is_hidden IS NULL)
+         ORDER BY ID ASC LIMIT 1`,
+        [resolvedCourseId || -1, resolvedCourseName]
+      );
+      if (bRows.length > 0) {
+        resolvedBatchId = bRows[0].ID;
+        resolvedBatchName = bRows[0].batchname;
+      }
+    }
+
+    if (!resolvedBatchName) {
+      resolvedBatchName = `${resolvedCourseName} 2026`;
+    }
+
+    // 4. Prevent duplicate admissions for same student + course (+ batch)
+    const [existingAdm] = await conn.query(
+      `SELECT id, admission_no, course_id, course, batch_id, batch_name
+       FROM admissions
+       WHERE (student_id = ? OR student_code = ?)
+         AND (is_hidden = 0 OR is_hidden IS NULL)
+         AND (
+           (? IS NOT NULL AND course_id = ?)
+           OR LOWER(TRIM(course)) = LOWER(TRIM(?))
+         )
+         AND (
+           ? IS NULL
+           OR batch_id IS NULL
+           OR batch_id = ?
+           OR LOWER(TRIM(batch_name)) = LOWER(TRIM(?))
+         )
+       LIMIT 1`,
+      [
+        studentDbId,
+        studentCode,
+        resolvedCourseId,
+        resolvedCourseId || -1,
+        resolvedCourseName,
+        resolvedBatchId,
+        resolvedBatchId || -1,
+        resolvedBatchName,
+      ]
+    );
+
+    let admissionRecord = null;
+    let alreadyAdmitted = false;
+
+    if (existingAdm.length > 0) {
+      alreadyAdmitted = true;
+      admissionRecord = existingAdm[0];
+    } else {
+      const now = new Date();
+      const yy = String(now.getFullYear()).slice(-2);
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const [[lastAdm]] = await conn.query("SELECT MAX(id) AS maxId FROM admissions");
+      const nextSeq = String((lastAdm?.maxId || 0) + 1).padStart(4, "0");
+      const admissionNo = `ADM-${yy}${mm}-${nextSeq}`;
+      const admDate = now.toISOString().slice(0, 10);
+      const academicYear = `${now.getFullYear()}-${String(now.getFullYear() + 1).slice(-2)}`;
+
+      const [admInsert] = await conn.query(
+        `INSERT INTO admissions (
+          admission_no, student_id, student_code, student_name, contact, email,
+          course_id, course, batch_id, batch_name, branch_id, branch_name,
+          admission_date, admission_type, academic_year,
+          total_fee, additional_charges, discount, discount_reason, net_fee,
+          paid_amount, balance_fee, payment_status, payment_mode,
+          counselor_id, remarks, is_demo_entry, status, is_hidden, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, 'Test Series', ?, 0, 0, 0, '', 0, 0, 0, 'Paid', 'Online', 1, ?, 0, 1, 0, NOW(), NOW())`,
+        [
+          admissionNo,
+          studentDbId,
+          studentCode,
+          req.student.name,
+          req.student.contact || "",
+          req.student.email || "",
+          resolvedCourseId,
+          resolvedCourseName,
+          resolvedBatchId,
+          resolvedBatchName,
+          admDate,
+          academicYear,
+          `Auto-enrolled via Test Series Website (Test #${test.id}: ${test.test_name})`,
+        ]
+      );
+
+      admissionRecord = {
+        id: admInsert.insertId,
+        admission_no: admissionNo,
+        course_id: resolvedCourseId,
+        course: resolvedCourseName,
+        batch_id: resolvedBatchId,
+        batch_name: resolvedBatchName,
+      };
+
+      if (resolvedCourseId) {
+        try {
+          await conn.query(
+            `INSERT INTO course_enrollments (student_id, course_id, batch_id, enrollment_date, status)
+             VALUES (?, ?, ?, ?, 1)
+             ON DUPLICATE KEY UPDATE batch_id = VALUES(batch_id), status = 1`,
+            [studentDbId, resolvedCourseId, resolvedBatchId, admDate]
+          );
+        } catch (_) {}
+      }
+    }
+
+    // 5. Sync primary course/batch on `students` if not yet set ('0' or empty)
+    await conn.query(
+      `UPDATE students
+       SET course = CASE WHEN course IS NULL OR course = '' OR course = '0' THEN ? ELSE course END,
+           batchid = CASE WHEN batchid IS NULL OR batchid = '' OR batchid = '0' THEN ? ELSE batchid END,
+           batchname = CASE WHEN batchname IS NULL OR batchname = '' OR batchname = '0' THEN ? ELSE batchname END
+       WHERE ID = ?`,
+      [
+        resolvedCourseName,
+        resolvedBatchId ? String(resolvedBatchId) : resolvedBatchName,
+        resolvedBatchName,
+        studentDbId,
+      ]
+    );
+
+    await conn.commit();
+
+    return res.json({
+      success: true,
+      alreadyAdmitted,
+      message: alreadyAdmitted
+        ? `Already enrolled in ${resolvedCourseName} (${resolvedBatchName}).`
+        : `Successfully enrolled in ${resolvedCourseName} (${resolvedBatchName})!`,
+      admission: admissionRecord,
+      test: {
+        id: test.id,
+        title: test.test_name,
+        course_id: resolvedCourseId,
+        course_name: resolvedCourseName,
+        batch_id: resolvedBatchId,
+        batch_name: resolvedBatchName,
+      },
+    });
+  } catch (err) {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch (_) {}
+    }
+    console.error("selectTestAndAutoAdmit error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  } finally {
+    if (conn) conn.release();
   }
 };
