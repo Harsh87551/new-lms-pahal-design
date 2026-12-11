@@ -374,7 +374,7 @@ export const getLmsDashboardStats = async (req, res) => {
 export const getSubjects = async (req, res) => {
   try {
     const { course_id } = req.query;
-    let query = "SELECT s.*, c.coursename FROM lms_subjects s LEFT JOIN course_new c ON s.course_id = c.ID WHERE s.status = 1";
+    let query = "SELECT s.*, c.coursename FROM lms_subjects s LEFT JOIN course_new c ON s.course_id = c.ID WHERE s.status = 1 AND (c.is_hidden = 0 OR c.is_hidden IS NULL)";
     const params = [];
     if (course_id) {
       query += " AND s.course_id = ?";
@@ -448,7 +448,7 @@ export const getLessons = async (req, res) => {
       LEFT JOIN lms_subjects s ON l.subject_id = s.id
       LEFT JOIN course_new c ON l.course_id = c.ID
       LEFT JOIN batches b ON l.batch_id = b.ID
-      WHERE 1=1
+      WHERE (c.is_hidden = 0 OR c.is_hidden IS NULL)
     `;
     const params = [];
 
@@ -681,7 +681,7 @@ export const getMaterials = async (req, res) => {
       FROM lms_materials m
       LEFT JOIN lms_subjects s ON m.subject_id = s.id
       LEFT JOIN course_new c ON m.course_id = c.ID
-      WHERE ${statusClause}
+      WHERE ${statusClause} AND (c.is_hidden = 0 OR c.is_hidden IS NULL)
     `;
     if (course_id) {
       query += " AND m.course_id = ?";
@@ -928,7 +928,7 @@ export const getAssignments = async (req, res) => {
       LEFT JOIN lms_subjects s ON a.subject_id = s.id
       LEFT JOIN course_new c ON a.course_id = c.ID
       LEFT JOIN batches b ON a.batch_id = b.ID
-      WHERE 1=1
+      WHERE (c.is_hidden = 0 OR c.is_hidden IS NULL)
     `;
     const params = [];
     if (course_id) {
@@ -1047,7 +1047,7 @@ export const getQuizzes = async (req, res) => {
       LEFT JOIN lms_subjects s ON q.subject_id = s.id
       LEFT JOIN course_new c ON q.course_id = c.ID
       LEFT JOIN batches b ON q.batch_id = b.ID
-      WHERE 1=1
+      WHERE (c.is_hidden = 0 OR c.is_hidden IS NULL)
     `;
     const params = [];
     if (course_id) {
@@ -1294,7 +1294,12 @@ export const markAttendance = async (req, res) => {
 // ==========================================
 export const getAnnouncements = async (req, res) => {
   try {
-    const [rows] = await pool.query("SELECT * FROM lms_announcements ORDER BY id DESC LIMIT 50");
+    const [rows] = await pool.query(
+      `SELECT a.* FROM lms_announcements a
+       LEFT JOIN course_new c ON a.course_id = c.ID
+       WHERE (a.course_id IS NULL OR c.is_hidden = 0 OR c.is_hidden IS NULL)
+       ORDER BY a.id DESC LIMIT 50`
+    );
     res.json({ success: true, announcements: rows });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -1356,9 +1361,58 @@ export const getLmsCourses = async (req, res) => {
        ORDER BY b.ID DESC`
     );
 
+    // Compute batch_count and student_count per course
+    const batchCountMap = new Map();
+    (batches || []).forEach((b) => {
+      const cId = b.course !== null && b.course !== undefined ? String(b.course).trim() : "";
+      const cPkg = String(b.package || b.coursename || "").trim().toLowerCase();
+      if (cId && cId !== "0") {
+        batchCountMap.set(`id_${cId}`, (batchCountMap.get(`id_${cId}`) || 0) + 1);
+      } else if (cPkg) {
+        batchCountMap.set(`pkg_${cPkg}`, (batchCountMap.get(`pkg_${cPkg}`) || 0) + 1);
+      }
+    });
+
+    const studentEnrollMap = new Map();
+    try {
+      const [stuRows] = await pool.query(
+        `SELECT DISTINCT s.ID, s.course, ce.course_id
+         FROM students s
+         LEFT JOIN course_enrollments ce ON s.ID = ce.student_id
+         WHERE (s.is_hidden = 0 OR s.is_hidden IS NULL) AND (s.status = 1 OR s.status IS NULL)`
+      );
+      (stuRows || []).forEach((st) => {
+        const cId = st.course_id ? String(st.course_id) : "";
+        const cName = st.course ? String(st.course).trim().toLowerCase() : "";
+        if (cId) {
+          if (!studentEnrollMap.has(`id_${cId}`)) studentEnrollMap.set(`id_${cId}`, new Set());
+          studentEnrollMap.get(`id_${cId}`).add(st.ID);
+        }
+        if (cName) {
+          if (!studentEnrollMap.has(`name_${cName}`)) studentEnrollMap.set(`name_${cName}`, new Set());
+          studentEnrollMap.get(`name_${cName}`).add(st.ID);
+        }
+      });
+    } catch (_) { }
+
+    const enrichedCourses = (courses || []).map((c) => {
+      const cIdStr = String(c.ID);
+      const cNameStr = String(c.coursename || "").trim().toLowerCase();
+      const bCnt = batchCountMap.get(`id_${cIdStr}`) || batchCountMap.get(`pkg_${cNameStr}`) || 0;
+      const stuSet = new Set([
+        ...(studentEnrollMap.get(`id_${cIdStr}`) || []),
+        ...(studentEnrollMap.get(`name_${cNameStr}`) || []),
+      ]);
+      return {
+        ...c,
+        batch_count: bCnt,
+        student_count: stuSet.size,
+      };
+    });
+
     return res.json({
       success: true,
-      courses,
+      courses: enrichedCourses,
       staffList,
       batches,
       hiddenCoursesCount: Number(hiddenRow?.total || 0),
@@ -1579,23 +1633,126 @@ export const updateLmsCourse = async (req, res) => {
   }
 };
 
+const safeExec = async (sql, params = []) => {
+  try {
+    await pool.query(sql, params);
+  } catch (_) {}
+};
+
+const hideSingleLmsCourseCore = async (courseId) => {
+  const [courseRows] = await pool.query("SELECT ID, coursename FROM course_new WHERE ID = ? LIMIT 1", [courseId]);
+  if (!courseRows.length) return null;
+  const course = courseRows[0];
+  const coursename = String(course.coursename || "").trim();
+
+  // 1. Hide the course itself
+  await pool.query(
+    "UPDATE course_new SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual' WHERE ID = ?",
+    [courseId]
+  );
+
+  // 2. Find all batches linked to this course (by course ID or package/coursename)
+  const [batches] = await pool.query(
+    "SELECT ID, batchname FROM batches WHERE course = ? OR (coursename IS NOT NULL AND LOWER(TRIM(coursename)) = LOWER(?)) OR (package IS NOT NULL AND LOWER(TRIM(package)) = LOWER(?))",
+    [courseId, coursename, coursename]
+  ).catch(async () => {
+    const [b] = await pool.query(
+      "SELECT ID, batchname FROM batches WHERE course = ? OR (package IS NOT NULL AND LOWER(TRIM(package)) = LOWER(?))",
+      [courseId, coursename]
+    );
+    return [b];
+  });
+
+  const batchIds = (batches || []).map((b) => b.ID).filter(Boolean);
+  const batchNames = (batches || []).map((b) => b.batchname).filter(Boolean);
+
+  // 3. Cascade hide batches under this course
+  if (batchIds.length > 0) {
+    await safeExec(
+      `UPDATE batches
+       SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'course', hidden_parent_id = ?
+       WHERE ID IN (?) AND (is_hidden = 0 OR is_hidden IS NULL)`,
+      [courseId, batchIds]
+    );
+  }
+
+  // 4. Cascade hide admissions linked to this course or its batches
+  const admWhere = ["course_id = ?", "LOWER(TRIM(course)) = LOWER(?)"];
+  const admParams = [Number(courseId), coursename];
+  if (batchIds.length > 0) {
+    admWhere.push("batch_id IN (?)");
+    admParams.push(batchIds);
+  }
+  if (batchNames.length > 0) {
+    admWhere.push("batch_name IN (?)");
+    admParams.push(batchNames);
+  }
+  await safeExec(
+    `UPDATE admissions
+     SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'course', hidden_parent_id = ?
+     WHERE (${admWhere.join(" OR ")}) AND (is_hidden = 0 OR is_hidden IS NULL)`,
+    [courseId, ...admParams]
+  );
+
+  // 5. Cascade hide students under this course or its batches (including via admissions)
+  const stuWhere = [
+    "course = ?",
+    "LOWER(TRIM(course)) = LOWER(?)",
+    "ID IN (SELECT student_id FROM admissions WHERE hidden_parent_id = ? AND hidden_reason = 'course')",
+  ];
+  const stuParams = [String(courseId), coursename, courseId];
+  if (batchIds.length > 0) {
+    stuWhere.push("batchid IN (?)");
+    stuParams.push(batchIds.map(String));
+  }
+  if (batchNames.length > 0) {
+    stuWhere.push("batchname IN (?)");
+    stuParams.push(batchNames);
+  }
+  await safeExec(
+    `UPDATE students
+     SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'course', hidden_parent_id = ?
+     WHERE (${stuWhere.join(" OR ")}) AND (is_hidden = 0 OR is_hidden IS NULL)`,
+    [courseId, ...stuParams]
+  );
+
+  // 6. Cascade hide course content (Test Series, Subjects, Materials, Lessons, Announcements)
+  await safeExec("ALTER TABLE lms_course_tests ADD COLUMN hidden_parent_id INT NULL");
+  await safeExec(
+    `UPDATE lms_course_tests
+     SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'course', hidden_parent_id = ?
+     WHERE (course_id = ? OR LOWER(TRIM(course_name)) = LOWER(?)) AND (is_hidden = 0 OR is_hidden IS NULL)`,
+    [courseId, Number(courseId), coursename]
+  );
+
+  for (const tbl of ["lms_subjects", "lms_materials", "lms_lessons", "lms_announcements"]) {
+    await safeExec(`ALTER TABLE \`${tbl}\` ADD COLUMN is_hidden TINYINT(1) NOT NULL DEFAULT 0`);
+    await safeExec(`ALTER TABLE \`${tbl}\` ADD COLUMN hidden_at DATETIME NULL`);
+    await safeExec(`ALTER TABLE \`${tbl}\` ADD COLUMN hidden_reason VARCHAR(50) NULL`);
+    await safeExec(`ALTER TABLE \`${tbl}\` ADD COLUMN hidden_parent_id INT NULL`);
+    await safeExec(
+      `UPDATE \`${tbl}\`
+       SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'course', hidden_parent_id = ?
+       WHERE course_id = ? AND (is_hidden = 0 OR is_hidden IS NULL)`,
+      [courseId, Number(courseId)]
+    );
+  }
+
+  return course;
+};
+
 // POST /api/lms/courses/:id/hide
 export const hideLmsCourse = async (req, res) => {
   try {
     await ensureCourseNewTable();
     const { id } = req.params;
-    const [courseRows] = await pool.query("SELECT ID, coursename FROM course_new WHERE ID = ?", [id]);
-    if (!courseRows.length) {
+    const course = await hideSingleLmsCourseCore(id);
+    if (!course) {
       return res.status(404).json({ success: false, message: "Course not found" });
     }
-    const courseName = courseRows[0].coursename;
-    await pool.query(
-      "UPDATE course_new SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual' WHERE ID = ?",
-      [id]
-    );
     return res.json({
       success: true,
-      message: `Course "${courseName}" hidden successfully`,
+      message: `Course "${course.coursename}" and all its batches, students, and content hidden successfully`,
     });
   } catch (err) {
     console.error("hideLmsCourse error:", err);
@@ -1611,13 +1768,12 @@ export const bulkHideLmsCourses = async (req, res) => {
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ success: false, message: "No courses selected" });
     }
-    await pool.query(
-      "UPDATE course_new SET is_hidden = 1, hidden_at = NOW(), hidden_reason = 'manual' WHERE ID IN (?)",
-      [ids]
-    );
+    for (const cid of ids) {
+      await hideSingleLmsCourseCore(cid);
+    }
     return res.json({
       success: true,
-      message: `${ids.length} course(s) hidden successfully`,
+      message: `${ids.length} course(s) and their batches, students, and content hidden successfully`,
     });
   } catch (err) {
     console.error("bulkHideLmsCourses error:", err);

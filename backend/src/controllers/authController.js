@@ -5,6 +5,31 @@ function md5(str) {
   return crypto.createHash("md5").update(str).digest("hex");
 }
 
+const getAdminCookieOptions = (req, maxAgeMs) => {
+  const origin = String(req.headers.origin || "");
+  const host = String(req.headers.host || "");
+  const isHttps =
+    Boolean(req.secure) ||
+    req.headers["x-forwarded-proto"] === "https" ||
+    origin.startsWith("https://");
+  const isPahalDomain =
+    host.includes("pahaldesign.com") || origin.includes("pahaldesign.com");
+
+  const opts = {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: "lax",
+    path: "/",
+  };
+  if (typeof maxAgeMs === "number") {
+    opts.maxAge = maxAgeMs;
+  }
+  if (isPahalDomain) {
+    opts.domain = ".pahaldesign.com";
+  }
+  return opts;
+};
+
 export const login = async (req, res) => {
   try {
     const { contact, password, stayLogin } = req.body;
@@ -16,7 +41,13 @@ export const login = async (req, res) => {
     const cleanPassword = String(password).trim();
 
     const [rows] = await pool.query(
-      "SELECT ID, name, contact, email, password, role, type, admin, status, pic, designation, branchid, city, permissions FROM `25_admin_sr` WHERE (contact = ? OR email = ?) AND status = 1 LIMIT 1",
+      `SELECT ID, name, contact, email, password, role, type, admin, status, pic, designation, branchid, city, permissions
+       FROM \`25_admin_sr\`
+       WHERE (TRIM(contact) = ? OR LOWER(TRIM(email)) = LOWER(?))
+         AND status = 1
+         AND (hide = 0 OR hide IS NULL OR hide = '0')
+       ORDER BY ID DESC
+       LIMIT 1`,
       [cleanContact, cleanContact]
     );
 
@@ -32,11 +63,7 @@ export const login = async (req, res) => {
     }
 
     const maxAge = stayLogin ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
-    res.cookie("pahal_admin_id", String(user.ID), {
-      httpOnly: true,
-      maxAge,
-      sameSite: "lax",
-    });
+    res.cookie("pahal_admin_id", String(user.ID), getAdminCookieOptions(req, maxAge));
 
     return res.json({
       success: true,
@@ -63,7 +90,7 @@ export const login = async (req, res) => {
 };
 
 export const logout = (req, res) => {
-  res.clearCookie("pahal_admin_id");
+  res.clearCookie("pahal_admin_id", getAdminCookieOptions(req));
   return res.json({ success: true, message: "Logged out successfully" });
 };
 
@@ -78,7 +105,10 @@ export const checkAuth = async (req, res) => {
     }
 
     const [rows] = await pool.query(
-      "SELECT ID, name, contact, email, role, type, admin, pic, designation, branchid, city as center, permissions FROM `25_admin_sr` WHERE ID = ? AND status = 1 LIMIT 1",
+      `SELECT ID, name, contact, email, role, type, admin, pic, designation, branchid, city as center, permissions
+       FROM \`25_admin_sr\`
+       WHERE ID = ? AND status = 1 AND (hide = 0 OR hide IS NULL OR hide = '0')
+       LIMIT 1`,
       [adminId]
     );
 

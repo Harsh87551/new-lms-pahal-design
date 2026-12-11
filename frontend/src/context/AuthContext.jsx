@@ -1,10 +1,30 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { authAPI } from "../services/api";
 const AuthContext = createContext(undefined);
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [originalAdmin, setOriginalAdmin] = useState(null);
     const [loading, setLoading] = useState(true);
+
+    const refreshUser = useCallback(async () => {
+        const stored = localStorage.getItem("pahal_user");
+        if (!stored) return null;
+        try {
+            const parsed = JSON.parse(stored);
+            if (!parsed || !parsed.id) return null;
+            const res = await authAPI.checkAuth();
+            if (res.data && res.data.success && res.data.authenticated && res.data.user) {
+                const freshUser = { ...parsed, ...res.data.user };
+                setUser(freshUser);
+                localStorage.setItem("pahal_user", JSON.stringify(freshUser));
+                return freshUser;
+            }
+        } catch {
+            // Keep existing session if check fails transiently
+        }
+        return null;
+    }, []);
+
     useEffect(() => {
         const stored = localStorage.getItem("pahal_user");
         const storedAdmin = localStorage.getItem("pahal_original_admin");
@@ -14,15 +34,7 @@ export const AuthProvider = ({ children }) => {
                 setUser(parsed);
                 // Dynamically fetch updated permissions from the database on session refresh
                 if (parsed && parsed.id) {
-                    authAPI.checkAuth()
-                        .then((res) => {
-                            if (res.data && res.data.success && res.data.authenticated && res.data.user) {
-                                const freshUser = { ...parsed, ...res.data.user };
-                                setUser(freshUser);
-                                localStorage.setItem("pahal_user", JSON.stringify(freshUser));
-                            }
-                        })
-                        .catch(() => {});
+                    refreshUser();
                 }
             }
             catch { }
@@ -34,7 +46,23 @@ export const AuthProvider = ({ children }) => {
             catch { }
         }
         setLoading(false);
-    }, []);
+    }, [refreshUser]);
+
+    // Sync updated permissions whenever tab regains focus or user permissions are updated
+    useEffect(() => {
+        const handleSync = () => {
+            if (document.visibilityState === "hidden") return;
+            refreshUser();
+        };
+        window.addEventListener("focus", handleSync);
+        document.addEventListener("visibilitychange", handleSync);
+        window.addEventListener("pahal-user-updated", handleSync);
+        return () => {
+            window.removeEventListener("focus", handleSync);
+            document.removeEventListener("visibilitychange", handleSync);
+            window.removeEventListener("pahal-user-updated", handleSync);
+        };
+    }, [refreshUser]);
     const login = async (contact, password, stayLogin) => {
         const res = await authAPI.login(contact, password, stayLogin);
         const u = res.data.user;
@@ -42,6 +70,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.setItem("pahal_user", JSON.stringify(u));
         localStorage.removeItem("pahal_original_admin");
         setOriginalAdmin(null);
+        window.dispatchEvent(new Event("pahal-user-updated"));
         return u;
     };
     const logout = async () => {
@@ -115,6 +144,7 @@ export const AuthProvider = ({ children }) => {
             originalAdmin,
             login,
             logout,
+            refreshUser,
             impersonateUser,
             stopImpersonation,
         }}>

@@ -6031,6 +6031,14 @@ export const unhideSingleCourseCore = async (courseId) => {
     [courseId]
   );
 
+  // 4. Restore ONLY admissions and course content cascaded from this course
+  for (const tbl of ["admissions", "lms_course_tests", "lms_subjects", "lms_materials", "lms_lessons", "lms_announcements"]) {
+    await pool.query(
+      `UPDATE \`${tbl}\` SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL WHERE hidden_parent_id = ? AND hidden_reason = 'course'`,
+      [courseId]
+    ).catch(() => {});
+  }
+
   return true;
 };
 

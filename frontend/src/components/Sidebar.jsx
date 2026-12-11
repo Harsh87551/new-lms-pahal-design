@@ -717,7 +717,7 @@ const Sidebar = ({
       console.warn("Using default LMS sidebar menu:", e);
       setMenus(DEFAULT_LMS_SIDEBAR_MENU);
     }
-  }, [user?.id, user?.admin, user?.role, user?.type, user?.designation, isImpersonating]);
+  }, [user?.id, user?.admin, user?.role, user?.type, user?.designation, user?.permissions, isImpersonating]);
 
   // Track console navigation order and inactive items for real-time reactivity
   const [consoleOrder, setConsoleOrder] = useState(() => {

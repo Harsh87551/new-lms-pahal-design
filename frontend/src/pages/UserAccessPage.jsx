@@ -14,7 +14,7 @@ import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import "./UserAccessPage.css";
 export const UserAccessPage = () => {
-    const { impersonateUser } = useAuth();
+    const { user: currentUser, impersonateUser, refreshUser } = useAuth();
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(false);
     const [branches, setBranches] = useState([]);
@@ -290,6 +290,10 @@ export const UserAccessPage = () => {
         try {
             if (editingUser) {
                 await crmAPI.updateUserAccess(editingUser.ID, userData);
+                if (Number(editingUser.ID) === Number(currentUser?.id)) {
+                    await refreshUser();
+                }
+                window.dispatchEvent(new Event("pahal-user-updated"));
                 showToastMsg("success", `User "${formName}" updated successfully in MySQL.`);
             }
             else {
