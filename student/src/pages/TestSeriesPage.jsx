@@ -2898,113 +2898,76 @@ const TestSeriesPage = () => {
                       Sections: <strong>{sectionList || "General"}</strong>
                     </div>
 
-                    {/* Parameters Grid */}
+                    {/* Parameters Single Row */}
                     <div className="test-parameters-grid">
                       <div className="test-param-item">
-                        <HelpCircle size={14} />
+                        <HelpCircle size={12} />
                         <span>{test.total_questions || 0} Qs</span>
                       </div>
                       <div className="test-param-item">
-                        <Award size={14} />
-                        <span>{test.total_marks || 0} Marks</span>
-                      </div>
-                      <div className="test-param-item">
-                        <Clock size={14} />
+                        <Clock size={12} />
                         <span>{test.duration_minutes || 60} Mins</span>
                       </div>
                       <div className="test-param-item">
-                        <AlertCircle size={14} />
+                        <Award size={12} />
+                        <span>{test.total_marks || 0} Marks</span>
+                      </div>
+                      <div className="test-param-item">
+                        <AlertCircle size={12} />
                         <span>
                           {test.negative_marking > 0 ? `-${test.negative_marking} Neg` : "No Neg"}
                         </span>
                       </div>
                     </div>
 
-                    {/* Schedule Window (if set) */}
-                    {(test.start_date || test.end_date) && (
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "6px",
-                          fontSize: "11.5px",
-                          color: "var(--text-muted)",
-                          marginBottom: "14px",
-                        }}
-                      >
-                        <Clock size={12} style={{ flexShrink: 0 }} />
-                        <span>
-                          Window: <b>{test.start_date || "Open"} {test.start_time || ""}</b>
-                          {test.end_date ? ` → ${test.end_date} ${test.end_time || ""}` : ""}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Attempt Status Indicator */}
+                    {/* Compact Attempt Score / Evaluation Badge (only when attempted) */}
                     {(() => {
+                      if (!attempt) return null;
                       const isCreativeOrMixedCard =
                         Number(test.test_type) === 1 ||
                         Number(test.test_type) === 2 ||
                         String(test.test_type_label || "").toLowerCase().includes("creative") ||
                         String(test.sections || "").toLowerCase().includes("creative");
                       const isAttemptPendingEval = Boolean(
-                        attempt &&
-                        (attempt.status === "Pending Evaluation" ||
+                        attempt.status === "Pending Evaluation" ||
                           attempt.is_pending_evaluation ||
-                          (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at))
+                          (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at)
                       );
                       return (
-                        <>
-                          {attempt ? (
-                            <div
-                              className="test-attempt-indicator attempt-done"
-                              style={{
-                                flexWrap: "wrap",
-                                gap: "6px",
-                                ...(isAttemptPendingEval
-                                  ? {
-                                    background: "#fffbeb",
-                                    borderColor: "#fde68a",
-                                    color: "#b45309",
-                                  }
-                                  : {}),
-                              }}
-                            >
-                              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                                {isAttemptPendingEval ? <Clock size={14} /> : <CheckCircle size={14} />}
-                                <span>{isAttemptPendingEval ? "Submitted" : "Attempted"}</span>
-                              </div>
-                              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                                {Number(attempt.time_taken_seconds || 0) > 0 && (
-                                  <span
-                                    style={{
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      gap: "4px",
-                                      fontSize: "12px",
-                                      color: isAttemptPendingEval ? "#b45309" : "#047857",
-                                    }}
-                                  >
-                                    <Clock size={12} /> {formatDurationText(attempt.time_taken_seconds)}
-                                  </span>
-                                )}
-                                <span>
-                                  {isAttemptPendingEval
-                                    ? "Test is Evaluating"
-                                    : `Score: ${attempt.score} (${attempt.percentage}%)`}
-                                </span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="test-attempt-indicator attempt-ready">
-                              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                                <Play size={13} />
-                                <span>{availStatus === "UPCOMING" ? "Scheduled" : availStatus === "EXPIRED" ? "Ended" : "Ready to Attempt"}</span>
-                              </div>
-                              <span>Passing: {test.passing_marks || 0}</span>
-                            </div>
-                          )}
-                        </>
+                        <div
+                          className="test-attempt-indicator attempt-done"
+                          style={{
+                            flexWrap: "wrap",
+                            gap: "4px",
+                            padding: "5px 9px",
+                            fontSize: "11.5px",
+                            marginBottom: "4px",
+                            ...(isAttemptPendingEval
+                              ? {
+                                  background: "#fffbeb",
+                                  borderColor: "#fde68a",
+                                  color: "#b45309",
+                                }
+                              : {}),
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                            {isAttemptPendingEval ? <Clock size={12} /> : <CheckCircle size={12} />}
+                            <span>{isAttemptPendingEval ? "Evaluating" : "Attempted"}</span>
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                            {Number(attempt.time_taken_seconds || 0) > 0 && (
+                              <span style={{ fontSize: "11px" }}>
+                                {formatDurationText(attempt.time_taken_seconds)}
+                              </span>
+                            )}
+                            <span>
+                              {isAttemptPendingEval
+                                ? "In Process"
+                                : `Score: ${attempt.score} (${attempt.percentage}%)`}
+                            </span>
+                          </div>
+                        </div>
                       );
                     })()}
                   </div>
