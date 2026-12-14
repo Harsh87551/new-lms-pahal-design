@@ -532,11 +532,9 @@ const BatchesPage = () => {
                           <span className="batch-tile-val">AY {activeBatchView.academic_year}</span>
                         </div>
                         <div className="batch-info-tile">
-                          <span className="batch-tile-label">Batch Fee</span>
-                          <span className="batch-tile-val" style={{ color: (activeBatchView.isFree || Number(activeBatchView.fee) === 0) ? "#10b981" : "var(--text-main)", fontWeight: 800 }}>
-                            {(activeBatchView.isFree || Number(activeBatchView.fee) === 0)
-                              ? "FREE (Enrolled)"
-                              : `₹${(activeBatchView.fee || 0).toLocaleString("en-IN")}`}
+                          <span className="batch-tile-label">Admission</span>
+                          <span className="batch-tile-val" style={{ color: activeBatchView.admission_no ? "#059669" : "#2563eb", fontWeight: 800 }}>
+                            {activeBatchView.admission_no ? "Enrolled" : "Consult Counselor"}
                           </span>
                         </div>
                       </div>
@@ -711,37 +709,12 @@ const BatchesPage = () => {
 
                       <div className="batch-info-stack">
                         <div className="batch-info-line">
-                          <CreditCard size={14} style={{ color: "#059669" }} />
+                          <CreditCard size={14} style={{ color: batch.isEnrolled ? "#059669" : "#2563eb" }} />
                           <span>
-                            Batch Fee:{" "}
-                            <strong
-                              style={{
-                                color:
-                                  batch.isFree || Number(batch.fee) === 0
-                                    ? "#10b981"
-                                    : "var(--text-main)",
-                              }}
-                            >
-                              {batch.isFree || Number(batch.fee) === 0 ? (
-                                <span style={{ color: "#10b981", fontWeight: 800 }}>
-                                  FREE
-                                </span>
-                              ) : (
-                                `₹${(batch.fee || 0).toLocaleString("en-IN")}`
-                              )}
+                            Admission:{" "}
+                            <strong style={{ color: batch.isEnrolled ? "#059669" : "#2563eb" }}>
+                              {batch.isEnrolled ? "Enrolled" : "Consult Counselor"}
                             </strong>
-                            {batch.cross_price && !batch.isFree && (
-                              <span
-                                style={{
-                                  textDecoration: "line-through",
-                                  color: "var(--text-muted)",
-                                  fontSize: "11px",
-                                  marginLeft: "6px",
-                                }}
-                              >
-                                ₹{batch.cross_price.toLocaleString("en-IN")}
-                              </span>
-                            )}
                           </span>
                         </div>
                         <div className="batch-info-line">

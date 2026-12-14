@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import Header from "../components/Header";
 import API, { resolveRichMediaUrls, getBackendOrigin } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 const resolveAttachmentUrl = (url) => {
   if (!url || typeof url !== "string") return "";
@@ -42,6 +43,8 @@ import "./TestSeriesPage.css";
 const TestSeriesPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   // Page modes: 'DASHBOARD' | 'DETAILS' | 'EXAM' | 'REPORT'
+  const { student } = useAuth();
+  const getDraftKey = (testId) => `pahal_exam_draft_${student?.ID || "anon"}_${testId}`;
   const [viewMode, setViewMode] = useState("DASHBOARD");
 
   // Hide Student Portal sidebar during test overview/instructions and active exam until submitted/done
@@ -57,6 +60,7 @@ const TestSeriesPage = () => {
   const [data, setData] = useState({ tests: [], attempts: [], results: [], meta: { courses: [], sections: [], batches: [] }, enrolledBatches: [] });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("ALL"); // ALL | AVAILABLE | UPCOMING | COMPLETED
+  const [scoreSort, setScoreSort] = useState(null); // null | "AVG" | "TOP"
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedBatch, setSelectedBatch] = useState("ALL");
   const [selectedCourse, setSelectedCourse] = useState("ALL");
@@ -69,6 +73,22 @@ const TestSeriesPage = () => {
   // Live Exam State
   const [examQuestions, setExamQuestions] = useState([]);
   const [examSections, setExamSections] = useState([]);
+  const groupedExamSections = React.useMemo(() => {
+    const groups = [];
+    const map = new Map();
+    for (const sec of examSections) {
+      const rawName = String(sec.section_name || "").trim();
+      const key = rawName.toLowerCase() || `sec_${sec.id}`;
+      if (!map.has(key)) {
+        const g = { key, section_name: rawName || sec.section_name, sectionIds: [String(sec.id)] };
+        map.set(key, g);
+        groups.push(g);
+      } else {
+        map.get(key).sectionIds.push(String(sec.id));
+      }
+    }
+    return groups;
+  }, [examSections]);
   const [currentQIndex, setCurrentQIndex] = useState(0);
   const [answers, setAnswers] = useState({}); // { [qId]: 'A' | ['A','B'] | 'text' | { text, image } }
   const [markedForReview, setMarkedForReview] = useState({}); // { [qId]: true }
@@ -77,6 +97,7 @@ const TestSeriesPage = () => {
   const [examStartTime, setExamStartTime] = useState(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadingSlots, setUploadingSlots] = useState({});
   const [lastSavedTime, setLastSavedTime] = useState("");
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
   const [activeSubpartTab, setActiveSubpartTab] = useState("all"); // "all" | 0..N-1
@@ -108,7 +129,7 @@ const TestSeriesPage = () => {
       if (initialTestId) {
         try {
           await API.post(`/tests/${encodeURIComponent(initialTestId)}/select`);
-        } catch (_) {}
+        } catch (_) { }
       }
       await fetchTests();
       if (initialTestId) {
@@ -216,7 +237,7 @@ const TestSeriesPage = () => {
           return;
         }
 
-        const draftKey = `pahal_exam_draft_${test.id}`;
+        const draftKey = getDraftKey(test.id);
         let restoredAnswers = {};
         let restoredSeconds = Number(
           res.data.test?.effective_duration_seconds || Number(test.duration_minutes || 60) * 60
@@ -264,7 +285,7 @@ const TestSeriesPage = () => {
     if (activeTest?.id) {
       try {
         localStorage.setItem(
-          `pahal_exam_draft_${activeTest.id}`,
+          getDraftKey(activeTest.id),
           JSON.stringify({ answers: nextAnswers, remainingSeconds, savedAt: Date.now() })
         );
       } catch (_) { }
@@ -308,9 +329,36 @@ const TestSeriesPage = () => {
     });
   };
 
-  // Record Image/Sketch Attachment
-  const handleImageUpload = (qId, file) => {
+  // Record Image/Sketch Attachment (uploads directly to backend so submit payload stays tiny)
+  const handleImageUpload = async (qId, file) => {
     if (!file) return;
+    if (activeTest?.id) {
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("questionId", String(qId));
+        const res = await API.post(`/tests/${activeTest.id}/upload-answer`, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+        if (res.data?.success && res.data.url) {
+          setAnswers((prev) => {
+            const existing = typeof prev[qId] === "object" ? prev[qId] : { text: prev[qId] || "" };
+            triggerAutoSave();
+            return {
+              ...prev,
+              [qId]: {
+                ...existing,
+                image: res.data.url,
+                fileName: file.name,
+              },
+            };
+          });
+          return;
+        }
+      } catch (err) {
+        console.error("Direct image upload failed, falling back:", err);
+      }
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
       setAnswers((prev) => {
@@ -344,36 +392,54 @@ const TestSeriesPage = () => {
     });
   };
 
-  // Sub-part File Upload (PDF or Image) + Note per sub-part
-  const handleSubpartFileUpload = (qId, subpartIdx, file) => {
+  // Sub-part File Upload (PDF or Image) + Note per sub-part (uploads directly so multiple large PDFs never fail submit)
+  const handleSubpartFileUpload = async (qId, subpartIdx, file) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setAnswers((prev) => {
-        const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : { text: prev[qId] || "" };
-        const prevSubs = existing.subparts && typeof existing.subparts === "object" ? existing.subparts : {};
-        const prevSlot = prevSubs[subpartIdx] || {};
-        const next = {
-          ...prev,
-          [qId]: {
-            ...existing,
-            subparts: {
-              ...prevSubs,
-              [subpartIdx]: {
-                ...prevSlot,
-                fileData: e.target.result,
-                fileName: file.name,
-                fileType: file.type || "",
+    const slotKey = `${qId}_${subpartIdx}`;
+    setUploadingSlots((prev) => ({ ...prev, [slotKey]: true }));
+    try {
+      if (activeTest?.id) {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("questionId", String(qId));
+        formData.append("subpartIdx", String(subpartIdx));
+        const res = await API.post(`/tests/${activeTest.id}/upload-answer`, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+        if (res.data?.success && res.data.url) {
+          setAnswers((prev) => {
+            const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : { text: prev[qId] || "" };
+            const prevSubs = existing.subparts && typeof existing.subparts === "object" ? existing.subparts : {};
+            const prevSlot = prevSubs[subpartIdx] || {};
+            const next = {
+              ...prev,
+              [qId]: {
+                ...existing,
+                subparts: {
+                  ...prevSubs,
+                  [subpartIdx]: {
+                    ...prevSlot,
+                    fileData: res.data.url,
+                    fileName: file.name,
+                    fileType: file.type || res.data.fileType || "",
+                  },
+                },
               },
-            },
-          },
-        };
-        triggerAutoSave();
-        persistDraft(next);
-        return next;
-      });
-    };
-    reader.readAsDataURL(file);
+            };
+            triggerAutoSave();
+            persistDraft(next);
+            return next;
+          });
+          return;
+        }
+      }
+      throw new Error("Upload response did not contain file URL.");
+    } catch (err) {
+      console.error("Subpart file upload error:", err);
+      alert(err.response?.data?.message || "Failed to upload file. Please try again.");
+    } finally {
+      setUploadingSlots((prev) => ({ ...prev, [slotKey]: false }));
+    }
   };
 
   const handleRemoveSubpartFile = (qId, subpartIdx) => {
@@ -468,7 +534,7 @@ const TestSeriesPage = () => {
       const res = await API.post(`/tests/${activeTest.id}/submit`, payload);
       if (res.data.success) {
         try {
-          localStorage.removeItem(`pahal_exam_draft_${activeTest.id}`);
+          localStorage.removeItem(getDraftKey(activeTest.id));
         } catch (_) { }
         setShowSubmitModal(false);
         setCurrentReport(res.data.report);
@@ -566,6 +632,16 @@ const TestSeriesPage = () => {
 
     return true;
   });
+
+  if (scoreSort === "TOP" || scoreSort === "AVG") {
+    filteredTests.sort((a, b) => {
+      const attA = attemptsList.find((att) => String(att.test_id) === String(a.id));
+      const attB = attemptsList.find((att) => String(att.test_id) === String(b.id));
+      const valA = scoreSort === "TOP" ? Number(attA?.score || 0) : Number(attA?.percentage || 0);
+      const valB = scoreSort === "TOP" ? Number(attB?.score || 0) : Number(attB?.percentage || 0);
+      return valB - valA;
+    });
+  }
 
   // KPI Calculations
   const totalAvailable = testsList.length;
@@ -1063,16 +1139,29 @@ const TestSeriesPage = () => {
                             </button>
                           </div>
                         ) : (
-                          <label className="exam-sketch-upload-box" style={{ display: "block", padding: "14px 10px" }}>
+                          <label
+                            className="exam-sketch-upload-box"
+                            style={{
+                              display: "block",
+                              padding: "14px 10px",
+                              opacity: uploadingSlots[`${currentQ.id}_${idx}`] ? 0.65 : 1,
+                              pointerEvents: uploadingSlots[`${currentQ.id}_${idx}`] ? "none" : "auto",
+                            }}
+                          >
                             <input
                               type="file"
                               accept="image/*,.pdf,application/pdf"
+                              disabled={Boolean(uploadingSlots[`${currentQ.id}_${idx}`])}
                               style={{ display: "none" }}
-                              onChange={(e) => handleSubpartFileUpload(currentQ.id, idx, e.target.files?.[0])}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handleSubpartFileUpload(currentQ.id, idx, f);
+                                e.target.value = "";
+                              }}
                             />
                             <Upload size={20} style={{ color: "#2563eb", marginBottom: "4px" }} />
                             <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-main)" }}>
-                              Upload Image or PDF
+                              {uploadingSlots[`${currentQ.id}_${idx}`] ? "Uploading..." : "Upload Image or PDF"}
                             </div>
                             <div style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>
                               PNG, JPG, JPEG, PDF
@@ -1150,14 +1239,14 @@ const TestSeriesPage = () => {
           <main className="exam-question-area">
             <div className="exam-question-scroll-wrapper">
               {/* Section Switcher Bar (when test has sections) */}
-              {examSections.length > 0 && (
+              {groupedExamSections.length > 0 && (
                 <div className="exam-sections-bar">
-                  {examSections.map((sec) => {
-                    const isSecActive = String(currentQ?.section_id) === String(sec.id);
-                    const firstIdx = examQuestions.findIndex((q) => String(q.section_id) === String(sec.id));
+                  {groupedExamSections.map((sec) => {
+                    const isSecActive = sec.sectionIds.includes(String(currentQ?.section_id));
+                    const firstIdx = examQuestions.findIndex((q) => sec.sectionIds.includes(String(q.section_id)));
                     return (
                       <button
-                        key={sec.id}
+                        key={sec.key}
                         type="button"
                         className={`exam-section-pill ${isSecActive ? "active" : ""}`}
                         onClick={() => {
@@ -1296,18 +1385,18 @@ const TestSeriesPage = () => {
               </div>
             </div>
 
-            {/* Question Buttons Grid (Grouped by Section when sections exist) */}
-            {examSections.length > 0 ? (
+            {/* Question Buttons Grid (Grouped by Section Name when sections exist) */}
+            {groupedExamSections.length > 0 ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "14px", overflowY: "auto", paddingRight: "2px" }}>
-                {examSections.map((sec) => {
+                {groupedExamSections.map((sec) => {
                   const secQuestions = examQuestions
                     .map((q, idx) => ({ q, idx }))
-                    .filter((item) => String(item.q.section_id) === String(sec.id));
+                    .filter((item) => sec.sectionIds.includes(String(item.q.section_id)));
                   if (secQuestions.length === 0) return null;
                   const secAnswered = secQuestions.filter((item) => getQuestionStatus(item.q) === "answered").length;
 
                   return (
-                    <div key={sec.id}>
+                    <div key={sec.key}>
                       <div
                         style={{
                           fontSize: "11px",
@@ -1535,7 +1624,7 @@ const TestSeriesPage = () => {
               </div>
               <h1 className="test-details-title">{activeTest.test_name || activeTest.title}</h1>
               <div className="test-details-sub">
-                <span>Sections: <b>{activeTest.sections?.length || 1}</b></span>
+                <span>Sections: <b>{new Set((activeTest.sections || []).map((s) => String(s.section_name || "").trim().toLowerCase()).filter(Boolean)).size || 1}</b></span>
                 {(activeTest.start_date || activeTest.end_date) && (
                   <>
                     <span>•</span>
@@ -1631,17 +1720,47 @@ const TestSeriesPage = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {activeTest.sections.map((sec, sIdx) => (
-                      <tr key={sec.id || sIdx}>
-                        <td>{sec.section_order || sIdx + 1}</td>
-                        <td><b>{sec.section_name}</b></td>
-                        <td>{sec.total_q}</td>
-                        <td style={{ color: "#059669", fontWeight: 700 }}>+{sec.marks_per_q}</td>
-                        <td style={{ color: Number(sec.negative_marks_per_q) > 0 ? "#dc2626" : "var(--text-muted)", fontWeight: 700 }}>
-                          {Number(sec.negative_marks_per_q) > 0 ? `-${sec.negative_marks_per_q}` : "0"}
-                        </td>
-                      </tr>
-                    ))}
+                    {(() => {
+                      const grouped = [];
+                      const map = new Map();
+                      for (const sec of activeTest.sections) {
+                        const rawName = String(sec.section_name || "").trim() || "General";
+                        const key = rawName.toLowerCase();
+                        if (!map.has(key)) {
+                          const entry = {
+                            key,
+                            section_name: rawName,
+                            total_q: Number(sec.total_q || 0),
+                            marksSet: new Set([String(sec.marks_per_q)]),
+                            negSet: new Set(Number(sec.negative_marks_per_q) > 0 ? [String(sec.negative_marks_per_q)] : []),
+                          };
+                          map.set(key, entry);
+                          grouped.push(entry);
+                        } else {
+                          const entry = map.get(key);
+                          entry.total_q += Number(sec.total_q || 0);
+                          entry.marksSet.add(String(sec.marks_per_q));
+                          if (Number(sec.negative_marks_per_q) > 0) {
+                            entry.negSet.add(String(sec.negative_marks_per_q));
+                          }
+                        }
+                      }
+                      return grouped.map((sec, sIdx) => {
+                        const marksLabel = Array.from(sec.marksSet).map((m) => `+${m}`).join(" / ");
+                        const negLabel = sec.negSet.size > 0 ? Array.from(sec.negSet).map((n) => `-${n}`).join(" / ") : "0";
+                        return (
+                          <tr key={sec.key}>
+                            <td>{sIdx + 1}</td>
+                            <td><b>{sec.section_name}</b></td>
+                            <td>{sec.total_q}</td>
+                            <td style={{ color: "#059669", fontWeight: 700 }}>{marksLabel}</td>
+                            <td style={{ color: sec.negSet.size > 0 ? "#dc2626" : "var(--text-muted)", fontWeight: 700 }}>
+                              {negLabel}
+                            </td>
+                          </tr>
+                        );
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>
@@ -2249,27 +2368,121 @@ const TestSeriesPage = () => {
                           );
                         })()}
 
-                      {/* Teacher Remark / Faculty Feedback */}
-                      {q.faculty_feedback && (
-                        <div
-                          style={{
-                            background: "#f0fdf4",
-                            border: "1px solid #bbf7d0",
-                            borderLeft: "4px solid #16a34a",
-                            padding: "12px 14px",
-                            borderRadius: "8px",
-                            marginBottom: "12px",
-                            fontSize: "13px",
-                          }}
-                        >
-                          <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#166534", textTransform: "uppercase", marginBottom: "4px" }}>
-                            Teacher&apos;s Remark:
+                      {/* Teacher Remark & Checked / Marked Sheet (Structured Single Row) */}
+                      {(q.faculty_feedback || q.checked_file_url) && (() => {
+                        const fileUrl = q.checked_file_url ? resolveAttachmentUrl(q.checked_file_url) : "";
+                        const isPdf = q.checked_file_url
+                          ? /\.pdf($|\?)/i.test(q.checked_file_url) || /\.pdf$/i.test(q.checked_file_name || "")
+                          : false;
+                        return (
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns:
+                                q.faculty_feedback && q.checked_file_url
+                                  ? "repeat(auto-fit, minmax(260px, 1fr))"
+                                  : "1fr",
+                              gap: "12px",
+                              alignItems: "stretch",
+                              marginBottom: "12px",
+                            }}
+                          >
+                            {q.checked_file_url && (
+                              <div
+                                style={{
+                                  background: "#eff6ff",
+                                  border: "1px solid #bfdbfe",
+                                  borderLeft: "4px solid #2563eb",
+                                  padding: "12px 14px",
+                                  borderRadius: "8px",
+                                  fontSize: "13px",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  justifyContent: "center",
+                                  gap: "8px",
+                                }}
+                              >
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
+                                  <div style={{ minWidth: 0, flex: "1 1 140px" }}>
+                                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#1e40af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "3px" }}>
+                                      Checked / Marked Sheet
+                                    </div>
+                                    <div
+                                      title={q.checked_file_name || "Marked_Evaluation_Sheet.pdf"}
+                                      style={{
+                                        fontSize: "12.5px",
+                                        color: "#1e3a8a",
+                                        fontWeight: 600,
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      {q.checked_file_name || "Marked_Evaluation_Sheet.pdf"}
+                                    </div>
+                                  </div>
+                                  <a
+                                    href={fileUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "6px",
+                                      background: "#2563eb",
+                                      color: "#ffffff",
+                                      padding: "7px 12px",
+                                      borderRadius: "6px",
+                                      fontSize: "12px",
+                                      fontWeight: 700,
+                                      textDecoration: "none",
+                                      whiteSpace: "nowrap",
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    <FileText size={13} />
+                                    {isPdf ? "View Marked PDF" : "View Marked Sheet"}
+                                  </a>
+                                </div>
+                                {!isPdf && (
+                                  <div>
+                                    <a href={fileUrl} target="_blank" rel="noopener noreferrer">
+                                      <img
+                                        src={fileUrl}
+                                        alt="Checked answer sheet"
+                                        style={{ maxHeight: "180px", borderRadius: "8px", border: "1px solid #bfdbfe" }}
+                                      />
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {q.faculty_feedback && (
+                              <div
+                                style={{
+                                  background: "#f0fdf4",
+                                  border: "1px solid #bbf7d0",
+                                  borderLeft: "4px solid #16a34a",
+                                  padding: "12px 14px",
+                                  borderRadius: "8px",
+                                  fontSize: "13px",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  justifyContent: "center",
+                                }}
+                              >
+                                <div style={{ fontSize: "11px", fontWeight: 700, color: "#166534", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "4px" }}>
+                                  Teacher&apos;s Remark
+                                </div>
+                                <div style={{ color: "#14532d", whiteSpace: "pre-line", lineHeight: 1.5 }}>
+                                  {q.faculty_feedback}
+                                </div>
+                              </div>
+                            )}
                           </div>
-                          <div style={{ color: "#14532d", whiteSpace: "pre-line", lineHeight: 1.5 }}>
-                            {q.faculty_feedback}
-                          </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {/* Model Answer (if descriptive) */}
                       {q.model_answer && (
@@ -2323,35 +2536,33 @@ const TestSeriesPage = () => {
       />
 
       <div className="page-body">
-        {/* Scope Banner */}
-        <div className="test-scope-banner">
-          <div className="test-scope-left">
-            <div className="test-scope-icon">
-              <Award size={24} />
-            </div>
-            <div>
-              <div className="test-scope-title">Course Test Series & Assessment Portal</div>
-              <p className="test-scope-desc">
-                Attempt published course tests with section-wise marking, comprehension passages, MCQ, MSQ, Integer, and One-Word evaluations.
-              </p>
-              {data.enrolledBatches?.length > 0 && (
-                <div style={{ marginTop: "6px", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", fontSize: "12px", color: "var(--accent, #4f46e5)" }}>
-                  <Users size={13} />
-                  <span>Enrolled Batch: <b>{data.enrolledBatches.map((b) => b.batch_name).filter(Boolean).join(", ")}</b></span>
-                </div>
-              )}
-            </div>
-          </div>
+  
 
-          <Link to="/results" className="btn btn-secondary" style={{ fontSize: "12.5px" }}>
-            <BarChart2 size={15} style={{ marginRight: "6px" }} />
-            View Historical Grade Reports &rarr;
-          </Link>
-        </div>
-
-        {/* KPI Metric Cards */}
+        {/* KPI Metric Cards (Clickable Filters) */}
         <div className="test-kpi-grid">
-          <div className="test-kpi-card">
+          <div
+            className="test-kpi-card"
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab("ALL");
+              setScoreSort(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setActiveTab("ALL");
+                setScoreSort(null);
+              }
+            }}
+            style={{
+              cursor: "pointer",
+              border: activeTab === "ALL" && !scoreSort ? "2px solid #2563eb" : undefined,
+              boxShadow: activeTab === "ALL" && !scoreSort ? "0 4px 14px rgba(37, 99, 235, 0.14)" : undefined,
+              transition: "all 0.15s ease",
+            }}
+            title="Show all published tests"
+          >
             <div className="test-kpi-info">
               <span className="test-kpi-label">Published Tests</span>
               <span className="test-kpi-val">{totalAvailable}</span>
@@ -2362,7 +2573,29 @@ const TestSeriesPage = () => {
             </div>
           </div>
 
-          <div className="test-kpi-card">
+          <div
+            className="test-kpi-card"
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab("COMPLETED");
+              setScoreSort(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setActiveTab("COMPLETED");
+                setScoreSort(null);
+              }
+            }}
+            style={{
+              cursor: "pointer",
+              border: activeTab === "COMPLETED" && !scoreSort ? "2px solid #059669" : undefined,
+              boxShadow: activeTab === "COMPLETED" && !scoreSort ? "0 4px 14px rgba(5, 150, 105, 0.14)" : undefined,
+              transition: "all 0.15s ease",
+            }}
+            title="Filter completed / attempted tests"
+          >
             <div className="test-kpi-info">
               <span className="test-kpi-label">Tests Attempted</span>
               <span className="test-kpi-val">{attemptedCount}</span>
@@ -2373,7 +2606,29 @@ const TestSeriesPage = () => {
             </div>
           </div>
 
-          <div className="test-kpi-card">
+          <div
+            className="test-kpi-card"
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab("COMPLETED");
+              setScoreSort("AVG");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setActiveTab("COMPLETED");
+                setScoreSort("AVG");
+              }
+            }}
+            style={{
+              cursor: "pointer",
+              border: activeTab === "COMPLETED" && scoreSort === "AVG" ? "2px solid #d97706" : undefined,
+              boxShadow: activeTab === "COMPLETED" && scoreSort === "AVG" ? "0 4px 14px rgba(217, 119, 6, 0.14)" : undefined,
+              transition: "all 0.15s ease",
+            }}
+            title="Filter attempted tests sorted by percentage"
+          >
             <div className="test-kpi-info">
               <span className="test-kpi-label">Average Score</span>
               <span className="test-kpi-val">{avgScore}%</span>
@@ -2384,7 +2639,29 @@ const TestSeriesPage = () => {
             </div>
           </div>
 
-          <div className="test-kpi-card">
+          <div
+            className="test-kpi-card"
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab("COMPLETED");
+              setScoreSort("TOP");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setActiveTab("COMPLETED");
+                setScoreSort("TOP");
+              }
+            }}
+            style={{
+              cursor: "pointer",
+              border: activeTab === "COMPLETED" && scoreSort === "TOP" ? "2px solid #7c3aed" : undefined,
+              boxShadow: activeTab === "COMPLETED" && scoreSort === "TOP" ? "0 4px 14px rgba(124, 58, 237, 0.14)" : undefined,
+              transition: "all 0.15s ease",
+            }}
+            title="Filter attempted tests sorted by top score"
+          >
             <div className="test-kpi-info">
               <span className="test-kpi-label">Top Score</span>
               <span className="test-kpi-val">{highestScore}</span>
@@ -2402,25 +2679,37 @@ const TestSeriesPage = () => {
           <div className="test-tab-pills">
             <button
               className={`test-tab-btn ${activeTab === "ALL" ? "active" : ""}`}
-              onClick={() => setActiveTab("ALL")}
+              onClick={() => {
+                setActiveTab("ALL");
+                setScoreSort(null);
+              }}
             >
               All Tests ({testsList.length})
             </button>
             <button
               className={`test-tab-btn ${activeTab === "AVAILABLE" ? "active" : ""}`}
-              onClick={() => setActiveTab("AVAILABLE")}
+              onClick={() => {
+                setActiveTab("AVAILABLE");
+                setScoreSort(null);
+              }}
             >
               Available
             </button>
             <button
               className={`test-tab-btn ${activeTab === "UPCOMING" ? "active" : ""}`}
-              onClick={() => setActiveTab("UPCOMING")}
+              onClick={() => {
+                setActiveTab("UPCOMING");
+                setScoreSort(null);
+              }}
             >
               Upcoming
             </button>
             <button
               className={`test-tab-btn ${activeTab === "COMPLETED" ? "active" : ""}`}
-              onClick={() => setActiveTab("COMPLETED")}
+              onClick={() => {
+                setActiveTab("COMPLETED");
+                setScoreSort(null);
+              }}
             >
               Completed ({attemptedCount})
             </button>
@@ -2545,7 +2834,17 @@ const TestSeriesPage = () => {
             {filteredTests.map((test) => {
               const attempt = attemptsList.find((att) => String(att.test_id) === String(test.id));
               const availStatus = test.availability_status || "AVAILABLE";
-              const sectionList = (test.sections || []).map((s) => s.section_name).filter(Boolean).join(", ");
+              const uniqueSectionNames = [];
+              const seenSecNames = new Set();
+              for (const s of test.sections || []) {
+                const secName = String(s.section_name || "").trim();
+                const secKey = secName.toLowerCase();
+                if (secName && !seenSecNames.has(secKey)) {
+                  seenSecNames.add(secKey);
+                  uniqueSectionNames.push(secName);
+                }
+              }
+              const sectionList = uniqueSectionNames.join(", ");
 
               return (
                 <div key={test.id} className="test-series-card">
@@ -2573,7 +2872,7 @@ const TestSeriesPage = () => {
                             <Users size={11} /> {test.batch_name}
                           </span>
                         )}
-                        {test.is_enrolled && (
+                        {test.is_enrolled && !test.batch_name && (
                           <span className="test-difficulty-pill diff-easy">Enrolled Batch</span>
                         )}
                       </div>
@@ -2623,9 +2922,21 @@ const TestSeriesPage = () => {
 
                     {/* Schedule Window (if set) */}
                     {(test.start_date || test.end_date) && (
-                      <div style={{ fontSize: "11.5px", color: "var(--text-muted)", marginBottom: "10px" }}>
-                        Window: <b>{test.start_date || "Open"} {test.start_time || ""}</b>
-                        {test.end_date ? ` → ${test.end_date} ${test.end_time || ""}` : ""}
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          fontSize: "11.5px",
+                          color: "var(--text-muted)",
+                          marginBottom: "14px",
+                        }}
+                      >
+                        <Clock size={12} style={{ flexShrink: 0 }} />
+                        <span>
+                          Window: <b>{test.start_date || "Open"} {test.start_time || ""}</b>
+                          {test.end_date ? ` → ${test.end_date} ${test.end_time || ""}` : ""}
+                        </span>
                       </div>
                     )}
 
@@ -2638,9 +2949,9 @@ const TestSeriesPage = () => {
                         String(test.sections || "").toLowerCase().includes("creative");
                       const isAttemptPendingEval = Boolean(
                         attempt &&
-                          (attempt.status === "Pending Evaluation" ||
-                            attempt.is_pending_evaluation ||
-                            (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at))
+                        (attempt.status === "Pending Evaluation" ||
+                          attempt.is_pending_evaluation ||
+                          (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at))
                       );
                       return (
                         <>
@@ -2652,10 +2963,10 @@ const TestSeriesPage = () => {
                                 gap: "6px",
                                 ...(isAttemptPendingEval
                                   ? {
-                                      background: "#fffbeb",
-                                      borderColor: "#fde68a",
-                                      color: "#b45309",
-                                    }
+                                    background: "#fffbeb",
+                                    borderColor: "#fde68a",
+                                    color: "#b45309",
+                                  }
                                   : {}),
                               }}
                             >
@@ -2719,8 +3030,8 @@ const TestSeriesPage = () => {
                             String(test.sections || "").toLowerCase().includes("creative");
                           const isAttemptPendingEval = Boolean(
                             attempt.status === "Pending Evaluation" ||
-                              attempt.is_pending_evaluation ||
-                              (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at)
+                            attempt.is_pending_evaluation ||
+                            (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at)
                           );
                           return isAttemptPendingEval ? (
                             <button

@@ -110,6 +110,7 @@ import {
   saveBatchAttendance,
   hideStudent,
   unhideStudent,
+  impersonateStudentPortal,
   bulkHideStudents,
   bulkUnhideStudents,
   getHiddenItems,
@@ -174,6 +175,7 @@ router.put("/students/:id", updateStudent);
 router.delete("/students/:id", deleteStudent);
 router.post("/students/:id/hide", hideStudent);
 router.post("/students/:id/unhide", unhideStudent);
+router.post("/students/:id/impersonate", impersonateStudentPortal);
 router.post("/students/bulk", bulkStudentsAction);
 router.post("/students/bulk-hide", bulkHideStudents);
 router.post("/students/bulk-unhide", bulkUnhideStudents);

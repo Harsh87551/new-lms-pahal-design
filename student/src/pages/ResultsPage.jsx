@@ -1191,22 +1191,118 @@ const ResultsPage = () => {
                               </div>
                             )}
 
-                            {q.faculty_feedback && (
-                              <div
-                                style={{
-                                  background: "#f0fdf4",
-                                  border: "1px solid #bbf7d0",
-                                  borderLeft: "4px solid #16a34a",
-                                  padding: "8px 12px",
-                                  borderRadius: "6px",
-                                  marginBottom: "8px",
-                                  fontSize: "12px",
-                                  color: "#14532d",
-                                }}
-                              >
-                                <strong>Teacher&apos;s Remark:</strong> {q.faculty_feedback}
-                              </div>
-                            )}
+                            {(q.faculty_feedback || q.checked_file_url) && (() => {
+                              const fileUrl = q.checked_file_url ? resolveAttachmentUrl(q.checked_file_url) : "";
+                              const isPdf = q.checked_file_url
+                                ? /\.pdf($|\?)/i.test(q.checked_file_url) || /\.pdf$/i.test(q.checked_file_name || "")
+                                : false;
+                              return (
+                                <div
+                                  style={{
+                                    display: "grid",
+                                    gridTemplateColumns:
+                                      q.faculty_feedback && q.checked_file_url
+                                        ? "repeat(auto-fit, minmax(240px, 1fr))"
+                                        : "1fr",
+                                    gap: "10px",
+                                    alignItems: "stretch",
+                                    marginBottom: "8px",
+                                  }}
+                                >
+                                  {q.checked_file_url && (
+                                    <div
+                                      style={{
+                                        background: "#eff6ff",
+                                        border: "1px solid #bfdbfe",
+                                        borderLeft: "4px solid #2563eb",
+                                        padding: "10px 12px",
+                                        borderRadius: "8px",
+                                        fontSize: "12px",
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        justifyContent: "center",
+                                        gap: "8px",
+                                      }}
+                                    >
+                                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+                                        <div style={{ minWidth: 0, flex: "1 1 130px" }}>
+                                          <div style={{ fontSize: "10.5px", fontWeight: 700, color: "#1e40af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "2px" }}>
+                                            Checked / Marked Sheet
+                                          </div>
+                                          <div
+                                            title={q.checked_file_name || "Marked_Evaluation_Sheet.pdf"}
+                                            style={{
+                                              color: "#1e3a8a",
+                                              fontWeight: 600,
+                                              overflow: "hidden",
+                                              textOverflow: "ellipsis",
+                                              whiteSpace: "nowrap",
+                                            }}
+                                          >
+                                            {q.checked_file_name || "Marked_Evaluation_Sheet.pdf"}
+                                          </div>
+                                        </div>
+                                        <a
+                                          href={fileUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          style={{
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: "5px",
+                                            background: "#2563eb",
+                                            color: "#ffffff",
+                                            padding: "6px 10px",
+                                            borderRadius: "6px",
+                                            fontSize: "11.5px",
+                                            fontWeight: 700,
+                                            textDecoration: "none",
+                                            whiteSpace: "nowrap",
+                                            flexShrink: 0,
+                                          }}
+                                        >
+                                          <FileCheck size={13} />
+                                          {isPdf ? "View Marked PDF" : "View Marked Sheet"}
+                                        </a>
+                                      </div>
+                                      {!isPdf && (
+                                        <div>
+                                          <a href={fileUrl} target="_blank" rel="noopener noreferrer">
+                                            <img
+                                              src={fileUrl}
+                                              alt="Checked answer sheet"
+                                              style={{ maxHeight: "180px", borderRadius: "6px", border: "1px solid #bfdbfe" }}
+                                            />
+                                          </a>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {q.faculty_feedback && (
+                                    <div
+                                      style={{
+                                        background: "#f0fdf4",
+                                        border: "1px solid #bbf7d0",
+                                        borderLeft: "4px solid #16a34a",
+                                        padding: "10px 12px",
+                                        borderRadius: "8px",
+                                        fontSize: "12px",
+                                        color: "#14532d",
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        justifyContent: "center",
+                                      }}
+                                    >
+                                      <div style={{ fontSize: "10.5px", fontWeight: 700, color: "#166534", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "3px" }}>
+                                        Teacher&apos;s Remark
+                                      </div>
+                                      <div style={{ whiteSpace: "pre-line", lineHeight: 1.45 }}>{q.faculty_feedback}</div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         ) : (
                           <div className="scorecard-q-answers-row">

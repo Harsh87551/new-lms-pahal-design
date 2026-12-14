@@ -3,6 +3,7 @@ import {
   getStudentTestsAndResults,
   getTestDetails,
   getTestQuestionsForExam,
+  uploadStudentAnswerFile,
   submitTestAttempt,
   getTestAttemptReport,
   getPublicTestSeriesCatalog,
@@ -19,6 +20,7 @@ router.get("/attempt/:attemptId", requireStudentAuth, getTestAttemptReport);
 router.post("/:id/select", requireStudentAuth, selectTestAndAutoAdmit);
 router.get("/:id", requireStudentAuth, getTestDetails);
 router.get("/:id/questions", requireStudentAuth, getTestQuestionsForExam);
+router.post("/:id/upload-answer", requireStudentAuth, uploadStudentAnswerFile);
 router.post("/:id/submit", requireStudentAuth, submitTestAttempt);
 
 export default router;

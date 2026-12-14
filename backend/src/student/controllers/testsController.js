@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { Readable } from "stream";
 import { fileURLToPath } from "url";
 import pool from "../config/db.js";
 import { ensureAttemptsRankColumn, recalculateTestRanks } from "../../controllers/testSeriesController.js";
@@ -1107,6 +1108,55 @@ export const getTestQuestionsForExam = async (req, res) => {
 /**
  * 4. Submit Test Attempt, Grade Answers & Return Detailed Performance Report (Transactional)
  */
+export const uploadStudentAnswerFile = async (req, res) => {
+  try {
+    const testId = req.params.id;
+    const studentDbId = req.student?.ID || req.student?.id || 0;
+    if (!fs.existsSync(STUDENT_ANSWERS_DIR)) {
+      fs.mkdirSync(STUDENT_ANSWERS_DIR, { recursive: true });
+    }
+
+    const contentType = req.headers["content-type"] || "";
+    if (!contentType.includes("multipart/form-data")) {
+      return res.status(400).json({ success: false, message: "Multipart form-data is required." });
+    }
+
+    const webReq = new Request(`http://${req.headers.host || "localhost"}${req.url}`, {
+      method: req.method,
+      headers: req.headers,
+      body: Readable.toWeb(req),
+      duplex: "half",
+    });
+    const formData = await webReq.formData();
+    const file = formData.get("file");
+    const qId = String(formData.get("questionId") || "q").replace(/[^a-zA-Z0-9_-]/g, "");
+    const spIdx = String(formData.get("subpartIdx") ?? "").replace(/[^a-zA-Z0-9_-]/g, "");
+
+    if (!file || typeof file !== "object" || typeof file.arrayBuffer !== "function") {
+      return res.status(400).json({ success: false, message: "No file found in upload request." });
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const originalName = file.name || "answer_upload.pdf";
+    const ext = originalName.includes(".")
+      ? originalName.split(".").pop().replace(/[^a-zA-Z0-9]/g, "") || "bin"
+      : "bin";
+    const spPart = spIdx !== "" ? `_sp${spIdx}` : "";
+    const fileName = `t${testId}_s${studentDbId}_q${qId}${spPart}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    fs.writeFileSync(path.join(STUDENT_ANSWERS_DIR, fileName), buffer);
+
+    return res.json({
+      success: true,
+      url: `/uploads/student_answers/${fileName}`,
+      fileName: originalName,
+      fileType: file.type || "",
+    });
+  } catch (err) {
+    console.error("uploadStudentAnswerFile error:", err);
+    return res.status(500).json({ success: false, message: "Failed to upload file: " + err.message });
+  }
+};
+
 export const submitTestAttempt = async (req, res) => {
   let conn;
   try {
@@ -1578,6 +1628,8 @@ export const getTestAttemptReport = async (req, res) => {
             evaluation_status: evaluationStatus,
             marks_awarded: marksAwarded,
             faculty_feedback: creativeEval?.feedback || null,
+            checked_file_url: creativeEval?.checked_file_url || null,
+            checked_file_name: creativeEval?.checked_file_name || null,
             max_marks: marks,
             type: q.question_type || "MCQ",
           };

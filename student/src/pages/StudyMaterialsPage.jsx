@@ -42,11 +42,23 @@ const StudyMaterialsPage = () => {
       if (!matchTitle && !matchDesc && !matchBatch && !matchCat) return false;
     }
 
-    // Batch match
+    // Batch match (supports comma-separated multi-batch materials & "All Batches")
     if (selectedBatch !== "ALL") {
-      const matchBatchId = m.batch_id && String(m.batch_id) === String(selectedBatch);
-      const matchBatchName = m.batch_name && m.batch_name.toLowerCase().trim() === String(selectedBatch).toLowerCase().trim();
-      if (!matchBatchId && !matchBatchName) return false;
+      const target = String(selectedBatch).toLowerCase().trim();
+      const bNames = (m.batch_name || "")
+        .split(",")
+        .map((s) => s.toLowerCase().trim())
+        .filter(Boolean);
+      const bIds = (m.batch_id ? String(m.batch_id) : "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s && s !== "0" && s !== "null");
+      const isAllBatches =
+        bIds.length === 0 &&
+        (bNames.length === 0 || bNames.some((n) => ["all batches", "open to all", "all", "all enrolled batches"].includes(n)));
+      const matchBatchId = bIds.includes(String(selectedBatch));
+      const matchBatchName = bNames.includes(target);
+      if (!isAllBatches && !matchBatchId && !matchBatchName) return false;
     }
 
     // Category match
@@ -193,24 +205,38 @@ const StudyMaterialsPage = () => {
                     <span className="badge badge-secondary" style={{ fontSize: "11px", fontWeight: 700 }}>
                       {mat.category || "General"}
                     </span>
-                    {mat.batch_name && (
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "4px",
-                          fontSize: "11px",
-                          fontWeight: 700,
-                          background: "rgba(99, 102, 241, 0.1)",
-                          color: "#4f46e5",
-                          padding: "2px 8px",
-                          borderRadius: "12px",
-                          border: "1px solid rgba(99, 102, 241, 0.25)",
-                        }}
-                      >
-                        <Users size={11} /> {mat.batch_name}
-                      </span>
-                    )}
+                    {mat.batch_name && (() => {
+                      const batchParts = String(mat.batch_name)
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      const isWildcard = batchParts.some((b) =>
+                        ["all batches", "open to all", "all", "all enrolled batches"].includes(b.toLowerCase())
+                      );
+                      const displayBatchLabel =
+                        isWildcard || batchParts.length > 2
+                          ? "All Batches"
+                          : batchParts.join(", ");
+                      return (
+                        <span
+                          title={mat.batch_name}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            background: "rgba(99, 102, 241, 0.1)",
+                            color: "#4f46e5",
+                            padding: "2px 8px",
+                            borderRadius: "12px",
+                            border: "1px solid rgba(99, 102, 241, 0.25)",
+                          }}
+                        >
+                          <Users size={11} /> {displayBatchLabel}
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {/* Title */}

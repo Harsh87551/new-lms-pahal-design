@@ -1770,6 +1770,28 @@ const StudentsPage = () => {
   };
 
   // Open Student Comprehensive Report Modal
+  // Open Student Panel (student.pahaldesign.com) as this specific student
+  const handleOpenStudentPanel = async (student) => {
+    if (!student?.ID) return;
+    const popup = window.open("about:blank", "_blank");
+    try {
+      const res = await crmAPI.impersonateStudent(student.ID);
+      if (res.data?.success && res.data.portalUrl) {
+        if (popup) {
+          popup.location.href = res.data.portalUrl;
+        } else {
+          window.location.href = res.data.portalUrl;
+        }
+      } else {
+        if (popup) popup.close();
+        showError(res.data?.message || "Could not open Student Panel for this student.");
+      }
+    } catch (err) {
+      if (popup) popup.close();
+      showError(err?.response?.data?.message || "Failed to access Student Panel for this student.");
+    }
+  };
+
   const handleOpenStudentReport = async (student, initialTab = "attendance") => {
     setReportStudent(student);
     setReportTab(initialTab);
@@ -2902,28 +2924,31 @@ const StudentsPage = () => {
                                   title="Click to view 360° Academic & Attendance Report"
                                 >
                                   {row.name}
-                                  {row.category &&
-                                    String(row.category).trim() !== "" &&
-                                    String(row.category).trim() !== "0" && (
+                                  {(() => {
+                                    const catLower = String(row.category || "").trim().toLowerCase();
+                                    const isTestSeriesSite =
+                                      catLower === "test series website" ||
+                                      String(row.remarks || "").trim().toLowerCase().includes("registered via test series website");
+                                    const isBulkImport = catLower === "bulk import";
+                                    if (!isTestSeriesSite && !isBulkImport) return null;
+                                    const supLabel = isTestSeriesSite ? "Test Series" : "Bulk Import";
+                                    return (
                                       <>
                                         {" "}
                                         <sup
                                           className="cv-status-sup"
                                           style={{
-                                            fontSize: "11px",
+                                            fontSize: "10.5px",
                                             fontWeight: 600,
-                                            color:
-                                              String(row.category).toLowerCase().includes("test series") ||
-                                              String(row.category).toLowerCase().includes("website")
-                                                ? "#2563eb"
-                                                : "#64748b",
+                                            color: isTestSeriesSite ? "#2563eb" : "#64748b",
                                           }}
-                                          title={`Registration Source: ${row.category}`}
+                                          title={isTestSeriesSite ? "Registered via Test Series Website" : "Bulk Import"}
                                         >
-                                          {row.category}
+                                          {supLabel}
                                         </sup>
                                       </>
-                                    )}
+                                    );
+                                  })()}
                                 </span>
 
                                 <button
@@ -3025,14 +3050,14 @@ const StudentsPage = () => {
                           </span>
                         </td>
 
-                        {/* 8. # Action Column (Play arrow ▶ to open report + delete) */}
+                        {/* 8. # Action Column (Play arrow ▶ to open Student Panel + delete) */}
                         <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
                           <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "4px" }}>
                             <button
                               type="button"
                               className="btn-student-play"
-                              onClick={() => handleOpenStudentReport(row, "attendance")}
-                              title="Comprehensive Student 360° Academic & Attendance Report"
+                              onClick={() => handleOpenStudentPanel(row)}
+                              title={`Open ${row.name}'s Student Panel Dashboard`}
                             >
                               <Play size={11} fill="#0f172a" color="#0f172a" />
                             </button>

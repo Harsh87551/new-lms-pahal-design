@@ -98,32 +98,47 @@ export const isMaterialAllowedForStudent = (material, batchContext) => {
     return false;
   }
 
-  const mBatchId = material.batch_id ? String(material.batch_id).trim() : null;
-  const mBatchName = material.batch_name ? String(material.batch_name).trim().toLowerCase() : null;
+  const mBatchIdRaw = material.batch_id ? String(material.batch_id).trim() : "";
+  const mBatchNameRaw = material.batch_name ? String(material.batch_name).trim().toLowerCase() : "";
   const mCourseId = material.course_id ? String(material.course_id).trim() : null;
+  const mCourseName = material.course_name ? String(material.course_name).trim().toLowerCase() : null;
 
-  // 1. If material has an explicit batch_id, it MUST match one of the student's enrolled batches
-  if (mBatchId && mBatchId !== "0" && mBatchId !== "null") {
-    return batchContext.enrolledBatchIds.has(mBatchId);
+  const mBatchIds = mBatchIdRaw
+    ? mBatchIdRaw.split(",").map((s) => s.trim()).filter((s) => s && s !== "0" && s !== "null")
+    : [];
+  const mBatchNames = mBatchNameRaw
+    ? mBatchNameRaw.split(",").map((s) => s.trim()).filter(Boolean)
+    : [];
+
+  const wildcardSet = new Set(["all batches", "open to all", "all", "all enrolled batches"]);
+  const hasWildcardBatch = mBatchNames.some((n) => wildcardSet.has(n));
+  const explicitBatchNames = mBatchNames.filter((n) => !wildcardSet.has(n));
+
+  // 1. Check explicit batch IDs (supports single ID or comma-separated IDs)
+  if (mBatchIds.length > 0 && mBatchIds.some((id) => batchContext.enrolledBatchIds.has(id))) {
+    return true;
   }
 
-  // 2. If material has an explicit batch_name (and is not a wildcard like 'all batches' / 'open to all'), it must match
-  if (
-    mBatchName &&
-    mBatchName !== "all batches" &&
-    mBatchName !== "open to all" &&
-    mBatchName !== "all" &&
-    mBatchName !== ""
-  ) {
-    return batchContext.enrolledBatchNames.has(mBatchName);
+  // 2. Check explicit batch names (supports single name or comma-separated multi-batch names)
+  if (explicitBatchNames.length > 0 && explicitBatchNames.some((name) => batchContext.enrolledBatchNames.has(name))) {
+    return true;
   }
 
-  // 3. If material is assigned at course level, verify student's enrolled batch belongs to this course
+  // If specific batches were assigned (and not a wildcard), do not leak to other batches
+  if ((mBatchIds.length > 0 || explicitBatchNames.length > 0) && !hasWildcardBatch) {
+    return false;
+  }
+
+  // 3. If material is set to All Batches for a specific course, match by course_id or course_name
   if (mCourseId && mCourseId !== "0" && mCourseId !== "null") {
-    return batchContext.enrolledCourseIds.has(mCourseId);
+    return (
+      batchContext.enrolledCourseIds.has(mCourseId) ||
+      (Boolean(mCourseName) && batchContext.enrolledCourseNames.has(mCourseName))
+    );
   }
 
-  return false;
+  // 4. Material is set to All Batches & All Courses -> visible to all enrolled students
+  return true;
 };
 
 /**
@@ -158,7 +173,7 @@ export const getStudentMaterials = async (req, res) => {
               m.downloads_count, m.created_at, c.coursename as course_name
        FROM lms_materials m
        LEFT JOIN course_new c ON m.course_id = c.ID
-       WHERE (m.status = 'Published' OR m.status = 1 OR m.status IS NULL)
+       WHERE LOWER(TRIM(COALESCE(m.status, 'Published'))) IN ('published', 'active', '1', '')
        ORDER BY m.id DESC`
     );
 
@@ -166,18 +181,20 @@ export const getStudentMaterials = async (req, res) => {
     const studentMaterials = allMaterials
       .filter((mat) => isMaterialAllowedForStudent(mat, batchContext))
       .map((mat) => {
+        const matBatchIds = mat.batch_id ? String(mat.batch_id).split(",").map((s) => s.trim()) : [];
+        const matBatchNames = mat.batch_name ? String(mat.batch_name).split(",").map((s) => s.trim().toLowerCase()) : [];
         const matchingBatch = batchContext.batchList.find(
           (b) =>
-            (mat.batch_id && String(b.batch_id) === String(mat.batch_id)) ||
-            (mat.batch_name && b.batch_name?.toLowerCase().trim() === mat.batch_name?.toLowerCase().trim()) ||
+            (b.batch_id && matBatchIds.includes(String(b.batch_id))) ||
+            (b.batch_name && matBatchNames.includes(b.batch_name.toLowerCase().trim())) ||
             (mat.course_id && String(b.course_id) === String(mat.course_id))
         );
 
         return {
           ...mat,
-          assigned_batch_name: mat.batch_name || matchingBatch?.batch_name || "Enrolled Batch",
-          batch_name: mat.batch_name || matchingBatch?.batch_name || "Enrolled Batch",
-          course_name: mat.course_name || matchingBatch?.course || "Course Resource",
+          assigned_batch_name: mat.batch_name || (!mat.batch_id ? "All Batches" : matchingBatch?.batch_name) || "Enrolled Batch",
+          batch_name: mat.batch_name || (!mat.batch_id ? "All Batches" : matchingBatch?.batch_name) || "Enrolled Batch",
+          course_name: mat.course_name || matchingBatch?.course || "All Courses",
           is_enrolled: true,
         };
       });

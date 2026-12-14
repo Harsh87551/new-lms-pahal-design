@@ -292,6 +292,7 @@ export const crmAPI = {
     }
   },
   unhideStudent: (id) => api.post(`/students/${id}/unhide`),
+  impersonateStudent: (id) => api.post(`/students/${id}/impersonate`),
   bulkHideStudents: async (ids) => {
     try {
       return await api.post("/students/bulk-hide", { ids });
@@ -799,6 +800,7 @@ export const lmsAPI = {
   createTestQuestion: (testId, data) => api.post(`/test-series/tests/${testId}/questions`, data),
   updateTestQuestion: (id, data) => api.put(`/test-series/questions/${id}`, data),
   deleteTestQuestion: (id) => api.delete(`/test-series/questions/${id}`),
+  bulkDeleteTestQuestions: (ids) => api.post("/test-series/questions/bulk-delete", { ids }),
   toggleTestQuestionStatus: (id, status) => api.patch(`/test-series/questions/${id}/status`, { status }),
   getAvailableQuestionBank: (params) => api.get("/test-series/question-bank/available", { params }),
   importTestQuestions: (testId, data) => api.post(`/test-series/tests/${testId}/questions/import`, data),

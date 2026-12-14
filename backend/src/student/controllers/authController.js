@@ -6,6 +6,26 @@ import { ensureStudentExtendedCols, generateNextAttendanceId } from "../../contr
 
 const JWT_SECRET = process.env.JWT_SECRET || "pahal_student_super_secure_jwt_secret_2026_design_lms";
 
+// Short-lived (60s), single-use admin-to-student impersonation exchange codes
+const pendingImpersonationCodes = new Map();
+
+export const createStudentImpersonationCode = (studentId, adminInfo) => {
+  const now = Date.now();
+  for (const [k, v] of pendingImpersonationCodes.entries()) {
+    if (v.expiresAt <= now) pendingImpersonationCodes.delete(k);
+  }
+  const code = crypto.randomBytes(24).toString("hex");
+  pendingImpersonationCodes.set(code, {
+    studentId: Number(studentId),
+    adminInfo: {
+      adminId: Number(adminInfo?.adminId || 1),
+      adminName: String(adminInfo?.adminName || "Admin"),
+    },
+    expiresAt: now + 60 * 1000,
+  });
+  return code;
+};
+
 const getStudentCookieOptions = (req, maxAgeMs) => {
   const origin = String(req.headers.origin || "");
   const host = String(req.headers.host || "");
@@ -31,19 +51,34 @@ const getStudentCookieOptions = (req, maxAgeMs) => {
   return opts;
 };
 
-const signAndSetStudentCookie = (req, res, student, rememberMe = true) => {
-  const expiresIn = rememberMe ? "30d" : "2d";
-  const maxAgeMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 2 * 24 * 60 * 60 * 1000;
-  const token = jwt.sign(
-    {
-      studentDbId: student.ID,
-      studentId: student.student_id || String(student.ID),
-      name: student.name,
-    },
-    JWT_SECRET,
-    { expiresIn }
-  );
-  res.cookie("pahal_student_token", token, getStudentCookieOptions(req, maxAgeMs));
+export const signAndSetStudentCookie = (req, res, student, rememberMe = true, impersonatedBy = null) => {
+  const isImp = Boolean(impersonatedBy && impersonatedBy.adminId);
+  const expiresIn = isImp ? "4h" : rememberMe ? "30d" : "2d";
+  const maxAgeMs = isImp
+    ? 4 * 60 * 60 * 1000
+    : rememberMe
+      ? 30 * 24 * 60 * 60 * 1000
+      : 2 * 24 * 60 * 60 * 1000;
+  const payload = {
+    studentDbId: student.ID,
+    studentId: student.student_id || String(student.ID),
+    name: student.name,
+  };
+  if (isImp) {
+    payload.impersonatedBy = {
+      adminId: Number(impersonatedBy.adminId),
+      adminName: String(impersonatedBy.adminName || "Admin"),
+    };
+  }
+  const token = jwt.sign(payload, JWT_SECRET, { expiresIn });
+  const cookieOpts = getStudentCookieOptions(req, maxAgeMs);
+  if (cookieOpts.domain) {
+    const hostOnlyOpts = { ...cookieOpts };
+    delete hostOnlyOpts.domain;
+    delete hostOnlyOpts.maxAge;
+    res.clearCookie("pahal_student_token", hostOnlyOpts);
+  }
+  res.cookie("pahal_student_token", token, cookieOpts);
   return token;
 };
 
@@ -173,7 +208,7 @@ export const register = async (req, res) => {
     if (conn) {
       try {
         await conn.rollback();
-      } catch (_) {}
+      } catch (_) { }
     }
     console.error("Student registration error:", err);
     return res.status(500).json({
@@ -297,9 +332,99 @@ export const login = async (req, res) => {
  */
 export const getMe = async (req, res) => {
   try {
+    const origin = String(req.headers.origin || "");
+    const host = String(req.headers.host || "");
+    const isProd = host.includes("pahaldesign.com") || origin.includes("pahaldesign.com");
+    const adminReturnUrl = isProd
+      ? "https://lms.pahaldesign.com/students"
+      : "http://localhost:5173/students";
+
     return res.json({
       success: true,
       student: req.student,
+      isAdminImpersonation: Boolean(req.impersonatedBy),
+      impersonatedBy: req.impersonatedBy || null,
+      adminReturnUrl,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * List students for Admin quick-switching inside Student Panel (only when impersonating)
+ */
+export const getAdminSwitchStudents = async (req, res) => {
+  try {
+    if (!req.impersonatedBy?.adminId) {
+      return res.status(403).json({ success: false, message: "Admin impersonation session required." });
+    }
+    const [adminRows] = await pool.query(
+      "SELECT ID FROM `25_admin_sr` WHERE ID = ? AND status = 1 AND (hide = 0 OR hide IS NULL OR hide = '0') LIMIT 1",
+      [req.impersonatedBy.adminId]
+    );
+    if (!adminRows || adminRows.length === 0) {
+      return res.status(403).json({ success: false, message: "Admin session is no longer active." });
+    }
+
+    const q = String(req.query.search || "").trim();
+    let sql = `SELECT ID as id, student_id, name, contact, course, batchname, status
+               FROM students
+               WHERE (is_hidden = 0 OR is_hidden IS NULL)`;
+    const params = [];
+    if (q) {
+      sql += " AND (name LIKE ? OR student_id LIKE ? OR contact LIKE ?)";
+      const like = `%${q}%`;
+      params.push(like, like, like);
+    }
+    sql += " ORDER BY ID DESC LIMIT 50";
+    const [students] = await pool.query(sql, params);
+    return res.json({ success: true, students });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * Switch active impersonated student inside Student Panel (only when impersonating)
+ */
+export const switchAdminStudent = async (req, res) => {
+  try {
+    if (!req.impersonatedBy?.adminId) {
+      return res.status(403).json({ success: false, message: "Admin impersonation session required." });
+    }
+    const [adminRows] = await pool.query(
+      "SELECT ID FROM `25_admin_sr` WHERE ID = ? AND status = 1 AND (hide = 0 OR hide IS NULL OR hide = '0') LIMIT 1",
+      [req.impersonatedBy.adminId]
+    );
+    if (!adminRows || adminRows.length === 0) {
+      return res.status(403).json({ success: false, message: "Admin session is no longer active." });
+    }
+
+    const { studentId } = req.body || {};
+    if (!studentId) {
+      return res.status(400).json({ success: false, message: "studentId is required." });
+    }
+    const [rows] = await pool.query(
+      `SELECT ID, student_id, name, email, contact, status
+       FROM students
+       WHERE ID = ? AND (is_hidden = 0 OR is_hidden IS NULL)
+       LIMIT 1`,
+      [studentId]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Student not found." });
+    }
+    const target = rows[0];
+    signAndSetStudentCookie(req, res, target, true, req.impersonatedBy);
+
+    return res.json({
+      success: true,
+      student: {
+        id: target.ID,
+        student_id: target.student_id || String(target.ID),
+        name: target.name,
+      },
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -365,6 +490,79 @@ export const setPassword = async (req, res) => {
  * Student Logout (clears cross-subdomain HttpOnly cookie)
  */
 export const logout = async (req, res) => {
-  res.clearCookie("pahal_student_token", getStudentCookieOptions(req));
+  const cookieOpts = getStudentCookieOptions(req);
+  res.clearCookie("pahal_student_token", cookieOpts);
+  if (cookieOpts.domain) {
+    const hostOnlyOpts = { ...cookieOpts };
+    delete hostOnlyOpts.domain;
+    res.clearCookie("pahal_student_token", hostOnlyOpts);
+  }
   return res.json({ success: true, message: "Logged out successfully" });
+};
+
+/**
+ * Exchange a short-lived, single-use admin impersonation code for a student session cookie
+ * POST /api/student/auth/exchange-impersonation
+ */
+export const exchangeStudentImpersonationCode = async (req, res) => {
+  try {
+    const code = String(req.body?.code || "").trim();
+    if (!code) {
+      return res.status(400).json({ success: false, message: "Impersonation code is required." });
+    }
+    const entry = pendingImpersonationCodes.get(code);
+    pendingImpersonationCodes.delete(code); // single-use
+    if (!entry || entry.expiresAt < Date.now()) {
+      return res.status(401).json({ success: false, message: "Impersonation link expired. Please retry from Admin Panel." });
+    }
+
+    const [rows] = await pool.query(
+      `SELECT ID, name, email, contact, gender, address1, address2, city, state, pincode,
+              father_name, mother_name, dob, student_id, admission_date, status
+       FROM students
+       WHERE ID = ? AND (is_hidden = 0 OR is_hidden IS NULL)
+       LIMIT 1`,
+      [entry.studentId]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Student not found." });
+    }
+
+    const s = rows[0];
+    signAndSetStudentCookie(req, res, s, true, entry.adminInfo);
+
+    const origin = String(req.headers.origin || "");
+    const host = String(req.headers.host || "");
+    const isProd = host.includes("pahaldesign.com") || origin.includes("pahaldesign.com");
+    const adminReturnUrl = isProd
+      ? "https://lms.pahaldesign.com/students"
+      : "http://localhost:5173/students";
+
+    return res.json({
+      success: true,
+      student: {
+        id: s.ID,
+        student_id: s.student_id || String(s.ID),
+        name: s.name,
+        email: s.email,
+        contact: s.contact,
+        gender: s.gender,
+        dob: s.dob,
+        address1: s.address1,
+        address2: s.address2,
+        address: [s.address1, s.address2].filter(Boolean).join(", "),
+        city: s.city,
+        state: s.state,
+        pincode: s.pincode,
+        father_name: s.father_name,
+        mother_name: s.mother_name,
+        admission_date: s.admission_date,
+      },
+      isAdminImpersonation: true,
+      impersonatedBy: entry.adminInfo,
+      adminReturnUrl,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
 };

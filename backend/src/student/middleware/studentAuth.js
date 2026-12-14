@@ -32,12 +32,14 @@ export const requireStudentAuth = async (req, res, next) => {
       });
     }
 
-    // Fetch the active student record
+    const isAdminImpersonated = Boolean(decoded.impersonatedBy?.adminId);
+
+    // Fetch the student record (active required for normal logins; allow any non-hidden for admin view)
     const [rows] = await pool.query(
       `SELECT ID, name, email, contact, gender, address1, address2, city, state, pincode, 
               father_name, mother_name, dob, student_id, admission_date, status 
        FROM students 
-       WHERE ID = ? AND status = 1 LIMIT 1`,
+       WHERE ID = ? AND ${isAdminImpersonated ? "(is_hidden = 0 OR is_hidden IS NULL)" : "status = 1"} LIMIT 1`,
       [decoded.studentDbId]
     );
 
@@ -49,6 +51,7 @@ export const requireStudentAuth = async (req, res, next) => {
     }
 
     const student = rows[0];
+    req.impersonatedBy = isAdminImpersonated ? decoded.impersonatedBy : null;
     req.student = {
       id: student.ID,
       student_id: student.student_id || String(student.ID),

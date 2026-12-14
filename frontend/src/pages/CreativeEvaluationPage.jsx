@@ -17,6 +17,7 @@ import {
   ZoomIn,
   Image as ImageIcon,
   Clock,
+  Upload,
 } from "lucide-react";
 import { lmsAPI, getBackendOrigin } from "../services/api";
 import AdminLayout from "../components/layout/AdminLayout";
@@ -37,6 +38,7 @@ export const CreativeEvaluationPage = () => {
   const [errorMsg, setErrorMsg] = useState("");
   const [toast, setToast] = useState(null);
   const [previewMedia, setPreviewMedia] = useState(null);
+  const [uploadingFileForQ, setUploadingFileForQ] = useState({});
 
   const showToast = (type, message) => {
     setToast({ type, message });
@@ -74,6 +76,8 @@ export const CreativeEvaluationPage = () => {
             initInputs[q.id] = {
               marks: q.awarded_marks !== "" && q.awarded_marks !== undefined ? String(q.awarded_marks) : "",
               feedback: q.faculty_feedback || "",
+              checked_file_url: q.checked_file_url || "",
+              checked_file_name: q.checked_file_name || "",
             };
           }
         });
@@ -101,6 +105,38 @@ export const CreativeEvaluationPage = () => {
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
   }, []);
+
+  const handleUploadCheckedDoc = async (qId, file) => {
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      showToast("error", "File size must be under 20 MB.");
+      return;
+    }
+    setUploadingFileForQ((prev) => ({ ...prev, [qId]: true }));
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await lmsAPI.uploadTestImage(formData);
+      if (res.data?.success && res.data.url) {
+        setEvalInputs((prev) => ({
+          ...prev,
+          [qId]: {
+            ...(prev[qId] || { marks: "", feedback: "" }),
+            checked_file_url: res.data.url,
+            checked_file_name: file.name || res.data.fileName || "checked_sheet.pdf",
+          },
+        }));
+        showToast("success", "Marked document uploaded successfully.");
+      } else {
+        showToast("error", res.data?.message || "Failed to upload marked document.");
+      }
+    } catch (err) {
+      console.error("Upload checked doc error:", err);
+      showToast("error", err.response?.data?.message || "Failed to upload marked document.");
+    } finally {
+      setUploadingFileForQ((prev) => ({ ...prev, [qId]: false }));
+    }
+  };
 
   const handleEvalSubmit = async (e) => {
     e.preventDefault();
@@ -716,43 +752,190 @@ export const CreativeEvaluationPage = () => {
                       ) : null}
                     </div>
 
-                    {/* Grading & Feedback Footer Dock (Marks Awarded on Line 1, Feedback on Line 2) */}
+                    {/* Grading & Feedback Footer Dock (Line 1: Marks Awarded + Upload Marked PDF; Line 2: Feedback) */}
                     <div className="ce-grading-dock">
-                      <div className="ce-marks-row">
-                        <label
-                          style={{
-                            display: "block",
-                            fontSize: "12.5px",
-                            fontWeight: 700,
-                            color: "#1e293b",
-                          }}
-                        >
-                          Marks Awarded (0 - {q.max_marks})
-                        </label>
-                        <div className={`ce-marks-box ${isOverMax ? "is-error" : hasMarks ? "is-valid" : ""}`} style={{
-                          width: "fit-content"
-                        }}>
-                          <input
-                            type="number"
-                            min="0"
-                            max={q.max_marks}
-                            step="0.5"
-                            required
-                            className="ce-marks-input"
-                            placeholder={`0 - ${q.max_marks}`}
-                            value={currentInput.marks}
-                            onWheel={(e) => e.currentTarget.blur()}
-                            onChange={(e) =>
-                              setEvalInputs((prev) => ({
-                                ...prev,
-                                [q.id]: { ...currentInput, marks: e.target.value },
-                              }))
-                            }
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: "24px",
+                          flexWrap: "wrap",
+                          width: "100%",
+                        }}
+                      >
+                        <div className="ce-marks-row" style={{ marginBottom: 0 }}>
+                          <label
                             style={{
-                              textAlign: "center"
+                              display: "block",
+                              fontSize: "12.5px",
+                              fontWeight: 700,
+                              color: "#1e293b",
                             }}
-                          />
-                          <span className="ce-marks-suffix">/ {q.max_marks}</span>
+                          >
+                            Marks Awarded (0 - {q.max_marks})
+                          </label>
+                          <div className={`ce-marks-box ${isOverMax ? "is-error" : hasMarks ? "is-valid" : ""}`} style={{
+                            width: "fit-content"
+                          }}>
+                            <input
+                              type="number"
+                              min="0"
+                              max={q.max_marks}
+                              step="0.5"
+                              required
+                              className="ce-marks-input"
+                              placeholder={`0 - ${q.max_marks}`}
+                              value={currentInput.marks}
+                              onWheel={(e) => e.currentTarget.blur()}
+                              onKeyDown={(e) => {
+                                if (["e", "E", "+", "-"].includes(e.key)) {
+                                  e.preventDefault();
+                                }
+                              }}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (raw === "") {
+                                  setEvalInputs((prev) => ({
+                                    ...prev,
+                                    [q.id]: { ...currentInput, marks: "" },
+                                  }));
+                                  return;
+                                }
+                                const num = Number(raw);
+                                const maxAllowed = Number(q.max_marks);
+                                if (!Number.isFinite(num) || num < 0) return;
+                                if (Number.isFinite(maxAllowed) && num > maxAllowed) {
+                                  const prevNum = Number(currentInput.marks);
+                                  const safeMarks =
+                                    currentInput.marks !== "" && Number.isFinite(prevNum) && prevNum <= maxAllowed
+                                      ? currentInput.marks
+                                      : String(maxAllowed);
+                                  setEvalInputs((prev) => ({
+                                    ...prev,
+                                    [q.id]: { ...currentInput, marks: safeMarks },
+                                  }));
+                                  return;
+                                }
+                                setEvalInputs((prev) => ({
+                                  ...prev,
+                                  [q.id]: { ...currentInput, marks: raw },
+                                }));
+                              }}
+                              style={{
+                                textAlign: "center"
+                              }}
+                            />
+                            <span className="ce-marks-suffix">/ {q.max_marks}</span>
+                          </div>
+                        </div>
+
+                        {/* Upload Marked / Checked Document (PDF or Image) right after Marks Awarded */}
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px", flex: "1 1 280px" }}>
+                          <label
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              fontSize: "12.5px",
+                              fontWeight: 700,
+                              color: "#1e293b",
+                            }}
+                          >
+                            <Upload size={13} style={{ color: "#2563eb" }} />
+                            <span>Checked / Marked Sheet (PDF / Image)</span>
+                          </label>
+
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minHeight: "42px" }}>
+                            <label
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "7px",
+                                height: "42px",
+                                background: uploadingFileForQ[q.id] ? "#e2e8f0" : "#eff6ff",
+                                color: "#1d4ed8",
+                                border: "1.5px dashed #93c5fd",
+                                borderRadius: "10px",
+                                padding: "0 14px",
+                                fontSize: "12.5px",
+                                fontWeight: 700,
+                                cursor: uploadingFileForQ[q.id] ? "not-allowed" : "pointer",
+                                transition: "all 0.15s ease",
+                              }}
+                            >
+                              <Upload size={14} />
+                              <span>
+                                {uploadingFileForQ[q.id]
+                                  ? "Uploading..."
+                                  : currentInput.checked_file_url
+                                    ? "Replace Marked PDF"
+                                    : "Upload Marked PDF / Image"}
+                              </span>
+                              <input
+                                type="file"
+                                accept=".pdf,application/pdf,image/*"
+                                disabled={Boolean(uploadingFileForQ[q.id])}
+                                style={{ display: "none" }}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) handleUploadCheckedDoc(q.id, f);
+                                  e.target.value = "";
+                                }}
+                              />
+                            </label>
+
+                            {currentInput.checked_file_url && (
+                              <div
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "8px",
+                                  height: "42px",
+                                  background: "#f0fdf4",
+                                  border: "1px solid #86efac",
+                                  borderRadius: "10px",
+                                  padding: "0 12px",
+                                  fontSize: "12.5px",
+                                  fontWeight: 600,
+                                  color: "#166534",
+                                }}
+                              >
+                                <FileText size={14} />
+                                <span style={{ maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {currentInput.checked_file_name || "Marked_Sheet"}
+                                </span>
+                                <a
+                                  href={resolveUploadUrl(currentInput.checked_file_url)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ color: "#15803d", display: "inline-flex", alignItems: "center", gap: "3px", textDecoration: "underline", fontWeight: 700 }}
+                                >
+                                  View <ExternalLink size={12} />
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEvalInputs((prev) => ({
+                                      ...prev,
+                                      [q.id]: { ...currentInput, checked_file_url: "", checked_file_name: "" },
+                                    }))
+                                  }
+                                  title="Remove uploaded file"
+                                  style={{
+                                    background: "none",
+                                    border: "none",
+                                    color: "#dc2626",
+                                    cursor: "pointer",
+                                    padding: "0 2px",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                  }}
+                                >
+                                  <X size={14} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
 

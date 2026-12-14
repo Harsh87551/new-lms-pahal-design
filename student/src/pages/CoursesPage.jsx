@@ -36,7 +36,7 @@ const CoursesPage = () => {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("enrolled"); // "all", "enrolled", "explore"
   const [searchTerm, setSearchTerm] = useState("");
-  const [sortOrder, setSortOrder] = useState("default"); // "default", "fee-low", "fee-high", "title"
+  const [sortOrder, setSortOrder] = useState("default"); // "default", "title"
   const [selectedCourse, setSelectedCourse] = useState(null);
 
   useEffect(() => {
@@ -79,11 +79,7 @@ const CoursesPage = () => {
   }
 
   // Sorting
-  if (sortOrder === "fee-low") {
-    displayList = [...displayList].sort((a, b) => (a.fee || 0) - (b.fee || 0));
-  } else if (sortOrder === "fee-high") {
-    displayList = [...displayList].sort((a, b) => (b.fee || 0) - (a.fee || 0));
-  } else if (sortOrder === "title") {
+  if (sortOrder === "title") {
     displayList = [...displayList].sort((a, b) =>
       (a.title || "").localeCompare(b.title || "")
     );
@@ -214,8 +210,6 @@ const CoursesPage = () => {
             >
               <option value="default">Default Order</option>
               <option value="title">Course Name (A-Z)</option>
-              <option value="fee-low">Fee: Low to High</option>
-              <option value="fee-high">Fee: High to Low</option>
             </select>
           </div>
         </div>
@@ -280,13 +274,6 @@ const CoursesPage = () => {
 
                   {/* Metadata Row: Mode, Notes */}
                   <div className="course-meta-pills-row">
-                    {(course.isFree || Number(course.fee) === 0) && (
-                      <span className="course-meta-badge course-badge-free">
-                        <Sparkles size={11} color="#10b981" />
-                        <span>FREE</span>
-                      </span>
-                    )}
-
                     <span className="course-meta-badge">
                       <Laptop size={12} style={{ color: "#10b981" }} />
                       <span>{course.mode}</span>
@@ -298,16 +285,12 @@ const CoursesPage = () => {
                     </span>
                   </div>
 
-                  {/* Bottom Fee and View Course Button */}
+                  {/* Bottom Admission Note and View Course Button */}
                   <div className="course-card-footer">
                     <div className="course-fee-info">
-                      <span className="course-fee-tag">PROGRAM FEE</span>
-                      <span className="course-fee-number">
-                        {course.isFree || Number(course.fee) === 0 ? (
-                          <span className="course-fee-free">FREE</span>
-                        ) : (
-                          `₹${(course.fee || 0).toLocaleString("en-IN")}`
-                        )}
+                      <span className="course-fee-tag">ADMISSION</span>
+                      <span className="course-fee-number" style={{ fontSize: "13px", fontWeight: 700, color: course.isEnrolled ? "#059669" : "#2563eb" }}>
+                        {course.isEnrolled ? "Enrolled" : "Consult Counselor"}
                       </span>
                     </div>
 
@@ -402,46 +385,27 @@ const CoursesPage = () => {
                       {selectedCourse.enrollmentDetails.admission_no}
                     </strong>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
                     <span style={{ color: "var(--text-muted)" }}>Assigned Batch:</span>
                     <span>{selectedCourse.enrollmentDetails.batch_name}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                    <span style={{ color: "var(--text-muted)" }}>Course Fee:</span>
-                    <strong>
-                      {(selectedCourse.isFree || Number(selectedCourse.enrollmentDetails.computed?.baseFee || selectedCourse.fee || 0) === 0) ? (
-                        <span style={{ color: "#10b981", fontWeight: 800 }}>FREE (No Fee Required)</span>
-                      ) : (
-                        `₹${(selectedCourse.enrollmentDetails.computed?.baseFee || selectedCourse.fee || 0).toLocaleString("en-IN")}`
-                      )}
-                    </strong>
-                  </div>
-                  {selectedCourse.enrollmentDetails.computed?.discount > 0 && (
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                      <span style={{ color: "var(--text-muted)" }}>Discount:</span>
-                      <strong style={{ color: "#16a34a" }}>-₹{selectedCourse.enrollmentDetails.computed.discount.toLocaleString("en-IN")}</strong>
-                    </div>
-                  )}
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                    <span style={{ color: "var(--text-muted)" }}>Net Payable:</span>
-                    <strong>₹{(selectedCourse.enrollmentDetails.computed?.netPayable || selectedCourse.fee || 0).toLocaleString("en-IN")}</strong>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                    <span style={{ color: "var(--text-muted)" }}>Paid Amount:</span>
-                    <strong style={{ color: "#16a34a" }}>₹{(selectedCourse.enrollmentDetails.computed?.paidAmount || 0).toLocaleString("en-IN")}</strong>
-                  </div>
-                  {selectedCourse.enrollmentDetails.computed?.outstandingDue > 0 && (
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                      <span style={{ color: "var(--text-muted)" }}>Outstanding Due:</span>
-                      <strong style={{ color: "#dc2626" }}>₹{selectedCourse.enrollmentDetails.computed.outstandingDue.toLocaleString("en-IN")}</strong>
-                    </div>
-                  )}
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span style={{ color: "var(--text-muted)" }}>Payment Status:</span>
-                    <span style={{ fontWeight: 700, color: selectedCourse.enrollmentDetails.computed?.outstandingDue === 0 ? "#16a34a" : "#ea580c" }}>
-                      {selectedCourse.enrollmentDetails.computed?.status || "Recorded"}
-                    </span>
-                  </div>
+                </div>
+              )}
+
+              {!selectedCourse.enrollmentDetails && (
+                <div
+                  style={{
+                    background: "#eff6ff",
+                    border: "1px solid #bfdbfe",
+                    borderRadius: "10px",
+                    padding: "14px",
+                    marginBottom: "18px",
+                    fontSize: "12.5px",
+                    color: "#1e3a8a",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <strong>Admission Enquiry:</strong> Please consult with your counselor for fee details and admission into this course.
                 </div>
               )}
 

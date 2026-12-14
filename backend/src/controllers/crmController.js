@@ -9,6 +9,10 @@ import {
   getPerformanceUserScope,
 } from "../utils/userContext.js";
 import { resolveClassBatchesAndStudents } from "./liveClassesController.js";
+import {
+  signAndSetStudentCookie,
+  createStudentImpersonationCode,
+} from "../student/controllers/authController.js";
 
 let studentExtendedColsEnsured = false;
 export const ensureStudentExtendedCols = async () => {
@@ -1490,6 +1494,50 @@ export const updateStudent = async (req, res) => {
     return res.json({ success: true, message: "Student updated successfully" });
   } catch (err) {
     console.error("updateStudent error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/students/:id/impersonate - Allow Admin to access Student Panel as this student
+export const impersonateStudentPortal = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [rows] = await pool.query(
+      `SELECT ID, student_id, name, email, contact, status
+       FROM students
+       WHERE ID = ? AND (is_hidden = 0 OR is_hidden IS NULL)
+       LIMIT 1`,
+      [id]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Student not found" });
+    }
+    const student = rows[0];
+    const adminId = req.adminUser?.ID || Number(req.headers["x-active-user-id"]) || 1;
+    const adminName = req.adminUser?.name || "Admin";
+    const adminInfo = { adminId, adminName };
+    signAndSetStudentCookie(req, res, student, true, adminInfo);
+    const impCode = createStudentImpersonationCode(student.ID, adminInfo);
+
+    const origin = String(req.headers.origin || "");
+    const host = String(req.headers.host || "");
+    const isProd = host.includes("pahaldesign.com") || origin.includes("pahaldesign.com");
+    const basePortal = isProd
+      ? "https://student.pahaldesign.com/dashboard"
+      : "http://localhost:5174/dashboard";
+    const portalUrl = `${basePortal}?impersonate=${encodeURIComponent(impCode)}`;
+
+    return res.json({
+      success: true,
+      portalUrl,
+      student: {
+        id: student.ID,
+        student_id: student.student_id,
+        name: student.name,
+      },
+    });
+  } catch (err) {
+    console.error("impersonateStudentPortal error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };
@@ -6036,7 +6084,7 @@ export const unhideSingleCourseCore = async (courseId) => {
     await pool.query(
       `UPDATE \`${tbl}\` SET is_hidden = 0, hidden_at = NULL, hidden_reason = NULL, hidden_parent_id = NULL WHERE hidden_parent_id = ? AND hidden_reason = 'course'`,
       [courseId]
-    ).catch(() => {});
+    ).catch(() => { });
   }
 
   return true;

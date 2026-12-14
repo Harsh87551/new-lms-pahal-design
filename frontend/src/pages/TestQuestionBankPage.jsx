@@ -928,11 +928,37 @@ export const TestQuestionBankPage = () => {
 
     try {
       await lmsAPI.deleteTestQuestion(q.id);
-      showToast("success", `Question #${q.id} deleted successfully.`);
+      setSelectedQuestionIds((prev) => prev.filter((id) => id !== q.id));
+      showToast("success", `Question #${q.question_number || q.id} deleted successfully.`);
       await fetchQuestionsData();
     } catch (err) {
       console.error("Delete question error:", err);
-      showToast("error", "Failed to delete question");
+      showToast("error", err?.response?.data?.message || "Failed to delete question");
+    }
+  };
+
+  // Bulk Delete Selected Questions
+  const handleBulkDeleteQuestions = async () => {
+    if (selectedQuestionIds.length === 0) return;
+    const count = selectedQuestionIds.length;
+    const confirmed = await showConfirm(
+      `Delete ${count} selected question${count > 1 ? "s" : ""} from this test? This action cannot be undone.`,
+      {
+        title: "Bulk Delete Questions",
+        confirmButtonText: `Yes, Delete (${count})`,
+        isDanger: true,
+      }
+    );
+    if (!confirmed) return;
+
+    try {
+      const res = await lmsAPI.bulkDeleteTestQuestions(selectedQuestionIds);
+      setSelectedQuestionIds([]);
+      showToast("success", res?.data?.message || `${count} question(s) deleted successfully.`);
+      await fetchQuestionsData();
+    } catch (err) {
+      console.error("Bulk delete questions error:", err);
+      showToast("error", err?.response?.data?.message || "Failed to delete selected questions");
     }
   };
 
@@ -1163,9 +1189,55 @@ export const TestQuestionBankPage = () => {
           return;
         }
 
+        const resolveAutoSectionName = (rawTypeStr, normType, sectionsList) => {
+          if (!Array.isArray(sectionsList) || sectionsList.length === 0) return "";
+          const rawLower = String(rawTypeStr || "").trim().toLowerCase();
+          const normLower = String(normType || "").trim().toLowerCase();
+          const candidates = new Set([rawLower, normLower].filter(Boolean));
+          if (normLower === "integer" || rawLower.includes("nat") || rawLower.includes("num")) {
+            candidates.add("nat");
+            candidates.add("integer");
+            candidates.add("numerical");
+          }
+          if (normLower === "msq") candidates.add("msq");
+          if (normLower === "mcq") candidates.add("mcq");
+          if (normLower === "one_word") {
+            candidates.add("one word");
+            candidates.add("one_word");
+          }
+          if (normLower === "true_false") {
+            candidates.add("true/false");
+            candidates.add("true false");
+          }
+          if (normLower === "creative") {
+            candidates.add("creative");
+            candidates.add("cat");
+          }
+
+          // 1. Exact section_name match
+          for (const sec of sectionsList) {
+            const sName = String(sec.section_name || "").trim().toLowerCase();
+            if (sName && candidates.has(sName)) return sec.section_name;
+          }
+          // 2. Word-boundary match (e.g., "Part A - NAT", "Section 2 (MSQ)")
+          for (const sec of sectionsList) {
+            const sName = String(sec.section_name || "").trim().toLowerCase();
+            for (const cand of candidates) {
+              const escaped = cand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+              if (new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(sName)) {
+                return sec.section_name;
+              }
+            }
+          }
+          return "";
+        };
+
+        let lastFullPassage = "";
         const parsed = rawRows
           .filter((row) => Object.values(row).some((v) => String(v ?? "").trim() !== ""))
           .map((row, idx) => {
+            let rawTypeVal = "";
+            let passageVal = "";
             const item = {
               _rowId: idx + 1,
               question_type: "MCQ",
@@ -1188,7 +1260,10 @@ export const TestQuestionBankPage = () => {
               const k = String(key || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
               const v = String(val ?? "").trim();
               if (k === "type" || k.includes("questiontype") || k === "qtype") {
+                rawTypeVal = v;
                 item.question_type = normalizeImportQuestionType(v);
+              } else if (k === "passage" || k === "comprehension") {
+                passageVal = v;
               } else if (k === "question" || k.includes("questiontext") || k === "stem") {
                 item.question_text = v;
               } else if (k === "optiona" || k === "a" || k === "opt1" || k === "option1") {
@@ -1201,22 +1276,38 @@ export const TestQuestionBankPage = () => {
                 item.option_d = v;
               } else if (k === "optione" || k === "e" || k === "opt5" || k === "option5") {
                 item.option_e = v;
+              } else if (k === "marks" || k === "mark" || k === "positivemarks" || k === "markscorrect") {
+                const numMatch = v.replace(/\u2212/g, "-").match(/[-+]?\d+(?:\.\d+)?/);
+                if (numMatch) item.marks = String(Math.abs(Number(numMatch[0])));
+              } else if (k.includes("neg") || k === "markswrong" || k === "wrongmarks") {
+                const numMatch = v.replace(/\u2212/g, "-").match(/[-+]?\d+(?:\.\d+)?/);
+                if (numMatch) item.negative_marks = String(Math.abs(Number(numMatch[0])));
               } else if (k.includes("correct") || k === "answer" || k === "ans" || k === "key") {
                 item.correct_answer = v;
               } else if (k.includes("rangemin") || k === "min") {
                 item.answer_range_min = v;
               } else if (k.includes("rangemax") || k === "max") {
                 item.answer_range_max = v;
-              } else if (k.includes("neg")) {
-                item.negative_marks = v;
-              } else if (k === "marks" || k === "mark" || k === "positivemarks") {
-                item.marks = v;
               } else if (k.includes("explanation") || k.includes("solution")) {
                 item.explanation = v;
               } else if (k.includes("section")) {
                 item.section_name = v;
               }
             });
+
+            if (passageVal) {
+              const isShortRef = /^passage\s*\(/i.test(passageVal) && passageVal.length < 40;
+              const effectivePassage = isShortRef && lastFullPassage ? lastFullPassage : passageVal;
+              if (!isShortRef) lastFullPassage = passageVal;
+              if (effectivePassage && item.question_text) {
+                item.question_text = `Passage:\n${effectivePassage}\n\n${item.question_text}`;
+              }
+            }
+
+            if (!item.section_name) {
+              const autoSec = resolveAutoSectionName(rawTypeVal, item.question_type, importTargetSections);
+              if (autoSec) item.section_name = autoSec;
+            }
 
             if (item.question_type === "MSQ" && item.correct_answer) {
               item.correct_answer = item.correct_answer
@@ -1225,7 +1316,9 @@ export const TestQuestionBankPage = () => {
                 .filter(Boolean)
                 .join(",");
             } else if (item.question_type === "MCQ" && item.correct_answer) {
-              item.correct_answer = item.correct_answer.trim().toUpperCase();
+              const trimmedAns = item.correct_answer.trim().toUpperCase();
+              const leadMatch = trimmedAns.match(/^([A-E])(?:\s*\(.*\))?$/);
+              item.correct_answer = leadMatch ? leadMatch[1] : trimmedAns;
             } else if (item.question_type === "TRUE_FALSE" && item.correct_answer) {
               const tf = item.correct_answer.trim().toUpperCase();
               if (tf === "T" || tf === "TRUE" || tf === "YES" || tf === "1") item.correct_answer = "True";
@@ -2110,9 +2203,62 @@ export const TestQuestionBankPage = () => {
             </span>
           </div>
 
-          {/* Record Count */}
-          <div style={{ fontWeight: 600, color: "#334155" }}>
-            Record = {questions.length}
+          {/* Record Count & Bulk Actions */}
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            {selectedQuestionIds.length > 0 && (
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  background: "#fef2f2",
+                  border: "1px solid #fecaca",
+                  borderRadius: "6px",
+                  padding: "4px 10px",
+                }}
+              >
+                <span style={{ fontSize: "12px", fontWeight: 600, color: "#991b1b" }}>
+                  {selectedQuestionIds.length} selected
+                </span>
+                <button
+                  type="button"
+                  onClick={handleBulkDeleteQuestions}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    background: "#dc2626",
+                    color: "#ffffff",
+                    border: "none",
+                    borderRadius: "5px",
+                    padding: "4px 10px",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  <Trash2 size={12} /> Delete Selected
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedQuestionIds([])}
+                  style={{
+                    background: "transparent",
+                    color: "#64748b",
+                    border: "none",
+                    fontSize: "12px",
+                    fontWeight: 500,
+                    cursor: "pointer",
+                    padding: "2px 4px",
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+            <div style={{ fontWeight: 600, color: "#334155" }}>
+              Record = {questions.length}
+            </div>
           </div>
         </div>
 

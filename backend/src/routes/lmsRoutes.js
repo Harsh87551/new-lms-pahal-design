@@ -62,6 +62,7 @@ import {
   createTestQuestion,
   updateTestQuestion,
   deleteTestQuestion,
+  bulkDeleteTestQuestions,
   toggleTestQuestionStatus,
   getAvailableQuestionBank,
   importTestQuestions,
@@ -176,6 +177,7 @@ router.post("/test-series/tests/:id/questions", createTestQuestion);
 router.get("/test-series/questions", getTestQuestions);
 router.put("/test-series/questions/:id", updateTestQuestion);
 router.delete("/test-series/questions/:id", deleteTestQuestion);
+router.post("/test-series/questions/bulk-delete", bulkDeleteTestQuestions);
 router.patch("/test-series/questions/:id/status", toggleTestQuestionStatus);
 
 // Test Series Comprehensions
@@ -222,6 +224,7 @@ router.post("/lms/test-series/tests/:id/questions", createTestQuestion);
 router.get("/lms/test-series/questions", getTestQuestions);
 router.put("/lms/test-series/questions/:id", updateTestQuestion);
 router.delete("/lms/test-series/questions/:id", deleteTestQuestion);
+router.post("/lms/test-series/questions/bulk-delete", bulkDeleteTestQuestions);
 router.patch("/lms/test-series/questions/:id/status", toggleTestQuestionStatus);
 router.get("/lms/test-series/tests/:id/reports", getTestReports);
 router.post("/lms/test-series/tests/:id/reports", createTestReport);

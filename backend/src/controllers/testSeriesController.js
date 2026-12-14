@@ -1706,14 +1706,44 @@ export const importTestQuestions = async (req, res) => {
 
       const defaultSec = testSections.find((s) => Number(s.id) === Number(secId)) || testSections[0];
 
+      const resolveSectionForQuestion = (q) => {
+        if (q.section_name) {
+          const explicit = sectionByName.get(String(q.section_name).trim().toLowerCase());
+          if (explicit) return explicit;
+        }
+        const qTypeNorm = normalizeType(q.question_type).toLowerCase();
+        const typeAliases = new Set([qTypeNorm]);
+        if (qTypeNorm === "integer") {
+          typeAliases.add("nat");
+          typeAliases.add("numerical");
+        } else if (qTypeNorm === "one_word") {
+          typeAliases.add("one word");
+        } else if (qTypeNorm === "true_false") {
+          typeAliases.add("true/false");
+          typeAliases.add("true false");
+        } else if (qTypeNorm === "creative") {
+          typeAliases.add("cat");
+        }
+        for (const sec of testSections) {
+          const sName = String(sec.section_name || "").trim().toLowerCase();
+          if (typeAliases.has(sName)) return sec;
+        }
+        for (const sec of testSections) {
+          const sName = String(sec.section_name || "").trim().toLowerCase();
+          for (const alias of typeAliases) {
+            const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            if (new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(sName)) return sec;
+          }
+        }
+        return null;
+      };
+
       // Pre-validate per-section Total Q capacity before inserting any uploaded rows
       const incomingBySec = new Map();
       for (const q of uploadedQuestions) {
         const qText = String(q.question_text || "").trim();
         if (!qText) continue;
-        const matchedSec = q.section_name
-          ? sectionByName.get(String(q.section_name).trim().toLowerCase())
-          : null;
+        const matchedSec = resolveSectionForQuestion(q);
         const rowSecId = Number(matchedSec ? matchedSec.id : secId);
         incomingBySec.set(rowSecId, (incomingBySec.get(rowSecId) || 0) + 1);
       }
@@ -1729,9 +1759,7 @@ export const importTestQuestions = async (req, res) => {
         if (!qText) continue;
 
         const qType = normalizeType(q.question_type);
-        const matchedSec = q.section_name
-          ? sectionByName.get(String(q.section_name).trim().toLowerCase())
-          : null;
+        const matchedSec = resolveSectionForQuestion(q);
         const rowSecId = matchedSec ? matchedSec.id : secId;
         const rowSecObj = matchedSec || defaultSec;
 
@@ -1849,18 +1877,6 @@ export const deleteTestQuestion = async (req, res) => {
     }
 
     const testId = existing[0].test_id;
-    if (question_type && String(question_type).trim().toUpperCase() === "CREATIVE") {
-      const [testTypeRows] = await pool.query(
-        "SELECT test_type FROM lms_course_tests WHERE id = ? LIMIT 1",
-        [testId]
-      );
-      if (testTypeRows.length > 0 && Number(testTypeRows[0].test_type) === 0) {
-        return res.status(400).json({
-          success: false,
-          message: "Creative questions cannot be added to a Non-Creative test.",
-        });
-      }
-    }
     await pool.query("DELETE FROM lms_test_questions WHERE id = ?", [id]);
 
     await resequenceTestQuestions(testId);
@@ -1868,6 +1884,44 @@ export const deleteTestQuestion = async (req, res) => {
     return res.json({ success: true, message: "Question deleted from Question Bank." });
   } catch (error) {
     console.error("Error in deleteTestQuestion:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/test-series/questions/bulk-delete (Bulk Delete Questions)
+export const bulkDeleteTestQuestions = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = [...new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))];
+    if (ids.length === 0) {
+      return res.status(400).json({ success: false, message: "No valid question IDs provided." });
+    }
+
+    const placeholders = ids.map(() => "?").join(",");
+    const [affectedTests] = await pool.query(
+      `SELECT DISTINCT test_id FROM lms_test_questions WHERE id IN (${placeholders})`,
+      ids
+    );
+
+    const [delResult] = await pool.query(
+      `DELETE FROM lms_test_questions WHERE id IN (${placeholders})`,
+      ids
+    );
+
+    for (const row of affectedTests) {
+      if (row.test_id) {
+        await resequenceTestQuestions(row.test_id);
+      }
+    }
+
+    return res.json({
+      success: true,
+      deletedCount: delResult.affectedRows || 0,
+      message: `${delResult.affectedRows || 0} question(s) deleted from Question Bank.`,
+    });
+  } catch (error) {
+    console.error("Error in bulkDeleteTestQuestions:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -2489,6 +2543,8 @@ export const getAttemptSubmissionForEvaluation = async (req, res) => {
         student_answer: answersMap[q.id] || null,
         awarded_marks: savedEval && savedEval.marks !== undefined ? Number(savedEval.marks) : "",
         faculty_feedback: savedEval?.feedback || "",
+        checked_file_url: savedEval?.checked_file_url || "",
+        checked_file_name: savedEval?.checked_file_name || "",
       };
     });
 
@@ -2610,6 +2666,8 @@ export const evaluateAttemptSubmission = async (req, res) => {
       newCreativeMap[q.id] = {
         marks: marksVal,
         feedback: String(entry.feedback || "").trim(),
+        checked_file_url: String(entry.checked_file_url || "").trim(),
+        checked_file_name: String(entry.checked_file_name || "").trim(),
       };
     }
 
