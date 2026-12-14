@@ -11,10 +11,13 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const getStudentKey = (s) => (s ? String(s.id ?? s.ID ?? s.student_id ?? "") : "");
+
     const syncStudentSession = (studentObj) => {
-      if (studentObj?.ID) {
+      const sKey = getStudentKey(studentObj);
+      if (sKey) {
         localStorage.setItem("pahal_student_user", JSON.stringify(studentObj));
-        sessionStorage.setItem("pahal_tab_student_id", String(studentObj.ID));
+        sessionStorage.setItem("pahal_tab_student_id", sKey);
       } else {
         localStorage.removeItem("pahal_student_user");
         sessionStorage.removeItem("pahal_tab_student_id");
@@ -67,7 +70,8 @@ export const AuthProvider = ({ children }) => {
       if (!tabId) return;
       try {
         const parsed = rawUser ? JSON.parse(rawUser) : null;
-        if (!parsed || String(parsed.ID) !== String(tabId)) {
+        const parsedKey = getStudentKey(parsed);
+        if (!parsedKey || parsedKey !== String(tabId)) {
           window.location.reload();
         }
       } catch (_) {
@@ -93,8 +97,9 @@ export const AuthProvider = ({ children }) => {
     const res = await API.post("/auth/login", { identifier, password, rememberMe });
     if (res.data.success) {
       localStorage.setItem("pahal_student_user", JSON.stringify(res.data.student));
-      if (res.data.student?.ID) {
-        sessionStorage.setItem("pahal_tab_student_id", String(res.data.student.ID));
+      const sKey = res.data.student?.id ?? res.data.student?.ID ?? res.data.student?.student_id;
+      if (sKey) {
+        sessionStorage.setItem("pahal_tab_student_id", String(sKey));
       }
       setStudent(res.data.student);
       setIsAdminImpersonation(false);

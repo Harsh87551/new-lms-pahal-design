@@ -3,6 +3,7 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { Readable } from "stream";
+import { normalizeStoredQuestionAnswer } from "../utils/pdfConsolidator.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2540,7 +2541,7 @@ export const getAttemptSubmissionForEvaluation = async (req, res) => {
         question_text: q.question_text,
         max_marks: maxMarks,
         sub_parts_count: Number(q.subparts_count || 1),
-        student_answer: answersMap[q.id] || null,
+        student_answer: normalizeStoredQuestionAnswer(answersMap[q.id]),
         awarded_marks: savedEval && savedEval.marks !== undefined ? Number(savedEval.marks) : "",
         faculty_feedback: savedEval?.feedback || "",
         checked_file_url: savedEval?.checked_file_url || "",

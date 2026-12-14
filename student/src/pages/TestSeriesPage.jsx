@@ -44,7 +44,7 @@ const TestSeriesPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   // Page modes: 'DASHBOARD' | 'DETAILS' | 'EXAM' | 'REPORT'
   const { student } = useAuth();
-  const getDraftKey = (testId) => `pahal_exam_draft_${student?.ID || "anon"}_${testId}`;
+  const getDraftKey = (testId) => `pahal_exam_draft_${student?.id || student?.ID || "anon"}_${testId}`;
   const [viewMode, setViewMode] = useState("DASHBOARD");
 
   // Hide Student Portal sidebar during test overview/instructions and active exam until submitted/done
@@ -392,74 +392,42 @@ const TestSeriesPage = () => {
     });
   };
 
-  // Sub-part File Upload (PDF or Image) + Note per sub-part (uploads directly so multiple large PDFs never fail submit)
-  const handleSubpartFileUpload = async (qId, subpartIdx, file) => {
-    if (!file) return;
-    const slotKey = `${qId}_${subpartIdx}`;
-    setUploadingSlots((prev) => ({ ...prev, [slotKey]: true }));
-    try {
-      if (activeTest?.id) {
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("questionId", String(qId));
-        formData.append("subpartIdx", String(subpartIdx));
-        const res = await API.post(`/tests/${activeTest.id}/upload-answer`, formData, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-        if (res.data?.success && res.data.url) {
-          setAnswers((prev) => {
-            const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : { text: prev[qId] || "" };
-            const prevSubs = existing.subparts && typeof existing.subparts === "object" ? existing.subparts : {};
-            const prevSlot = prevSubs[subpartIdx] || {};
-            const next = {
-              ...prev,
-              [qId]: {
-                ...existing,
-                subparts: {
-                  ...prevSubs,
-                  [subpartIdx]: {
-                    ...prevSlot,
-                    fileData: res.data.url,
-                    fileName: file.name,
-                    fileType: file.type || res.data.fileType || "",
-                  },
-                },
-              },
-            };
-            triggerAutoSave();
-            persistDraft(next);
-            return next;
-          });
-          return;
-        }
-      }
-      throw new Error("Upload response did not contain file URL.");
-    } catch (err) {
-      console.error("Subpart file upload error:", err);
-      alert(err.response?.data?.message || "Failed to upload file. Please try again.");
-    } finally {
-      setUploadingSlots((prev) => ({ ...prev, [slotKey]: false }));
+  // Question-level File Upload (JPG, JPEG, PNG, PDF; multiple images auto-combined into ONE PDF)
+  const consolidateQuestionFiles = async (qId, qNum, filesList) => {
+    if (!activeTest?.id || !Array.isArray(filesList) || filesList.length === 0) {
+      setAnswers((prev) => {
+        const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : {};
+        const next = {
+          ...prev,
+          [qId]: { ...existing, files: [], fileUrl: null, fileName: null, fileType: null, pageCount: null },
+        };
+        triggerAutoSave();
+        persistDraft(next);
+        return next;
+      });
+      return;
     }
-  };
 
-  const handleRemoveSubpartFile = (qId, subpartIdx) => {
+    const res = await API.post(`/tests/${activeTest.id}/consolidate-answer`, {
+      questionId: qId,
+      questionNumber: qNum,
+      files: filesList,
+    });
+    if (!res.data?.success || !res.data.url) {
+      throw new Error(res.data?.message || "Failed to generate consolidated answer PDF.");
+    }
+
     setAnswers((prev) => {
-      const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : { text: prev[qId] || "" };
-      const prevSubs = existing.subparts && typeof existing.subparts === "object" ? existing.subparts : {};
-      const prevSlot = prevSubs[subpartIdx] || {};
+      const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : {};
       const next = {
         ...prev,
         [qId]: {
           ...existing,
-          subparts: {
-            ...prevSubs,
-            [subpartIdx]: {
-              ...prevSlot,
-              fileData: null,
-              fileName: null,
-              fileType: null,
-            },
-          },
+          files: filesList,
+          fileUrl: res.data.url,
+          fileName: res.data.fileName || `Answer_Q${qNum || qId}.pdf`,
+          fileType: res.data.fileType || "application/pdf",
+          pageCount: res.data.pageCount || null,
         },
       };
       triggerAutoSave();
@@ -468,22 +436,76 @@ const TestSeriesPage = () => {
     });
   };
 
-  const handleSubpartNoteChange = (qId, subpartIdx, note) => {
+  const handleQuestionFilesUpload = async (qId, qNum, fileListInput, replaceExisting = false) => {
+    const selectedFiles = Array.from(fileListInput || []);
+    if (selectedFiles.length === 0 || !activeTest?.id) return;
+
+    const allowedExts = new Set(["jpg", "jpeg", "png", "pdf"]);
+    for (const f of selectedFiles) {
+      const ext = String(f.name || "").split(".").pop()?.toLowerCase() || "";
+      if (!allowedExts.has(ext)) {
+        alert(`Unsupported file "${f.name}". Allowed formats: JPG, JPEG, PNG, PDF.`);
+        return;
+      }
+      if (f.size <= 0 || f.size > 50 * 1024 * 1024) {
+        alert(`File "${f.name}" must be between 1 byte and 50 MB.`);
+        return;
+      }
+    }
+
+    setUploadingSlots((prev) => ({ ...prev, [qId]: true }));
+    try {
+      const existingAns = typeof answers[qId] === "object" && answers[qId] !== null ? answers[qId] : {};
+      const baseFiles = replaceExisting ? [] : Array.isArray(existingAns.files) ? [...existingAns.files] : [];
+
+      for (const file of selectedFiles) {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("questionId", String(qId));
+        const res = await API.post(`/tests/${activeTest.id}/upload-answer`, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+        if (!res.data?.success || !res.data.url) {
+          throw new Error(res.data?.message || `Failed to upload "${file.name}".`);
+        }
+        baseFiles.push({
+          url: res.data.url,
+          fileName: file.name,
+          fileType: res.data.fileType || file.type || "",
+        });
+      }
+
+      await consolidateQuestionFiles(qId, qNum, baseFiles);
+    } catch (err) {
+      console.error("Question file upload error:", err);
+      alert(err.response?.data?.message || err.message || "Failed to upload answer file(s). Please try again.");
+    } finally {
+      setUploadingSlots((prev) => ({ ...prev, [qId]: false }));
+    }
+  };
+
+  const handleRemoveQuestionFileAt = async (qId, qNum, removeIdx) => {
+    const existingAns = typeof answers[qId] === "object" && answers[qId] !== null ? answers[qId] : {};
+    const nextFiles = (Array.isArray(existingAns.files) ? existingAns.files : []).filter((_, idx) => idx !== removeIdx);
+    setUploadingSlots((prev) => ({ ...prev, [qId]: true }));
+    try {
+      await consolidateQuestionFiles(qId, qNum, nextFiles);
+    } catch (err) {
+      console.error("Remove file re-consolidation error:", err);
+      alert(err.response?.data?.message || err.message || "Could not update answer PDF.");
+    } finally {
+      setUploadingSlots((prev) => ({ ...prev, [qId]: false }));
+    }
+  };
+
+  const handleQuestionNoteChange = (qId, note) => {
     setAnswers((prev) => {
-      const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : { text: prev[qId] || "" };
-      const prevSubs = existing.subparts && typeof existing.subparts === "object" ? existing.subparts : {};
-      const prevSlot = prevSubs[subpartIdx] || {};
+      const existing = typeof prev[qId] === "object" && prev[qId] !== null ? prev[qId] : {};
       const next = {
         ...prev,
         [qId]: {
           ...existing,
-          subparts: {
-            ...prevSubs,
-            [subpartIdx]: {
-              ...prevSlot,
-              note,
-            },
-          },
+          note,
         },
       };
       triggerAutoSave();
@@ -666,10 +688,13 @@ const TestSeriesPage = () => {
     if (typeof val === "string") return val.trim().length > 0;
     if (Array.isArray(val)) return val.length > 0;
     if (typeof val === "object") {
-      const hasSubpartAnswer =
-        val.subparts &&
-        Object.values(val.subparts).some((sp) => Boolean(sp?.fileData || sp?.note?.trim()));
-      return Boolean(val.text?.trim() || val.image || hasSubpartAnswer);
+      return Boolean(
+        val.fileUrl ||
+        val.note?.trim() ||
+        val.text?.trim() ||
+        val.image ||
+        (Array.isArray(val.files) && val.files.length > 0)
+      );
     }
     return false;
   }).length;
@@ -690,10 +715,11 @@ const TestSeriesPage = () => {
           : Array.isArray(val)
             ? val.length > 0
             : Boolean(
+              val?.fileUrl ||
+              val?.note?.trim() ||
               val?.text?.trim() ||
               val?.image ||
-              (val?.subparts &&
-                Object.values(val.subparts).some((sp) => Boolean(sp?.fileData || sp?.note?.trim())))
+              (Array.isArray(val?.files) && val.files.length > 0)
             ));
     const isRev = !!markedForReview[q.id];
     const isVis = !!visitedQuestions[q.id];
@@ -957,54 +983,17 @@ const TestSeriesPage = () => {
           </div>
         )}
 
-        {/* 4. Creative Sketching & Sub-part Answer Boxes */}
+        {/* 4. Single Question-Level Answer Upload (PDF or Multiple Images -> One Consolidated PDF) */}
         {(() => {
-          const structMatch = Array.isArray(activeTest?.marking_structure)
-            ? activeTest.marking_structure.find(
-              (m) =>
-                Number(m.id) === Number(currentQ?.id) ||
-                Number(m.question_number) === Number(currentQ?.question_number)
-            )
-            : null;
-          const rawLabels =
-            Array.isArray(currentQ?.subparts) && currentQ.subparts.length > 0
-              ? currentQ.subparts
-              : Array.isArray(structMatch?.subparts) && structMatch.subparts.length > 0
-                ? structMatch.subparts
-                : (() => {
-                  try {
-                    const p = currentQ?.subparts_json ? JSON.parse(currentQ.subparts_json) : [];
-                    return Array.isArray(p) ? p : [];
-                  } catch {
-                    return [];
-                  }
-                })();
-          const subpartsTotal = Math.max(
-            Number(
-              currentQ?.subpartsCount ||
-              currentQ?.subparts_count ||
-              structMatch?.subparts_count ||
-              rawLabels.length ||
-              1
-            ),
-            1
-          );
+          if (!isSketching) return null;
 
-          if (!isSketching && subpartsTotal <= 1) return null;
-
-          const subpartsMap =
-            typeof currentAnswer === "object" && currentAnswer?.subparts ? currentAnswer.subparts : {};
-
-          const completedSubpartsCount = Array.from({ length: subpartsTotal }, (_, idx) => {
-            const slot =
-              subpartsMap[idx] ||
-              (idx === 0 && currentAnswer?.image ? { fileData: currentAnswer.image } : {});
-            return Boolean(slot?.fileData || slot?.note?.trim());
-          }).filter(Boolean).length;
+          const ansObj = typeof currentAnswer === "object" && currentAnswer !== null ? currentAnswer : {};
+          const uploadedFiles = Array.isArray(ansObj.files) ? ansObj.files : [];
+          const consolidatedUrl = ansObj.fileUrl ? resolveAttachmentUrl(ansObj.fileUrl) : "";
+          const isUploadingNow = Boolean(uploadingSlots[currentQ.id]);
 
           return (
             <div className="exam-text-editor-wrap">
-              {/* Simple Header showing exact sub-part count asked by admin */}
               <div
                 style={{
                   display: "flex",
@@ -1020,7 +1009,7 @@ const TestSeriesPage = () => {
                 }}
               >
                 <div style={{ fontSize: "13px", fontWeight: 800, color: "#1e3a8a" }}>
-                  Answer Boxes: {subpartsTotal} {subpartsTotal === 1 ? "Sub-part" : "Sub-parts"} Required
+                  Answer Submission (PDF or Multiple Images → 1 Consolidated PDF)
                 </div>
                 <div
                   style={{
@@ -1028,159 +1017,190 @@ const TestSeriesPage = () => {
                     fontWeight: 700,
                     padding: "3px 10px",
                     borderRadius: "999px",
-                    background: completedSubpartsCount === subpartsTotal ? "#dcfce7" : "#ffffff",
-                    color: completedSubpartsCount === subpartsTotal ? "#15803d" : "#0369a1",
+                    background: consolidatedUrl ? "#dcfce7" : "#ffffff",
+                    color: consolidatedUrl ? "#15803d" : "#0369a1",
                     border: "1px solid #bae6fd",
                   }}
                 >
-                  {completedSubpartsCount} / {subpartsTotal} Completed
+                  {isUploadingNow
+                    ? "Generating PDF..."
+                    : consolidatedUrl
+                      ? `PDF Ready${ansObj.pageCount ? ` (${ansObj.pageCount} ${ansObj.pageCount === 1 ? "page" : "pages"})` : ""}`
+                      : "No file uploaded yet"}
                 </div>
               </div>
 
-              {/* Clean 2-Column Exam Answer Boxes Grid */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: subpartsTotal > 1 ? "repeat(auto-fit, minmax(300px, 1fr))" : "1fr",
-                  gap: "14px",
-                }}
-              >
-                {Array.from({ length: subpartsTotal }, (_, idx) => {
-                  const slotLabel = rawLabels[idx] || `Sub-part ${idx + 1}`;
-                  const slotData =
-                    subpartsMap[idx] ||
-                    (idx === 0 && currentAnswer?.image
-                      ? { fileData: currentAnswer.image, fileName: currentAnswer.fileName, fileType: "image/*" }
-                      : {});
-                  const isPdf =
-                    String(slotData?.fileType || "").includes("pdf") ||
-                    String(slotData?.fileName || "").toLowerCase().endsWith(".pdf") ||
-                    String(slotData?.fileData || "").startsWith("data:application/pdf");
-                  const isSlotDone = Boolean(slotData?.fileData || slotData?.note?.trim());
-
-                  return (
-                    <div
-                      key={idx}
-                      style={{
-                        border: isSlotDone ? "1.5px solid #22c55e" : "1.5px solid #cbd5e1",
-                        borderRadius: "10px",
-                        overflow: "hidden",
-                        background: "#ffffff",
-                        display: "flex",
-                        flexDirection: "column",
-                      }}
-                    >
-                      {/* Box Header Bar */}
-                      <div
-                        style={{
-                          background: isSlotDone ? "#15803d" : "#1e293b",
-                          color: "#ffffff",
-                          padding: "7px 12px",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          fontSize: "12.5px",
-                          fontWeight: 700,
-                        }}
-                      >
-                        <span>
-                          {idx + 1}. {slotLabel}
-                        </span>
-                        <span style={{ fontSize: "11px", opacity: 0.9 }}>
-                          {slotData?.fileData ? "✓ File Attached" : isSlotDone ? "✓ Note Added" : "Pending"}
-                        </span>
-                      </div>
-
-                      <div style={{ padding: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
-                        {slotData?.fileData ? (
-                          <div
-                            style={{
-                              position: "relative",
-                              border: "1px solid #e2e8f0",
-                              borderRadius: "8px",
-                              padding: "8px",
-                              background: "#f8fafc",
-                              textAlign: "center",
-                            }}
-                          >
-                            {isPdf ? (
-                              <div style={{ padding: "10px 6px", fontSize: "12.5px", fontWeight: 700, color: "#0284c7" }}>
-                                PDF Attached: {slotData.fileName || `Subpart_${idx + 1}.pdf`}
-                              </div>
-                            ) : (
-                              <img
-                                src={slotData.fileData}
-                                alt={`${slotLabel} upload`}
-                                style={{ maxWidth: "100%", maxHeight: "170px", borderRadius: "6px", objectFit: "contain" }}
-                              />
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveSubpartFile(currentQ.id, idx)}
-                              style={{
-                                position: "absolute",
-                                top: "-8px",
-                                right: "-8px",
-                                width: "24px",
-                                height: "24px",
-                                borderRadius: "50%",
-                                background: "#dc2626",
-                                color: "#fff",
-                                border: "none",
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-                              }}
-                              title="Remove uploaded file"
-                            >
-                              <X size={14} />
-                            </button>
-                          </div>
-                        ) : (
-                          <label
-                            className="exam-sketch-upload-box"
-                            style={{
-                              display: "block",
-                              padding: "14px 10px",
-                              opacity: uploadingSlots[`${currentQ.id}_${idx}`] ? 0.65 : 1,
-                              pointerEvents: uploadingSlots[`${currentQ.id}_${idx}`] ? "none" : "auto",
-                            }}
-                          >
-                            <input
-                              type="file"
-                              accept="image/*,.pdf,application/pdf"
-                              disabled={Boolean(uploadingSlots[`${currentQ.id}_${idx}`])}
-                              style={{ display: "none" }}
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) handleSubpartFileUpload(currentQ.id, idx, f);
-                                e.target.value = "";
-                              }}
-                            />
-                            <Upload size={20} style={{ color: "#2563eb", marginBottom: "4px" }} />
-                            <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-main)" }}>
-                              {uploadingSlots[`${currentQ.id}_${idx}`] ? "Uploading..." : "Upload Image or PDF"}
-                            </div>
-                            <div style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>
-                              PNG, JPG, JPEG, PDF
-                            </div>
-                          </label>
-                        )}
-
-                        <textarea
-                          className="exam-textarea"
-                          style={{ minHeight: "64px", fontSize: "12.5px" }}
-                          placeholder={`Write note / caption for ${slotLabel}...`}
-                          value={slotData?.note || ""}
-                          onChange={(e) => handleSubpartNoteChange(currentQ.id, idx, e.target.value)}
-                        />
+              {/* Consolidated Answer PDF Preview Card */}
+              {consolidatedUrl && (
+                <div
+                  style={{
+                    border: "1.5px solid #22c55e",
+                    borderRadius: "10px",
+                    padding: "12px 14px",
+                    background: "#f0fdf4",
+                    marginBottom: "14px",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <FileText size={18} color="#15803d" />
+                      <div>
+                        <div style={{ fontSize: "13px", fontWeight: 800, color: "#14532d" }}>
+                          {ansObj.fileName || `Answer_Q${currentQIndex + 1}.pdf`}
+                        </div>
+                        <div style={{ fontSize: "11.5px", color: "#166534" }}>
+                          Final answer PDF ready for submission{ansObj.pageCount ? ` · ${ansObj.pageCount} page(s)` : ""}
+                        </div>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <a
+                        href={consolidatedUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px",
+                          background: "#16a34a",
+                          color: "#ffffff",
+                          padding: "6px 12px",
+                          borderRadius: "6px",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          textDecoration: "none",
+                        }}
+                      >
+                        <FileText size={13} />
+                        Preview PDF
+                      </a>
+
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px",
+                          background: "#ffffff",
+                          color: "#1e40af",
+                          border: "1px solid #93c5fd",
+                          padding: "6px 12px",
+                          borderRadius: "6px",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: isUploadingNow ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        <Upload size={13} />
+                        Replace File(s)
+                        <input
+                          type="file"
+                          multiple
+                          accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                          disabled={isUploadingNow}
+                          style={{ display: "none" }}
+                          onChange={(e) => {
+                            if (e.target.files?.length) {
+                              handleQuestionFilesUpload(currentQ.id, currentQIndex + 1, e.target.files, true);
+                            }
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Individual uploaded files list (preserving upload order with remove buttons) */}
+                  {uploadedFiles.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "10px", paddingTop: "10px", borderTop: "1px dashed #bbf7d0" }}>
+                      {uploadedFiles.map((fItem, fIdx) => (
+                        <div
+                          key={`${fItem.url}_${fIdx}`}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            background: "#ffffff",
+                            border: "1px solid #bbf7d0",
+                            borderRadius: "6px",
+                            padding: "4px 8px",
+                            fontSize: "11.5px",
+                            fontWeight: 600,
+                            color: "#166534",
+                          }}
+                        >
+                          <span>
+                            {fIdx + 1}. {fItem.fileName}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isUploadingNow}
+                            onClick={() => handleRemoveQuestionFileAt(currentQ.id, currentQIndex + 1, fIdx)}
+                            title="Remove this file"
+                            style={{
+                              background: "none",
+                              border: "none",
+                              color: "#dc2626",
+                              cursor: isUploadingNow ? "not-allowed" : "pointer",
+                              padding: "0 2px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                            }}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Upload / Add More Images or PDF Box */}
+              <label
+                className="exam-sketch-upload-box"
+                style={{
+                  display: "block",
+                  padding: "18px 14px",
+                  marginBottom: "12px",
+                  opacity: isUploadingNow ? 0.65 : 1,
+                  pointerEvents: isUploadingNow ? "none" : "auto",
+                }}
+              >
+                <input
+                  type="file"
+                  multiple
+                  accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                  disabled={isUploadingNow}
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    if (e.target.files?.length) {
+                      handleQuestionFilesUpload(currentQ.id, currentQIndex + 1, e.target.files, false);
+                    }
+                    e.target.value = "";
+                  }}
+                />
+                <Upload size={22} style={{ color: "#2563eb", marginBottom: "6px" }} />
+                <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-main)" }}>
+                  {isUploadingNow
+                    ? "Uploading & Combining into PDF..."
+                    : consolidatedUrl
+                      ? "Add More Images or PDF Pages"
+                      : "Upload Answer PDF or Select Multiple Images"}
+                </div>
+                <div style={{ fontSize: "11.5px", color: "var(--text-muted)", marginTop: "2px" }}>
+                  Supports JPG, JPEG, PNG, PDF · Multiple images are automatically combined into one PDF in upload order
+                </div>
+              </label>
+
+              {/* Question-level Student Note */}
+              <textarea
+                className="exam-textarea"
+                style={{ minHeight: "74px", fontSize: "13px" }}
+                placeholder="Optional: Add notes or design rationale for this question..."
+                value={ansObj?.note || ""}
+                onChange={(e) => handleQuestionNoteChange(currentQ.id, e.target.value)}
+              />
             </div>
           );
         })()}
@@ -2243,8 +2263,14 @@ const TestSeriesPage = () => {
                       {(q.is_descriptive || q.type === "CREATIVE" || (q.student_answer && typeof q.student_answer === "object")) &&
                         q.student_answer && (() => {
                           const ansObj = typeof q.student_answer === "object" ? q.student_answer : { text: q.student_answer };
-                          const subpartsObj = ansObj?.subparts && typeof ansObj.subparts === "object" ? ansObj.subparts : {};
-                          const subpartKeys = Object.keys(subpartsObj).sort((a, b) => Number(a) - Number(b));
+                          const submittedNote = String(ansObj?.note || ansObj?.text || "").trim();
+                          const submittedUrl = resolveAttachmentUrl(ansObj?.fileUrl || ansObj?.image || "");
+                          const submittedName = ansObj?.fileName || "Submitted_Answer.pdf";
+                          const isPdf =
+                            Boolean(submittedUrl) &&
+                            (String(ansObj?.fileType || "").includes("pdf") ||
+                              String(submittedName).toLowerCase().endsWith(".pdf") ||
+                              submittedUrl.toLowerCase().includes(".pdf"));
 
                           return (
                             <div
@@ -2257,113 +2283,74 @@ const TestSeriesPage = () => {
                               }}
                             >
                               <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "6px" }}>
-                                Your Submitted Work:
+                                Your Submitted Answer:
                               </div>
-                              {ansObj?.text && (
-                                <div style={{ whiteSpace: "pre-line", marginBottom: subpartKeys.length > 0 || ansObj?.image ? "10px" : 0 }}>
-                                  {ansObj.text}
+                              {submittedNote && (
+                                <div style={{ whiteSpace: "pre-line", marginBottom: submittedUrl ? "10px" : 0 }}>
+                                  {submittedNote}
                                 </div>
                               )}
 
-                              {subpartKeys.length > 0 && (
-                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "10px", marginTop: "6px" }}>
-                                  {subpartKeys.map((spIdx) => {
-                                    const sp = subpartsObj[spIdx] || {};
-                                    const fileUrl = resolveAttachmentUrl(sp.fileData);
-                                    const isPdf =
-                                      String(sp.fileType || "").includes("pdf") ||
-                                      String(sp.fileName || "").toLowerCase().endsWith(".pdf") ||
-                                      fileUrl.toLowerCase().endsWith(".pdf");
-
-                                    return (
-                                      <div
-                                        key={spIdx}
+                              {submittedUrl ? (
+                                isPdf ? (
+                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", padding: "10px 12px", background: "#ffffff", border: "1px solid var(--border, #e2e8f0)", borderRadius: "8px" }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 700, color: "#1e3a8a" }}>
+                                      <FileText size={16} color="#2563eb" />
+                                      <span>{submittedName}</span>
+                                    </div>
+                                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                      <a
+                                        href={submittedUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
                                         style={{
-                                          border: "1px solid var(--border, #e2e8f0)",
-                                          borderRadius: "8px",
-                                          padding: "10px",
-                                          background: "#ffffff",
-                                          display: "flex",
-                                          flexDirection: "column",
-                                          gap: "6px",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "5px",
+                                          background: "#2563eb",
+                                          color: "#ffffff",
+                                          padding: "6px 12px",
+                                          borderRadius: "6px",
+                                          fontSize: "12px",
+                                          fontWeight: 700,
+                                          textDecoration: "none",
                                         }}
                                       >
-                                        <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#334155" }}>
-                                          Sub-part {Number(spIdx) + 1}
-                                        </div>
-                                        {fileUrl ? (
-                                          isPdf ? (
-                                            <a
-                                              href={fileUrl}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              style={{
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                gap: "6px",
-                                                padding: "8px 10px",
-                                                background: "#eff6ff",
-                                                border: "1px solid #bfdbfe",
-                                                borderRadius: "6px",
-                                                color: "#1d4ed8",
-                                                fontSize: "12px",
-                                                fontWeight: 600,
-                                                textDecoration: "none",
-                                              }}
-                                            >
-                                              <FileText size={14} />
-                                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                                {sp.fileName || "View Uploaded PDF"}
-                                              </span>
-                                            </a>
-                                          ) : (
-                                            <a href={fileUrl} target="_blank" rel="noopener noreferrer" title="Click to view full size">
-                                              <img
-                                                src={fileUrl}
-                                                alt={sp.fileName || `Sub-part ${Number(spIdx) + 1}`}
-                                                style={{
-                                                  width: "100%",
-                                                  maxHeight: "160px",
-                                                  objectFit: "contain",
-                                                  borderRadius: "6px",
-                                                  border: "1px solid #e2e8f0",
-                                                  background: "#f8fafc",
-                                                }}
-                                              />
-                                            </a>
-                                          )
-                                        ) : (
-                                          <div style={{ fontSize: "11.5px", color: "#94a3b8", fontStyle: "italic" }}>No file uploaded</div>
-                                        )}
-                                        {sp.note && (
-                                          <div style={{ fontSize: "12px", color: "#475569", background: "#f8fafc", padding: "6px 8px", borderRadius: "5px", border: "1px solid #e2e8f0" }}>
-                                            <strong>Your Note:</strong> {sp.note}
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-
-                              {ansObj?.image && (
-                                <div style={{ marginTop: "12px" }}>
-                                  <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", marginBottom: "4px" }}>
-                                    Uploaded Sketch File:
+                                        <FileText size={13} />
+                                        Preview PDF
+                                      </a>
+                                      <a
+                                        href={submittedUrl}
+                                        download={submittedName}
+                                        style={{
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "5px",
+                                          background: "#f1f5f9",
+                                          color: "#334155",
+                                          padding: "6px 12px",
+                                          borderRadius: "6px",
+                                          fontSize: "12px",
+                                          fontWeight: 700,
+                                          textDecoration: "none",
+                                        }}
+                                      >
+                                        Download
+                                      </a>
+                                    </div>
                                   </div>
-                                  <a href={resolveAttachmentUrl(ansObj.image)} target="_blank" rel="noopener noreferrer">
+                                ) : (
+                                  <a href={submittedUrl} target="_blank" rel="noopener noreferrer">
                                     <img
-                                      src={resolveAttachmentUrl(ansObj.image)}
-                                      alt="Student sketch submission"
+                                      src={submittedUrl}
+                                      alt={submittedName}
                                       style={{ maxHeight: "200px", borderRadius: "8px", border: "1px solid var(--border)" }}
                                     />
                                   </a>
-                                </div>
-                              )}
-
-                              {!ansObj?.text && subpartKeys.length === 0 && !ansObj?.image && (
-                                <div style={{ color: "var(--text-muted)", fontStyle: "italic" }}>Uploaded attachment</div>
-                              )}
+                                )
+                              ) : !submittedNote ? (
+                                <div style={{ color: "var(--text-muted)", fontStyle: "italic" }}>No file uploaded</div>
+                              ) : null}
                             </div>
                           );
                         })()}

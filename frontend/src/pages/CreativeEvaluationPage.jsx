@@ -422,8 +422,14 @@ export const CreativeEvaluationPage = () => {
             ) : (
               creativeQuestions.map((q, qIdx) => {
                 const ans = q.student_answer && typeof q.student_answer === "object" ? q.student_answer : null;
-                const subpartsObj = ans?.subparts && typeof ans.subparts === "object" ? ans.subparts : {};
-                const subpartKeys = Object.keys(subpartsObj).sort((a, b) => Number(a) - Number(b));
+                const studentNote = String(ans?.note || ans?.text || "").trim();
+                const studentFileUrl = resolveUploadUrl(ans?.fileUrl || ans?.image || "");
+                const studentFileName = ans?.fileName || `Answer_Q${q.number || qIdx + 1}.pdf`;
+                const isStudentPdf =
+                  Boolean(studentFileUrl) &&
+                  (String(ans?.fileType || "").includes("pdf") ||
+                    String(studentFileName).toLowerCase().endsWith(".pdf") ||
+                    studentFileUrl.toLowerCase().includes(".pdf"));
                 const currentInput = evalInputs[q.id] || { marks: "", feedback: "" };
                 const hasMarks = currentInput.marks !== "" && currentInput.marks !== undefined;
                 const marksNum = Number(currentInput.marks || 0);
@@ -514,8 +520,8 @@ export const CreativeEvaluationPage = () => {
                         dangerouslySetInnerHTML={{ __html: q.question_text || "" }}
                       />
 
-                      {/* Student Text / Rationale */}
-                      {ans?.text && (
+                      {/* Student Question-Level Note / Rationale */}
+                      {studentNote && (
                         <div
                           style={{
                             padding: "12px 16px",
@@ -525,227 +531,156 @@ export const CreativeEvaluationPage = () => {
                           }}
                         >
                           <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#166534", marginBottom: "4px" }}>
-                            Student Design Notes / Rationale:
+                            Student Note / Rationale:
                           </div>
                           <div style={{ fontSize: "13.5px", color: "#14532d", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-                            {ans.text}
+                            {studentNote}
                           </div>
                         </div>
                       )}
 
-                      {/* Student Sub-part Uploads Gallery */}
-                      {subpartKeys.length > 0 ? (
-                        <div>
-                          <div style={{ fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "10px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                            Submitted Sheets &amp; Attachments ({subpartKeys.length})
+                      {/* Single Consolidated Student Answer File (PDF / Image) */}
+                      {studentFileUrl ? (
+                        <div
+                          style={{
+                            background: "#f8fafc",
+                            border: "1px solid #e2e8f0",
+                            borderRadius: "12px",
+                            padding: "14px 16px",
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: isStudentPdf ? "12px" : "10px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                              <span
+                                style={{
+                                  fontSize: "11px",
+                                  fontWeight: 700,
+                                  padding: "3px 8px",
+                                  borderRadius: "6px",
+                                  background: isStudentPdf ? "#dbeafe" : "#f3e8ff",
+                                  color: isStudentPdf ? "#1d4ed8" : "#7e22ce",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                }}
+                              >
+                                {isStudentPdf ? <FileText size={12} /> : <ImageIcon size={12} />}
+                                <span>{isStudentPdf ? "CONSOLIDATED PDF" : "IMAGE"}</span>
+                              </span>
+                              <span style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
+                                {studentFileName}
+                              </span>
+                              {ans?.pageCount && (
+                                <span style={{ fontSize: "11.5px", color: "#64748b", fontWeight: 600 }}>
+                                  ({ans.pageCount} {ans.pageCount === 1 ? "page" : "pages"})
+                                </span>
+                              )}
+                            </div>
+
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                              <a
+                                href={studentFileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "5px",
+                                  background: "#2563eb",
+                                  color: "#ffffff",
+                                  padding: "6px 12px",
+                                  borderRadius: "7px",
+                                  fontSize: "12px",
+                                  fontWeight: 700,
+                                  textDecoration: "none",
+                                }}
+                              >
+                                <ExternalLink size={12} />
+                                <span>Preview {isStudentPdf ? "PDF" : "File"}</span>
+                              </a>
+                              <a
+                                href={studentFileUrl}
+                                download={studentFileName}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "5px",
+                                  background: "#ffffff",
+                                  color: "#334155",
+                                  border: "1px solid #cbd5e1",
+                                  padding: "6px 12px",
+                                  borderRadius: "7px",
+                                  fontSize: "12px",
+                                  fontWeight: 700,
+                                  textDecoration: "none",
+                                }}
+                              >
+                                <span>Download</span>
+                              </a>
+                            </div>
                           </div>
-                          <div className="ce-attachments-grid">
-                            {subpartKeys.map((spIdx) => {
-                              const sp = subpartsObj[spIdx] || {};
-                              const fileUrl = resolveUploadUrl(sp.fileData);
-                              const isPdf =
-                                String(sp.fileType || "").includes("pdf") ||
-                                String(sp.fileName || "").toLowerCase().endsWith(".pdf") ||
-                                fileUrl.toLowerCase().endsWith(".pdf");
 
-                              return (
-                                <div key={spIdx} className="ce-attachment-card">
-                                  {/* Sub-part Header */}
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      justifyContent: "space-between",
-                                      alignItems: "center",
-                                      padding: "8px 12px",
-                                      background: "#ffffff",
-                                      borderBottom: "1px solid #e2e8f0",
-                                    }}
-                                  >
-                                    <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#1e293b" }}>
-                                      Sub-part {Number(spIdx) + 1}
-                                    </span>
-                                    <span
-                                      style={{
-                                        fontSize: "10.5px",
-                                        fontWeight: 700,
-                                        padding: "2px 7px",
-                                        borderRadius: "6px",
-                                        background: isPdf ? "#dbeafe" : "#f3e8ff",
-                                        color: isPdf ? "#1d4ed8" : "#7e22ce",
-                                        display: "inline-flex",
-                                        alignItems: "center",
-                                        gap: "4px",
-                                      }}
-                                    >
-                                      {isPdf ? <FileText size={11} /> : <ImageIcon size={11} />}
-                                      <span>{isPdf ? "PDF" : "IMAGE"}</span>
-                                    </span>
-                                  </div>
-
-                                  {/* Preview Area */}
-                                  <div style={{ padding: "12px", flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap: "10px" }}>
-                                    {fileUrl ? (
-                                      isPdf ? (
-                                        <a
-                                          href={fileUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          style={{
-                                            display: "flex",
-                                            alignItems: "center",
-                                            justifyContent: "space-between",
-                                            gap: "8px",
-                                            padding: "12px 12px",
-                                            background: "#eff6ff",
-                                            border: "1px solid #bfdbfe",
-                                            borderRadius: "8px",
-                                            color: "#1d4ed8",
-                                            fontSize: "12.5px",
-                                            fontWeight: 600,
-                                            textDecoration: "none",
-                                          }}
-                                        >
-                                          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
-                                            <FileText size={15} style={{ flexShrink: 0 }} />
-                                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                              {sp.fileName || "View Uploaded PDF"}
-                                            </span>
-                                          </span>
-                                          <ExternalLink size={13} style={{ flexShrink: 0 }} />
-                                        </a>
-                                      ) : (
-                                        <div style={{ position: "relative" }}>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setPreviewMedia({
-                                                url: fileUrl,
-                                                title: `Question #${q.number || qIdx + 1} · Sub-part ${Number(spIdx) + 1}`,
-                                                note: sp.note || "",
-                                              })
-                                            }
-                                            style={{
-                                              width: "100%",
-                                              padding: 0,
-                                              border: "1px solid #e2e8f0",
-                                              borderRadius: "8px",
-                                              background: "#ffffff",
-                                              overflow: "hidden",
-                                              cursor: "zoom-in",
-                                              display: "block",
-                                              position: "relative",
-                                            }}
-                                            title="Click to inspect full-size artwork"
-                                          >
-                                            <img
-                                              src={fileUrl}
-                                              alt={sp.fileName || `Sub-part ${Number(spIdx) + 1}`}
-                                              style={{
-                                                width: "100%",
-                                                height: "210px",
-                                                objectFit: "contain",
-                                                display: "block",
-                                                background: "#ffffff",
-                                              }}
-                                            />
-                                            <span
-                                              style={{
-                                                position: "absolute",
-                                                right: "8px",
-                                                bottom: "8px",
-                                                background: "rgba(15, 23, 42, 0.72)",
-                                                color: "#ffffff",
-                                                fontSize: "11px",
-                                                fontWeight: 600,
-                                                padding: "4px 8px",
-                                                borderRadius: "6px",
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                gap: "4px",
-                                              }}
-                                            >
-                                              <ZoomIn size={12} />
-                                              <span>Zoom</span>
-                                            </span>
-                                          </button>
-                                        </div>
-                                      )
-                                    ) : (
-                                      <div style={{ fontSize: "12.5px", color: "#94a3b8", fontStyle: "italic", textAlign: "center", padding: "24px 0" }}>
-                                        No file uploaded
-                                      </div>
-                                    )}
-
-                                    {sp.note && (
-                                      <div
-                                        style={{
-                                          fontSize: "12px",
-                                          color: "#334155",
-                                          background: "#ffffff",
-                                          padding: "8px 10px",
-                                          borderRadius: "6px",
-                                          border: "1px solid #e2e8f0",
-                                          lineHeight: 1.45,
-                                        }}
-                                      >
-                                        <strong style={{ color: "#0f172a" }}>Student Note:</strong> {sp.note}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ) : ans?.image ? (
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPreviewMedia({
-                                url: resolveUploadUrl(ans.image),
-                                title: `Question #${q.number || qIdx + 1} · Student Answer`,
-                                note: ans.text || "",
-                              })
-                            }
-                            style={{
-                              padding: 0,
-                              border: "1px solid #cbd5e1",
-                              borderRadius: "10px",
-                              overflow: "hidden",
-                              background: "#ffffff",
-                              cursor: "zoom-in",
-                              position: "relative",
-                              display: "inline-block",
-                            }}
-                          >
-                            <img
-                              src={resolveUploadUrl(ans.image)}
-                              alt="Student Answer"
-                              style={{ maxWidth: "360px", maxHeight: "240px", objectFit: "contain", display: "block" }}
-                            />
-                            <span
+                          {isStudentPdf ? (
+                            <iframe
+                              src={studentFileUrl}
+                              title={`Student Answer Q${q.number || qIdx + 1}`}
                               style={{
-                                position: "absolute",
-                                right: "8px",
-                                bottom: "8px",
-                                background: "rgba(15, 23, 42, 0.72)",
-                                color: "#ffffff",
-                                fontSize: "11px",
-                                fontWeight: 600,
-                                padding: "4px 8px",
-                                borderRadius: "6px",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "4px",
+                                width: "100%",
+                                height: "420px",
+                                border: "1px solid #cbd5e1",
+                                borderRadius: "8px",
+                                background: "#ffffff",
+                              }}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewMedia({
+                                  url: studentFileUrl,
+                                  title: `Question #${q.number || qIdx + 1} · Student Answer`,
+                                  note: studentNote,
+                                })
+                              }
+                              style={{
+                                padding: 0,
+                                border: "1px solid #cbd5e1",
+                                borderRadius: "10px",
+                                overflow: "hidden",
+                                background: "#ffffff",
+                                cursor: "zoom-in",
+                                position: "relative",
+                                display: "inline-block",
                               }}
                             >
-                              <ZoomIn size={12} />
-                              <span>Zoom</span>
-                            </span>
-                          </button>
+                              <img
+                                src={studentFileUrl}
+                                alt={studentFileName}
+                                style={{ maxWidth: "420px", maxHeight: "260px", objectFit: "contain", display: "block" }}
+                              />
+                              <span
+                                style={{
+                                  position: "absolute",
+                                  right: "8px",
+                                  bottom: "8px",
+                                  background: "rgba(15, 23, 42, 0.72)",
+                                  color: "#ffffff",
+                                  fontSize: "11px",
+                                  fontWeight: 600,
+                                  padding: "4px 8px",
+                                  borderRadius: "6px",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                }}
+                              >
+                                <ZoomIn size={12} />
+                                <span>Zoom</span>
+                              </span>
+                            </button>
+                          )}
                         </div>
-                      ) : !ans?.text ? (
+                      ) : !studentNote ? (
                         <div style={{ fontSize: "13px", color: "#94a3b8", fontStyle: "italic" }}>
                           Student did not submit an answer for this question.
                         </div>

@@ -860,8 +860,8 @@ export const TestQuestionBankPage = () => {
       correct_answer: finalCorrectAnswer,
       answer_range_min: formQType === "INTEGER" && formAnswerRangeMin !== "" ? Number(formAnswerRangeMin) : null,
       answer_range_max: formQType === "INTEGER" && formAnswerRangeMax !== "" ? Number(formAnswerRangeMax) : null,
-      subparts_count: cleanSubpartsCount,
-      subparts_json: JSON.stringify(cleanSubpartLabels),
+      subparts_count: 1,
+      subparts_json: null,
       explanation: formQExplanation.trim() || null,
       marks: Number(formQMarks) || 1.0,
       negative_marks: Number(formQNegative) || 0.0,
@@ -3298,89 +3298,16 @@ export const TestQuestionBankPage = () => {
                 >
                   <div
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "12px",
-                      flexWrap: "wrap",
-                      marginBottom: "10px",
+                      background: "#f0fdf4",
+                      border: "1px solid #bbf7d0",
+                      borderRadius: "8px",
+                      padding: "10px 14px",
+                      fontSize: "12px",
+                      color: "#166534",
+                      fontWeight: 600,
                     }}
                   >
-                    <div>
-                      <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
-                        Sub-parts &amp; Student Answer Uploads (PDF / Image)
-                      </div>
-                      <div style={{ fontSize: "11.5px", color: "#475569" }}>
-                        Number of sub-parts = number of PDF / Image files the student must upload for this question.
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <label style={{ fontSize: "12px", fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
-                        Sub-parts:
-                      </label>
-                      <div style={{ minWidth: "165px" }}>
-                        <Select
-                          options={Array.from({ length: 10 }, (_, i) => ({
-                            value: i + 1,
-                            label: `${i + 1} ${i === 0 ? "Sub-part" : "Sub-parts"}`,
-                          }))}
-                          value={{
-                            value: Number(formSubpartsCount) || 1,
-                            label: `${Number(formSubpartsCount) || 1} ${(Number(formSubpartsCount) || 1) === 1 ? "Sub-part" : "Sub-parts"}`,
-                          }}
-                          onChange={(opt) => {
-                            const next = Math.min(Math.max(Number(opt?.value) || 1, 1), 10);
-                            setFormSubpartsCount(next);
-                            setFormSubpartLabels((prev) =>
-                              Array.from({ length: next }, (_, i) => prev[i] || `Sub-part ${i + 1}`)
-                            );
-                          }}
-                          isSearchable={false}
-                          menuPortalTarget={document.body}
-                          styles={{
-                            ...standard38SelectStyles,
-                            menuPortal: (base) => ({ ...base, zIndex: 10050 }),
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))",
-                      gap: "8px",
-                    }}
-                  >
-                    {Array.from({ length: Math.min(Math.max(Number(formSubpartsCount) || 1, 1), 20) }, (_, idx) => (
-                      <div key={idx} style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-                        <span style={{ fontSize: "10.5px", fontWeight: 700, color: "#15803d" }}>
-                          PDF / Image Upload #{idx + 1}
-                        </span>
-                        <input
-                          type="text"
-                          value={formSubpartLabels[idx] || ""}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setFormSubpartLabels((prev) => {
-                              const next = [...prev];
-                              next[idx] = val;
-                              return next;
-                            });
-                          }}
-                          placeholder={`e.g. Frame ${idx + 1} / Part (${String.fromCharCode(97 + idx)})`}
-                          style={{
-                            padding: "6px 8px",
-                            borderRadius: "5px",
-                            border: "1px solid #cbd5e1",
-                            fontSize: "12px",
-                            background: "#ffffff",
-                          }}
-                        />
-                      </div>
-                    ))}
+                    Students can upload a PDF or multiple images for this question (automatically combined into one consolidated PDF).
                   </div>
                 </div>
 

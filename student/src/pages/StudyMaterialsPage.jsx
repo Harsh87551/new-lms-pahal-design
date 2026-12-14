@@ -77,26 +77,7 @@ const StudyMaterialsPage = () => {
       />
 
       <div className="page-body">
-        {/* Scope Banner */}
-        <div className="test-scope-banner" style={{ marginBottom: "22px" }}>
-          <div className="test-scope-left">
-            <div className="test-scope-icon" style={{ background: "#ecfdf5", color: "#059669" }}>
-              <BookOpen size={24} />
-            </div>
-            <div>
-              <div className="test-scope-title">Course Study Materials & Digital Library</div>
-              <p className="test-scope-desc">
-                Access curated e-books, previous solved papers, class handouts, and reference sheets uploaded specifically for your batch.
-              </p>
-              {enrolledBatches.length > 0 && (
-                <div style={{ marginTop: "6px", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", fontSize: "12px", color: "var(--accent, #4f46e5)", fontWeight: 600 }}>
-                  <Users size={13} />
-                  <span>Enrolled Batch: <b>{enrolledBatches.map((b) => b.batch_name).filter(Boolean).join(", ")}</b></span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+ 
 
         {/* Search & Filter Toolbar */}
         <div style={{ display: "flex", gap: "12px", marginBottom: "20px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>

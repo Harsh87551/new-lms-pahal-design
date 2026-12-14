@@ -121,36 +121,7 @@ const LiveClassesPage = () => {
       />
 
       <div className="page-body">
-        {/* Top Enrolled Scope Banner */}
-        <div className="classes-scope-banner">
-          <div className="classes-scope-left">
-            <div className="classes-scope-icon">
-              <GraduationCap size={22} />
-            </div>
-            <div>
-              <h3 className="classes-scope-title">Your Enrolled Classrooms</h3>
-              <p className="classes-scope-desc">
-                Displaying live, scheduled, and past lectures strictly for your registered curriculum
-              </p>
-            </div>
-          </div>
 
-          <div className="classes-scope-pills">
-            {data.enrolled.courses && data.enrolled.courses.length > 0 && (
-              <span className="scope-pill scope-pill-course">
-                <BookOpen size={13} />
-                <span>Course: {data.enrolled.courses.join(", ")}</span>
-              </span>
-            )}
-
-            {data.enrolled.batches && data.enrolled.batches.length > 0 && (
-              <span className="scope-pill scope-pill-batch">
-                <Layers size={13} />
-                <span>Batch: {data.enrolled.batches.join(", ")}</span>
-              </span>
-            )}
-          </div>
-        </div>
 
         {/* 4 KPI Metrics Cards */}
         <div className="classes-kpi-grid">
@@ -315,10 +286,10 @@ const LiveClassesPage = () => {
               {activeTab === "live"
                 ? "No Live Classes in Session"
                 : activeTab === "upcoming"
-                ? "No Upcoming Scheduled Sessions"
-                : activeTab === "previous"
-                ? "No Recorded Lessons Found"
-                : "No Classes Match Your Filter"}
+                  ? "No Upcoming Scheduled Sessions"
+                  : activeTab === "previous"
+                    ? "No Recorded Lessons Found"
+                    : "No Classes Match Your Filter"}
             </div>
             <div className="empty-desc">
               {activeTab === "live"
@@ -519,7 +490,7 @@ const LiveClassesPage = () => {
 
               <div className="video-modal-player-wrap">
                 {activeVideo.url.includes("youtube.com") ||
-                activeVideo.url.includes("youtu.be") ? (
+                  activeVideo.url.includes("youtu.be") ? (
                   <iframe
                     src={getEmbedUrl(activeVideo.url)}
                     title={activeVideo.title}

@@ -4,6 +4,7 @@ import {
   getTestDetails,
   getTestQuestionsForExam,
   uploadStudentAnswerFile,
+  consolidateStudentAnswerFiles,
   submitTestAttempt,
   getTestAttemptReport,
   getPublicTestSeriesCatalog,
@@ -21,6 +22,7 @@ router.post("/:id/select", requireStudentAuth, selectTestAndAutoAdmit);
 router.get("/:id", requireStudentAuth, getTestDetails);
 router.get("/:id/questions", requireStudentAuth, getTestQuestionsForExam);
 router.post("/:id/upload-answer", requireStudentAuth, uploadStudentAnswerFile);
+router.post("/:id/consolidate-answer", requireStudentAuth, consolidateStudentAnswerFiles);
 router.post("/:id/submit", requireStudentAuth, submitTestAttempt);
 
 export default router;

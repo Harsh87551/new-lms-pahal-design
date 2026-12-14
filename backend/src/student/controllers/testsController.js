@@ -4,6 +4,11 @@ import { Readable } from "stream";
 import { fileURLToPath } from "url";
 import pool from "../config/db.js";
 import { ensureAttemptsRankColumn, recalculateTestRanks } from "../../controllers/testSeriesController.js";
+import {
+  validateAnswerFileBuffer,
+  consolidateAnswerFilesToPdf,
+  normalizeStoredQuestionAnswer,
+} from "../../utils/pdfConsolidator.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,7 +60,7 @@ const saveBase64DataUrlToFile = (dataUrl, prefix, originalName = "") => {
   }
 };
 
-const persistAnswerAttachments = (rawAnswers, testId, studentDbId) => {
+const persistAnswerAttachments = async (rawAnswers, testId, studentDbId) => {
   if (!rawAnswers || typeof rawAnswers !== "object") return rawAnswers;
   const cleaned = {};
   for (const [qId, val] of Object.entries(rawAnswers)) {
@@ -67,6 +72,24 @@ const persistAnswerAttachments = (rawAnswers, testId, studentDbId) => {
           `t${testId}_s${studentDbId}_q${qId}`,
           nextVal.fileName || ""
         );
+      }
+      if (!nextVal.fileUrl && Array.isArray(nextVal.files) && nextVal.files.length > 0) {
+        const validFiles = nextVal.files.filter((f) => f && f.url);
+        if (validFiles.length > 0) {
+          const consolidated = await consolidateAnswerFilesToPdf(validFiles, {
+            uploadsDir: STUDENT_ANSWERS_DIR,
+            urlPrefix: "/uploads/student_answers",
+            filePrefix: `t${testId}_s${studentDbId}_q${qId}`,
+            displayFileName:
+              validFiles.length === 1 && /\.pdf$/i.test(validFiles[0].fileName || "")
+                ? validFiles[0].fileName
+                : `Answer_Q${qId}.pdf`,
+          });
+          nextVal.fileUrl = consolidated.url;
+          nextVal.fileName = consolidated.fileName;
+          nextVal.fileType = consolidated.fileType;
+          nextVal.pageCount = consolidated.pageCount;
+        }
       }
       if (nextVal.subparts && typeof nextVal.subparts === "object") {
         const nextSubs = {};
@@ -227,10 +250,11 @@ const hasStudentAnswer = (ans) => {
   if (typeof ans === "string") return ans.trim() !== "";
   if (Array.isArray(ans)) return ans.length > 0;
   if (typeof ans === "object") {
+    const hasFiles = Array.isArray(ans.files) && ans.files.some((f) => Boolean(f?.url));
     const hasSubparts =
       ans.subparts &&
       Object.values(ans.subparts).some((sp) => Boolean(sp?.fileData || sp?.note?.trim()));
-    return Boolean(ans.text?.trim() || ans.image || hasSubparts);
+    return Boolean(ans.text?.trim() || ans.note?.trim() || ans.fileUrl || ans.image || hasFiles || hasSubparts);
   }
   return false;
 };
@@ -1139,9 +1163,11 @@ export const uploadStudentAnswerFile = async (req, res) => {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const originalName = file.name || "answer_upload.pdf";
-    const ext = originalName.includes(".")
-      ? originalName.split(".").pop().replace(/[^a-zA-Z0-9]/g, "") || "bin"
-      : "bin";
+    const validation = validateAnswerFileBuffer(buffer, originalName, file.type || "");
+    if (!validation.valid) {
+      return res.status(400).json({ success: false, message: validation.error });
+    }
+    const ext = validation.kind || "bin";
     const spPart = spIdx !== "" ? `_sp${spIdx}` : "";
     const fileName = `t${testId}_s${studentDbId}_q${qId}${spPart}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
     fs.writeFileSync(path.join(STUDENT_ANSWERS_DIR, fileName), buffer);
@@ -1150,11 +1176,67 @@ export const uploadStudentAnswerFile = async (req, res) => {
       success: true,
       url: `/uploads/student_answers/${fileName}`,
       fileName: originalName,
-      fileType: file.type || "",
+      fileType: file.type || (ext === "pdf" ? "application/pdf" : `image/${ext === "jpg" ? "jpeg" : ext}`),
+      kind: validation.kind,
     });
   } catch (err) {
     console.error("uploadStudentAnswerFile error:", err);
     return res.status(500).json({ success: false, message: "Failed to upload file: " + err.message });
+  }
+};
+
+// Idempotent cache to prevent duplicate PDF generation on refresh or repeated requests
+const consolidatedPdfCache = new Map();
+const pendingConsolidations = new Map();
+
+export const consolidateStudentAnswerFiles = async (req, res) => {
+  try {
+    const testId = req.params.id;
+    const studentDbId = req.student?.ID || req.student?.id || 0;
+    const { questionId, questionNumber, files } = req.body || {};
+    if (!questionId || !Array.isArray(files) || files.length === 0) {
+      return res.status(400).json({ success: false, message: "Question ID and at least one uploaded file are required." });
+    }
+
+    const cleanFiles = files.filter((f) => f && f.url);
+    if (cleanFiles.length === 0) {
+      return res.status(400).json({ success: false, message: "No valid uploaded file URLs provided." });
+    }
+
+    const signature = `${studentDbId}_${testId}_${questionId}_${cleanFiles.map((f) => f.url).join("|")}`;
+    if (consolidatedPdfCache.has(signature)) {
+      return res.json({ success: true, ...consolidatedPdfCache.get(signature), cached: true });
+    }
+
+    if (pendingConsolidations.has(signature)) {
+      const result = await pendingConsolidations.get(signature);
+      return res.json({ success: true, ...result, cached: true });
+    }
+
+    const qLabel = questionNumber ? `Q${questionNumber}` : `Q${questionId}`;
+    const displayFileName =
+      cleanFiles.length === 1 && /\.pdf$/i.test(cleanFiles[0].fileName || "")
+        ? cleanFiles[0].fileName
+        : `Answer_${qLabel}.pdf`;
+
+    const taskPromise = consolidateAnswerFilesToPdf(cleanFiles, {
+      uploadsDir: STUDENT_ANSWERS_DIR,
+      urlPrefix: "/uploads/student_answers",
+      filePrefix: `t${testId}_s${studentDbId}_q${questionId}`,
+      displayFileName,
+    });
+    pendingConsolidations.set(signature, taskPromise);
+
+    try {
+      const result = await taskPromise;
+      consolidatedPdfCache.set(signature, result);
+      return res.json({ success: true, ...result });
+    } finally {
+      pendingConsolidations.delete(signature);
+    }
+  } catch (err) {
+    console.error("consolidateStudentAnswerFiles error:", err);
+    return res.status(400).json({ success: false, message: err.message || "Failed to combine files into PDF." });
   }
 };
 
@@ -1169,7 +1251,7 @@ export const submitTestAttempt = async (req, res) => {
     const studentPhone = req.student.contact || "";
     const studentEmail = req.student.email || "";
     const { answers: rawAnswers = {}, timeTakenSeconds = 0 } = req.body || {};
-    const answers = persistAnswerAttachments(rawAnswers, testId, studentDbId);
+    const answers = await persistAnswerAttachments(rawAnswers, testId, studentDbId);
 
     await ensureAttemptsAnswersColumn();
     const batchContext = await getStudentBatchEnrollmentContext(studentDbId, studentCode);
@@ -1618,7 +1700,10 @@ export const getTestAttemptReport = async (req, res) => {
             comprehension_passage: comp?.passage_text || null,
             question_text: q.question_text,
             options: buildOptionsMap(q),
-            student_answer: studentAns,
+            student_answer:
+              studentAns && typeof studentAns === "object" && !Array.isArray(studentAns)
+                ? normalizeStoredQuestionAnswer(studentAns) || studentAns
+                : studentAns,
             correct_answer: q.correct_answer,
             answer_range_min: q.answer_range_min,
             answer_range_max: q.answer_range_max,

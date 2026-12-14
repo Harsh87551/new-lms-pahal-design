@@ -50,6 +50,7 @@ export default function LmsMaterialsPage() {
   const [showDrawer, setShowDrawer] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [formTitle, setFormTitle] = useState("");
+  const [formDescription, setFormDescription] = useState("");
   const [formType, setFormType] = useState("pdf");
   const [formFileUrl, setFormFileUrl] = useState("");
   const [formFileSize, setFormFileSize] = useState("");
@@ -226,6 +227,7 @@ export default function LmsMaterialsPage() {
   const handleOpenCreate = () => {
     setEditingItem(null);
     setFormTitle("");
+    setFormDescription("");
     setFormType("pdf");
     setFormFileUrl("");
     setFormFileSize("");
@@ -242,6 +244,7 @@ export default function LmsMaterialsPage() {
   const handleOpenEdit = (item) => {
     setEditingItem(item);
     setFormTitle(item.title || "");
+    setFormDescription(item.description || "");
     setFormType(item.file_type || "pdf");
     setFormFileUrl(item.file_url || "");
     setFormFileSize(item.file_size || "");
@@ -355,7 +358,7 @@ export default function LmsMaterialsPage() {
       file_type: formType,
       file_url: formFileUrl.trim(),
       file_size: formFileSize || null,
-      description: editingItem ? (editingItem.description ?? null) : null,
+      description: formDescription.trim() || null,
       batch_name: targetBatchesStr,
       batch_id: singleBatchId,
       status: editingItem ? (editingItem.status || "Published") : "Published",
@@ -1165,6 +1168,29 @@ export default function LmsMaterialsPage() {
                         border: "1px solid #cbd5e1",
                         borderRadius: "6px",
                         boxSizing: "border-box",
+                      }}
+                    />
+                  </div>
+
+                  {/* Description */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
+                      Description (Optional)
+                    </label>
+                    <textarea
+                      rows={3}
+                      placeholder="Brief summary, chapter/topic coverage, or instructions for students..."
+                      value={formDescription}
+                      onChange={(e) => setFormDescription(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        fontSize: "13px",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: "6px",
+                        boxSizing: "border-box",
+                        resize: "vertical",
+                        fontFamily: "inherit",
                       }}
                     />
                   </div>

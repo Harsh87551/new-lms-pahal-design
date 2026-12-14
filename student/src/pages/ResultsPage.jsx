@@ -226,16 +226,21 @@ const ResultsPage = () => {
       />
 
       <div className="page-body">
-        {/* ================= 1. PAGE HERO / SCOPE BANNER ================= */}
-        <div className="results-hero-banner">
+        {/* ================= 1. COMPACT TOP HEADER BAR ================= */}
+        <div
+          className="results-hero-banner"
+          style={{ padding: "16px 20px", marginBottom: "18px", borderRadius: "14px" }}
+        >
           <div className="results-hero-left">
-            <div className="results-hero-icon-box">
-              <Trophy size={24} />
+            <div className="results-hero-icon-box" style={{ width: "42px", height: "42px", borderRadius: "12px" }}>
+              <Trophy size={20} />
             </div>
             <div>
-              <h2 className="results-hero-title">Performance &amp; Competition Rankings</h2>
-              <p className="results-hero-desc">
-                Evaluate your test scores, completion metrics, and competitive standing across peers
+              <h2 className="results-hero-title" style={{ fontSize: "16.5px", marginBottom: "2px" }}>
+                Performance &amp; Competition Rankings
+              </h2>
+              <p className="results-hero-desc" style={{ fontSize: "12.5px" }}>
+                Track your test scores, evaluation status, and batch rankings in one place
               </p>
             </div>
           </div>
@@ -247,14 +252,14 @@ const ResultsPage = () => {
               disabled={refreshing}
               title="Refresh results and ranks"
             >
-              <RefreshCw size={15} />
+              <RefreshCw size={14} />
               <span>{refreshing ? "Updating..." : "Refresh Rankings"}</span>
             </button>
           </div>
         </div>
 
         {/* ================= 2. KPI METRIC CARDS ================= */}
-        <div className="results-kpi-grid">
+        <div className="results-kpi-grid" style={{ marginBottom: "20px" }}>
           {/* Card 1: Total Attempted */}
           <div
             className={`results-kpi-card ${statusFilter === "all" ? "active-filter" : ""}`}
@@ -265,13 +270,13 @@ const ResultsPage = () => {
             <div className="results-kpi-header">
               <span className="results-kpi-label">Total Attempted</span>
               <div className="results-kpi-icon-wrap results-kpi-icon-blue">
-                <BarChart3 size={19} />
+                <BarChart3 size={18} />
               </div>
             </div>
             <div className="results-kpi-val">
               {summary.totalAttempted}
               <span className="results-kpi-badge" style={{ background: "#eff6ff", color: "#2563eb" }}>
-                Tests
+                All
               </span>
             </div>
             <div className="results-kpi-sub">All test attempts logged</div>
@@ -285,40 +290,52 @@ const ResultsPage = () => {
             tabIndex={0}
           >
             <div className="results-kpi-header">
-              <span className="results-kpi-label">Completed Attempts</span>
+              <span className="results-kpi-label">Evaluated / Completed</span>
               <div className="results-kpi-icon-wrap results-kpi-icon-green">
-                <CheckCircle2 size={19} />
+                <CheckCircle2 size={18} />
               </div>
             </div>
             <div className="results-kpi-val" style={{ color: "var(--success, #059669)" }}>
               {summary.completedCount}
               <span className="results-kpi-badge" style={{ background: "#ecfdf5", color: "#059669" }}>
-                Evaluated
+                Graded
               </span>
             </div>
-            <div className="results-kpi-sub">Submitted &amp; scored</div>
+            <div className="results-kpi-sub">
+              {summary.incompleteCount > 0
+                ? `${summary.incompleteCount} pending / incomplete`
+                : "Submitted & scored"}
+            </div>
           </div>
 
-          {/* Card 3: Incomplete Attempts */}
+          {/* Card 3: Average Score */}
           <div
-            className={`results-kpi-card ${statusFilter === "Incomplete" ? "active-filter" : ""}`}
-            onClick={() => setStatusFilter((prev) => (prev === "Incomplete" ? "all" : "Incomplete"))}
-            role="button"
-            tabIndex={0}
+            className="results-kpi-card"
+            style={{ cursor: "default" }}
           >
             <div className="results-kpi-header">
-              <span className="results-kpi-label">Incomplete Attempts</span>
+              <span className="results-kpi-label">Average Score</span>
               <div className="results-kpi-icon-wrap results-kpi-icon-amber">
-                <Clock size={19} />
+                <TrendingUp size={18} />
               </div>
             </div>
-            <div className="results-kpi-val" style={{ color: summary.incompleteCount > 0 ? "var(--warning, #d97706)" : "var(--text-main)" }}>
-              {summary.incompleteCount}
-              <span className="results-kpi-badge" style={{ background: "#fffbeb", color: "#d97706" }}>
-                Unfinished
-              </span>
+            <div className="results-kpi-val" style={{ color: "#2563eb" }}>
+              {summary.completedCount > 0 ? (
+                <>
+                  {performanceInsights.avgPct}%
+                  <span className="results-kpi-badge" style={{ background: "#eff6ff", color: "#2563eb" }}>
+                    Avg
+                  </span>
+                </>
+              ) : (
+                "—"
+              )}
             </div>
-            <div className="results-kpi-sub">Left mid-way or timed out</div>
+            <div className="results-kpi-sub">
+              {summary.completedCount > 0
+                ? `${performanceInsights.totalMarksScored} / ${performanceInsights.totalMaxMarks} total marks`
+                : "Awaiting evaluated test"}
+            </div>
           </div>
 
           {/* Card 4: Best Competition Rank */}
@@ -326,7 +343,7 @@ const ResultsPage = () => {
             <div className="results-kpi-header">
               <span className="results-kpi-label">Best Rank Achieved</span>
               <div className="results-kpi-icon-wrap results-kpi-icon-gold">
-                <Trophy size={19} />
+                <Trophy size={18} />
               </div>
             </div>
             <div className="results-kpi-val" style={{ color: "var(--warning, #d97706)" }}>
@@ -334,7 +351,7 @@ const ResultsPage = () => {
                 <>
                   #{summary.bestRank}
                   <span className="results-kpi-badge" style={{ background: "#fef3c7", color: "#b45309" }}>
-                    Top Standing
+                    Top
                   </span>
                 </>
               ) : (
@@ -346,49 +363,6 @@ const ResultsPage = () => {
             </div>
           </div>
         </div>
-
-        {/* ================= 3. PERFORMANCE SUMMARY STRIP ================= */}
-        {summary.completedCount > 0 && (
-          <div className="results-summary-strip">
-            <div className="results-strip-item">
-              <div className="results-strip-icon">
-                <TrendingUp size={16} />
-              </div>
-              <div>
-                <div className="results-strip-label">Average Score</div>
-                <div className="results-strip-val">{performanceInsights.avgPct}%</div>
-              </div>
-            </div>
-
-            <div className="results-strip-divider" />
-
-            <div className="results-strip-item">
-              <div className="results-strip-icon">
-                <Award size={16} />
-              </div>
-              <div>
-                <div className="results-strip-label">Total Marks Scored</div>
-                <div className="results-strip-val">
-                  {performanceInsights.totalMarksScored} <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>/ {performanceInsights.totalMaxMarks}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="results-strip-divider" />
-
-            <div className="results-strip-item">
-              <div className="results-strip-icon">
-                <Sparkles size={16} />
-              </div>
-              <div>
-                <div className="results-strip-label">Evaluated Tests</div>
-                <div className="results-strip-val">
-                  {summary.completedCount} of {summary.totalAttempted} Attempts
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* ================= 4. MAIN REPORTS CARD & TOOLBAR ================= */}
         <div className="results-main-card">
@@ -1055,8 +1029,14 @@ const ResultsPage = () => {
                           String(studentAnswer).trim().toLowerCase() === String(correctAnswer).trim().toLowerCase());
 
                     const ansObj = isCreative && studentAnswer && typeof studentAnswer === "object" ? studentAnswer : null;
-                    const subpartsObj = ansObj?.subparts && typeof ansObj.subparts === "object" ? ansObj.subparts : {};
-                    const subpartKeys = Object.keys(subpartsObj).sort((a, b) => Number(a) - Number(b));
+                    const submittedNote = String(ansObj?.note || ansObj?.text || "").trim();
+                    const submittedUrl = ansObj ? resolveAttachmentUrl(ansObj.fileUrl || ansObj.image || "") : "";
+                    const submittedName = ansObj?.fileName || `Answer_Q${idx + 1}.pdf`;
+                    const isSubmittedPdf =
+                      Boolean(submittedUrl) &&
+                      (String(ansObj?.fileType || "").includes("pdf") ||
+                        String(submittedName).toLowerCase().endsWith(".pdf") ||
+                        submittedUrl.toLowerCase().includes(".pdf"));
 
                     return (
                       <div key={q.id || idx} className="scorecard-q-item">
@@ -1099,7 +1079,7 @@ const ResultsPage = () => {
 
                         {isCreative ? (
                           <div style={{ marginTop: "8px" }}>
-                            {ansObj ? (
+                            {ansObj && (submittedUrl || submittedNote) ? (
                               <div
                                 style={{
                                   background: "var(--bg-subtle, #f8fafc)",
@@ -1111,78 +1091,44 @@ const ResultsPage = () => {
                                 }}
                               >
                                 <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "6px" }}>
-                                  Your Submitted Work (Max: {q.max_marks} Marks):
+                                  Your Submitted Answer (Max: {q.max_marks} Marks):
                                 </div>
-                                {ansObj.text && (
-                                  <div style={{ whiteSpace: "pre-line", marginBottom: subpartKeys.length > 0 || ansObj.image ? "8px" : 0 }}>
-                                    {ansObj.text}
+                                {submittedNote && (
+                                  <div style={{ whiteSpace: "pre-line", marginBottom: submittedUrl ? "8px" : 0 }}>
+                                    {submittedNote}
                                   </div>
                                 )}
-                                {subpartKeys.length > 0 && (
-                                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "8px" }}>
-                                    {subpartKeys.map((spIdx) => {
-                                      const sp = subpartsObj[spIdx] || {};
-                                      const fileUrl = resolveAttachmentUrl(sp.fileData);
-                                      const isPdf =
-                                        String(sp.fileType || "").includes("pdf") ||
-                                        String(sp.fileName || "").toLowerCase().endsWith(".pdf") ||
-                                        fileUrl.toLowerCase().endsWith(".pdf");
-                                      return (
-                                        <div
-                                          key={spIdx}
-                                          style={{
-                                            border: "1px solid #cbd5e1",
-                                            borderRadius: "6px",
-                                            padding: "8px",
-                                            background: "#ffffff",
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: "5px",
-                                          }}
+                                {submittedUrl && (
+                                  isSubmittedPdf ? (
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", padding: "8px 10px", background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "6px" }}>
+                                      <span style={{ fontWeight: 700, color: "#1e3a8a" }}>{submittedName}</span>
+                                      <div style={{ display: "flex", gap: "6px" }}>
+                                        <a
+                                          href={submittedUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          style={{ background: "#2563eb", color: "#fff", padding: "5px 10px", borderRadius: "5px", fontSize: "11.5px", fontWeight: 700, textDecoration: "none" }}
                                         >
-                                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#334155" }}>
-                                            Sub-part {Number(spIdx) + 1}
-                                          </div>
-                                          {fileUrl ? (
-                                            isPdf ? (
-                                              <a
-                                                href={fileUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                style={{ fontSize: "11.5px", color: "#1d4ed8", fontWeight: 600, wordBreak: "break-all" }}
-                                              >
-                                                {sp.fileName || "View Uploaded PDF"}
-                                              </a>
-                                            ) : (
-                                              <a href={fileUrl} target="_blank" rel="noopener noreferrer">
-                                                <img
-                                                  src={fileUrl}
-                                                  alt={sp.fileName || `Sub-part ${Number(spIdx) + 1}`}
-                                                  style={{ width: "100%", maxHeight: "130px", objectFit: "contain", borderRadius: "4px", border: "1px solid #e2e8f0" }}
-                                                />
-                                              </a>
-                                            )
-                                          ) : (
-                                            <span style={{ fontSize: "11px", color: "#94a3b8", fontStyle: "italic" }}>No file</span>
-                                          )}
-                                          {sp.note && (
-                                            <div style={{ fontSize: "11.5px", color: "#475569", background: "#f8fafc", padding: "4px 6px", borderRadius: "4px" }}>
-                                              <strong>Note:</strong> {sp.note}
-                                            </div>
-                                          )}
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                                {ansObj.image && (
-                                  <a href={resolveAttachmentUrl(ansObj.image)} target="_blank" rel="noopener noreferrer">
-                                    <img
-                                      src={resolveAttachmentUrl(ansObj.image)}
-                                      alt="Student submission"
-                                      style={{ maxHeight: "150px", borderRadius: "6px", marginTop: "6px", border: "1px solid #e2e8f0" }}
-                                    />
-                                  </a>
+                                          Preview PDF
+                                        </a>
+                                        <a
+                                          href={submittedUrl}
+                                          download={submittedName}
+                                          style={{ background: "#f1f5f9", color: "#334155", padding: "5px 10px", borderRadius: "5px", fontSize: "11.5px", fontWeight: 700, textDecoration: "none" }}
+                                        >
+                                          Download
+                                        </a>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <a href={submittedUrl} target="_blank" rel="noopener noreferrer">
+                                      <img
+                                        src={submittedUrl}
+                                        alt={submittedName}
+                                        style={{ maxHeight: "160px", borderRadius: "6px", border: "1px solid #e2e8f0" }}
+                                      />
+                                    </a>
+                                  )
                                 )}
                               </div>
                             ) : (
