@@ -272,6 +272,7 @@ export const getBatchServices = async (req, res) => {
               start_date, end_date, start_time, end_time, duration_minutes, total_marks, total_questions, status
        FROM lms_course_tests
        WHERE status = 'Published'
+         AND (is_hidden = 0 OR is_hidden IS NULL)
          AND (
            batch_id = ? 
            OR (batch_name IS NOT NULL AND LOWER(TRIM(batch_name)) = LOWER(TRIM(?)))

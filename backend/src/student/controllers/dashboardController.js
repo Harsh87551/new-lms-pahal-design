@@ -158,6 +158,7 @@ export const getDashboardSummary = async (req, res) => {
         const [testRow] = await pool.query(
           `SELECT COUNT(*) as c FROM lms_course_tests 
            WHERE status = 'Published' 
+             AND (is_hidden = 0 OR is_hidden IS NULL)
              AND (
                batch_id IN (?) 
                OR (batch_id IS NULL AND course_id IN (?))

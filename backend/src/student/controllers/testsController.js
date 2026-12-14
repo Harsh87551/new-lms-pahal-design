@@ -527,6 +527,7 @@ const fetchCourseTestsFromDb = async (batchContext) => {
                WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_total_marks
        FROM lms_course_tests t
        WHERE t.status = 'Published'
+         AND (t.is_hidden = 0 OR t.is_hidden IS NULL)
        ORDER BY t.id DESC`
     );
 
@@ -805,7 +806,7 @@ export const getTestDetails = async (req, res) => {
                LEFT JOIN lms_test_sections s ON q.section_id = s.id
                WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_total_marks
        FROM lms_course_tests t
-       WHERE t.id = ? AND t.status = 'Published'
+       WHERE t.id = ? AND t.status = 'Published' AND (t.is_hidden = 0 OR t.is_hidden IS NULL)
        LIMIT 1`,
       [testId]
     );
@@ -968,7 +969,7 @@ export const getTestQuestionsForExam = async (req, res) => {
       `SELECT id, course_id, course_name, batch_id, batch_name, test_type, test_name, start_date, end_date,
               start_time, end_time, duration_minutes, total_marks, total_questions, force_time, allow_reattempt
        FROM lms_course_tests
-       WHERE id = ? AND status = 'Published'
+       WHERE id = ? AND status = 'Published' AND (is_hidden = 0 OR is_hidden IS NULL)
        LIMIT 1`,
       [testId]
     );
@@ -1178,7 +1179,7 @@ export const submitTestAttempt = async (req, res) => {
       `SELECT id, course_id, course_name, batch_id, batch_name, test_name, test_type, start_date, end_date, start_time, end_time,
               total_marks, duration_minutes, allow_reattempt, status
        FROM lms_course_tests
-       WHERE id = ? AND status = 'Published'
+       WHERE id = ? AND status = 'Published' AND (is_hidden = 0 OR is_hidden IS NULL)
        LIMIT 1`,
       [testId]
     );
