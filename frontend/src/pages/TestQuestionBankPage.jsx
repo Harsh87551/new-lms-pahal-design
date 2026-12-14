@@ -35,6 +35,7 @@ import {
   Upload,
 } from "lucide-react";
 import * as XLSX from "xlsx";
+import { extractXlsxImagesByRow } from "../utils/xlsxImageExtractor";
 import { lmsAPI, resolveRichMediaUrls } from "../services/api";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
@@ -1174,20 +1175,47 @@ export const TestQuestionBankPage = () => {
   const handleParseQuestionFile = (file) => {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (evt) => {
+    reader.onload = async (evt) => {
       try {
-        const data = new Uint8Array(evt.target.result);
+        const arrayBuf = evt.target.result;
+        const data = new Uint8Array(arrayBuf);
         const wb = XLSX.read(data, { type: "array" });
         if (!wb.SheetNames || wb.SheetNames.length === 0) {
           showToast("error", "Uploaded spreadsheet contains no sheets.");
           return;
         }
         const ws = wb.Sheets[wb.SheetNames[0]];
-        const rawRows = XLSX.utils.sheet_to_json(ws, { defval: "", raw: false });
-        if (!rawRows || rawRows.length === 0) {
+        const grid = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
+        if (!grid || grid.length === 0) {
           showToast("error", "Uploaded file contains no question rows.");
           return;
         }
+
+        const range = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]) : { s: { r: 0, c: 0 } };
+        const headerGridIdx = grid.findIndex((r) => Array.isArray(r) && r.some((c) => String(c ?? "").trim() !== ""));
+        if (headerGridIdx === -1 || headerGridIdx >= grid.length - 1) {
+          showToast("error", "Uploaded file contains no question rows.");
+          return;
+        }
+
+        const headers = (grid[headerGridIdx] || []).map((h) => String(h ?? "").trim());
+        const normalizedHeaders = headers.map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
+
+        let rowImages = new Map();
+        try {
+          rowImages = await extractXlsxImagesByRow(arrayBuf, 0);
+        } catch (imgErr) {
+          console.warn("Could not extract embedded Excel images:", imgErr);
+        }
+
+        const resolveOptionColKey = (normKey) => {
+          if (normKey === "optiona" || normKey === "a" || normKey === "opt1" || normKey === "option1" || normKey === "option1a" || normKey === "opt1a") return "option_a";
+          if (normKey === "optionb" || normKey === "b" || normKey === "opt2" || normKey === "option2" || normKey === "option2b" || normKey === "opt2b") return "option_b";
+          if (normKey === "optionc" || normKey === "c" || normKey === "opt3" || normKey === "option3" || normKey === "option3c" || normKey === "opt3c") return "option_c";
+          if (normKey === "optiond" || normKey === "d" || normKey === "opt4" || normKey === "option4" || normKey === "option4d" || normKey === "opt4d") return "option_d";
+          if (normKey === "optione" || normKey === "e" || normKey === "opt5" || normKey === "option5" || normKey === "option5e" || normKey === "opt5e") return "option_e";
+          return null;
+        };
 
         const resolveAutoSectionName = (rawTypeStr, normType, sectionsList) => {
           if (!Array.isArray(sectionsList) || sectionsList.length === 0) return "";
@@ -1233,163 +1261,217 @@ export const TestQuestionBankPage = () => {
         };
 
         let lastFullPassage = "";
-        const parsed = rawRows
-          .filter((row) => Object.values(row).some((v) => String(v ?? "").trim() !== ""))
-          .map((row, idx) => {
-            let rawTypeVal = "";
-            let passageVal = "";
-            const item = {
-              _rowId: idx + 1,
-              question_type: "MCQ",
-              question_text: "",
-              option_a: "",
-              option_b: "",
-              option_c: "",
-              option_d: "",
-              option_e: "",
-              correct_answer: "",
-              answer_range_min: "",
-              answer_range_max: "",
-              marks: "",
-              negative_marks: "",
-              explanation: "",
-              section_name: "",
-            };
+        const parsed = [];
+        for (let gridIdx = headerGridIdx + 1; gridIdx < grid.length; gridIdx += 1) {
+          const rowArr = Array.isArray(grid[gridIdx]) ? grid[gridIdx] : [];
+          const excelRow = range.s.r + gridIdx;
+          const imgsForRow = rowImages.get(excelRow) || [];
+          const hasText = rowArr.some((v) => String(v ?? "").trim() !== "");
+          if (!hasText && imgsForRow.length === 0) continue;
 
-            Object.entries(row).forEach(([key, val]) => {
-              const k = String(key || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
-              const v = String(val ?? "").trim();
-              if (k === "type" || k.includes("questiontype") || k === "qtype") {
-                rawTypeVal = v;
-                item.question_type = normalizeImportQuestionType(v);
-              } else if (k === "passage" || k === "comprehension") {
-                passageVal = v;
-              } else if (k === "question" || k.includes("questiontext") || k === "stem") {
-                item.question_text = v;
-              } else if (k === "optiona" || k === "a" || k === "opt1" || k === "option1") {
-                item.option_a = v;
-              } else if (k === "optionb" || k === "b" || k === "opt2" || k === "option2") {
-                item.option_b = v;
-              } else if (k === "optionc" || k === "c" || k === "opt3" || k === "option3") {
-                item.option_c = v;
-              } else if (k === "optiond" || k === "d" || k === "opt4" || k === "option4") {
-                item.option_d = v;
-              } else if (k === "optione" || k === "e" || k === "opt5" || k === "option5") {
-                item.option_e = v;
-              } else if (k === "marks" || k === "mark" || k === "positivemarks" || k === "markscorrect") {
-                const numMatch = v.replace(/\u2212/g, "-").match(/[-+]?\d+(?:\.\d+)?/);
-                if (numMatch) item.marks = String(Math.abs(Number(numMatch[0])));
-              } else if (k.includes("neg") || k === "markswrong" || k === "wrongmarks") {
-                const numMatch = v.replace(/\u2212/g, "-").match(/[-+]?\d+(?:\.\d+)?/);
-                if (numMatch) item.negative_marks = String(Math.abs(Number(numMatch[0])));
-              } else if (k.includes("correct") || k === "answer" || k === "ans" || k === "key") {
-                item.correct_answer = v;
-              } else if (k.includes("rangemin") || k === "min") {
-                item.answer_range_min = v;
-              } else if (k.includes("rangemax") || k === "max") {
-                item.answer_range_max = v;
-              } else if (k.includes("explanation") || k.includes("solution")) {
-                item.explanation = v;
-              } else if (k.includes("section")) {
-                item.section_name = v;
-              }
-            });
+          let rawTypeVal = "";
+          let passageVal = "";
+          const item = {
+            _rowId: parsed.length + 1,
+            question_type: "MCQ",
+            question_text: "",
+            question_images: [],
+            option_a: "",
+            option_b: "",
+            option_c: "",
+            option_d: "",
+            option_e: "",
+            option_a_image: "",
+            option_b_image: "",
+            option_c_image: "",
+            option_d_image: "",
+            option_e_image: "",
+            correct_answer: "",
+            answer_range_min: "",
+            answer_range_max: "",
+            marks: "",
+            negative_marks: "",
+            explanation: "",
+            section_name: "",
+          };
 
-            if (passageVal) {
-              const isShortRef = /^passage\s*\(/i.test(passageVal) && passageVal.length < 40;
-              const effectivePassage = isShortRef && lastFullPassage ? lastFullPassage : passageVal;
-              if (!isShortRef) lastFullPassage = passageVal;
-              if (effectivePassage && item.question_text) {
-                item.question_text = `Passage:\n${effectivePassage}\n\n${item.question_text}`;
-              }
-            }
-
-            if (!item.section_name) {
-              const autoSec = resolveAutoSectionName(rawTypeVal, item.question_type, importTargetSections);
-              if (autoSec) item.section_name = autoSec;
-            }
-
-            if (item.question_type === "MSQ" && item.correct_answer) {
-              item.correct_answer = item.correct_answer
-                .split(/[,;/\s]+/)
-                .map((c) => c.trim().toUpperCase())
-                .filter(Boolean)
-                .join(",");
-            } else if (item.question_type === "MCQ" && item.correct_answer) {
-              const trimmedAns = item.correct_answer.trim().toUpperCase();
-              const leadMatch = trimmedAns.match(/^([A-E])(?:\s*\(.*\))?$/);
-              item.correct_answer = leadMatch ? leadMatch[1] : trimmedAns;
-            } else if (item.question_type === "TRUE_FALSE" && item.correct_answer) {
-              const tf = item.correct_answer.trim().toUpperCase();
-              if (tf === "T" || tf === "TRUE" || tf === "YES" || tf === "1") item.correct_answer = "True";
-              else if (tf === "F" || tf === "FALSE" || tf === "NO" || tf === "0") item.correct_answer = "False";
-            }
-
-            const optValues = {
-              A: item.option_a,
-              B: item.option_b,
-              C: item.option_c,
-              D: item.option_d,
-              E: item.option_e,
-            };
-
-            let errorReason = "";
-            const selectedImportTest = tests.find((t) => String(t.id) === String(importTargetTestId));
-            const isNonCreativeImport = selectedImportTest && Number(selectedImportTest.test_type) === 0;
-
-            if (!item.question_text) {
-              errorReason = "Missing Question";
-            } else if (isNonCreativeImport && item.question_type === "CREATIVE") {
-              errorReason = "Creative questions not allowed in Non-Creative test";
-            } else if (item.question_type === "MCQ") {
-              if (!item.option_a || !item.option_b) {
-                errorReason = "Need at least Option A & B";
-              } else if (!["A", "B", "C", "D", "E"].includes(item.correct_answer)) {
-                errorReason = "Correct Answer must be A, B, C, D, or E";
-              } else if (!optValues[item.correct_answer]) {
-                errorReason = `Option ${item.correct_answer} is empty`;
-              }
-            } else if (item.question_type === "MSQ") {
-              const keys = item.correct_answer ? item.correct_answer.split(",").filter(Boolean) : [];
-              if (!item.option_a || !item.option_b) {
-                errorReason = "Need at least Option A & B";
-              } else if (keys.length === 0) {
-                errorReason = "Missing Correct Answer (e.g. A,C)";
-              } else if (keys.some((k) => !["A", "B", "C", "D", "E"].includes(k) || !optValues[k])) {
-                errorReason = "Correct Answer references an empty/invalid option";
-              }
-            } else if (item.question_type === "TRUE_FALSE") {
-              if (!["True", "False"].includes(item.correct_answer)) {
-                errorReason = "Correct Answer must be True or False";
-              }
-            } else if (item.question_type === "INTEGER") {
-              const hasAns = item.correct_answer !== "" && !Number.isNaN(Number(item.correct_answer));
-              const hasRange =
-                item.answer_range_min !== "" &&
-                item.answer_range_max !== "" &&
-                !Number.isNaN(Number(item.answer_range_min)) &&
-                !Number.isNaN(Number(item.answer_range_max)) &&
-                Number(item.answer_range_min) <= Number(item.answer_range_max);
-              if (!hasAns && !hasRange) {
-                errorReason = "Need valid numeric Answer or Range Min <= Max";
-              }
-            } else if (item.question_type === "ONE_WORD") {
-              if (!item.correct_answer) errorReason = "Missing Correct Answer";
-            }
-
-            if (!errorReason && item.marks !== "" && (Number.isNaN(Number(item.marks)) || Number(item.marks) < 0)) {
-              errorReason = "Marks must be a valid number >= 0";
-            }
-            if (
-              !errorReason &&
-              item.negative_marks !== "" &&
-              (Number.isNaN(Number(item.negative_marks)) || Number(item.negative_marks) < 0)
+          headers.forEach((_, colIdx) => {
+            const k = normalizedHeaders[colIdx] || "";
+            if (!k) return;
+            const v = String(rowArr[colIdx] ?? "").trim();
+            const optKey = resolveOptionColKey(k);
+            if (k === "qno" || k === "sno" || k === "srno" || k === "no") {
+              // Row number column - ignore
+            } else if (k === "type" || k.includes("questiontype") || k === "qtype") {
+              rawTypeVal = v;
+              item.question_type = normalizeImportQuestionType(v);
+            } else if (k === "passage" || k === "comprehension") {
+              passageVal = v;
+            } else if (k === "question" || k === "questiontext" || k === "stem") {
+              item.question_text = v;
+            } else if (
+              k === "questionfigure" ||
+              k === "questionimage" ||
+              k === "figure" ||
+              k === "image" ||
+              k === "diagram" ||
+              k === "imageurl" ||
+              k === "qimage" ||
+              k === "qfigure"
             ) {
-              errorReason = "Negative Marks must be >= 0";
+              if (v && (/^(https?:\/\/|\/uploads\/|data:image\/)/i.test(v))) {
+                item.question_images.push(v);
+              }
+            } else if (optKey) {
+              item[optKey] = v;
+            } else if (k === "marks" || k === "mark" || k === "positivemarks" || k === "markscorrect") {
+              const numMatch = v.replace(/\u2212/g, "-").match(/[-+]?\d+(?:\.\d+)?/);
+              if (numMatch) item.marks = String(Math.abs(Number(numMatch[0])));
+            } else if (k.includes("neg") || k === "markswrong" || k === "wrongmarks") {
+              const numMatch = v.replace(/\u2212/g, "-").match(/[-+]?\d+(?:\.\d+)?/);
+              if (numMatch) item.negative_marks = String(Math.abs(Number(numMatch[0])));
+            } else if (k.includes("correct") || k === "answer" || k === "ans" || k === "key") {
+              item.correct_answer = v;
+            } else if (k.includes("rangemin") || k === "min") {
+              item.answer_range_min = v;
+            } else if (k.includes("rangemax") || k === "max") {
+              item.answer_range_max = v;
+            } else if (k.includes("explanation") || k.includes("solution")) {
+              item.explanation = v;
+            } else if (k.includes("section")) {
+              item.section_name = v;
             }
-
-            return { ...item, _isValid: !errorReason, _errorReason: errorReason };
           });
+
+          // Attach embedded Excel images by column (Option column vs Question Figure/Question)
+          for (const imgObj of imgsForRow) {
+            const relColIdx = imgObj.col - range.s.c;
+            const colNormKey = normalizedHeaders[relColIdx] || "";
+            const optKey = resolveOptionColKey(colNormKey);
+            if (optKey && !item[`${optKey}_image`]) {
+              item[`${optKey}_image`] = imgObj.dataUrl;
+            } else if (colNormKey.includes("option") && colNormKey.includes("a") && !item.option_a_image) {
+              item.option_a_image = imgObj.dataUrl;
+            } else if (colNormKey.includes("option") && colNormKey.includes("b") && !item.option_b_image) {
+              item.option_b_image = imgObj.dataUrl;
+            } else if (colNormKey.includes("option") && colNormKey.includes("c") && !item.option_c_image) {
+              item.option_c_image = imgObj.dataUrl;
+            } else if (colNormKey.includes("option") && colNormKey.includes("d") && !item.option_d_image) {
+              item.option_d_image = imgObj.dataUrl;
+            } else if (colNormKey.includes("option") && colNormKey.includes("e") && !item.option_e_image) {
+              item.option_e_image = imgObj.dataUrl;
+            } else {
+              item.question_images.push(imgObj.dataUrl);
+            }
+          }
+
+          if (passageVal) {
+            const isShortRef = /^passage\s*\(/i.test(passageVal) && passageVal.length < 40;
+            const effectivePassage = isShortRef && lastFullPassage ? lastFullPassage : passageVal;
+            if (!isShortRef) lastFullPassage = passageVal;
+            if (effectivePassage && item.question_text) {
+              item.question_text = `Passage:\n${effectivePassage}\n\n${item.question_text}`;
+            }
+          }
+
+          if (!item.section_name) {
+            const autoSec = resolveAutoSectionName(rawTypeVal, item.question_type, importTargetSections);
+            if (autoSec) item.section_name = autoSec;
+          }
+
+          if (item.question_type === "MSQ" && item.correct_answer) {
+            item.correct_answer = item.correct_answer
+              .split(/[,;/\s]+/)
+              .map((c) => c.trim().toUpperCase())
+              .filter(Boolean)
+              .join(",");
+          } else if (item.question_type === "MCQ" && item.correct_answer) {
+            const trimmedAns = item.correct_answer.trim().toUpperCase();
+            const leadMatch = trimmedAns.match(/^([A-E])(?:\s*\(.*\))?$/);
+            item.correct_answer = leadMatch ? leadMatch[1] : trimmedAns;
+          } else if (item.question_type === "TRUE_FALSE" && item.correct_answer) {
+            const tf = item.correct_answer.trim().toUpperCase();
+            if (tf === "T" || tf === "TRUE" || tf === "YES" || tf === "1") item.correct_answer = "True";
+            else if (tf === "F" || tf === "FALSE" || tf === "NO" || tf === "0") item.correct_answer = "False";
+          }
+
+          const optValues = {
+            A: item.option_a || item.option_a_image,
+            B: item.option_b || item.option_b_image,
+            C: item.option_c || item.option_c_image,
+            D: item.option_d || item.option_d_image,
+            E: item.option_e || item.option_e_image,
+          };
+
+          let errorReason = "";
+          let missingAnswer = false;
+          const selectedImportTest = tests.find((t) => String(t.id) === String(importTargetTestId));
+          const isNonCreativeImport = selectedImportTest && Number(selectedImportTest.test_type) === 0;
+
+          if (!item.question_text && item.question_images.length === 0) {
+            errorReason = "Missing Question";
+          } else if (isNonCreativeImport && item.question_type === "CREATIVE") {
+            errorReason = "Creative questions not allowed in Non-Creative test";
+          } else if (item.question_type === "MCQ") {
+            if (!optValues.A || !optValues.B) {
+              errorReason = "Need at least Option A & B";
+            } else if (!item.correct_answer) {
+              missingAnswer = true;
+            } else if (!["A", "B", "C", "D", "E"].includes(item.correct_answer)) {
+              errorReason = "Correct Answer must be A, B, C, D, or E";
+            } else if (!optValues[item.correct_answer]) {
+              errorReason = `Option ${item.correct_answer} is empty`;
+            }
+          } else if (item.question_type === "MSQ") {
+            const keys = item.correct_answer ? item.correct_answer.split(",").filter(Boolean) : [];
+            if (!optValues.A || !optValues.B) {
+              errorReason = "Need at least Option A & B";
+            } else if (keys.length === 0) {
+              missingAnswer = true;
+            } else if (keys.some((k) => !["A", "B", "C", "D", "E"].includes(k) || !optValues[k])) {
+              errorReason = "Correct Answer references an empty/invalid option";
+            }
+          } else if (item.question_type === "TRUE_FALSE") {
+            if (!item.correct_answer) {
+              missingAnswer = true;
+            } else if (!["True", "False"].includes(item.correct_answer)) {
+              errorReason = "Correct Answer must be True or False";
+            }
+          } else if (item.question_type === "INTEGER") {
+            const hasAns = item.correct_answer !== "" && !Number.isNaN(Number(item.correct_answer));
+            const hasRange =
+              item.answer_range_min !== "" &&
+              item.answer_range_max !== "" &&
+              !Number.isNaN(Number(item.answer_range_min)) &&
+              !Number.isNaN(Number(item.answer_range_max)) &&
+              Number(item.answer_range_min) <= Number(item.answer_range_max);
+            if (item.correct_answer === "" && item.answer_range_min === "" && item.answer_range_max === "") {
+              missingAnswer = true;
+            } else if (!hasAns && !hasRange) {
+              errorReason = "Need valid numeric Answer or Range Min <= Max";
+            }
+          } else if (item.question_type === "ONE_WORD") {
+            if (!item.correct_answer) missingAnswer = true;
+          }
+
+          if (!errorReason && item.marks !== "" && (Number.isNaN(Number(item.marks)) || Number(item.marks) < 0)) {
+            errorReason = "Marks must be a valid number >= 0";
+          }
+          if (
+            !errorReason &&
+            item.negative_marks !== "" &&
+            (Number.isNaN(Number(item.negative_marks)) || Number(item.negative_marks) < 0)
+          ) {
+            errorReason = "Negative Marks must be >= 0";
+          }
+
+          parsed.push({ ...item, _isValid: !errorReason, _missingAnswer: missingAnswer, _errorReason: errorReason });
+        }
+
+        if (parsed.length === 0) {
+          showToast("error", "Uploaded file contains no question rows.");
+          return;
+        }
 
         setImportFileName(file.name);
         setImportFileRows(parsed);
@@ -3835,7 +3917,7 @@ export const TestQuestionBankPage = () => {
                     >
                       <b>Supported Types:</b> <code>MCQ</code> (<code>A</code>), <code>MSQ</code> (<code>A,C,D</code>), <code>TRUE_FALSE</code> (<code>True</code>/<code>False</code>), <code>INTEGER</code> (numeric or <code>Range Min</code>/<code>Range Max</code>), <code>ONE_WORD</code>, <code>SHORT_ANSWER</code>, <code>CREATIVE</code>.
                       <br />
-                      <b>Template Columns:</b> <code>Question Type</code>, <code>Section</code>, <code>Question</code>, <code>Option A..E</code>, <code>Correct Answer</code>, <code>Range Min</code>, <code>Range Max</code>, <code>Marks</code>, <code>Negative Marks</code>, <code>Explanation</code>. (Includes an <i>Instructions</i> sheet inside the Excel.)
+                      <b>Template Columns:</b> <code>Question Type</code>, <code>Section</code>, <code>Question</code> (or <code>Question Text</code>), <code>Question Figure</code> (embedded Excel image or URL), <code>Option A..E</code> (or <code>Option 1 (A)..4 (D)</code>), <code>Correct Answer</code>, <code>Range Min</code>, <code>Range Max</code>, <code>Marks</code>, <code>Negative Marks</code>, <code>Explanation</code>. (Includes an <i>Instructions</i> sheet inside the Excel.)
                     </div>
 
                     {/* Upload Dropzone */}
@@ -3919,8 +4001,26 @@ export const TestQuestionBankPage = () => {
                                 <td style={{ padding: "7px 10px", color: "#475569", fontSize: "11.5px" }}>
                                   {resolvedSecLabel}
                                 </td>
-                                <td style={{ padding: "7px 10px", maxWidth: "320px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.question_text}>
-                                  {r.question_text || <span style={{ color: "#dc2626" }}>Missing question</span>}
+                                <td style={{ padding: "7px 10px", maxWidth: "320px" }} title={r.question_text}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                    {r.question_images?.length > 0 && (
+                                      <img
+                                        src={r.question_images[0]}
+                                        alt="Figure"
+                                        style={{
+                                          width: "36px",
+                                          height: "36px",
+                                          objectFit: "cover",
+                                          borderRadius: "4px",
+                                          border: "1px solid #cbd5e1",
+                                          flexShrink: 0,
+                                        }}
+                                      />
+                                    )}
+                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                      {r.question_text || (r.question_images?.length > 0 ? "[Image Question]" : <span style={{ color: "#dc2626" }}>Missing question</span>)}
+                                    </span>
+                                  </div>
                                 </td>
                                 <td style={{ padding: "7px 10px", fontWeight: 600 }}>
                                   {r.correct_answer || (r.answer_range_min !== "" ? `${r.answer_range_min}-${r.answer_range_max}` : "-")}
@@ -3929,10 +4029,12 @@ export const TestQuestionBankPage = () => {
                                   {r.marks || "Default"}{r.negative_marks ? ` / -${r.negative_marks}` : ""}
                                 </td>
                                 <td style={{ padding: "7px 10px" }}>
-                                  {r._isValid ? (
-                                    <span style={{ color: "#15803d", fontWeight: 700 }}>Ready</span>
-                                  ) : (
+                                  {!r._isValid ? (
                                     <span style={{ color: "#dc2626", fontWeight: 700 }}>{r._errorReason || "Invalid"}</span>
+                                  ) : r._missingAnswer ? (
+                                    <span style={{ color: "#d97706", fontWeight: 700 }}>Ready (No Answer)</span>
+                                  ) : (
+                                    <span style={{ color: "#15803d", fontWeight: 700 }}>Ready</span>
                                   )}
                                 </td>
                               </tr>

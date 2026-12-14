@@ -1743,7 +1743,8 @@ export const importTestQuestions = async (req, res) => {
       const incomingBySec = new Map();
       for (const q of uploadedQuestions) {
         const qText = String(q.question_text || "").trim();
-        if (!qText) continue;
+        const hasImgs = Array.isArray(q.question_images) && q.question_images.length > 0;
+        if (!qText && !hasImgs && !q.question_image) continue;
         const matchedSec = resolveSectionForQuestion(q);
         const rowSecId = Number(matchedSec ? matchedSec.id : secId);
         incomingBySec.set(rowSecId, (incomingBySec.get(rowSecId) || 0) + 1);
@@ -1755,9 +1756,56 @@ export const importTestQuestions = async (req, res) => {
         }
       }
 
+      const uploadsDir = path.join(__dirname, "../../uploads/test_images");
+      let imgSeq = 0;
+      const resolveAndSaveImportedImage = (rawImg) => {
+        const str = String(rawImg || "").trim();
+        if (!str) return "";
+        const m = str.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+        if (m) {
+          if (!fs.existsSync(uploadsDir)) {
+            fs.mkdirSync(uploadsDir, { recursive: true });
+          }
+          let ext = m[1].toLowerCase().split("+")[0];
+          if (ext === "jpeg") ext = "jpg";
+          imgSeq += 1;
+          const cleanName = `imp_${Date.now()}_${imgSeq}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+          fs.writeFileSync(path.join(uploadsDir, cleanName), Buffer.from(m[2], "base64"));
+          return `/uploads/test_images/${cleanName}`;
+        }
+        if (/^(https?:\/\/|\/uploads\/)/i.test(str)) {
+          return str;
+        }
+        return "";
+      };
+
+      const appendImageHtml = (baseText, imgUrl, maxH = 360) => {
+        if (!imgUrl) return baseText;
+        const imgHtml = `<div style="text-align:center; margin:8px 0;"><img src="${imgUrl}" alt="Question Image" style="max-width:100%; max-height:${maxH}px; border-radius:6px; box-shadow:0 1px 3px rgba(0,0,0,0.1);" /></div>`;
+        return baseText ? `${baseText}\n${imgHtml}` : imgHtml;
+      };
+
       for (const q of uploadedQuestions) {
-        const qText = String(q.question_text || "").trim();
-        if (!qText) continue;
+        let qText = String(q.question_text || "").trim();
+        const rawImgs = Array.isArray(q.question_images)
+          ? q.question_images
+          : q.question_image
+            ? [q.question_image]
+            : [];
+        if (!qText && rawImgs.length === 0) continue;
+
+        for (const rawImg of rawImgs) {
+          const savedUrl = resolveAndSaveImportedImage(rawImg);
+          if (savedUrl) {
+            qText = appendImageHtml(qText, savedUrl, 360);
+          }
+        }
+
+        const buildOptionVal = (optText, optImg) => {
+          const base = String(optText || "");
+          const savedOptUrl = resolveAndSaveImportedImage(optImg);
+          return savedOptUrl ? appendImageHtml(base, savedOptUrl, 220) : base;
+        };
 
         const qType = normalizeType(q.question_type);
         const matchedSec = resolveSectionForQuestion(q);
@@ -1808,11 +1856,11 @@ export const importTestQuestions = async (req, res) => {
             nextNum,
             qType,
             qText,
-            qType === "MCQ" || qType === "MSQ" ? (q.option_a || "") : "",
-            qType === "MCQ" || qType === "MSQ" ? (q.option_b || "") : "",
-            qType === "MCQ" || qType === "MSQ" ? (q.option_c || "") : "",
-            qType === "MCQ" || qType === "MSQ" ? (q.option_d || "") : "",
-            qType === "MCQ" || qType === "MSQ" ? (q.option_e || "") : "",
+            qType === "MCQ" || qType === "MSQ" ? buildOptionVal(q.option_a, q.option_a_image) : "",
+            qType === "MCQ" || qType === "MSQ" ? buildOptionVal(q.option_b, q.option_b_image) : "",
+            qType === "MCQ" || qType === "MSQ" ? buildOptionVal(q.option_c, q.option_c_image) : "",
+            qType === "MCQ" || qType === "MSQ" ? buildOptionVal(q.option_d, q.option_d_image) : "",
+            qType === "MCQ" || qType === "MSQ" ? buildOptionVal(q.option_e, q.option_e_image) : "",
             correctAns,
             Number.isNaN(rangeMin) ? null : rangeMin,
             Number.isNaN(rangeMax) ? null : rangeMax,
