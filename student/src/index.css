@@ -181,14 +181,14 @@ html, body, #root {
   overflow-x: hidden;
 }
 
-/* ================= 4. TOP NAVBAR (Dark Navy #0f172a Reference) ================= */
+/* ================= 4. TOP NAVBAR (#2B2A28) ================= */
 .top-navbar {
   position: sticky;
   top: 0;
   width: 100%;
   height: var(--header-h);
-  background-color: #0f172a;
-  border-bottom: 1px solid #1e293b;
+  background-color: #2B2A28;
+  border-bottom: 1px solid #3d3b38;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -219,7 +219,7 @@ html, body, #root {
 }
 
 .top-navbar-menu-btn:hover {
-  background-color: #1e293b;
+  background-color: #3d3b38;
   color: #ffffff;
 }
 
@@ -257,7 +257,7 @@ html, body, #root {
 
 .top-navbar-icon-btn:hover,
 .top-navbar-icon-btn.active {
-  background-color: #1e293b;
+  background-color: #3d3b38;
   color: #ffffff;
 }
 
@@ -277,7 +277,7 @@ html, body, #root {
 
 .top-navbar-user-btn:hover,
 .top-navbar-user-btn.active {
-  background-color: #1e293b;
+  background-color: #3d3b38;
 }
 
 .top-navbar-user-avatar {
@@ -318,8 +318,8 @@ html, body, #root {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  background: #0f172a;
-  border: 1px solid #1e293b;
+  background: #2B2A28;
+  border: 1px solid #3d3b38;
   border-radius: 8px;
   min-width: 225px;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
@@ -341,7 +341,7 @@ html, body, #root {
 
 .top-navbar-dropdown-header {
   padding: 8px 16px 10px 16px;
-  border-bottom: 1px solid #1e293b;
+  border-bottom: 1px solid #3d3b38;
 }
 
 .dropdown-user-name {
@@ -375,7 +375,7 @@ html, body, #root {
 }
 
 .top-navbar-dropdown-item:hover {
-  background-color: #1e293b;
+  background-color: #3d3b38;
   color: #ffffff;
 }
 
@@ -390,14 +390,14 @@ html, body, #root {
 
 .top-navbar-dropdown-divider {
   height: 1px;
-  background-color: #1e293b;
+  background-color: #3d3b38;
   margin: 6px 0;
 }
 
 /* ================= 5. SIDEBAR (Full Height on Left) ================= */
 .sidebar {
   width: var(--sidebar-w);
-  background: #0f172a;
+  background: #2B2A28;
   color: #f8fafc;
   display: flex;
   flex-direction: column;
@@ -406,7 +406,7 @@ html, body, #root {
   left: 0;
   bottom: 0;
   z-index: 100;
-  border-right: 1px solid #1e293b;
+  border-right: 1px solid #3d3b38;
   transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1);
   overflow-x: hidden;
   overflow-y: auto;
@@ -418,7 +418,7 @@ html, body, #root {
   display: flex;
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid #1e293b;
+  border-bottom: 1px solid #3d3b38;
   flex-shrink: 0;
   transition: all 0.22s ease;
 }
@@ -491,7 +491,7 @@ html, body, #root {
 }
 
 .nav-item:hover {
-  background: #1e293b;
+  background: #3d3b38;
   color: #ffffff;
 }
 
@@ -503,7 +503,7 @@ html, body, #root {
 
 .sidebar-footer {
   padding: 12px 14px;
-  border-top: 1px solid #1e293b;
+  border-top: 1px solid #3d3b38;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -599,7 +599,7 @@ html, body, #root {
 
 .sidebar.collapsed .nav-item:hover,
 .app-container.sidebar-collapsed .nav-item:hover {
-  background: #1e293b;
+  background: #3d3b38;
   color: #ffffff;
 }
 
