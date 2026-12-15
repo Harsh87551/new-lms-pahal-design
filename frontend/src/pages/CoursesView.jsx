@@ -141,6 +141,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   // Single Course Form states
   const [formName, setFormName] = useState("");
   const [formTagline, setFormTagline] = useState("");
+  const [formCategory, setFormCategory] = useState("");
   const [formFees, setFormFees] = useState("");
   const [formIsFree, setFormIsFree] = useState(false);
   const [formAssignedStaff, setFormAssignedStaff] = useState("Self / Current Administrator");
@@ -445,8 +446,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           const matchesId = String(item.ID).includes(query);
           const matchesFee = String(item.fees || "").includes(query);
           const matchesTagline = (item.tagline || "").toLowerCase().includes(query);
+          const matchesCategory = (item.category || "").toLowerCase().includes(query);
           const matchesStaff = (item.assigned_staff || item.staff_name || "").toLowerCase().includes(query);
-          return matchesName || matchesId || matchesFee || matchesTagline || matchesStaff;
+          return matchesName || matchesId || matchesFee || matchesTagline || matchesCategory || matchesStaff;
         }
 
         return true;
@@ -903,6 +905,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       handleCopyCourseSelect(courses[0].ID);
     } else {
       setFormName("");
+      setFormCategory("");
       setFormTagline("");
       setFormFees("0");
       setFormIsFree(false);
@@ -925,6 +928,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setDescEditorMode("visual");
     setIsEditorExpanded(false);
     setFormName(item.coursename || "");
+    setFormCategory(item.category || "");
     setFormTagline(item.tagline || item.subtitle || item.sub_title || "");
     const rawFee = item.fees !== undefined && item.fees !== null ? String(item.fees) : "0";
     setFormFees(rawFee);
@@ -952,6 +956,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       const capitalizedName = trimmedName.charAt(0).toUpperCase() + trimmedName.slice(1);
       const res = await lmsAPI.createCourse({
         coursename: capitalizedName,
+        category: formCategory.trim(),
         tagline: formTagline.trim(),
         fees: finalFees,
         assigned_staff: formAssignedStaff,
@@ -1044,6 +1049,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       const capitalizedName = trimmedName.charAt(0).toUpperCase() + trimmedName.slice(1);
       const res = await lmsAPI.updateCourse(editingItem.ID, {
         coursename: capitalizedName,
+        category: formCategory.trim(),
         tagline: formTagline.trim(),
         fees: finalFees,
         assigned_staff: formAssignedStaff,
@@ -1622,6 +1628,11 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     COURSE INFO
                   </span>
                 </th>
+                <th className="cv-th-category">
+                  <span className="cv-th-content">
+                    CATEGORY
+                  </span>
+                </th>
                 <th className="cv-th-actions">
                   <span
                     className="cv-th-content"
@@ -1806,6 +1817,31 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                             </div>
                           </div>
                         </div>
+                      </td>
+
+                      {/* Course Category */}
+                      <td className="cv-td-category">
+                        {item.category ? (
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                              background: "#eff6ff",
+                              color: "#1d4ed8",
+                              border: "1px solid #bfdbfe",
+                              padding: "3px 10px",
+                              borderRadius: "12px",
+                              fontSize: "12px",
+                              fontWeight: 700,
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {item.category}
+                          </span>
+                        ) : (
+                          <span style={{ color: "#94a3b8", fontSize: "12px" }}>—</span>
+                        )}
                       </td>
 
                       {/* Actions Buttons: Toggle, Report Modal, Edit, Delete */}
@@ -2218,6 +2254,28 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                           }}
                           autoFocus
                         />
+                      </div>
+                    </div>
+
+                    {/* Field 1B: Course Category */}
+                    <div className="cv-field-group">
+                      <label className="cv-field-label">COURSE CATEGORY</label>
+                      <div className="cv-input-with-icon">
+                        <Tag size={16} className="cv-leading-icon" />
+                        <input
+                          type="text"
+                          list="cv-course-category-suggestions"
+                          className="cv-text-input cv-has-icon"
+                          placeholder="e.g. Design, Architecture, Fine Arts, Foundation"
+                          value={formCategory}
+                          onChange={(e) => setFormCategory(e.target.value)}
+                        />
+                        <datalist id="cv-course-category-suggestions">
+                          <option value="Design" />
+                          <option value="Architecture" />
+                          <option value="Fine Arts" />
+                          <option value="Foundation" />
+                        </datalist>
                       </div>
                     </div>
 

@@ -1328,9 +1328,17 @@ export const createAnnouncement = async (req, res) => {
 // ==========================================
 // 9. LMS COURSES (Strictly uses `course_new` table, NOT CRM `course`)
 // ==========================================
+let courseNewCategoryChecked = false;
 const ensureCourseNewTable = async () => {
   try {
     await pool.query("CREATE TABLE IF NOT EXISTS `course_new` LIKE `course`");
+    if (!courseNewCategoryChecked) {
+      const [cols] = await pool.query("SHOW COLUMNS FROM `course_new` LIKE 'category'");
+      if (!cols || cols.length === 0) {
+        await pool.query("ALTER TABLE `course_new` ADD COLUMN `category` VARCHAR(100) DEFAULT NULL AFTER `coursename`");
+      }
+      courseNewCategoryChecked = true;
+    }
   } catch (_) {}
 };
 
@@ -1339,7 +1347,7 @@ export const getLmsCourses = async (req, res) => {
   try {
     await ensureCourseNewTable();
     const [courses] = await pool.query(
-      `SELECT c.ID, c.coursename, c.tagline, c.tagline AS subtitle, c.fees, c.sortorder, c.status, c.createdon, c.sessionid, c.description, c.description AS discription, c.adminid, c.assigned_staff,
+      `SELECT c.ID, c.coursename, c.category, c.tagline, c.tagline AS subtitle, c.fees, c.sortorder, c.status, c.createdon, c.sessionid, c.description, c.description AS discription, c.adminid, c.assigned_staff,
               u.name as staff_name, u.designation as staff_designation
        FROM course_new c
        LEFT JOIN \`25_admin_sr\` u ON c.adminid = u.ID
@@ -1585,6 +1593,7 @@ export const createLmsCourse = async (req, res) => {
     await ensureCourseNewTable();
     const {
       coursename,
+      category = "",
       tagline = "",
       subtitle,
       sub_title,
@@ -1616,6 +1625,7 @@ export const createLmsCourse = async (req, res) => {
     const safeAssignedStaff = assigned_staff ? String(assigned_staff).trim() : null;
     const resolvedDescription = description || discription || course_description || "";
     const safeDescription = resolvedDescription ? String(resolvedDescription).trim() : null;
+    const safeCategory = category && String(category).trim() ? String(category).trim() : null;
 
     let namesToInsert = [];
     if (Array.isArray(courses) && courses.length > 0) {
@@ -1641,8 +1651,8 @@ export const createLmsCourse = async (req, res) => {
     if (namesToInsert.length === 1) {
       const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
       const [result] = await pool.query(
-        "INSERT INTO course_new (coursename, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [namesToInsert[0], safeTagline, fees || "0", safeStatus, safeSortOrder, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
+        "INSERT INTO course_new (coursename, category, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [namesToInsert[0], safeCategory, safeTagline, fees || "0", safeStatus, safeSortOrder, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
       );
       await createDefaultBatchForCourse({
         courseId: result.insertId,
@@ -1659,8 +1669,8 @@ export const createLmsCourse = async (req, res) => {
       const name = namesToInsert[i];
       const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
       const [result] = await pool.query(
-        "INSERT INTO course_new (coursename, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [name, safeTagline, fees || "0", safeStatus, safeSortOrder + i, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
+        "INSERT INTO course_new (coursename, category, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [name, safeCategory, safeTagline, fees || "0", safeStatus, safeSortOrder + i, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
       );
       await createDefaultBatchForCourse({
         courseId: result.insertId,
@@ -1690,6 +1700,7 @@ export const updateLmsCourse = async (req, res) => {
     const { id } = req.params;
     const {
       coursename,
+      category,
       tagline,
       subtitle,
       sub_title,
@@ -1712,6 +1723,7 @@ export const updateLmsCourse = async (req, res) => {
     await pool.query(
       `UPDATE course_new SET
         coursename = COALESCE(?, coursename),
+        category = ?,
         tagline = COALESCE(?, tagline),
         assigned_staff = COALESCE(?, assigned_staff),
         adminid = COALESCE(?, adminid),
@@ -1722,6 +1734,7 @@ export const updateLmsCourse = async (req, res) => {
       WHERE ID = ?`,
       [
         formattedCourseName,
+        category !== undefined ? (String(category || "").trim() || null) : null,
         resolvedTagline !== null ? resolvedTagline : null,
         assigned_staff !== undefined ? assigned_staff : null,
         adminid !== undefined ? Number(adminid) : null,
