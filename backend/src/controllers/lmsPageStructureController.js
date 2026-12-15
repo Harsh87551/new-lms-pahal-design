@@ -10,7 +10,7 @@ export const DEFAULT_LMS_PAGES = [
   { id: 102, category: 0, pagename: 'Faculty / User Dashboard', page_url: 'user-dashboard', sort: '1.02', tab_icon: 'fa fa-circle-o', icon_color: '#AAAAAA', status: 1 },
 
   { id: 200, category: 2, pagename: 'ACADEMIC & COURSE MANAGEMENT', page_url: '#', sort: '2.00', tab_icon: 'fa fa-book', icon_color: '#4f46e5', status: 1 },
-  { id: 210, category: 1, pagename: 'Students Resources', page_url: '#', sort: '2.10', submenudetails: '211,213,221,222,223,321', tab_icon: 'fa fa-graduation-cap', icon_color: '#4f46e5', status: 1 },
+  { id: 210, category: 1, pagename: 'Students Resources', page_url: '#', sort: '2.10', submenudetails: '211,213,221,222,223,226,321', tab_icon: 'fa fa-graduation-cap', icon_color: '#4f46e5', status: 1 },
   { id: 211, category: 0, pagename: 'Course Management', page_url: 'courses', sort: '2.11', tab_icon: 'fa fa-book', icon_color: '#AAAAAA', status: 1 },
   { id: 212, category: 0, pagename: 'Subjects & Modules', page_url: 'subjects', sort: '2.12', tab_icon: 'fa fa-cubes', icon_color: '#AAAAAA', status: 0 },
   { id: 213, category: 0, pagename: 'Batch Management', page_url: 'batches', sort: '2.13', tab_icon: 'fa fa-users', icon_color: '#AAAAAA', status: 1 },
@@ -18,6 +18,7 @@ export const DEFAULT_LMS_PAGES = [
   { id: 221, category: 0, pagename: 'Online Classes', page_url: 'classes', sort: '2.21', tab_icon: 'fa fa-desktop', icon_color: '#AAAAAA', status: 1 },
   { id: 222, category: 0, pagename: 'Recorded Video', page_url: 'lessons', sort: '2.22', tab_icon: 'fa fa-play-circle', icon_color: '#AAAAAA', status: 1 },
   { id: 223, category: 0, pagename: 'Study Material', page_url: 'materials', sort: '2.23', tab_icon: 'fa fa-file-text-o', icon_color: '#AAAAAA', status: 1 },
+  { id: 226, category: 0, pagename: 'Past Papers', page_url: 'past-papers', sort: '2.26', tab_icon: 'fa fa-file-pdf-o', icon_color: '#AAAAAA', status: 1 },
 
   { id: 300, category: 2, pagename: 'EXAMS & ASSESSMENTS', page_url: '#', sort: '3.00', tab_icon: 'fa fa-check-square-o', icon_color: '#4f46e5', status: 0 },
   { id: 310, category: 1, pagename: 'Assignments & Homework', page_url: '#', sort: '3.10', submenudetails: '311,312', tab_icon: 'fa fa-tasks', icon_color: '#4f46e5', status: 0 },
