@@ -817,7 +817,7 @@ export const hydrateHierarchy = (savedHierarchy, deletedSectionIds = []) => {
           };
         });
       if (
-        m.id === "menu:students-resources" &&
+        (m.id === "menu:students-resources" || String(m.name || "").trim().toLowerCase() === "students resources") &&
         !hydratedSubs.some((s) => s.url === "/past-papers" || s.id === "/past-papers")
       ) {
         const pastPaperDef = defaultSubmenuMap.get("/past-papers");
