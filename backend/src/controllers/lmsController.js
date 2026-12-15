@@ -1363,37 +1363,143 @@ export const getLmsCourses = async (req, res) => {
 
     // Compute batch_count and student_count per course
     const batchCountMap = new Map();
+    const batchToCourseIds = new Map();
+    const batchNameToCourseIds = new Map();
+    const courseNameToIds = new Map();
+
+    (courses || []).forEach((c) => {
+      const cIdStr = String(c.ID);
+      const cNameNorm = String(c.coursename || "").trim().toLowerCase();
+      if (cNameNorm) {
+        if (!courseNameToIds.has(cNameNorm)) courseNameToIds.set(cNameNorm, new Set());
+        courseNameToIds.get(cNameNorm).add(cIdStr);
+      }
+    });
+
     (batches || []).forEach((b) => {
       const cId = b.course !== null && b.course !== undefined ? String(b.course).trim() : "";
       const cPkg = String(b.package || b.coursename || "").trim().toLowerCase();
+      const bIdStr = String(b.ID);
+      const bNameNorm = String(b.batchname || "").trim().toLowerCase();
+
+      const mappedCourseIds = new Set();
       if (cId && cId !== "0") {
         batchCountMap.set(`id_${cId}`, (batchCountMap.get(`id_${cId}`) || 0) + 1);
+        mappedCourseIds.add(cId);
       } else if (cPkg) {
         batchCountMap.set(`pkg_${cPkg}`, (batchCountMap.get(`pkg_${cPkg}`) || 0) + 1);
+        (courseNameToIds.get(cPkg) || []).forEach((id) => mappedCourseIds.add(id));
+      }
+
+      if (mappedCourseIds.size > 0) {
+        batchToCourseIds.set(bIdStr, mappedCourseIds);
+        if (bNameNorm) batchNameToCourseIds.set(bNameNorm, mappedCourseIds);
       }
     });
 
     const studentEnrollMap = new Map();
+    const addStudentToCourse = (courseKey, stuKey) => {
+      if (!courseKey || !stuKey) return;
+      if (!studentEnrollMap.has(courseKey)) studentEnrollMap.set(courseKey, new Set());
+      studentEnrollMap.get(courseKey).add(String(stuKey));
+    };
+
+    const addCourseMatches = (rawCourseVal, stuKey) => {
+      if (!rawCourseVal) return;
+      String(rawCourseVal)
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .forEach((part) => {
+          if (/^\d+$/.test(part)) {
+            addStudentToCourse(`id_${part}`, stuKey);
+          } else {
+            addStudentToCourse(`name_${part.toLowerCase()}`, stuKey);
+          }
+        });
+    };
+
+    // 1. Direct students table (course name/id + batchid + batchname)
+    const inactiveStudentIds = new Set();
     try {
-      const [stuRows] = await pool.query(
-        `SELECT DISTINCT s.ID, s.course, ce.course_id
-         FROM students s
-         LEFT JOIN course_enrollments ce ON s.ID = ce.student_id
-         WHERE (s.is_hidden = 0 OR s.is_hidden IS NULL) AND (s.status = 1 OR s.status IS NULL)`
-      );
-      (stuRows || []).forEach((st) => {
-        const cId = st.course_id ? String(st.course_id) : "";
-        const cName = st.course ? String(st.course).trim().toLowerCase() : "";
-        if (cId) {
-          if (!studentEnrollMap.has(`id_${cId}`)) studentEnrollMap.set(`id_${cId}`, new Set());
-          studentEnrollMap.get(`id_${cId}`).add(st.ID);
-        }
-        if (cName) {
-          if (!studentEnrollMap.has(`name_${cName}`)) studentEnrollMap.set(`name_${cName}`, new Set());
-          studentEnrollMap.get(`name_${cName}`).add(st.ID);
+      const [allStuMeta] = await pool.query("SELECT ID, status, is_hidden FROM students");
+      (allStuMeta || []).forEach((s) => {
+        if (Number(s.is_hidden) === 1 || (s.status !== null && Number(s.status) !== 1)) {
+          inactiveStudentIds.add(String(s.ID));
         }
       });
     } catch (_) { }
+
+    try {
+      const [stuRows] = await pool.query(
+        `SELECT ID, course, batchid, batchname
+         FROM students
+         WHERE (is_hidden = 0 OR is_hidden IS NULL) AND (status = 1 OR status IS NULL)`
+      );
+      (stuRows || []).forEach((st) => {
+        const stuKey = `s_${st.ID}`;
+        addCourseMatches(st.course, stuKey);
+        if (st.batchid) {
+          (batchToCourseIds.get(String(st.batchid).trim()) || []).forEach((cId) =>
+            addStudentToCourse(`id_${cId}`, stuKey)
+          );
+        }
+        if (st.batchname) {
+          (batchNameToCourseIds.get(String(st.batchname).trim().toLowerCase()) || []).forEach((cId) =>
+            addStudentToCourse(`id_${cId}`, stuKey)
+          );
+        }
+      });
+    } catch (e) {
+      console.warn("getLmsCourses students count query warning:", e.message);
+    }
+
+    // 2. course_enrollments table (course_id + batch_id)
+    try {
+      const [ceRows] = await pool.query(
+        `SELECT student_id, course_id, batch_id
+         FROM course_enrollments
+         WHERE (status = 1 OR status IS NULL)`
+      );
+      (ceRows || []).forEach((ce) => {
+        if (!ce.student_id || inactiveStudentIds.has(String(ce.student_id))) return;
+        const stuKey = `s_${ce.student_id}`;
+        if (ce.course_id && Number(ce.course_id) > 0) {
+          addStudentToCourse(`id_${ce.course_id}`, stuKey);
+        }
+        if (ce.batch_id && Number(ce.batch_id) > 0) {
+          (batchToCourseIds.get(String(ce.batch_id)) || []).forEach((cId) =>
+            addStudentToCourse(`id_${cId}`, stuKey)
+          );
+        }
+      });
+    } catch (e) {
+      console.warn("getLmsCourses course_enrollments count query warning:", e.message);
+    }
+
+    // 3. admissions table (course_id + course + batch_id)
+    try {
+      const [admRows] = await pool.query(
+        `SELECT id, student_id, course_id, course, batch_id
+         FROM admissions
+         WHERE (is_hidden = 0 OR is_hidden IS NULL) AND (status = 1 OR status IS NULL)`
+      );
+      (admRows || []).forEach((adm) => {
+        if (adm.student_id && inactiveStudentIds.has(String(adm.student_id))) return;
+        const stuKey = adm.student_id ? `s_${adm.student_id}` : `adm_${adm.id}`;
+        if (adm.course_id && Number(adm.course_id) > 0) {
+          addStudentToCourse(`id_${adm.course_id}`, stuKey);
+        }
+        addCourseMatches(adm.course, stuKey);
+        if (adm.batch_id && Number(adm.batch_id) > 0) {
+          (batchToCourseIds.get(String(adm.batch_id)) || []).forEach((cId) =>
+            addStudentToCourse(`id_${cId}`, stuKey)
+          );
+        }
+      });
+    } catch (e) {
+      console.warn("getLmsCourses admissions count query warning:", e.message);
+    }
 
     const enrichedCourses = (courses || []).map((c) => {
       const cIdStr = String(c.ID);

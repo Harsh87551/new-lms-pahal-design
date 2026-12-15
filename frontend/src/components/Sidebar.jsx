@@ -191,6 +191,7 @@ export const resolveRoute = (url, name) => {
   if (clean === "classes" || clean === "online-classes") return "/classes";
   if (clean === "lessons") return "/lessons";
   if (clean === "materials") return "/materials";
+  if (clean === "past-papers" || clean === "past_papers") return "/past-papers";
   if (clean === "assignments") return "/assignments";
   if (clean === "submissions") return "/submissions";
   if (
@@ -410,6 +411,7 @@ export const DEFAULT_LMS_SIDEBAR_MENU = [
       { id: 225, name: "Classroom Schedules & AI", url: "/addclasses", icon: "fa fa-calendar-check-o", sort: "2.25" },
       { id: 222, name: "Recorded Video Lectures", url: "/lessons", icon: "fa fa-play-circle", sort: "2.22" },
       { id: 223, name: "Study Materials & Notes", url: "/materials", icon: "fa fa-file-text-o", sort: "2.23" },
+      { id: 226, name: "Past Papers", url: "/past-papers", icon: "fa fa-file-pdf-o", sort: "2.26" },
     ],
   },
   {

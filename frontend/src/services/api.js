@@ -755,6 +755,13 @@ export const lmsAPI = {
   createMaterial: (data) => api.post("/lms/materials", data),
   updateMaterial: (id, data) => api.put(`/lms/materials/${id}`, data),
   deleteMaterial: (id) => api.delete(`/lms/materials/${id}`),
+  // Past Papers
+  getPastPapers: (params) => api.get("/lms/past-papers", { params }),
+  createPastPaper: (data) => api.post("/lms/past-papers", data),
+  updatePastPaper: (id, data) => api.put(`/lms/past-papers/${id}`, data),
+  togglePastPaperStatus: (id, status) => api.patch(`/lms/past-papers/${id}/status`, { status }),
+  togglePastPaperHide: (id, hide) => api.patch(`/lms/past-papers/${id}/hide`, { hide }),
+  deletePastPaper: (id) => api.delete(`/lms/past-papers/${id}`),
   uploadDocument: (formData, onProgress) =>
     api.post("/upload-document", formData, {
       headers: { "Content-Type": "multipart/form-data" },

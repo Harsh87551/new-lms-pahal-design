@@ -77,6 +77,7 @@ export const ROUTE_PERMISSION_MAP = {
   "/lectures": [70, 221],
   "/lessons": [222],
   "/materials": [223],
+  "/past-papers": [226],
 
   // Exams & Tests
   "/assignments": [311],

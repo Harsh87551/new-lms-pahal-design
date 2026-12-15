@@ -14,6 +14,7 @@ const LANDING_ROUTE_PRIORITY = [
   "/batches",
   "/lessons",
   "/materials",
+  "/past-papers",
   "/assignments",
   "/quizzes",
   "/test-series",

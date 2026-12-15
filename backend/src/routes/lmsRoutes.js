@@ -1,5 +1,13 @@
 import express from "express";
 import {
+  getPastPapers,
+  createPastPaper,
+  updatePastPaper,
+  togglePastPaperStatus,
+  togglePastPaperHide,
+  deletePastPaper,
+} from "../controllers/pastPapersController.js";
+import {
   getLmsDashboardStats,
   getSubjects,
   createSubject,
@@ -134,6 +142,14 @@ router.get("/lms/materials", getMaterials);
 router.post("/lms/materials", createMaterial);
 router.put("/lms/materials/:id", updateMaterial);
 router.delete("/lms/materials/:id", deleteMaterial);
+
+// Past Papers
+router.get("/lms/past-papers", getPastPapers);
+router.post("/lms/past-papers", createPastPaper);
+router.put("/lms/past-papers/:id", updatePastPaper);
+router.patch("/lms/past-papers/:id/status", togglePastPaperStatus);
+router.patch("/lms/past-papers/:id/hide", togglePastPaperHide);
+router.delete("/lms/past-papers/:id", deletePastPaper);
 
 // Assignments & Homework
 router.get("/lms/assignments", getAssignments);

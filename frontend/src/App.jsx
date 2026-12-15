@@ -28,6 +28,7 @@ import UserDashboardPage from "./pages/UserDashboardPage";
 import LmsSubjectsPage from "./pages/LmsSubjectsPage";
 import LmsLessonsPage from "./pages/LmsLessonsPage";
 import LmsMaterialsPage from "./pages/LmsMaterialsPage";
+import PastPapersPage from "./pages/PastPapersPage";
 import LmsAssignmentsPage from "./pages/LmsAssignmentsPage";
 import LmsQuizzesPage from "./pages/LmsQuizzesPage";
 import TestSeriesPage from "./pages/TestSeriesPage";
@@ -186,6 +187,7 @@ const AppRoutes = () => {
       <Route path="/lectures" element={<ProtectedRoute><OnlineClassesPage /></ProtectedRoute>} />
       <Route path="/lessons" element={<ProtectedRoute><LmsLessonsPage /></ProtectedRoute>} />
       <Route path="/materials" element={<ProtectedRoute><LmsMaterialsPage /></ProtectedRoute>} />
+      <Route path="/past-papers" element={<ProtectedRoute><PastPapersPage /></ProtectedRoute>} />
 
       {/* Assignments & Exams */}
       <Route path="/assignments" element={<ProtectedRoute><LmsAssignmentsPage /></ProtectedRoute>} />
