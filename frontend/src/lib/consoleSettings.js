@@ -55,6 +55,7 @@ export const DEFAULT_SIDEBAR_ORDER = [
   "/classes",
   "/lessons",
   "/materials",
+  "/past-papers",
   "section:exams",
   "/assignments",
   "/submissions",
@@ -219,6 +220,13 @@ export const SIDEBAR_ITEMS_META = {
     icon: FolderOpen,
     permission: "materials:read",
     description: "Course syllabus handouts, design eBooks, and previous year papers",
+  },
+  "/past-papers": {
+    path: "/past-papers",
+    title: "Past Papers",
+    icon: FileText,
+    permission: "materials:read",
+    description: "Year-wise and course-wise past examination papers",
   },
   "section:exams": {
     path: "section:exams",
@@ -573,6 +581,7 @@ export const DEFAULT_LMS_HIERARCHY = [
           { id: "/classes", name: "Online Classes", url: "/classes", icon: Video, permission: "classes:read", description: "Live Zoom classes, YouTube streaming, and schedule credentials" },
           { id: "/lessons", name: "Recorded Video", url: "/lessons", icon: Video, permission: "lessons:read", description: "Design masterclasses, 2D/3D studio demos, and recorded tutorials" },
           { id: "/materials", name: "Study Material", url: "/materials", icon: FolderOpen, permission: "materials:read", description: "Course syllabus handouts, design eBooks, and previous year papers" },
+          { id: "/past-papers", name: "Past Papers", url: "/past-papers", icon: FileText, permission: "materials:read", description: "Year-wise and course-wise past examination papers" },
           { id: "/test-series", name: "Test Series", url: "/test-series", icon: Trophy, permission: "tests:read", description: "Full-length mock entrance examinations and simulation tests" },
         ],
       },
@@ -807,6 +816,17 @@ export const hydrateHierarchy = (savedHierarchy, deletedSectionIds = []) => {
             icon: defSub.icon || sub.icon || FolderOpen,
           };
         });
+      if (
+        m.id === "menu:students-resources" &&
+        !hydratedSubs.some((s) => s.url === "/past-papers" || s.id === "/past-papers")
+      ) {
+        const pastPaperDef = defaultSubmenuMap.get("/past-papers");
+        if (pastPaperDef) {
+          const matIdx = hydratedSubs.findIndex((s) => s.url === "/materials" || s.id === "/materials");
+          if (matIdx >= 0) hydratedSubs.splice(matIdx + 1, 0, pastPaperDef);
+          else hydratedSubs.push(pastPaperDef);
+        }
+      }
       return {
         ...defMenu,
         ...m,
