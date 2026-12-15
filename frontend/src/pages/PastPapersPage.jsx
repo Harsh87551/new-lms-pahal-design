@@ -1,15 +1,18 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import AdminLayout from "../components/layout/AdminLayout";
 import Select from "react-select";
-import { standard38SelectStyles } from "../components/common/ReactSelectStyles";
+import {
+  standard38SelectStyles,
+  toolbarFilterSelectStyles,
+} from "../components/common/ReactSelectStyles";
 import { lmsAPI, resolveUploadUrl } from "../services/api";
 import { showSuccess, showError, showConfirm } from "../utils/sweetalert";
 import {
   FileText,
   Plus,
   Search,
-  RefreshCw,
-  Edit3,
+  RotateCw,
+  Pencil,
   Trash2,
   Eye,
   EyeOff,
@@ -17,6 +20,10 @@ import {
   ExternalLink,
   Calendar,
   BookOpen,
+  CheckCircle2,
+  XCircle,
+  Filter,
+  Clock,
   X,
 } from "lucide-react";
 
@@ -61,7 +68,7 @@ const PastPapersPage = () => {
           course: courseFilter,
           year: yearFilter,
           status: statusFilter,
-          hide: showHidden ? "all" : "0",
+          hide: showHidden ? "1" : "0",
           search: search.trim() || undefined,
         });
         if (res.data?.success) {
@@ -84,6 +91,34 @@ const PastPapersPage = () => {
   useEffect(() => {
     fetchPastPapers();
   }, [fetchPastPapers]);
+
+  const handleCardFilterClick = (mode) => {
+    if (mode === "all") {
+      setShowHidden(false);
+      setStatusFilter("all");
+      setCourseFilter("all");
+      setYearFilter("all");
+      setSearch("");
+    } else if (mode === "active") {
+      setShowHidden(false);
+      setStatusFilter((prev) => (prev === "1" && !showHidden ? "all" : "1"));
+    } else if (mode === "inactive") {
+      setShowHidden(false);
+      setStatusFilter((prev) => (prev === "0" && !showHidden ? "all" : "0"));
+    } else if (mode === "hidden") {
+      setStatusFilter("all");
+      setShowHidden((prev) => !prev);
+    }
+  };
+
+  const handleRefreshAll = async () => {
+    setSearch("");
+    setCourseFilter("all");
+    setYearFilter("all");
+    setStatusFilter("all");
+    setShowHidden(false);
+    await fetchPastPapers(true);
+  };
 
   const courseOptions = useMemo(
     () => [
@@ -248,377 +283,470 @@ const PastPapersPage = () => {
     }
   };
 
+  const formatCreatedAt = (val) => {
+    if (!val) return "-";
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return String(val);
+    return d.toLocaleString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+  };
+
+  const visibleCount = Number(stats.active || 0) + Number(stats.inactive || 0);
+
   return (
     <AdminLayout
       title="Past Papers"
       pageName="Past Papers"
       icon={<FileText size={24} className="lead-page-title-icon" />}
       subtitle="Manage year-wise & course-wise past examination papers."
+      actions={
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <button
+            type="button"
+            className="btn-dash-create"
+            onClick={openAddModal}
+            title="Add a new past paper"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+            <span>Add Past Paper</span>
+          </button>
+        </div>
+      }
     >
-      <div className="cv-modern-container" style={{ padding: "18px 24px" }}>
-        {/* Summary Stats */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-            gap: "12px",
-            marginBottom: "18px",
-          }}
-        >
-          {[
-            { label: "TOTAL PAPERS", val: stats.total, color: "#1d4ed8", bg: "#eff6ff" },
-            { label: "ACTIVE", val: stats.active, color: "#15803d", bg: "#f0fdf4" },
-            { label: "INACTIVE", val: stats.inactive, color: "#b45309", bg: "#fffbeb" },
-            { label: "HIDDEN", val: stats.hidden, color: "#64748b", bg: "#f8fafc" },
-          ].map((card) => (
-            <div
-              key={card.label}
-              style={{
-                background: "#ffffff",
-                border: "1px solid #e2e8f0",
-                borderRadius: "10px",
-                padding: "14px 16px",
-              }}
-            >
-              <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", letterSpacing: "0.4px" }}>
-                {card.label}
-              </div>
-              <div style={{ fontSize: "24px", fontWeight: 800, color: card.color, marginTop: "4px" }}>
-                {card.val}
+      <div className="cv-modern-container">
+        {/* 4 KPI Summary Cards Grid matching Course Management */}
+        <div className="cv-kpi-grid">
+          {/* Card 1: TOTAL PAPERS */}
+          <div
+            className={`cv-kpi-card cv-card-blue ${
+              !showHidden && statusFilter === "all" && courseFilter === "all" && yearFilter === "all"
+                ? "cv-card-selected"
+                : ""
+            }`}
+            style={{
+              background: "linear-gradient(135deg, #ffffff 0%, rgba(239, 246, 255, 0.7) 50%, rgba(224, 231, 255, 0.65) 100%)",
+            }}
+            onClick={() => handleCardFilterClick("all")}
+            role="button"
+            tabIndex={0}
+            title="Click to view all visible past papers (clear filters)"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">TOTAL PAPERS</span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value">{visibleCount}</div>
+              <div className="cv-kpi-icon-box cv-box-blue">
+                <FileText size={20} />
               </div>
             </div>
-          ))}
+          </div>
+
+          {/* Card 2: ACTIVE PAPERS */}
+          <div
+            className={`cv-kpi-card cv-card-green ${
+              !showHidden && statusFilter === "1" ? "cv-card-selected-green" : ""
+            }`}
+            style={{
+              background: "linear-gradient(135deg, #ffffff 0%, rgba(236, 253, 245, 0.7) 50%, rgba(204, 251, 241, 0.65) 100%)",
+            }}
+            onClick={() => handleCardFilterClick("active")}
+            role="button"
+            tabIndex={0}
+            title="Click to filter active past papers"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">ACTIVE PAPERS</span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-green">{stats.active}</div>
+              <div className="cv-kpi-icon-box cv-box-green">
+                <CheckCircle2 size={20} />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: INACTIVE PAPERS */}
+          <div
+            className={`cv-kpi-card cv-card-inactive cv-card-purple ${
+              !showHidden && statusFilter === "0" ? "cv-card-selected-red" : ""
+            }`}
+            style={{
+              background: "linear-gradient(135deg, #ffffff 0%, rgba(255, 241, 242, 0.7) 50%, rgba(252, 231, 243, 0.65) 100%)",
+            }}
+            onClick={() => handleCardFilterClick("inactive")}
+            role="button"
+            tabIndex={0}
+            title="Click to filter inactive past papers"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">INACTIVE PAPERS</span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-red">{stats.inactive}</div>
+              <div className="cv-kpi-icon-box cv-box-red">
+                <XCircle size={20} />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 4: HIDDEN / ARCHIVE PAPERS */}
+          <div
+            className={`cv-kpi-card cv-card-deleted cv-card-red ${
+              showHidden ? "cv-card-selected-red" : ""
+            }`}
+            style={{
+              background: "linear-gradient(135deg, #ffffff 0%, rgba(255, 241, 242, 0.75) 50%, rgba(254, 226, 226, 0.7) 100%)",
+            }}
+            onClick={() => handleCardFilterClick("hidden")}
+            role="button"
+            tabIndex={0}
+            title="Click to toggle hidden past papers"
+          >
+            <div className="cv-kpi-title-row">
+              <span className="cv-kpi-label">HIDDEN PAPERS</span>
+            </div>
+            <div className="cv-kpi-bottom-row">
+              <div className="cv-kpi-value cv-val-deleted">{stats.hidden}</div>
+              <div className="cv-kpi-icon-box cv-box-deleted">
+                <Trash2 size={20} />
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Toolbar */}
-        <div
-          style={{
-            background: "#ffffff",
-            border: "1px solid #e2e8f0",
-            borderRadius: "10px",
-            padding: "14px 16px",
-            marginBottom: "16px",
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "10px",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", flex: 1 }}>
-            <div style={{ position: "relative", minWidth: "210px", flex: "1 1 220px", maxWidth: "300px" }}>
-              <Search
-                size={15}
-                style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }}
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search title, course, or year..."
-                style={{
-                  width: "100%",
-                  height: "38px",
-                  padding: "0 12px 0 32px",
-                  borderRadius: "6px",
-                  border: "1px solid #cbd5e1",
-                  fontSize: "13px",
+        {/* Filter & Search Toolbar matching Course Management */}
+        <div className="cv-toolbar-card">
+          <div className="cv-controls-group">
+            {/* Status Dropdown */}
+            <div className="cv-select-wrap">
+              <Filter size={13} className="cv-select-lead-icon cv-lead-green" />
+              <Select
+                styles={toolbarFilterSelectStyles}
+                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                isSearchable={false}
+                options={[
+                  { value: "all", label: "All Status" },
+                  { value: "1", label: "Active Only" },
+                  { value: "0", label: "Inactive Only" },
+                ]}
+                value={{
+                  value: statusFilter,
+                  label:
+                    statusFilter === "1"
+                      ? "Active Only"
+                      : statusFilter === "0"
+                        ? "Inactive Only"
+                        : "All Status",
+                }}
+                onChange={(opt) => {
+                  setShowHidden(false);
+                  setStatusFilter(opt ? opt.value : "all");
                 }}
               />
             </div>
 
-            <div style={{ minWidth: "180px" }}>
+            {/* Course Dropdown */}
+            <div className="cv-select-wrap">
+              <BookOpen size={13} className="cv-select-lead-icon cv-lead-purple" />
               <Select
+                styles={toolbarFilterSelectStyles}
+                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                isSearchable
                 options={courseOptions}
                 value={courseOptions.find((o) => o.value === courseFilter) || courseOptions[0]}
                 onChange={(opt) => setCourseFilter(opt ? opt.value : "all")}
-                styles={standard38SelectStyles}
-                isSearchable
               />
             </div>
 
-            <div style={{ minWidth: "130px" }}>
+            {/* Year Dropdown */}
+            <div className="cv-select-wrap">
+              <Calendar size={13} className="cv-select-lead-icon" style={{ color: "#2563eb" }} />
               <Select
+                styles={toolbarFilterSelectStyles}
+                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                isSearchable
                 options={yearOptions}
                 value={yearOptions.find((o) => o.value === yearFilter) || yearOptions[0]}
                 onChange={(opt) => setYearFilter(opt ? opt.value : "all")}
-                styles={standard38SelectStyles}
-                isSearchable
               />
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              style={{
-                height: "38px",
-                padding: "0 10px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-                background: "#fff",
-              }}
-            >
-              <option value="all">All Status</option>
-              <option value="1">Active</option>
-              <option value="0">Inactive</option>
-            </select>
-
+            {/* Refresh Button */}
             <button
               type="button"
-              onClick={() => setShowHidden((prev) => !prev)}
-              style={{
-                height: "38px",
-                padding: "0 12px",
-                borderRadius: "6px",
-                border: "1px solid",
-                borderColor: showHidden ? "#4f46e5" : "#cbd5e1",
-                background: showHidden ? "#eef2ff" : "#ffffff",
-                color: showHidden ? "#4338ca" : "#475569",
-                fontSize: "12.5px",
-                fontWeight: 600,
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
+              className={`cv-btn-icon-refresh ${refreshing ? "cv-spinning" : ""}`}
+              onClick={handleRefreshAll}
+              title="Refresh past papers & clear all filters"
             >
-              {showHidden ? <Eye size={14} /> : <EyeOff size={14} />}
-              <span>{showHidden ? "Showing Hidden" : "Show Hidden"}</span>
+              <RotateCw size={16} />
             </button>
           </div>
 
-          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            <button
-              type="button"
-              onClick={() => fetchPastPapers(true)}
-              style={{
-                height: "38px",
-                padding: "0 12px",
-                borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                background: "#ffffff",
-                color: "#334155",
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                fontSize: "13px",
-                fontWeight: 600,
-              }}
-            >
-              <RefreshCw size={14} className={refreshing ? "spin" : ""} /> Refresh
-            </button>
-            <button
-              type="button"
-              onClick={openAddModal}
-              style={{
-                height: "38px",
-                padding: "0 14px",
-                borderRadius: "6px",
-                border: "none",
-                background: "#2563eb",
-                color: "#ffffff",
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                fontSize: "13px",
-                fontWeight: 700,
-              }}
-            >
-              <Plus size={15} /> Add Past Paper
-            </button>
+          <div className="cv-search-container">
+            <Search size={16} className="cv-search-magnifier" />
+            <input
+              type="text"
+              className="cv-search-control"
+              placeholder="Search paper title, course, year..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search ? (
+              <button
+                type="button"
+                className="cv-search-clear"
+                onClick={() => setSearch("")}
+                title="Clear search"
+              >
+                <X size={14} />
+              </button>
+            ) : (
+              <span className="cv-search-badge">Search</span>
+            )}
           </div>
         </div>
 
-        {/* Table */}
-        <div
-          style={{
-            background: "#ffffff",
-            border: "1px solid #e2e8f0",
-            borderRadius: "10px",
-            overflowX: "auto",
-          }}
-        >
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
-            <thead>
-              <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", textAlign: "left", color: "#475569" }}>
-                <th style={{ padding: "11px 14px" }}>ID</th>
-                <th style={{ padding: "11px 14px" }}>Title</th>
-                <th style={{ padding: "11px 14px" }}>Course</th>
-                <th style={{ padding: "11px 14px" }}>Year</th>
-                <th style={{ padding: "11px 14px" }}>PDF</th>
-                <th style={{ padding: "11px 14px" }}>Status</th>
-                <th style={{ padding: "11px 14px" }}>Hide</th>
-                <th style={{ padding: "11px 14px" }}>Created At</th>
-                <th style={{ padding: "11px 14px", textAlign: "right" }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
+        {/* Table Card matching Course Management */}
+        <div className="cv-table-card">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "10px 18px",
+              borderBottom: "1px solid #f1f5f9",
+              background: "#ffffff",
+            }}
+          >
+            <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#1e293b" }}>
+              Record = {papers.length}
+              {showHidden ? " (Hidden)" : ""}
+            </span>
+          </div>
+
+          <div className="cv-table-responsive">
+            <table className="cv-modern-table cv-courses-table">
+              <thead>
                 <tr>
-                  <td colSpan={9} style={{ padding: "32px", textAlign: "center", color: "#64748b" }}>
-                    Loading past papers...
-                  </td>
+                  <th className="cv-th-sn">
+                    <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                      SN
+                    </span>
+                  </th>
+                  <th className="cv-th-status">
+                    <span className="cv-th-content">Status</span>
+                  </th>
+                  <th className="cv-th-course-info">
+                    <span className="cv-th-content">PAPER INFO</span>
+                  </th>
+                  <th>
+                    <span className="cv-th-content">PDF</span>
+                  </th>
+                  <th className="cv-th-actions">
+                    <span className="cv-th-content">ACTIONS</span>
+                  </th>
+                  <th>
+                    <span className="cv-th-content">DATE &amp; TIME</span>
+                  </th>
                 </tr>
-              ) : papers.length === 0 ? (
-                <tr>
-                  <td colSpan={9} style={{ padding: "36px", textAlign: "center", color: "#64748b" }}>
-                    No past papers found. Click <strong>Add Past Paper</strong> to upload one.
-                  </td>
-                </tr>
-              ) : (
-                papers.map((p) => {
-                  const isActive = Number(p.status) === 1;
-                  const isHidden = Number(p.hide) === 1;
-                  const pdfHref = p.pdf ? resolveUploadUrl(p.pdf) : "";
-                  return (
-                    <tr key={p.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                      <td style={{ padding: "11px 14px", color: "#64748b", fontWeight: 600 }}>#{p.id}</td>
-                      <td style={{ padding: "11px 14px", fontWeight: 700, color: "#0f172a" }}>{p.title}</td>
-                      <td style={{ padding: "11px 14px" }}>
-                        <span
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "5px",
-                            background: "#eff6ff",
-                            color: "#1d4ed8",
-                            padding: "3px 9px",
-                            borderRadius: "12px",
-                            fontSize: "12px",
-                            fontWeight: 700,
-                          }}
-                        >
-                          <BookOpen size={12} /> {p.course}
-                        </span>
-                      </td>
-                      <td style={{ padding: "11px 14px", fontWeight: 700, color: "#334155" }}>
-                        {p.year ? (
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                            <Calendar size={13} color="#64748b" /> {p.year}
-                          </span>
-                        ) : (
-                          "-"
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan={6} className="cv-empty-cell" style={{ padding: "40px" }}>
+                      Loading past papers...
+                    </td>
+                  </tr>
+                ) : papers.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="cv-empty-cell">
+                      <div className="cv-empty-state">
+                        <div className="cv-empty-icon-wrapper">
+                          <FileText size={36} className="cv-empty-icon" />
+                        </div>
+                        <h4>No Past Papers Found</h4>
+                        <p>Try adjusting your search keywords or filter criteria.</p>
+                        {(search || courseFilter !== "all" || yearFilter !== "all" || statusFilter !== "all" || showHidden) && (
+                          <button
+                            type="button"
+                            className="cv-btn-reset-filters"
+                            onClick={handleRefreshAll}
+                          >
+                            <RotateCw size={13} />
+                            <span>Reset All Filters</span>
+                          </button>
                         )}
-                      </td>
-                      <td style={{ padding: "11px 14px" }}>
-                        {pdfHref ? (
-                          <a
-                            href={pdfHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  papers.map((p, idx) => {
+                    const isActive = Number(p.status) === 1;
+                    const isHidden = Number(p.hide) === 1;
+                    const pdfHref = p.pdf ? resolveUploadUrl(p.pdf) : "";
+                    const snNumber = papers.length - idx;
+                    return (
+                      <tr key={p.id} className="cv-table-row">
+                        <td className="cv-td-sn" style={{ position: "relative" }}>
+                          <span
+                            className="cv-row-status-strip"
+                            style={{ backgroundColor: isActive ? "#10b981" : "#ef4444" }}
+                            title={isActive ? "Status: Active" : "Status: Inactive"}
+                          />
+                          <span className="cv-serial-no">{snNumber}</span>
+                        </td>
+
+                        <td className="cv-td-status" style={{ textAlign: "justify" }}>
+                          <span
+                            onClick={() => handleToggleStatus(p)}
+                            title="Click to toggle status"
                             style={{
                               display: "inline-flex",
                               alignItems: "center",
                               gap: "5px",
-                              background: "#fef2f2",
-                              color: "#dc2626",
-                              border: "1px solid #fecaca",
-                              padding: "4px 10px",
-                              borderRadius: "6px",
-                              fontSize: "12px",
-                              fontWeight: 700,
-                              textDecoration: "none",
-                            }}
-                          >
-                            <ExternalLink size={12} /> View PDF
-                          </a>
-                        ) : (
-                          <span style={{ color: "#94a3b8", fontSize: "12px" }}>No PDF</span>
-                        )}
-                      </td>
-                      <td style={{ padding: "11px 14px" }}>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStatus(p)}
-                          style={{
-                            border: "none",
-                            borderRadius: "12px",
-                            padding: "3px 10px",
-                            fontSize: "11.5px",
-                            fontWeight: 700,
-                            cursor: "pointer",
-                            background: isActive ? "#dcfce7" : "#fee2e2",
-                            color: isActive ? "#15803d" : "#b91c1c",
-                          }}
-                        >
-                          {isActive ? "Active" : "Inactive"}
-                        </button>
-                      </td>
-                      <td style={{ padding: "11px 14px" }}>
-                        <span
-                          style={{
-                            borderRadius: "12px",
-                            padding: "3px 9px",
-                            fontSize: "11.5px",
-                            fontWeight: 700,
-                            background: isHidden ? "#f1f5f9" : "#f0fdf4",
-                            color: isHidden ? "#475569" : "#166534",
-                          }}
-                        >
-                          {isHidden ? "Hidden (1)" : "Visible (0)"}
-                        </span>
-                      </td>
-                      <td style={{ padding: "11px 14px", color: "#64748b", fontSize: "12px" }}>
-                        {p.created_at ? new Date(p.created_at).toLocaleString("en-IN") : "-"}
-                      </td>
-                      <td style={{ padding: "11px 14px", textAlign: "right" }}>
-                        <div style={{ display: "inline-flex", gap: "6px" }}>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(p)}
-                            title="Edit"
-                            style={{
-                              background: "#eff6ff",
-                              border: "1px solid #bfdbfe",
-                              color: "#1d4ed8",
-                              borderRadius: "6px",
-                              padding: "5px 8px",
+                              fontWeight: 600,
+                              fontSize: "13px",
                               cursor: "pointer",
+                              color: isActive ? "rgb(22, 163, 74)" : "rgb(220, 38, 38)",
                             }}
                           >
-                            <Edit3 size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleHide(p)}
-                            title={isHidden ? "Unhide" : "Hide"}
+                            <span
+                              style={{
+                                width: "7px",
+                                height: "7px",
+                                borderRadius: "50%",
+                                backgroundColor: isActive ? "rgb(22, 163, 74)" : "rgb(220, 38, 38)",
+                                display: "inline-block",
+                              }}
+                            />
+                            {isActive ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+
+                        <td className="cv-td-course-info">
+                          <div className="cv-course-info-wrap">
+                            <div className="cv-course-details">
+                              <span className="cv-course-name" title={p.title}>
+                                {p.title}
+                                <sup
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openEditModal(p);
+                                  }}
+                                  title="Edit past paper"
+                                  style={{
+                                    cursor: "pointer",
+                                    marginLeft: "5px",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    color: "#0284c7",
+                                    verticalAlign: "super",
+                                  }}
+                                >
+                                  <Pencil size={12} style={{ display: "inline" }} />
+                                </sup>
+                              </span>
+                              <div className="cv-course-meta" style={{ whiteSpace: "nowrap", flexWrap: "nowrap" }}>
+                                <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                                  Course : {p.course}
+                                </span>
+                                <span className="cv-meta-separator" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                                  •
+                                </span>
+                                <span className="cv-meta-text" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                                  Year : {p.year || "-"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td>
+                          {pdfHref ? (
+                            <a
+                              href={pdfHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "5px",
+                                background: "#fef3c7",
+                                color: "#b45309",
+                                border: "1px solid #fde68a",
+                                padding: "4px 10px",
+                                borderRadius: "14px",
+                                fontSize: "12px",
+                                fontWeight: 700,
+                                textDecoration: "none",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              <ExternalLink size={12} /> View PDF
+                            </a>
+                          ) : (
+                            <span style={{ color: "#94a3b8", fontSize: "12px" }}>No PDF</span>
+                          )}
+                        </td>
+
+                        <td className="cv-td-actions">
+                          <div className="cv-actions-row">
+                            <button
+                              type="button"
+                              className="cv-action-btn cv-action-copy"
+                              onClick={() => openEditModal(p)}
+                              title="Edit past paper"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="cv-action-btn cv-action-hide"
+                              onClick={() => handleToggleHide(p)}
+                              title={isHidden ? "Restore paper" : "Hide paper"}
+                            >
+                              {isHidden ? <Eye size={14} /> : <EyeOff size={14} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="cv-action-btn cv-action-delete"
+                              onClick={() => handleDeletePaper(p)}
+                              title="Delete past paper"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+
+                        <td>
+                          <span
                             style={{
-                              background: "#f8fafc",
-                              border: "1px solid #cbd5e1",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                              fontSize: "12.5px",
                               color: "#475569",
-                              borderRadius: "6px",
-                              padding: "5px 8px",
-                              cursor: "pointer",
+                              whiteSpace: "nowrap",
                             }}
                           >
-                            {isHidden ? <Eye size={14} /> : <EyeOff size={14} />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePaper(p)}
-                            title="Delete"
-                            style={{
-                              background: "#fef2f2",
-                              border: "1px solid #fecaca",
-                              color: "#dc2626",
-                              borderRadius: "6px",
-                              padding: "5px 8px",
-                              cursor: "pointer",
-                            }}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                            <Clock size={13} color="#64748b" />
+                            {formatCreatedAt(p.created_at)}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
