@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import Header from "../components/Header";
 import API from "../services/api";
-import { BookOpen, Download, Eye, FileText, Folder, Search, Users, Sparkles, Filter, X } from "lucide-react";
+import ViewOnlyMaterialModal from "../components/ViewOnlyMaterialModal";
+import { BookOpen, Eye, FileText, Folder, Search, Users, Sparkles, Filter, X } from "lucide-react";
 
 const StudyMaterialsPage = () => {
   const [materials, setMaterials] = useState([]);
@@ -10,6 +11,7 @@ const StudyMaterialsPage = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedBatch, setSelectedBatch] = useState("ALL");
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [viewingMaterial, setViewingMaterial] = useState(null);
 
   useEffect(() => {
     const fetchMaterials = async () => {
@@ -73,7 +75,7 @@ const StudyMaterialsPage = () => {
     <>
       <Header
         title="Study Materials & E-Library"
-        subtitle="Download official syllabus, books, lecture notes, and question sheets for your enrolled batch"
+        subtitle="View official syllabus, books, lecture notes, and question sheets for your enrolled batch"
       />
 
       <div className="page-body">
@@ -248,29 +250,16 @@ const StudyMaterialsPage = () => {
 
                   {mat.file_url ? (
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <a
-                        href={mat.file_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-secondary"
-                        style={{ padding: "6px 12px", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "5px" }}
-                        title="View file in new tab"
+                      <button
+                        type="button"
+                        onClick={() => setViewingMaterial(mat)}
+                        className="btn btn-primary"
+                        style={{ padding: "6px 14px", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "5px", cursor: "pointer" }}
+                        title="View study material (view-only)"
                       >
                         <Eye size={14} />
                         <span>View</span>
-                      </a>
-                      <a
-                        href={mat.file_url}
-                        download
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-primary"
-                        style={{ padding: "6px 12px", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "5px" }}
-                        title="Download file"
-                      >
-                        <Download size={14} />
-                        <span>Download</span>
-                      </a>
+                      </button>
                     </div>
                   ) : (
                     <span style={{ fontSize: "12px", color: "#94a3b8" }}>File unavailable</span>
@@ -281,6 +270,13 @@ const StudyMaterialsPage = () => {
           </div>
         )}
       </div>
+
+      {viewingMaterial && (
+        <ViewOnlyMaterialModal
+          material={viewingMaterial}
+          onClose={() => setViewingMaterial(null)}
+        />
+      )}
     </>
   );
 };

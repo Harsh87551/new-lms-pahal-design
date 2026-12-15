@@ -37,6 +37,10 @@ import {
 import * as XLSX from "xlsx";
 import { extractXlsxImagesByRow } from "../utils/xlsxImageExtractor";
 import { lmsAPI, resolveRichMediaUrls } from "../services/api";
+import {
+  openOfflineQuestionPaperPrint,
+  downloadOfflineQuestionPaperWord,
+} from "../utils/offlinePaperPrinter";
 import useDebounce from "../hooks/useDebounce";
 import { showConfirm, showSuccess, showError } from "../utils/sweetalert";
 import AdminLayout from "../components/layout/AdminLayout";
@@ -1824,9 +1828,57 @@ export const TestQuestionBankPage = () => {
     showToast("success", "Exported CSV successfully!");
   };
 
-  // Print Question Bank
-  const handlePrint = () => {
-    window.print();
+  const getFullPaperPayload = async () => {
+    let paperQuestions = questions;
+    let paperSections = sections;
+    let paperTest = selectedTestObj;
+
+    if (debouncedSearch || statusFilter || sectionFilter || typeFilter) {
+      const res = await lmsAPI.getTestQuestions(activeTestId, {});
+      if (res.data?.success) {
+        paperQuestions = res.data.questions || questions;
+        paperSections = res.data.sections || sections;
+        paperTest = res.data.test || selectedTestObj;
+      }
+    }
+
+    return {
+      test: paperTest || {},
+      questions: paperQuestions,
+      sections: paperSections,
+      includeAnswerKey: false,
+    };
+  };
+
+  // Download PAHAL-branded Offline Question Paper (PDF via Print)
+  const handleDownloadOfflinePaper = async () => {
+    if (!activeTestId) {
+      showToast("error", "Please select a test first.");
+      return;
+    }
+    try {
+      const payload = await getFullPaperPayload();
+      openOfflineQuestionPaperPrint(payload);
+    } catch (err) {
+      console.error("Offline paper generation error:", err);
+      showToast("error", err?.message || "Failed to generate offline question paper.");
+    }
+  };
+
+  // Download PAHAL-branded Offline Question Paper (Word .doc)
+  const handleDownloadOfflineWord = async () => {
+    if (!activeTestId) {
+      showToast("error", "Please select a test first.");
+      return;
+    }
+    try {
+      const payload = await getFullPaperPayload();
+      await downloadOfflineQuestionPaperWord(payload);
+      showToast("success", "Offline Question Paper (.doc) downloaded!");
+    } catch (err) {
+      console.error("Offline Word paper generation error:", err);
+      showToast("error", err?.message || "Failed to download Word question paper.");
+    }
   };
 
   return (
@@ -1918,18 +1970,18 @@ export const TestQuestionBankPage = () => {
             <span style={{ color: "#cbd5e1" }}>&gt;</span>
             <button
               type="button"
-              onClick={handlePrint}
+              onClick={handleDownloadOfflineWord}
               style={utilityLinkBtnStyle}
-              title="Export / Print as Document"
+              title="Download Offline Question Paper (.doc)"
             >
               <FileText size={14} style={{ color: "#2563eb" }} /> WORD
             </button>
             <span style={{ color: "#cbd5e1" }}>&gt;</span>
             <button
               type="button"
-              onClick={handlePrint}
+              onClick={handleDownloadOfflinePaper}
               style={utilityLinkBtnStyle}
-              title="Print to PDF"
+              title="Download Offline Question Paper (PDF)"
             >
               <Printer size={14} style={{ color: "#dc2626" }} /> PDF
             </button>

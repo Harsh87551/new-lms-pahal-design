@@ -77,10 +77,12 @@ const ProtectedRoute = ({ children, requiredRoute }) => {
   const currentPath = requiredRoute || location.pathname;
   if (!isRoutePermitted(currentPath, user, isImpersonating)) {
     const fallback = getUserMainLandingRoute(user, isImpersonating);
-    if (fallback !== currentPath) {
+    if (fallback && fallback !== currentPath && isRoutePermitted(fallback, user, isImpersonating)) {
       return <Navigate to={fallback} replace />;
     }
-    return <Navigate to="/user-dashboard" replace />;
+    if (currentPath !== "/profile") {
+      return <Navigate to="/profile" replace />;
+    }
   }
 
   return children;
