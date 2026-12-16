@@ -1337,6 +1337,10 @@ const ensureCourseNewTable = async () => {
       if (!cols || cols.length === 0) {
         await pool.query("ALTER TABLE `course_new` ADD COLUMN `category` VARCHAR(100) DEFAULT NULL AFTER `coursename`");
       }
+      const [catIdCols] = await pool.query("SHOW COLUMNS FROM `course_new` LIKE 'course_categoryid'");
+      if (!catIdCols || catIdCols.length === 0) {
+        await pool.query("ALTER TABLE `course_new` ADD COLUMN `course_categoryid` INT(11) DEFAULT NULL AFTER `category`");
+      }
       courseNewCategoryChecked = true;
     }
   } catch (_) {}
@@ -1347,10 +1351,11 @@ export const getLmsCourses = async (req, res) => {
   try {
     await ensureCourseNewTable();
     const [courses] = await pool.query(
-      `SELECT c.ID, c.coursename, c.category, c.tagline, c.tagline AS subtitle, c.fees, c.sortorder, c.status, c.createdon, c.sessionid, c.description, c.description AS discription, c.adminid, c.assigned_staff,
+      `SELECT c.ID, c.coursename, COALESCE(cc.category_name, c.category) AS category, c.course_categoryid, c.tagline, c.tagline AS subtitle, c.fees, c.sortorder, c.status, c.createdon, c.sessionid, c.description, c.description AS discription, c.adminid, c.assigned_staff,
               u.name as staff_name, u.designation as staff_designation
        FROM course_new c
        LEFT JOIN \`25_admin_sr\` u ON c.adminid = u.ID
+       LEFT JOIN course_category cc ON c.course_categoryid = cc.id
        WHERE (c.is_hidden = 0 OR c.is_hidden IS NULL)
        ORDER BY c.ID DESC`
     );
@@ -1594,6 +1599,7 @@ export const createLmsCourse = async (req, res) => {
     const {
       coursename,
       category = "",
+      course_categoryid = null,
       tagline = "",
       subtitle,
       sub_title,
@@ -1626,6 +1632,9 @@ export const createLmsCourse = async (req, res) => {
     const resolvedDescription = description || discription || course_description || "";
     const safeDescription = resolvedDescription ? String(resolvedDescription).trim() : null;
     const safeCategory = category && String(category).trim() ? String(category).trim() : null;
+    const safeCourseCategoryId = course_categoryid !== undefined && course_categoryid !== null && String(course_categoryid).trim() !== ""
+      ? Number(course_categoryid)
+      : null;
 
     let namesToInsert = [];
     if (Array.isArray(courses) && courses.length > 0) {
@@ -1651,8 +1660,8 @@ export const createLmsCourse = async (req, res) => {
     if (namesToInsert.length === 1) {
       const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
       const [result] = await pool.query(
-        "INSERT INTO course_new (coursename, category, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [namesToInsert[0], safeCategory, safeTagline, fees || "0", safeStatus, safeSortOrder, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
+        "INSERT INTO course_new (coursename, category, course_categoryid, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [namesToInsert[0], safeCategory, Number.isNaN(safeCourseCategoryId) ? null : safeCourseCategoryId, safeTagline, fees || "0", safeStatus, safeSortOrder, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
       );
       await createDefaultBatchForCourse({
         courseId: result.insertId,
@@ -1669,8 +1678,8 @@ export const createLmsCourse = async (req, res) => {
       const name = namesToInsert[i];
       const sessionid = `${String(yyyy).slice(-2)}${mm}${dd}${Math.floor(1000000 + Math.random() * 9000000)}`;
       const [result] = await pool.query(
-        "INSERT INTO course_new (coursename, category, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [name, safeCategory, safeTagline, fees || "0", safeStatus, safeSortOrder + i, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
+        "INSERT INTO course_new (coursename, category, course_categoryid, tagline, fees, status, sortorder, createdon, sessionid, adminid, assigned_staff, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [name, safeCategory, Number.isNaN(safeCourseCategoryId) ? null : safeCourseCategoryId, safeTagline, fees || "0", safeStatus, safeSortOrder + i, createdon, sessionid, activeAdminId, safeAssignedStaff, safeDescription]
       );
       await createDefaultBatchForCourse({
         courseId: result.insertId,
@@ -1701,6 +1710,7 @@ export const updateLmsCourse = async (req, res) => {
     const {
       coursename,
       category,
+      course_categoryid,
       tagline,
       subtitle,
       sub_title,
@@ -1720,10 +1730,15 @@ export const updateLmsCourse = async (req, res) => {
         ? String(coursename).trim().charAt(0).toUpperCase() + String(coursename).trim().slice(1)
         : (coursename !== undefined ? coursename : null);
 
+    const safeCategoryIdUpdate = course_categoryid !== undefined
+      ? (course_categoryid !== null && String(course_categoryid).trim() !== "" && !Number.isNaN(Number(course_categoryid)) ? Number(course_categoryid) : null)
+      : undefined;
+
     await pool.query(
       `UPDATE course_new SET
         coursename = COALESCE(?, coursename),
         category = ?,
+        course_categoryid = ${safeCategoryIdUpdate !== undefined ? "?" : "course_categoryid"},
         tagline = COALESCE(?, tagline),
         assigned_staff = COALESCE(?, assigned_staff),
         adminid = COALESCE(?, adminid),
@@ -1735,6 +1750,7 @@ export const updateLmsCourse = async (req, res) => {
       [
         formattedCourseName,
         category !== undefined ? (String(category || "").trim() || null) : null,
+        ...(safeCategoryIdUpdate !== undefined ? [safeCategoryIdUpdate] : []),
         resolvedTagline !== null ? resolvedTagline : null,
         assigned_staff !== undefined ? assigned_staff : null,
         adminid !== undefined ? Number(adminid) : null,

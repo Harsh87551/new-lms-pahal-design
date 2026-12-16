@@ -51,6 +51,7 @@ import {
   Trash,
 } from "lucide-react";
 import { crmAPI, lmsAPI } from "../services/api";
+import CourseCategoriesModal from "../components/CourseCategoriesModal";
 import useDebounce from "../hooks/useDebounce";
 import {
   showConfirm,
@@ -142,6 +143,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   const [formName, setFormName] = useState("");
   const [formTagline, setFormTagline] = useState("");
   const [formCategory, setFormCategory] = useState("");
+  const [formCategoryId, setFormCategoryId] = useState("");
+  const [courseCategoriesList, setCourseCategoriesList] = useState([]);
+  const [showCategoriesModal, setShowCategoriesModal] = useState(false);
   const [formFees, setFormFees] = useState("");
   const [formIsFree, setFormIsFree] = useState(false);
   const [formAssignedStaff, setFormAssignedStaff] = useState("Self / Current Administrator");
@@ -346,6 +350,9 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
     try {
       const res = await lmsAPI.getCourses();
+      lmsAPI.getCourseCategories({ hide: "0" }).then((catRes) => {
+        if (catRes.data?.success) setCourseCategoriesList(catRes.data.categories || []);
+      }).catch(() => {});
       if (res.data?.success && res.data?.courses) {
         const courseList = [...res.data.courses];
         // Sort descending by ID initially
@@ -906,6 +913,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     } else {
       setFormName("");
       setFormCategory("");
+      setFormCategoryId("");
       setFormTagline("");
       setFormFees("0");
       setFormIsFree(false);
@@ -929,6 +937,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
     setIsEditorExpanded(false);
     setFormName(item.coursename || "");
     setFormCategory(item.category || "");
+    setFormCategoryId(item.course_categoryid ? String(item.course_categoryid) : "");
     setFormTagline(item.tagline || item.subtitle || item.sub_title || "");
     const rawFee = item.fees !== undefined && item.fees !== null ? String(item.fees) : "0";
     setFormFees(rawFee);
@@ -957,6 +966,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       const res = await lmsAPI.createCourse({
         coursename: capitalizedName,
         category: formCategory.trim(),
+        course_categoryid: formCategoryId ? Number(formCategoryId) : null,
         tagline: formTagline.trim(),
         fees: finalFees,
         assigned_staff: formAssignedStaff,
@@ -1050,6 +1060,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       const res = await lmsAPI.updateCourse(editingItem.ID, {
         coursename: capitalizedName,
         category: formCategory.trim(),
+        course_categoryid: formCategoryId ? Number(formCategoryId) : null,
         tagline: formTagline.trim(),
         fees: finalFees,
         assigned_staff: formAssignedStaff,
@@ -1186,6 +1197,16 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       <button
         type="button"
         className="btn-dash-refresh"
+        onClick={() => setShowCategoriesModal(true)}
+        title="Manage course categories / exam tabs (e.g. NID, NIFT)"
+      >
+        <Tag size={15} style={{ color: "#2563eb" }} />
+        <span>Course Categories</span>
+      </button>
+
+      <button
+        type="button"
+        className="btn-dash-refresh"
         onClick={() => openCreateModal("bulk")}
         title="Bulk add multiple courses at once"
       >
@@ -1202,6 +1223,11 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         <Plus size={16} strokeWidth={2.5} />
         <span>Create Course</span>
       </button>
+      <CourseCategoriesModal
+        isOpen={showCategoriesModal}
+        onClose={() => setShowCategoriesModal(false)}
+        courses={courses}
+      />
     </div>
   );
 
@@ -1628,8 +1654,8 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     COURSE INFO
                   </span>
                 </th>
-                <th className="cv-th-category">
-                  <span className="cv-th-content">
+                <th className="cv-th-category" style={{ textAlign: "center", width: "120px", maxWidth: "130px", whiteSpace: "nowrap" }}>
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
                     CATEGORY
                   </span>
                 </th>
@@ -1820,7 +1846,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       </td>
 
                       {/* Course Category */}
-                      <td className="cv-td-category">
+                      <td className="cv-td-category" style={{ width: "120px", maxWidth: "130px", whiteSpace: "nowrap" }}>
                         {item.category ? (
                           <span
                             style={{
@@ -2262,20 +2288,23 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                       <label className="cv-field-label">COURSE CATEGORY</label>
                       <div className="cv-input-with-icon">
                         <Tag size={16} className="cv-leading-icon" />
-                        <input
-                          type="text"
-                          list="cv-course-category-suggestions"
+                        <select
                           className="cv-text-input cv-has-icon"
-                          placeholder="e.g. Design, Architecture, Fine Arts, Foundation"
-                          value={formCategory}
-                          onChange={(e) => setFormCategory(e.target.value)}
-                        />
-                        <datalist id="cv-course-category-suggestions">
-                          <option value="Design" />
-                          <option value="Architecture" />
-                          <option value="Fine Arts" />
-                          <option value="Foundation" />
-                        </datalist>
+                          value={formCategoryId}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormCategoryId(val);
+                            const matched = courseCategoriesList.find((c) => String(c.id) === String(val));
+                            setFormCategory(matched ? matched.category_name : "");
+                          }}
+                        >
+                          <option value="">-- Select Course Category --</option>
+                          {courseCategoriesList.map((cat) => (
+                            <option key={cat.id} value={String(cat.id)}>
+                              {cat.category_name}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
@@ -4123,6 +4152,11 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           </div>
         </div>
       )}
+      <CourseCategoriesModal
+        isOpen={showCategoriesModal}
+        onClose={() => setShowCategoriesModal(false)}
+        courses={courses}
+      />
     </div>
   );
 

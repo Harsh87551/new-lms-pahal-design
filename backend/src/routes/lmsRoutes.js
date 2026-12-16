@@ -8,6 +8,14 @@ import {
   deletePastPaper,
 } from "../controllers/pastPapersController.js";
 import {
+  getCourseCategories,
+  createCourseCategory,
+  updateCourseCategory,
+  toggleCourseCategoryStatus,
+  toggleCourseCategoryHide,
+  deleteCourseCategory,
+} from "../controllers/courseCategoryController.js";
+import {
   getLmsDashboardStats,
   getSubjects,
   createSubject,
@@ -150,6 +158,14 @@ router.put("/lms/past-papers/:id", updatePastPaper);
 router.patch("/lms/past-papers/:id/status", togglePastPaperStatus);
 router.patch("/lms/past-papers/:id/hide", togglePastPaperHide);
 router.delete("/lms/past-papers/:id", deletePastPaper);
+
+// Course Categories (Exam Tabs grouping multiple courses)
+router.get("/lms/course-categories", getCourseCategories);
+router.post("/lms/course-categories", createCourseCategory);
+router.put("/lms/course-categories/:id", updateCourseCategory);
+router.patch("/lms/course-categories/:id/status", toggleCourseCategoryStatus);
+router.patch("/lms/course-categories/:id/hide", toggleCourseCategoryHide);
+router.delete("/lms/course-categories/:id", deleteCourseCategory);
 
 // Assignments & Homework
 router.get("/lms/assignments", getAssignments);

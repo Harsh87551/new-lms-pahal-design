@@ -762,6 +762,13 @@ export const lmsAPI = {
   togglePastPaperStatus: (id, status) => api.patch(`/lms/past-papers/${id}/status`, { status }),
   togglePastPaperHide: (id, hide) => api.patch(`/lms/past-papers/${id}/hide`, { hide }),
   deletePastPaper: (id) => api.delete(`/lms/past-papers/${id}`),
+  // Course Categories (Exam Tabs grouping multiple courses)
+  getCourseCategories: (params) => api.get("/lms/course-categories", { params }),
+  createCourseCategory: (data) => api.post("/lms/course-categories", data),
+  updateCourseCategory: (id, data) => api.put(`/lms/course-categories/${id}`, data),
+  toggleCourseCategoryStatus: (id, status) => api.patch(`/lms/course-categories/${id}/status`, { status }),
+  toggleCourseCategoryHide: (id, hide) => api.patch(`/lms/course-categories/${id}/hide`, { hide }),
+  deleteCourseCategory: (id) => api.delete(`/lms/course-categories/${id}`),
   uploadDocument: (formData, onProgress) =>
     api.post("/upload-document", formData, {
       headers: { "Content-Type": "multipart/form-data" },
