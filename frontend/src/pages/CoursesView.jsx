@@ -1642,6 +1642,11 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                     CATEGORY
                   </span>
                 </th>
+                <th style={{ width: "80px", textAlign: "center", whiteSpace: "nowrap" }}>
+                  <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                    SORT
+                  </span>
+                </th>
                 <th className="cv-th-actions">
                   <span
                     className="cv-th-content"
@@ -1851,6 +1856,11 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
                         ) : (
                           <span style={{ color: "#94a3b8", fontSize: "12px" }}>—</span>
                         )}
+                      </td>
+
+                      {/* Sort Order */}
+                      <td style={{ textAlign: "center", fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
+                        {item.sortorder ?? 50}
                       </td>
 
                       {/* Actions Buttons: Toggle, Report Modal, Edit, Delete */}
@@ -2341,26 +2351,42 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
 
 
-                    {/* Field 5: Publishing Status */}
-                    <div className="cv-field-group">
-                      <label className="cv-field-label">STATUS</label>
-                      <Select
-                        styles={modalFormSelectStyles}
-                        menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
-                        isSearchable={false}
-                        options={[
-                          { value: 1, label: "Active" },
-                          { value: 0, label: "Inactive" },
-                        ]}
-                        value={{
-                          value: Number(formStatus),
-                          label: Number(formStatus) === 1 ? "Active" : "Inactive",
-                        }}
-                        onChange={(opt) => setFormStatus(opt ? opt.value : 1)}
-                      />
-                      <p className="cv-field-helper">
-                        Choose whether this course is Active or Inactive.
-                      </p>
+                    {/* Field 5: Publishing Status & Sort Order */}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 180px", gap: "14px", alignItems: "start" }}>
+                      <div className="cv-field-group">
+                        <label className="cv-field-label">STATUS</label>
+                        <Select
+                          styles={modalFormSelectStyles}
+                          menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                          isSearchable={false}
+                          options={[
+                            { value: 1, label: "Active" },
+                            { value: 0, label: "Inactive" },
+                          ]}
+                          value={{
+                            value: Number(formStatus),
+                            label: Number(formStatus) === 1 ? "Active" : "Inactive",
+                          }}
+                          onChange={(opt) => setFormStatus(opt ? opt.value : 1)}
+                        />
+                        <p className="cv-field-helper">
+                          Choose whether this course is Active or Inactive.
+                        </p>
+                      </div>
+
+                      <div className="cv-field-group">
+                        <label className="cv-field-label">SORT ORDER</label>
+                        <input
+                          type="number"
+                          className="cv-text-input"
+                          placeholder="50"
+                          value={formSortOrder}
+                          onChange={(e) => setFormSortOrder(e.target.value)}
+                        />
+                        <p className="cv-field-helper">
+                          Lower number appears first.
+                        </p>
+                      </div>
                     </div>
 
                     {/* Navigation Link to Description */}

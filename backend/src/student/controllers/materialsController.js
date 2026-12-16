@@ -170,7 +170,7 @@ export const getStudentMaterials = async (req, res) => {
     const [allMaterials] = await pool.query(
       `SELECT m.id, m.title, m.course_id, m.subject_id, m.batch_id, m.batch_name, m.category, 
               m.file_url, m.file_name, m.file_size, m.file_type, m.description, m.is_downloadable, 
-              m.downloads_count, m.created_at, c.coursename as course_name
+              m.downloads_count, m.price, m.created_at, c.coursename as course_name
        FROM lms_materials m
        LEFT JOIN course_new c ON m.course_id = c.ID
        WHERE LOWER(TRIM(COALESCE(m.status, 'Published'))) IN ('published', 'active', '1', '')

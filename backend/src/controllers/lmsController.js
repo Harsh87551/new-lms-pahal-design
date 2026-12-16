@@ -649,6 +649,10 @@ export const ensureMaterialsBatchColumn = async () => {
     if (!hasBatch) {
       await pool.query("ALTER TABLE lms_materials ADD COLUMN batch_name VARCHAR(500) NULL DEFAULT NULL AFTER batch_id");
     }
+    const hasPrice = cols.some((c) => c.Field.toLowerCase() === "price");
+    if (!hasPrice) {
+      await pool.query("ALTER TABLE lms_materials ADD COLUMN price DECIMAL(10,2) NOT NULL DEFAULT 0.00");
+    }
     const statusCol = cols.find((c) => c.Field.toLowerCase() === "status");
     if (statusCol && !String(statusCol.Type).toLowerCase().includes("archived")) {
       await pool.query(
@@ -743,15 +747,16 @@ export const getMaterials = async (req, res) => {
 export const createMaterial = async (req, res) => {
   try {
     await ensureMaterialsBatchColumn();
-    const { title, course_id, subject_id, batch_id, batch_name, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by } = req.body;
+    const { title, course_id, subject_id, batch_id, batch_name, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by, price } = req.body;
     if (!title || !file_url) {
       return res.status(400).json({ success: false, message: "Title and file URL are required." });
     }
+    const safePrice = Number.isFinite(Number(price)) && Number(price) >= 0 ? Number(Number(price).toFixed(2)) : 0.0;
 
     try {
       const [result] = await pool.query(
-        `INSERT INTO lms_materials (title, course_id, subject_id, batch_id, batch_name, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO lms_materials (title, course_id, subject_id, batch_id, batch_name, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by, price)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           title.trim(),
           course_id || null,
@@ -765,7 +770,8 @@ export const createMaterial = async (req, res) => {
           file_type || 'pdf',
           description || null,
           is_downloadable !== undefined ? is_downloadable : 1,
-          created_by || 'Admin'
+          created_by || 'Admin',
+          safePrice
         ]
       );
       return res.status(201).json({ success: true, message: "Study material added", id: result.insertId });
@@ -773,8 +779,8 @@ export const createMaterial = async (req, res) => {
       if (insertErr.code === "ER_BAD_FIELD_ERROR" || insertErr.message?.includes("batch_name")) {
         // Fallback without batch_name column if database does not have it
         const [fallbackResult] = await pool.query(
-          `INSERT INTO lms_materials (title, course_id, subject_id, batch_id, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO lms_materials (title, course_id, subject_id, batch_id, category, file_url, file_name, file_size, file_type, description, is_downloadable, created_by, price)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             title.trim(),
             course_id || null,
@@ -787,7 +793,8 @@ export const createMaterial = async (req, res) => {
             file_type || 'pdf',
             description || null,
             is_downloadable !== undefined ? is_downloadable : 1,
-            created_by || 'Admin'
+            created_by || 'Admin',
+            safePrice
           ]
         );
         return res.status(201).json({ success: true, message: "Study material added", id: fallbackResult.insertId });
@@ -817,7 +824,8 @@ export const updateMaterial = async (req, res) => {
       file_type,
       description,
       is_downloadable,
-      status
+      status,
+      price
     } = req.body;
 
     if (!title || !title.trim()) {
@@ -825,6 +833,10 @@ export const updateMaterial = async (req, res) => {
     }
 
     const cleanFileUrl = file_url && file_url.trim() ? file_url.trim() : null;
+    const safePrice =
+      price !== undefined && price !== null && String(price).trim() !== ""
+        ? (Number.isFinite(Number(price)) && Number(price) >= 0 ? Number(Number(price).toFixed(2)) : 0.0)
+        : null;
 
     try {
       await pool.query(
@@ -841,7 +853,8 @@ export const updateMaterial = async (req, res) => {
              file_type = COALESCE(?, file_type), 
              description = ?, 
              is_downloadable = COALESCE(?, is_downloadable),
-             status = COALESCE(?, status)
+             status = COALESCE(?, status),
+             price = COALESCE(?, price)
          WHERE id = ?`,
         [
           title.trim(),
@@ -857,6 +870,7 @@ export const updateMaterial = async (req, res) => {
           description !== undefined ? description : null,
           is_downloadable !== undefined ? is_downloadable : 1,
           status || 'Published',
+          safePrice,
           id
         ]
       );
@@ -876,7 +890,8 @@ export const updateMaterial = async (req, res) => {
                file_type = COALESCE(?, file_type), 
                description = ?, 
                is_downloadable = COALESCE(?, is_downloadable),
-               status = COALESCE(?, status)
+               status = COALESCE(?, status),
+               price = COALESCE(?, price)
            WHERE id = ?`,
           [
             title.trim(),
@@ -891,6 +906,7 @@ export const updateMaterial = async (req, res) => {
             description !== undefined ? description : null,
             is_downloadable !== undefined ? is_downloadable : 1,
             status || 'Published',
+            safePrice,
             id
           ]
         );

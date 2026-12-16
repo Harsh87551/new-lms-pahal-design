@@ -54,7 +54,14 @@ export default function LmsMaterialsPage() {
   const [formType, setFormType] = useState("pdf");
   const [formFileUrl, setFormFileUrl] = useState("");
   const [formFileSize, setFormFileSize] = useState("");
+  const [formPrice, setFormPrice] = useState("0");
   const [submitting, setSubmitting] = useState(false);
+
+  const formatMaterialPrice = (val) => {
+    const num = Number(val || 0);
+    if (!Number.isFinite(num) || num <= 0) return "0";
+    return Number.isInteger(num) ? String(num) : String(Number(num.toFixed(2)));
+  };
 
   const formatFileSize = (bytes) => {
     if (!bytes || Number.isNaN(bytes)) return "";
@@ -231,6 +238,7 @@ export default function LmsMaterialsPage() {
     setFormType("pdf");
     setFormFileUrl("");
     setFormFileSize("");
+    setFormPrice("0");
     setSelectedBatchList([]);
     setBatchSearch("");
     setBatchDropdownOpen(false);
@@ -248,6 +256,7 @@ export default function LmsMaterialsPage() {
     setFormType(item.file_type || "pdf");
     setFormFileUrl(item.file_url || "");
     setFormFileSize(item.file_size || "");
+    setFormPrice(item.price !== undefined && item.price !== null ? formatMaterialPrice(item.price) : "0");
 
     const rawBatch = item.batch_name || "";
     let parsedBatches =
@@ -358,6 +367,7 @@ export default function LmsMaterialsPage() {
       file_type: formType,
       file_url: formFileUrl.trim(),
       file_size: formFileSize || null,
+      price: Math.max(0, Number(formPrice) || 0),
       description: formDescription.trim() || null,
       batch_name: targetBatchesStr,
       batch_id: singleBatchId,
@@ -837,6 +847,7 @@ export default function LmsMaterialsPage() {
                     <th className="mat-col-details text-left">Material Details</th>
                     <th className="mat-col-batches text-left">Target Batches</th>
                     <th className="mat-col-format text-left">Format</th>
+                    <th className="mat-col-price text-left" style={{ width: "95px" }}>Price</th>
                     <th className="mat-col-size text-left">Size</th>
                     <th className="mat-col-actions text-left">Actions</th>
                   </tr>
@@ -844,13 +855,13 @@ export default function LmsMaterialsPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                    <td colSpan={9} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
                       Loading study materials...
                     </td>
                   </tr>
                 ) : filteredMaterials.length === 0 ? (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                    <td colSpan={9} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
                       No study materials found.
                     </td>
                   </tr>
@@ -1020,6 +1031,37 @@ export default function LmsMaterialsPage() {
                           >
                             {m.file_type || "PDF"}
                           </span>
+                        </td>
+                        <td className="mat-col-price text-left" style={{ whiteSpace: "nowrap" }}>
+                          {Number(m.price || 0) > 0 ? (
+                            <span
+                              style={{
+                                background: "#fff7ed",
+                                color: "#c2410c",
+                                border: "1px solid #fed7aa",
+                                padding: "2px 8px",
+                                borderRadius: "6px",
+                                fontSize: "12px",
+                                fontWeight: "700",
+                              }}
+                            >
+                              ₹{formatMaterialPrice(m.price)}
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                background: "#ecfdf5",
+                                color: "#047857",
+                                border: "1px solid #a7f3d0",
+                                padding: "2px 8px",
+                                borderRadius: "6px",
+                                fontSize: "11.5px",
+                                fontWeight: "700",
+                              }}
+                            >
+                              Free
+                            </span>
+                          )}
                         </td>
                         <td className="mat-col-size text-left" style={{ color: "#64748b", fontSize: "12px" }}>
                           {m.file_size || "—"}
@@ -1386,40 +1428,67 @@ export default function LmsMaterialsPage() {
                     )}
                   </div>
 
-                  {/* File Format */}
-                  <div>
-                    <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                      File Format
-                    </label>
-                    <Select
-                      options={[
-                        { value: "pdf", label: "PDF Document (.pdf)" },
-                        { value: "doc", label: "Word Document (.docx)" },
-                        { value: "ppt", label: "PowerPoint Presentation (.pptx)" },
-                        { value: "zip", label: "Archive / Question Bundle (.zip)" },
-                        { value: "image", label: "Image / Graphic (.png, .jpg)" },
-                      ]}
-                      value={{
-                        value: formType,
-                        label:
-                          formType === "doc"
-                            ? "Word Document (.docx)"
-                            : formType === "ppt"
-                              ? "PowerPoint Presentation (.pptx)"
-                              : formType === "zip"
-                                ? "Archive / Question Bundle (.zip)"
-                                : formType === "image"
-                                  ? "Image / Graphic (.png, .jpg)"
-                                  : "PDF Document (.pdf)",
-                      }}
-                      onChange={(opt) => setFormType(opt?.value || "pdf")}
-                      isSearchable={false}
-                      menuPortalTarget={document.body}
-                      styles={{
-                        ...standard38SelectStyles,
-                        menuPortal: (base) => ({ ...base, zIndex: 10050 }),
-                      }}
-                    />
+                  {/* File Format & Price */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 160px", gap: "12px", alignItems: "start" }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
+                        File Format
+                      </label>
+                      <Select
+                        options={[
+                          { value: "pdf", label: "PDF Document (.pdf)" },
+                          { value: "doc", label: "Word Document (.docx)" },
+                          { value: "ppt", label: "PowerPoint Presentation (.pptx)" },
+                          { value: "zip", label: "Archive / Question Bundle (.zip)" },
+                          { value: "image", label: "Image / Graphic (.png, .jpg)" },
+                        ]}
+                        value={{
+                          value: formType,
+                          label:
+                            formType === "doc"
+                              ? "Word Document (.docx)"
+                              : formType === "ppt"
+                                ? "PowerPoint Presentation (.pptx)"
+                                : formType === "zip"
+                                  ? "Archive / Question Bundle (.zip)"
+                                  : formType === "image"
+                                    ? "Image / Graphic (.png, .jpg)"
+                                    : "PDF Document (.pdf)",
+                        }}
+                        onChange={(opt) => setFormType(opt?.value || "pdf")}
+                        isSearchable={false}
+                        menuPortalTarget={document.body}
+                        styles={{
+                          ...standard38SelectStyles,
+                          menuPortal: (base) => ({ ...base, zIndex: 10050 }),
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
+                        Price (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        className="cv-form-input"
+                        placeholder="0.00"
+                        value={formPrice}
+                        onChange={(e) => setFormPrice(e.target.value)}
+                        style={{
+                          width: "100%",
+                          height: "38px",
+                          padding: "0 10px",
+                          borderRadius: "4px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "13px",
+                          fontWeight: 600,
+                          boxSizing: "border-box",
+                        }}
+                      />
+                    </div>
                   </div>
 
                   {/* Upload from PC */}

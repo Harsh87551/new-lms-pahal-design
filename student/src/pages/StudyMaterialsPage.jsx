@@ -183,11 +183,28 @@ const StudyMaterialsPage = () => {
                 }}
               >
                 <div>
-                  {/* Top Badges Row: Category + Batch */}
+                  {/* Top Badges Row: Category + Price + Batch */}
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "6px" }}>
-                    <span className="badge badge-secondary" style={{ fontSize: "11px", fontWeight: 700 }}>
-                      {mat.category || "General"}
-                    </span>
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                      <span className="badge badge-secondary" style={{ fontSize: "11px", fontWeight: 700 }}>
+                        {mat.category || "General"}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          padding: "2px 8px",
+                          borderRadius: "10px",
+                          background: Number(mat.price || 0) > 0 ? "#fff7ed" : "#ecfdf5",
+                          color: Number(mat.price || 0) > 0 ? "#c2410c" : "#047857",
+                          border: `1px solid ${Number(mat.price || 0) > 0 ? "#fed7aa" : "#a7f3d0"}`,
+                        }}
+                      >
+                        {Number(mat.price || 0) > 0
+                          ? `₹${Number.isInteger(Number(mat.price)) ? Number(mat.price) : Number(Number(mat.price).toFixed(2))}`
+                          : "Free"}
+                      </span>
+                    </div>
                     {mat.batch_name && (() => {
                       const batchParts = String(mat.batch_name)
                         .split(",")
