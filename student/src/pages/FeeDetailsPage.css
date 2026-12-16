@@ -19,8 +19,8 @@
 }
 
 [data-theme="dark"] .fees-scope-banner {
-  background: var(--bg-card, #131d33);
-  border-color: var(--border, #1e293b);
+  background: var(--bg-card, var(--bg-card));
+  border-color: var(--border, #3d3b38);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
 }
 
@@ -34,8 +34,8 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #fff5f0;
+  color: #ED571A;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -43,14 +43,14 @@
 }
 
 [data-theme="dark"] .fees-scope-icon {
-  background: rgba(37, 99, 235, 0.2);
+  background: rgba(237, 87, 26, 0.2);
   color: #60a5fa;
 }
 
 .fees-scope-title {
   font-size: 15px;
   font-weight: 800;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
   margin-bottom: 2px;
 }
 
@@ -147,18 +147,18 @@
 
 .fees-kpi-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 6px 16px rgba(43, 42, 40, 0.08);
   border-color: #cbd5e1;
 }
 
 [data-theme="dark"] .fees-kpi-card {
-  background: var(--bg-card, #131d33);
-  border-color: var(--border, #1e293b);
+  background: var(--bg-card, var(--bg-card));
+  border-color: var(--border, #3d3b38);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
 [data-theme="dark"] .fees-kpi-card:hover {
-  border-color: #334155;
+  border-color: #4a4844;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
@@ -179,7 +179,7 @@
 .fees-kpi-val {
   font-size: 24px;
   font-weight: 800;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
   line-height: 1.1;
   margin-bottom: 3px;
 }
@@ -201,22 +201,22 @@
 }
 
 .fees-icon-blue {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #fff5f0;
+  color: #ED571A;
 }
 
 [data-theme="dark"] .fees-icon-blue {
-  background: rgba(37, 99, 235, 0.2);
+  background: rgba(237, 87, 26, 0.2);
   color: #60a5fa;
 }
 
 .fees-icon-purple {
-  background: #f5f3ff;
-  color: #7c3aed;
+  background: #fff3ed;
+  color: #ED571A;
 }
 
 [data-theme="dark"] .fees-icon-purple {
-  background: rgba(124, 58, 237, 0.2);
+  background: rgba(237, 87, 26, 0.2);
   color: #c084fc;
 }
 
@@ -254,8 +254,8 @@
 }
 
 [data-theme="dark"] .fees-progress-card {
-  background: var(--bg-card, #131d33);
-  border-color: var(--border, #1e293b);
+  background: var(--bg-card, var(--bg-card));
+  border-color: var(--border, #3d3b38);
 }
 
 .fees-progress-header {
@@ -269,7 +269,7 @@
 .fees-progress-label {
   font-size: 13px;
   font-weight: 700;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -282,7 +282,7 @@
 }
 
 .fees-progress-stat strong {
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
 }
 
 .fees-progress-bar-wrap {
@@ -295,7 +295,7 @@
 }
 
 [data-theme="dark"] .fees-progress-bar-wrap {
-  background: #1e293b;
+  background: #3d3b38;
 }
 
 .fees-progress-bar-fill {
@@ -313,7 +313,7 @@
 .fees-section-heading {
   font-size: 16px;
   font-weight: 800;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
   margin-bottom: 16px;
   display: flex;
   align-items: center;
@@ -342,24 +342,24 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 8px rgba(43, 42, 40, 0.04);
   transition: all 0.25s ease;
 }
 
 .admission-fee-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 10px 25px -4px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 10px 25px -4px rgba(43, 42, 40, 0.08);
   border-color: #cbd5e1;
 }
 
 [data-theme="dark"] .admission-fee-card {
-  background: var(--bg-card, #131d33);
-  border-color: var(--border, #1e293b);
+  background: var(--bg-card, var(--bg-card));
+  border-color: var(--border, #3d3b38);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
 }
 
 [data-theme="dark"] .admission-fee-card:hover {
-  border-color: #334155;
+  border-color: #4a4844;
 }
 
 .adm-card-top {
@@ -377,22 +377,22 @@
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.3px;
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #dbeafe;
+  background: #fff5f0;
+  color: #ED571A;
+  border: 1px solid #ffe4d6;
   margin-bottom: 6px;
 }
 
 [data-theme="dark"] .adm-card-badge {
-  background: rgba(37, 99, 235, 0.2);
+  background: rgba(237, 87, 26, 0.2);
   color: #60a5fa;
-  border-color: rgba(37, 99, 235, 0.3);
+  border-color: rgba(237, 87, 26, 0.3);
 }
 
 .adm-course-name {
   font-size: 17px;
   font-weight: 800;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
   line-height: 1.25;
   margin-bottom: 4px;
 }
@@ -403,7 +403,7 @@
 }
 
 .adm-batch-meta b {
-  color: var(--text-main, #334155);
+  color: var(--text-main, #4a4844);
 }
 
 /* Calculations Table Box */
@@ -420,8 +420,8 @@
 }
 
 [data-theme="dark"] .adm-calc-box {
-  background: #18233c;
-  border-color: #1e293b;
+  background: var(--bg-subtle);
+  border-color: #3d3b38;
 }
 
 .adm-calc-row {
@@ -451,17 +451,17 @@
 }
 
 [data-theme="dark"] .adm-calc-divider {
-  background: #293854;
+  background: var(--border-input);
 }
 
 .adm-calc-payable {
   font-size: 13.5px;
   font-weight: 800;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
 }
 
 .adm-calc-payable .val {
-  color: #2563eb;
+  color: #ED571A;
   font-size: 15px;
 }
 
@@ -477,7 +477,7 @@
 .adm-calc-due {
   font-size: 14px;
   font-weight: 800;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
   padding-top: 4px;
 }
 
@@ -505,7 +505,7 @@
 }
 
 [data-theme="dark"] .adm-card-footer {
-  border-top-color: #1e293b;
+  border-top-color: #3d3b38;
 }
 
 /* ================= 5. PAYMENT TRANSACTION TABLE ================= */
@@ -519,8 +519,8 @@
 }
 
 [data-theme="dark"] .fees-table-card {
-  background: var(--bg-card, #131d33);
-  border-color: var(--border, #1e293b);
+  background: var(--bg-card, var(--bg-card));
+  border-color: var(--border, #3d3b38);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
 }
 
@@ -539,7 +539,7 @@
   gap: 10px;
   font-size: 16px;
   font-weight: 800;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
 }
 
 .fees-table-actions {
@@ -557,27 +557,27 @@
   border-radius: 7px;
   font-size: 12px;
   font-weight: 700;
-  border: 1px solid #dbeafe;
-  background: #eff6ff;
-  color: #2563eb;
+  border: 1px solid #ffe4d6;
+  background: #fff5f0;
+  color: #ED571A;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .receipt-view-btn:hover {
-  background: #2563eb;
+  background: #ED571A;
   color: #ffffff;
-  border-color: #2563eb;
+  border-color: #ED571A;
 }
 
 [data-theme="dark"] .receipt-view-btn {
-  background: rgba(37, 99, 235, 0.2);
+  background: rgba(237, 87, 26, 0.2);
   color: #60a5fa;
-  border-color: rgba(37, 99, 235, 0.3);
+  border-color: rgba(237, 87, 26, 0.3);
 }
 
 [data-theme="dark"] .receipt-view-btn:hover {
-  background: #3b82f6;
+  background: #ED571A;
   color: #ffffff;
 }
 
@@ -585,7 +585,7 @@
 .receipt-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.7);
+  background: rgba(43, 42, 40, 0.7);
   backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
@@ -596,7 +596,7 @@
 
 .receipt-modal-container {
   background: #ffffff;
-  color: #0f172a;
+  color: #2B2A28;
   border-radius: 16px;
   width: 100%;
   max-width: 640px;
@@ -643,7 +643,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 2px solid #2563eb;
+  border-bottom: 2px solid #ED571A;
   padding-bottom: 14px;
   margin-bottom: 20px;
 }
@@ -651,7 +651,7 @@
 .receipt-brand-name {
   font-size: 20px;
   font-weight: 800;
-  color: #1e3a8a;
+  color: #3B3936;
   letter-spacing: -0.3px;
 }
 
@@ -669,14 +669,14 @@
 .receipt-doc-title h3 {
   font-size: 17px;
   font-weight: 800;
-  color: #0f172a;
+  color: #2B2A28;
   margin-bottom: 2px;
 }
 
 .receipt-doc-title span {
   font-size: 12px;
   font-weight: 700;
-  color: #2563eb;
+  color: #ED571A;
 }
 
 .receipt-meta-grid {
@@ -705,7 +705,7 @@
 }
 
 .receipt-meta-item strong {
-  color: #0f172a;
+  color: #2B2A28;
   font-size: 13.5px;
 }
 
@@ -773,8 +773,8 @@
 }
 
 [data-theme="dark"] .fees-help-strip {
-  background: var(--bg-card, #131d33);
-  border-color: #293854;
+  background: var(--bg-card, var(--bg-card));
+  border-color: var(--border-input);
 }
 
 .fees-help-left {
@@ -801,5 +801,5 @@
 }
 
 .fees-help-text strong {
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
 }

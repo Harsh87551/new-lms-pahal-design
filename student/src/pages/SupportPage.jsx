@@ -69,7 +69,7 @@ const SupportPage = () => {
           <div className="card">
             <div className="card-header">
               <div className="card-title">
-                <HelpCircle size={18} color="#4f46e5" />
+                <HelpCircle size={18} color="#ED571A" />
                 <span>Submit a Support Request</span>
               </div>
             </div>
@@ -87,7 +87,7 @@ const SupportPage = () => {
 
             <form onSubmit={handleCreateTicket}>
               <div style={{ marginBottom: "14px" }}>
-                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#475569", marginBottom: "5px" }}>
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#6b6760", marginBottom: "5px" }}>
                   Subject / Topic
                 </label>
                 <input
@@ -102,7 +102,7 @@ const SupportPage = () => {
 
               <div className="responsive-split-grid" style={{ gap: "14px", marginBottom: "14px" }}>
                 <div>
-                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#475569", marginBottom: "5px" }}>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#6b6760", marginBottom: "5px" }}>
                     Category
                   </label>
                   <select
@@ -120,7 +120,7 @@ const SupportPage = () => {
                 </div>
 
                 <div>
-                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#475569", marginBottom: "5px" }}>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#6b6760", marginBottom: "5px" }}>
                     Priority
                   </label>
                   <select
@@ -136,7 +136,7 @@ const SupportPage = () => {
               </div>
 
               <div style={{ marginBottom: "20px" }}>
-                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#475569", marginBottom: "5px" }}>
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#6b6760", marginBottom: "5px" }}>
                   Detailed Message / Question
                 </label>
                 <textarea

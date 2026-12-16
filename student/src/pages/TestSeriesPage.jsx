@@ -1003,12 +1003,12 @@ const TestSeriesPage = () => {
                   gap: "10px",
                   padding: "10px 14px",
                   borderRadius: "10px",
-                  background: "#eff6ff",
-                  border: "1px solid #bfdbfe",
+                  background: "#fff5f0",
+                  border: "1px solid #ffc4a8",
                   marginBottom: "14px",
                 }}
               >
-                <div style={{ fontSize: "13px", fontWeight: 800, color: "#1e3a8a" }}>
+                <div style={{ fontSize: "13px", fontWeight: 800, color: "#3B3936" }}>
                   Answer Submission (PDF or Multiple Images → 1 Consolidated PDF)
                 </div>
                 <div
@@ -1082,7 +1082,7 @@ const TestSeriesPage = () => {
                           alignItems: "center",
                           gap: "5px",
                           background: "#ffffff",
-                          color: "#1e40af",
+                          color: "#b33a0b",
                           border: "1px solid #93c5fd",
                           padding: "6px 12px",
                           borderRadius: "6px",
@@ -1180,7 +1180,7 @@ const TestSeriesPage = () => {
                     e.target.value = "";
                   }}
                 />
-                <Upload size={22} style={{ color: "#2563eb", marginBottom: "6px" }} />
+                <Upload size={22} style={{ color: "#ED571A", marginBottom: "6px" }} />
                 <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-main)" }}>
                   {isUploadingNow
                     ? "Uploading & Combining into PDF..."
@@ -1319,7 +1319,7 @@ const TestSeriesPage = () => {
                   className="exam-btn-review"
                   onClick={handleToggleReview}
                   style={{
-                    background: markedForReview[currentQ?.id] ? "#7c3aed" : "",
+                    background: markedForReview[currentQ?.id] ? "#ED571A" : "",
                     color: markedForReview[currentQ?.id] ? "#ffffff" : "",
                   }}
                 >
@@ -1542,7 +1542,7 @@ const TestSeriesPage = () => {
                 </div>
                 <div className="submit-stat-item">
                   <span>Marked for Review:</span>
-                  <strong style={{ color: "#7c3aed" }}>{reviewCount}</strong>
+                  <strong style={{ color: "#ED571A" }}>{reviewCount}</strong>
                 </div>
               </div>
 
@@ -1620,11 +1620,11 @@ const TestSeriesPage = () => {
                     gap: "4px",
                     fontSize: "11.5px",
                     fontWeight: 700,
-                    background: "rgba(99, 102, 241, 0.12)",
-                    color: "#4f46e5",
+                    background: "rgba(237, 87, 26, 0.12)",
+                    color: "#ED571A",
                     padding: "3px 10px",
                     borderRadius: "12px",
-                    border: "1px solid rgba(99, 102, 241, 0.3)",
+                    border: "1px solid rgba(237, 87, 26, 0.3)",
                   }}>
                     <Users size={12} /> Batch: {activeTest.batch_name}
                   </span>
@@ -1706,13 +1706,13 @@ const TestSeriesPage = () => {
                 style={{ marginBottom: "18px", background: "#f0f9ff", borderColor: "#bae6fd" }}
               >
                 <div className="test-instructions-title" style={{ color: "#0369a1" }}>
-                  <BookOpen size={18} color="#0284c7" />
+                  <BookOpen size={18} color="#ED571A" />
                   <span>Paper Instructions</span>
                 </div>
                 <div
                   style={{
                     fontSize: "13.5px",
-                    color: "#0f172a",
+                    color: "#2B2A28",
                     lineHeight: 1.65,
                     whiteSpace: "pre-line",
                   }}
@@ -1789,7 +1789,7 @@ const TestSeriesPage = () => {
             {/* 3. Common Examination Instructions */}
             <div className="test-instructions-box">
               <div className="test-instructions-title">
-                <BookOpen size={18} color="#2563eb" />
+                <BookOpen size={18} color="#ED571A" />
                 <span>Common Examination Instructions &amp; Navigation Rules</span>
               </div>
               <ol className="test-instructions-list">
@@ -2002,7 +2002,7 @@ const TestSeriesPage = () => {
               <div className="report-score-row">
                 <div className="report-score-box">
                   <span className="report-box-label">Score Obtained</span>
-                  <span className="report-box-val" style={{ color: isPendingEval ? "#d97706" : "#2563eb" }}>
+                  <span className="report-box-val" style={{ color: isPendingEval ? "#d97706" : "#ED571A" }}>
                     {isPendingEval ? (
                       <>
                         {Number(currentReport.score || 0) > 0 ? `${currentReport.score} ` : "In Process "}
@@ -2071,7 +2071,7 @@ const TestSeriesPage = () => {
                       <div style={{ fontSize: "13px", fontWeight: 800, color: "var(--text-main)", marginBottom: "6px" }}>
                         {sec.section_name}
                       </div>
-                      <div style={{ fontSize: "18px", fontWeight: 800, color: "#2563eb", marginBottom: "6px" }}>
+                      <div style={{ fontSize: "18px", fontWeight: 800, color: "#ED571A", marginBottom: "6px" }}>
                         {sec.score} <span style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 500 }}>/ {sec.max_marks}</span>
                       </div>
                       <div style={{ fontSize: "11.5px", color: "var(--text-muted)", display: "flex", gap: "10px" }}>
@@ -2105,7 +2105,7 @@ const TestSeriesPage = () => {
                               Unattempted (0 Marks)
                             </span>
                           ) : q.is_descriptive ? (
-                            <span className="solution-status-pill" style={{ background: "#eff6ff", color: "#1d4ed8" }}>
+                            <span className="solution-status-pill" style={{ background: "#fff5f0", color: "#c9440f" }}>
                               {q.evaluation_status || "Provisional Evaluated"} (+{q.marks_awarded} Marks)
                             </span>
                           ) : q.is_correct ? (
@@ -2294,8 +2294,8 @@ const TestSeriesPage = () => {
                               {submittedUrl ? (
                                 isPdf ? (
                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", padding: "10px 12px", background: "#ffffff", border: "1px solid var(--border, #e2e8f0)", borderRadius: "8px" }}>
-                                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 700, color: "#1e3a8a" }}>
-                                      <FileText size={16} color="#2563eb" />
+                                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 700, color: "#3B3936" }}>
+                                      <FileText size={16} color="#ED571A" />
                                       <span>{submittedName}</span>
                                     </div>
                                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -2307,7 +2307,7 @@ const TestSeriesPage = () => {
                                           display: "inline-flex",
                                           alignItems: "center",
                                           gap: "5px",
-                                          background: "#2563eb",
+                                          background: "#ED571A",
                                           color: "#ffffff",
                                           padding: "6px 12px",
                                           borderRadius: "6px",
@@ -2327,7 +2327,7 @@ const TestSeriesPage = () => {
                                           alignItems: "center",
                                           gap: "5px",
                                           background: "#f1f5f9",
-                                          color: "#334155",
+                                          color: "#4a4844",
                                           padding: "6px 12px",
                                           borderRadius: "6px",
                                           fontSize: "12px",
@@ -2377,9 +2377,9 @@ const TestSeriesPage = () => {
                             {q.checked_file_url && (
                               <div
                                 style={{
-                                  background: "#eff6ff",
-                                  border: "1px solid #bfdbfe",
-                                  borderLeft: "4px solid #2563eb",
+                                  background: "#fff5f0",
+                                  border: "1px solid #ffc4a8",
+                                  borderLeft: "4px solid #ED571A",
                                   padding: "12px 14px",
                                   borderRadius: "8px",
                                   fontSize: "13px",
@@ -2391,14 +2391,14 @@ const TestSeriesPage = () => {
                               >
                                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
                                   <div style={{ minWidth: 0, flex: "1 1 140px" }}>
-                                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#1e40af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "3px" }}>
+                                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#b33a0b", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "3px" }}>
                                       Checked / Marked Sheet
                                     </div>
                                     <div
                                       title={q.checked_file_name || "Marked_Evaluation_Sheet.pdf"}
                                       style={{
                                         fontSize: "12.5px",
-                                        color: "#1e3a8a",
+                                        color: "#3B3936",
                                         fontWeight: 600,
                                         overflow: "hidden",
                                         textOverflow: "ellipsis",
@@ -2416,7 +2416,7 @@ const TestSeriesPage = () => {
                                       display: "inline-flex",
                                       alignItems: "center",
                                       gap: "6px",
-                                      background: "#2563eb",
+                                      background: "#ED571A",
                                       color: "#ffffff",
                                       padding: "7px 12px",
                                       borderRadius: "6px",
@@ -2437,7 +2437,7 @@ const TestSeriesPage = () => {
                                       <img
                                         src={fileUrl}
                                         alt="Checked answer sheet"
-                                        style={{ maxHeight: "180px", borderRadius: "8px", border: "1px solid #bfdbfe" }}
+                                        style={{ maxHeight: "180px", borderRadius: "8px", border: "1px solid #ffc4a8" }}
                                       />
                                     </a>
                                   </div>
@@ -2480,7 +2480,7 @@ const TestSeriesPage = () => {
                             borderRadius: "8px",
                             marginBottom: "10px",
                             fontSize: "12.5px",
-                            borderLeft: "3px solid #6366f1",
+                            borderLeft: "3px solid #ED571A",
                           }}
                         >
                           <b style={{ color: "var(--text-main)" }}>Benchmark Model Answer:</b>
@@ -2544,8 +2544,8 @@ const TestSeriesPage = () => {
             }}
             style={{
               cursor: "pointer",
-              border: activeTab === "ALL" && !scoreSort ? "2px solid #2563eb" : undefined,
-              boxShadow: activeTab === "ALL" && !scoreSort ? "0 4px 14px rgba(37, 99, 235, 0.14)" : undefined,
+              border: activeTab === "ALL" && !scoreSort ? "2px solid #ED571A" : undefined,
+              boxShadow: activeTab === "ALL" && !scoreSort ? "0 4px 14px rgba(237, 87, 26, 0.14)" : undefined,
               transition: "all 0.15s ease",
             }}
             title="Show all published tests"
@@ -2555,7 +2555,7 @@ const TestSeriesPage = () => {
               <span className="test-kpi-val">{totalAvailable}</span>
               <span className="test-kpi-sub">Active Course Series</span>
             </div>
-            <div className="test-kpi-icon-wrap" style={{ background: "#eff6ff", color: "#2563eb" }}>
+            <div className="test-kpi-icon-wrap" style={{ background: "#fff5f0", color: "#ED571A" }}>
               <FileText size={20} />
             </div>
           </div>
@@ -2643,8 +2643,8 @@ const TestSeriesPage = () => {
             }}
             style={{
               cursor: "pointer",
-              border: activeTab === "COMPLETED" && scoreSort === "TOP" ? "2px solid #7c3aed" : undefined,
-              boxShadow: activeTab === "COMPLETED" && scoreSort === "TOP" ? "0 4px 14px rgba(124, 58, 237, 0.14)" : undefined,
+              border: activeTab === "COMPLETED" && scoreSort === "TOP" ? "2px solid #ED571A" : undefined,
+              boxShadow: activeTab === "COMPLETED" && scoreSort === "TOP" ? "0 4px 14px rgba(237, 87, 26, 0.14)" : undefined,
               transition: "all 0.15s ease",
             }}
             title="Filter attempted tests sorted by top score"
@@ -2654,7 +2654,7 @@ const TestSeriesPage = () => {
               <span className="test-kpi-val">{highestScore}</span>
               <span className="test-kpi-sub">Highest Marks Scored</span>
             </div>
-            <div className="test-kpi-icon-wrap" style={{ background: "#f5f3ff", color: "#7c3aed" }}>
+            <div className="test-kpi-icon-wrap" style={{ background: "#f5f3ff", color: "#ED571A" }}>
               <Award size={20} />
             </div>
           </div>
@@ -2849,11 +2849,11 @@ const TestSeriesPage = () => {
                               gap: "4px",
                               fontSize: "11px",
                               fontWeight: 700,
-                              background: "rgba(99, 102, 241, 0.1)",
-                              color: "#4f46e5",
+                              background: "rgba(237, 87, 26, 0.1)",
+                              color: "#ED571A",
                               padding: "2px 8px",
                               borderRadius: "12px",
-                              border: "1px solid rgba(99, 102, 241, 0.25)",
+                              border: "1px solid rgba(237, 87, 26, 0.25)",
                             }}
                           >
                             <Users size={11} /> {test.batch_name}
@@ -3024,7 +3024,7 @@ const TestSeriesPage = () => {
                           <button
                             className="test-btn-start"
                             style={{
-                              background: "#2563eb",
+                              background: "#ED571A",
                               flex: 1,
                               minWidth: "110px",
                               padding: "9px 12px",

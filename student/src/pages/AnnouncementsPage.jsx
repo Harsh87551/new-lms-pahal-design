@@ -75,7 +75,7 @@ const AnnouncementsPage = () => {
                   )}
                 </div>
 
-                <div style={{ fontSize: "13.5px", color: "#334155", lineHeight: 1.6, paddingLeft: "46px" }}>
+                <div style={{ fontSize: "13.5px", color: "#4a4844", lineHeight: 1.6, paddingLeft: "46px" }}>
                   {a.message}
                 </div>
               </div>

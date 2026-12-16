@@ -297,16 +297,16 @@ export const LearningVelocityChart = ({
             pointColor: "#10b981",
         },
         classes: {
-            lineStroke: "#2563eb",
+            lineStroke: "#ED571A",
             gradientIdLine: "lineGradClasses",
             gradientIdArea: "areaGradClasses",
-            pointColor: "#3b82f6",
+            pointColor: "#ED571A",
         },
         materials: {
-            lineStroke: "#7c3aed",
+            lineStroke: "#ED571A",
             gradientIdLine: "lineGradMaterials",
             gradientIdArea: "areaGradMaterials",
-            pointColor: "#8b5cf6",
+            pointColor: "#ED571A",
         },
     };
     const activeColor = tabColors[activeTab] || tabColors.all;
@@ -400,26 +400,26 @@ export const LearningVelocityChart = ({
 
                         {/* Classes Gradients */}
                         <linearGradient id="areaGradClasses" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.32" />
-                            <stop offset="85%" stopColor="#3b82f6" stopOpacity="0.04" />
-                            <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.00" />
+                            <stop offset="0%" stopColor="#ED571A" stopOpacity="0.32" />
+                            <stop offset="85%" stopColor="#ED571A" stopOpacity="0.04" />
+                            <stop offset="100%" stopColor="#ED571A" stopOpacity="0.00" />
                         </linearGradient>
                         <linearGradient id="lineGradClasses" x1="0" y1="0" x2="1" y2="0">
-                            <stop offset="0%" stopColor="#1d4ed8" />
-                            <stop offset="50%" stopColor="#3b82f6" />
+                            <stop offset="0%" stopColor="#c9440f" />
+                            <stop offset="50%" stopColor="#ED571A" />
                             <stop offset="100%" stopColor="#60a5fa" />
                         </linearGradient>
 
                         {/* Materials Gradients */}
                         <linearGradient id="areaGradMaterials" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.32" />
-                            <stop offset="85%" stopColor="#8b5cf6" stopOpacity="0.04" />
-                            <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.00" />
+                            <stop offset="0%" stopColor="#ED571A" stopOpacity="0.32" />
+                            <stop offset="85%" stopColor="#ED571A" stopOpacity="0.04" />
+                            <stop offset="100%" stopColor="#ED571A" stopOpacity="0.00" />
                         </linearGradient>
                         <linearGradient id="lineGradMaterials" x1="0" y1="0" x2="1" y2="0">
                             <stop offset="0%" stopColor="#6d28d9" />
-                            <stop offset="50%" stopColor="#8b5cf6" />
-                            <stop offset="100%" stopColor="#a78bfa" />
+                            <stop offset="50%" stopColor="#ED571A" />
+                            <stop offset="100%" stopColor="#ff7a42" />
                         </linearGradient>
                     </defs>
 
@@ -553,7 +553,7 @@ export const LearningVelocityChart = ({
                                         isHovered
                                             ? activeColor.pointColor
                                             : isToday
-                                            ? "var(--text-main, #0f172a)"
+                                            ? "var(--text-main, #2B2A28)"
                                             : "var(--text-muted, #94a3b8)"
                                     }
                                     fontSize={isToday || isHovered ? "11.5" : "11"}
@@ -574,12 +574,12 @@ export const LearningVelocityChart = ({
                                 width="112"
                                 height="32"
                                 rx="7"
-                                fill="#0f172a"
+                                fill="#2B2A28"
                                 filter="url(#shadowFilter)"
                             />
                             <polygon
                                 points="-5,10 0,15 5,10"
-                                fill="#0f172a"
+                                fill="#2B2A28"
                             />
                             <text
                                 x="0"

@@ -34,7 +34,7 @@ const ProtectedRoute = ({ children }) => {
           background: "#f8fafc",
           fontSize: "15px",
           fontWeight: 600,
-          color: "#475569",
+          color: "#6b6760",
         }}
       >
         Authenticating Student Portal...

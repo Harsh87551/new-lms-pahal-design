@@ -44,7 +44,7 @@ const LoginPage = () => {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%)",
+        background: "linear-gradient(135deg, #2B2A28 0%, #22211F 50%, #2B2A28 100%)",
         padding: "20px",
       }}
     >
@@ -65,18 +65,18 @@ const LoginPage = () => {
               width: "56px",
               height: "56px",
               borderRadius: "14px",
-              background: "linear-gradient(135deg, #4f46e5, #4338ca)",
+              background: "linear-gradient(135deg, #ED571A, #d44a12)",
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
               color: "#ffffff",
               marginBottom: "14px",
-              boxShadow: "0 10px 15px -3px rgba(79, 70, 229, 0.4)",
+              boxShadow: "0 10px 15px -3px rgba(237, 87, 26, 0.4)",
             }}
           >
             <GraduationCap size={30} />
           </div>
-          <h2 style={{ fontSize: "22px", fontWeight: "800", color: "#0f172a" }}>
+          <h2 style={{ fontSize: "22px", fontWeight: "800", color: "#2B2A28" }}>
             Student Learning Portal
           </h2>
           <p style={{ fontSize: "13px", color: "#64748b", marginTop: "4px" }}>
@@ -113,7 +113,7 @@ const LoginPage = () => {
                 display: "block",
                 fontSize: "12.5px",
                 fontWeight: "700",
-                color: "#334155",
+                color: "#4a4844",
                 marginBottom: "6px",
               }}
             >
@@ -155,7 +155,7 @@ const LoginPage = () => {
                 display: "block",
                 fontSize: "12.5px",
                 fontWeight: "700",
-                color: "#334155",
+                color: "#4a4844",
                 marginBottom: "6px",
               }}
             >
@@ -208,7 +208,7 @@ const LoginPage = () => {
                 alignItems: "center",
                 gap: "8px",
                 fontSize: "13px",
-                color: "#475569",
+                color: "#6b6760",
                 cursor: "pointer",
               }}
             >
@@ -228,7 +228,7 @@ const LoginPage = () => {
             style={{
               width: "100%",
               padding: "12px",
-              background: "linear-gradient(135deg, #4338ca, #3730a3)",
+              background: "linear-gradient(135deg, #d44a12, #d44a12)",
               color: "#ffffff",
               border: "none",
               borderRadius: "8px",
@@ -239,7 +239,7 @@ const LoginPage = () => {
               alignItems: "center",
               justifyContent: "center",
               gap: "8px",
-              boxShadow: "0 4px 12px rgba(67, 56, 202, 0.35)",
+              boxShadow: "0 4px 12px rgba(237, 87, 26, 0.35)",
               opacity: loading ? 0.7 : 1,
             }}
           >

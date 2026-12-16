@@ -151,7 +151,7 @@ const LiveClassesPage = () => {
           >
             <div className="classes-kpi-info">
               <span className="classes-kpi-label">Upcoming Scheduled</span>
-              <span className="classes-kpi-val" style={{ color: "#2563eb" }}>
+              <span className="classes-kpi-val" style={{ color: "#ED571A" }}>
                 {data.stats.upcoming}
               </span>
               <span className="classes-kpi-sub">Next scheduled sessions</span>
@@ -168,7 +168,7 @@ const LiveClassesPage = () => {
           >
             <div className="classes-kpi-info">
               <span className="classes-kpi-label">Previous / Recorded</span>
-              <span className="classes-kpi-val" style={{ color: "#7c3aed" }}>
+              <span className="classes-kpi-val" style={{ color: "#ED571A" }}>
                 {data.stats.previous}
               </span>
               <span className="classes-kpi-sub">Available for revision</span>
@@ -327,7 +327,7 @@ const LiveClassesPage = () => {
                       )}
 
                       <span className="lecture-platform-pill">
-                        <Sparkles size={11} color="#2563eb" />
+                        <Sparkles size={11} color="#ED571A" />
                         <span>{cls.platform}</span>
                       </span>
                     </div>

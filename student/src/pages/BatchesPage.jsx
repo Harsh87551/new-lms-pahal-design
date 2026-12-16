@@ -127,9 +127,9 @@ const BatchesPage = () => {
                   fontWeight: 800,
                   padding: "2px 10px",
                   borderRadius: "20px",
-                  background: activeBatchView.isEnrolled ? "rgba(16, 185, 129, 0.15)" : "rgba(124, 58, 237, 0.15)",
-                  color: activeBatchView.isEnrolled ? "#059669" : "#7c3aed",
-                  border: `1px solid ${activeBatchView.isEnrolled ? "rgba(16, 185, 129, 0.3)" : "rgba(124, 58, 237, 0.3)"}`,
+                  background: activeBatchView.isEnrolled ? "rgba(16, 185, 129, 0.15)" : "rgba(237, 87, 26, 0.15)",
+                  color: activeBatchView.isEnrolled ? "#059669" : "#ED571A",
+                  border: `1px solid ${activeBatchView.isEnrolled ? "rgba(16, 185, 129, 0.3)" : "rgba(237, 87, 26, 0.3)"}`,
                 }}
               >
                 {activeBatchView.isEnrolled ? "● Enrolled Batch" : "○ Available Batch"}
@@ -144,9 +144,9 @@ const BatchesPage = () => {
                   fontWeight: 800,
                   padding: "2px 8px",
                   borderRadius: "20px",
-                  background: "rgba(124, 58, 237, 0.15)",
-                  color: "#7c3aed",
-                  border: "1px solid rgba(124, 58, 237, 0.3)",
+                  background: "rgba(237, 87, 26, 0.15)",
+                  color: "#ED571A",
+                  border: "1px solid rgba(237, 87, 26, 0.3)",
                 }}
               >
                 {allBatches.length} Batches Active
@@ -184,7 +184,7 @@ const BatchesPage = () => {
 
               <div className="batch-explorer-meta-strip">
                 <span className="batch-meta-tag">
-                  <BookOpen size={13} style={{ color: "#2563eb" }} />
+                  <BookOpen size={13} style={{ color: "#ED571A" }} />
                   <span>{activeBatchView.course_name}</span>
                 </span>
                 <span className="batch-meta-tag">
@@ -192,7 +192,7 @@ const BatchesPage = () => {
                   <span>{activeBatchView.center_name || "Campus / Online"}</span>
                 </span>
                 <span className="batch-meta-tag">
-                  <Clock size={13} style={{ color: "#7c3aed" }} />
+                  <Clock size={13} style={{ color: "#ED571A" }} />
                   <span>{activeBatchView.batch_time}</span>
                 </span>
                 <span className="batch-meta-tag">
@@ -387,7 +387,7 @@ const BatchesPage = () => {
                                 <td>
                                   <span
                                     className="batch-service-cat-badge"
-                                    style={{ background: "rgba(124, 58, 237, 0.12)", color: "#7c3aed" }}
+                                    style={{ background: "rgba(237, 87, 26, 0.12)", color: "#ED571A" }}
                                   >
                                     {test.course_name || "Course Exam"}
                                   </span>
@@ -464,7 +464,7 @@ const BatchesPage = () => {
                                 <td>
                                   <span
                                     className="batch-service-cat-badge"
-                                    style={{ background: "rgba(37, 99, 235, 0.12)", color: "#2563eb" }}
+                                    style={{ background: "rgba(237, 87, 26, 0.12)", color: "#ED571A" }}
                                   >
                                     {cls.platform}
                                   </span>
@@ -523,7 +523,7 @@ const BatchesPage = () => {
                         </div>
                         <div className="batch-info-tile">
                           <span className="batch-tile-label">Class Schedule Timings</span>
-                          <span className="batch-tile-val" style={{ color: "#2563eb", fontWeight: 800 }}>
+                          <span className="batch-tile-val" style={{ color: "#ED571A", fontWeight: 800 }}>
                             {activeBatchView.batch_time}
                           </span>
                         </div>
@@ -533,7 +533,7 @@ const BatchesPage = () => {
                         </div>
                         <div className="batch-info-tile">
                           <span className="batch-tile-label">Admission</span>
-                          <span className="batch-tile-val" style={{ color: activeBatchView.admission_no ? "#059669" : "#2563eb", fontWeight: 800 }}>
+                          <span className="batch-tile-val" style={{ color: activeBatchView.admission_no ? "#059669" : "#ED571A", fontWeight: 800 }}>
                             {activeBatchView.admission_no ? "Enrolled" : "Consult Counselor"}
                           </span>
                         </div>
@@ -541,12 +541,12 @@ const BatchesPage = () => {
 
                       {activeBatchView.admission_no && (
                         <div className="batch-enrollment-box">
-                          <div style={{ fontWeight: 800, marginBottom: "8px", color: "#1e293b", fontSize: "13px" }}>
+                          <div style={{ fontWeight: 800, marginBottom: "8px", color: "#343330", fontSize: "13px" }}>
                             Student Enrollment Credentials:
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px", marginBottom: "4px" }}>
                             <span style={{ color: "#64748b" }}>Admission Number:</span>
-                            <strong style={{ color: "#2563eb" }}>{activeBatchView.admission_no}</strong>
+                            <strong style={{ color: "#ED571A" }}>{activeBatchView.admission_no}</strong>
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px" }}>
                             <span style={{ color: "#64748b" }}>Enrolled Date:</span>
@@ -709,16 +709,16 @@ const BatchesPage = () => {
 
                       <div className="batch-info-stack">
                         <div className="batch-info-line">
-                          <CreditCard size={14} style={{ color: batch.isEnrolled ? "#059669" : "#2563eb" }} />
+                          <CreditCard size={14} style={{ color: batch.isEnrolled ? "#059669" : "#ED571A" }} />
                           <span>
                             Admission:{" "}
-                            <strong style={{ color: batch.isEnrolled ? "#059669" : "#2563eb" }}>
+                            <strong style={{ color: batch.isEnrolled ? "#059669" : "#ED571A" }}>
                               {batch.isEnrolled ? "Enrolled" : "Consult Counselor"}
                             </strong>
                           </span>
                         </div>
                         <div className="batch-info-line">
-                          <Clock size={14} style={{ color: "#0284c7" }} />
+                          <Clock size={14} style={{ color: "#ED571A" }} />
                           <span>
                             Timings: <strong>{batch.batch_time}</strong>
                           </span>

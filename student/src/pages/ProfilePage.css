@@ -15,14 +15,14 @@
 }
 
 [data-theme="dark"] .profile-hero-card {
-  background: var(--bg-card, #131d33);
-  border-color: var(--border-color, #1e293b);
+  background: var(--bg-card, var(--bg-card));
+  border-color: var(--border-color, #3d3b38);
   box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
 }
 
 .profile-hero-banner {
   height: 130px;
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 50%, #7c3aed 100%);
+  background: linear-gradient(135deg, #ED571A 0%, #ED571A 50%, #ED571A 100%);
   position: relative;
   overflow: hidden;
 }
@@ -78,7 +78,7 @@
   width: 90px;
   height: 90px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #4f46e5, #06b6d4);
+  background: linear-gradient(135deg, #ED571A, #06b6d4);
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -86,13 +86,13 @@
   font-size: 36px;
   font-weight: 800;
   border: 4px solid var(--bg-card, #ffffff);
-  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.35);
+  box-shadow: 0 8px 24px rgba(237, 87, 26, 0.35);
   position: relative;
   flex-shrink: 0;
 }
 
 [data-theme="dark"] .profile-avatar-circle {
-  border-color: var(--bg-card, #131d33);
+  border-color: var(--bg-card, var(--bg-card));
 }
 
 .profile-avatar-badge {
@@ -107,7 +107,7 @@
 }
 
 [data-theme="dark"] .profile-avatar-badge {
-  border-color: var(--bg-card, #131d33);
+  border-color: var(--bg-card, var(--bg-card));
 }
 
 .profile-hero-info {
@@ -119,7 +119,7 @@
 .profile-student-name {
   font-size: 22px;
   font-weight: 800;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
   margin-bottom: 4px;
   line-height: 1.2;
 }
@@ -143,27 +143,27 @@
 }
 
 .profile-pill-blue {
-  background: rgba(37, 99, 235, 0.12);
-  color: #2563eb;
-  border: 1px solid rgba(37, 99, 235, 0.25);
+  background: rgba(237, 87, 26, 0.12);
+  color: #ED571A;
+  border: 1px solid rgba(237, 87, 26, 0.25);
 }
 
 [data-theme="dark"] .profile-pill-blue {
-  background: rgba(37, 99, 235, 0.22);
+  background: rgba(237, 87, 26, 0.22);
   color: #60a5fa;
-  border-color: rgba(37, 99, 235, 0.4);
+  border-color: rgba(237, 87, 26, 0.4);
 }
 
 .profile-pill-purple {
-  background: rgba(124, 58, 237, 0.12);
-  color: #7c3aed;
-  border: 1px solid rgba(124, 58, 237, 0.25);
+  background: rgba(237, 87, 26, 0.12);
+  color: #ED571A;
+  border: 1px solid rgba(237, 87, 26, 0.25);
 }
 
 [data-theme="dark"] .profile-pill-purple {
-  background: rgba(124, 58, 237, 0.22);
+  background: rgba(237, 87, 26, 0.22);
   color: #c084fc;
-  border-color: rgba(124, 58, 237, 0.4);
+  border-color: rgba(237, 87, 26, 0.4);
 }
 
 .profile-pill-green {
@@ -191,8 +191,8 @@
 }
 
 [data-theme="dark"] .profile-hero-quick-meta {
-  background: #18233c;
-  border-top-color: #1e293b;
+  background: var(--bg-subtle);
+  border-top-color: #3d3b38;
 }
 
 .profile-meta-item {
@@ -203,7 +203,7 @@
 }
 
 .profile-meta-item span {
-  color: var(--text-main, #334155);
+  color: var(--text-main, #4a4844);
   font-weight: 600;
 }
 
@@ -250,7 +250,7 @@
   justify-content: space-between;
   font-size: 12px;
   font-weight: 700;
-  color: var(--text-muted, #475569);
+  color: var(--text-muted, #6b6760);
   margin-bottom: 6px;
 }
 
@@ -274,14 +274,14 @@
   border-radius: 9px;
   border: 1px solid var(--border-input, #cbd5e1);
   background: var(--bg-input, #ffffff);
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
   outline: none;
   transition: all 0.2s ease;
 }
 
 .profile-input:focus {
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+  border-color: #ED571A;
+  box-shadow: 0 0 0 3px rgba(237, 87, 26, 0.15);
 }
 
 .profile-input:disabled {
@@ -292,19 +292,19 @@
 }
 
 [data-theme="dark"] .profile-input {
-  background: var(--bg-input, #0f172a);
-  border-color: var(--border-input, #293854);
+  background: var(--bg-input, #2B2A28);
+  border-color: var(--border-input, var(--border-input));
   color: #f8fafc;
 }
 
 [data-theme="dark"] .profile-input:focus {
-  border-color: #818cf8;
+  border-color: #ff7a42;
   box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2);
 }
 
 [data-theme="dark"] .profile-input:disabled {
-  background: #18233c;
-  border-color: #1e293b;
+  background: var(--bg-subtle);
+  border-color: #3d3b38;
   color: #94a3b8;
 }
 
@@ -374,8 +374,8 @@
 }
 
 [data-theme="dark"] .profile-info-row {
-  background: #18233c;
-  border-color: #1e293b;
+  background: var(--bg-subtle);
+  border-color: #3d3b38;
 }
 
 .profile-info-row span {
@@ -383,7 +383,7 @@
 }
 
 .profile-info-row strong {
-  color: var(--text-main, #0f172a);
+  color: var(--text-main, #2B2A28);
 }
 
 /* Security Card Checklist */

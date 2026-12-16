@@ -128,7 +128,7 @@ const AssignmentsPage = () => {
                       )}
 
                       {sub?.feedback && (
-                        <div style={{ color: "#2563eb", fontStyle: "italic", marginTop: "2px" }}>
+                        <div style={{ color: "#ED571A", fontStyle: "italic", marginTop: "2px" }}>
                           Feedback: "{sub.feedback}"
                         </div>
                       )}
@@ -196,7 +196,7 @@ const AssignmentsPage = () => {
 
               <form onSubmit={handleSubmit}>
                 <div style={{ marginBottom: "14px" }}>
-                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#475569", marginBottom: "4px" }}>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#6b6760", marginBottom: "4px" }}>
                     Submission Notes / Write-up
                   </label>
                   <textarea
@@ -209,7 +209,7 @@ const AssignmentsPage = () => {
                 </div>
 
                 <div style={{ marginBottom: "20px" }}>
-                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#475569", marginBottom: "4px" }}>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#6b6760", marginBottom: "4px" }}>
                     Attachment / Drive File URL
                   </label>
                   <input

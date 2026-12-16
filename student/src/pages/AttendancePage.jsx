@@ -80,7 +80,7 @@ const AttendancePage = () => {
                 <Clock size={20} />
               </div>
             </div>
-            <div className="kpi-val" style={{ color: "#4f46e5" }}>
+            <div className="kpi-val" style={{ color: "#ED571A" }}>
               {stats.percentage || 100}%
             </div>
             <div className="kpi-sub">Overall presence ratio</div>
@@ -91,7 +91,7 @@ const AttendancePage = () => {
         <div className="card">
           <div className="card-header">
             <div className="card-title">
-              <CalendarCheck size={18} color="#4f46e5" />
+              <CalendarCheck size={18} color="#ED571A" />
               <span>Detailed Attendance Log</span>
             </div>
           </div>

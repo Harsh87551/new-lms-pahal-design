@@ -98,9 +98,9 @@ const CoursesPage = () => {
                 fontWeight: 800,
                 padding: "2px 8px",
                 borderRadius: "20px",
-                background: "rgba(37, 99, 235, 0.15)",
-                color: "#2563eb",
-                border: "1px solid rgba(37, 99, 235, 0.3)",
+                background: "rgba(237, 87, 26, 0.15)",
+                color: "#ED571A",
+                border: "1px solid rgba(237, 87, 26, 0.3)",
               }}
             >
               {allPrograms.length} Active
@@ -280,7 +280,7 @@ const CoursesPage = () => {
                     </span>
 
                     <span className="course-meta-badge">
-                      <FileText size={12} style={{ color: "#8b5cf6" }} />
+                      <FileText size={12} style={{ color: "#ED571A" }} />
                       <span>{course.notesCount || 1} Notes</span>
                     </span>
                   </div>
@@ -289,7 +289,7 @@ const CoursesPage = () => {
                   <div className="course-card-footer">
                     <div className="course-fee-info">
                       <span className="course-fee-tag">ADMISSION</span>
-                      <span className="course-fee-number" style={{ fontSize: "13px", fontWeight: 700, color: course.isEnrolled ? "#059669" : "#2563eb" }}>
+                      <span className="course-fee-number" style={{ fontSize: "13px", fontWeight: 700, color: course.isEnrolled ? "#059669" : "#ED571A" }}>
                         {course.isEnrolled ? "Enrolled" : "Consult Counselor"}
                       </span>
                     </div>
@@ -327,7 +327,7 @@ const CoursesPage = () => {
                   style={{
                     fontSize: "11px",
                     fontWeight: 800,
-                    color: "#2563eb",
+                    color: "#ED571A",
                     textTransform: "uppercase",
                     letterSpacing: "0.5px",
                   }}
@@ -395,13 +395,13 @@ const CoursesPage = () => {
               {!selectedCourse.enrollmentDetails && (
                 <div
                   style={{
-                    background: "#eff6ff",
-                    border: "1px solid #bfdbfe",
+                    background: "#fff5f0",
+                    border: "1px solid #ffc4a8",
                     borderRadius: "10px",
                     padding: "14px",
                     marginBottom: "18px",
                     fontSize: "12.5px",
-                    color: "#1e3a8a",
+                    color: "#3B3936",
                     lineHeight: 1.5,
                   }}
                 >
@@ -417,7 +417,7 @@ const CoursesPage = () => {
                   style={{ fontSize: "12px", justifyContent: "center" }}
                   onClick={() => setSelectedCourse(null)}
                 >
-                  <BookOpen size={14} color="#0284c7" />
+                  <BookOpen size={14} color="#ED571A" />
                   <span>Notes</span>
                 </Link>
                 <Link
@@ -426,7 +426,7 @@ const CoursesPage = () => {
                   style={{ fontSize: "12px", justifyContent: "center" }}
                   onClick={() => setSelectedCourse(null)}
                 >
-                  <Video size={14} color="#4f46e5" />
+                  <Video size={14} color="#ED571A" />
                   <span>Classes</span>
                 </Link>
                 <Link

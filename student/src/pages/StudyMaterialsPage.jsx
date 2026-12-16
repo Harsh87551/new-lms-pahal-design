@@ -99,7 +99,7 @@ const StudyMaterialsPage = () => {
                   borderRadius: "8px",
                   outline: "none",
                   background: "var(--bg-input, #f8fafc)",
-                  color: "var(--text-main, #0f172a)",
+                  color: "var(--text-main, #2B2A28)",
                   border: "1px solid var(--border-input, #cbd5e1)",
                 }}
               />
@@ -209,11 +209,11 @@ const StudyMaterialsPage = () => {
                             gap: "4px",
                             fontSize: "11px",
                             fontWeight: 700,
-                            background: "rgba(99, 102, 241, 0.1)",
-                            color: "#4f46e5",
+                            background: "rgba(237, 87, 26, 0.1)",
+                            color: "#ED571A",
                             padding: "2px 8px",
                             borderRadius: "12px",
-                            border: "1px solid rgba(99, 102, 241, 0.25)",
+                            border: "1px solid rgba(237, 87, 26, 0.25)",
                           }}
                         >
                           <Users size={11} /> {displayBatchLabel}

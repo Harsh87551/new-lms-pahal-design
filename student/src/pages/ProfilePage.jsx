@@ -233,7 +233,7 @@ const ProfilePage = () => {
           <div className="card">
             <div className="card-header">
               <div className="card-title">
-                <User size={18} color="#4f46e5" />
+                <User size={18} color="#ED571A" />
                 <span>Personal Details</span>
               </div>
             </div>
@@ -401,7 +401,7 @@ const ProfilePage = () => {
             <div className="card">
               <div className="card-header">
                 <div className="card-title">
-                  <Key size={18} color="#7c3aed" />
+                  <Key size={18} color="#ED571A" />
                   <span>Password & Security</span>
                 </div>
               </div>

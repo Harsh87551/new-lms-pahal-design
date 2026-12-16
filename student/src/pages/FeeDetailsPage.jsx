@@ -162,7 +162,7 @@ const FeeDetailsPage = () => {
           <div className="fees-kpi-card">
             <div className="fees-kpi-info">
               <span className="fees-kpi-label">Final Net Payable</span>
-              <span className="fees-kpi-val" style={{ color: "#4f46e5" }}>
+              <span className="fees-kpi-val" style={{ color: "#ED571A" }}>
                 ₹{(summary.totalNetPayable || 0).toLocaleString("en-IN")}
               </span>
               <span className="fees-kpi-sub">
@@ -250,7 +250,7 @@ const FeeDetailsPage = () => {
         {/* Admission-Wise Fee Breakdown Cards */}
         <div style={{ marginBottom: "28px" }}>
           <h3 className="fees-section-heading">
-            <Layers size={18} color="#4f46e5" />
+            <Layers size={18} color="#ED571A" />
             <span>Course-Wise Fee Breakdown ({admissions.length} Enrolled Program{admissions.length === 1 ? "" : "s"})</span>
           </h3>
 
@@ -420,7 +420,7 @@ const FeeDetailsPage = () => {
                 <tbody>
                   {filteredPayments.map((p) => (
                     <tr key={p.id}>
-                      <td style={{ fontWeight: 800, color: "#2563eb" }}>
+                      <td style={{ fontWeight: 800, color: "#ED571A" }}>
                         {p.receipt_no || `#RCP-${p.id}`}
                       </td>
                       <td>

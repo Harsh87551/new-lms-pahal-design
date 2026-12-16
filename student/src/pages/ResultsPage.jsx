@@ -213,7 +213,7 @@ const ResultsPage = () => {
 
   const getProgressColor = (pct) => {
     if (pct >= 75) return "var(--success, #059669)";
-    if (pct >= 50) return "var(--primary, #4338ca)";
+    if (pct >= 50) return "var(--primary, #d44a12)";
     if (pct >= 35) return "var(--warning, #d97706)";
     return "var(--danger, #dc2626)";
   };
@@ -275,7 +275,7 @@ const ResultsPage = () => {
             </div>
             <div className="results-kpi-val">
               {summary.totalAttempted}
-              <span className="results-kpi-badge" style={{ background: "#eff6ff", color: "#2563eb" }}>
+              <span className="results-kpi-badge" style={{ background: "#fff5f0", color: "#ED571A" }}>
                 All
               </span>
             </div>
@@ -319,11 +319,11 @@ const ResultsPage = () => {
                 <TrendingUp size={18} />
               </div>
             </div>
-            <div className="results-kpi-val" style={{ color: "#2563eb" }}>
+            <div className="results-kpi-val" style={{ color: "#ED571A" }}>
               {summary.completedCount > 0 ? (
                 <>
                   {performanceInsights.avgPct}%
-                  <span className="results-kpi-badge" style={{ background: "#eff6ff", color: "#2563eb" }}>
+                  <span className="results-kpi-badge" style={{ background: "#fff5f0", color: "#ED571A" }}>
                     Avg
                   </span>
                 </>
@@ -900,7 +900,7 @@ const ResultsPage = () => {
               <div className="scorecard-ribbon">
                 <div className="scorecard-ribbon-card">
                   <span className="scorecard-ribbon-label">Score Secured</span>
-                  <div className="scorecard-ribbon-val" style={{ color: "var(--primary, #4338ca)" }}>
+                  <div className="scorecard-ribbon-val" style={{ color: "var(--primary, #d44a12)" }}>
                     {Number(selectedReport.score || 0).toFixed(2)}{" "}
                     <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
                       / {selectedReport.total_marks}
@@ -979,7 +979,7 @@ const ResultsPage = () => {
                   background: "var(--bg-subtle, #f8fafc)",
                   border: "1px solid var(--border, #e2e8f0)",
                   fontSize: "13px",
-                  color: "var(--text-secondary, #334155)",
+                  color: "var(--text-secondary, #4a4844)",
                 }}
               >
                 <span>
@@ -1058,7 +1058,7 @@ const ResultsPage = () => {
                               fontSize: "11px",
                               padding: "2px 8px",
                               ...(isCreative
-                                ? { background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" }
+                                ? { background: "#fff5f0", color: "#c9440f", border: "1px solid #ffc4a8" }
                                 : {}),
                             }}
                           >
@@ -1101,20 +1101,20 @@ const ResultsPage = () => {
                                 {submittedUrl && (
                                   isSubmittedPdf ? (
                                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", padding: "8px 10px", background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "6px" }}>
-                                      <span style={{ fontWeight: 700, color: "#1e3a8a" }}>{submittedName}</span>
+                                      <span style={{ fontWeight: 700, color: "#3B3936" }}>{submittedName}</span>
                                       <div style={{ display: "flex", gap: "6px" }}>
                                         <a
                                           href={submittedUrl}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          style={{ background: "#2563eb", color: "#fff", padding: "5px 10px", borderRadius: "5px", fontSize: "11.5px", fontWeight: 700, textDecoration: "none" }}
+                                          style={{ background: "#ED571A", color: "#fff", padding: "5px 10px", borderRadius: "5px", fontSize: "11.5px", fontWeight: 700, textDecoration: "none" }}
                                         >
                                           Preview PDF
                                         </a>
                                         <a
                                           href={submittedUrl}
                                           download={submittedName}
-                                          style={{ background: "#f1f5f9", color: "#334155", padding: "5px 10px", borderRadius: "5px", fontSize: "11.5px", fontWeight: 700, textDecoration: "none" }}
+                                          style={{ background: "#f1f5f9", color: "#4a4844", padding: "5px 10px", borderRadius: "5px", fontSize: "11.5px", fontWeight: 700, textDecoration: "none" }}
                                         >
                                           Download
                                         </a>
@@ -1158,9 +1158,9 @@ const ResultsPage = () => {
                                   {q.checked_file_url && (
                                     <div
                                       style={{
-                                        background: "#eff6ff",
-                                        border: "1px solid #bfdbfe",
-                                        borderLeft: "4px solid #2563eb",
+                                        background: "#fff5f0",
+                                        border: "1px solid #ffc4a8",
+                                        borderLeft: "4px solid #ED571A",
                                         padding: "10px 12px",
                                         borderRadius: "8px",
                                         fontSize: "12px",
@@ -1172,13 +1172,13 @@ const ResultsPage = () => {
                                     >
                                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
                                         <div style={{ minWidth: 0, flex: "1 1 130px" }}>
-                                          <div style={{ fontSize: "10.5px", fontWeight: 700, color: "#1e40af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "2px" }}>
+                                          <div style={{ fontSize: "10.5px", fontWeight: 700, color: "#b33a0b", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "2px" }}>
                                             Checked / Marked Sheet
                                           </div>
                                           <div
                                             title={q.checked_file_name || "Marked_Evaluation_Sheet.pdf"}
                                             style={{
-                                              color: "#1e3a8a",
+                                              color: "#3B3936",
                                               fontWeight: 600,
                                               overflow: "hidden",
                                               textOverflow: "ellipsis",
@@ -1196,7 +1196,7 @@ const ResultsPage = () => {
                                             display: "inline-flex",
                                             alignItems: "center",
                                             gap: "5px",
-                                            background: "#2563eb",
+                                            background: "#ED571A",
                                             color: "#ffffff",
                                             padding: "6px 10px",
                                             borderRadius: "6px",
@@ -1217,7 +1217,7 @@ const ResultsPage = () => {
                                             <img
                                               src={fileUrl}
                                               alt="Checked answer sheet"
-                                              style={{ maxHeight: "180px", borderRadius: "6px", border: "1px solid #bfdbfe" }}
+                                              style={{ maxHeight: "180px", borderRadius: "6px", border: "1px solid #ffc4a8" }}
                                             />
                                           </a>
                                         </div>
@@ -1289,7 +1289,7 @@ const ResultsPage = () => {
                               background: "var(--bg-subtle, #f8fafc)",
                               border: "1px solid var(--border, #e2e8f0)",
                               fontSize: "12px",
-                              color: "var(--text-secondary, #334155)",
+                              color: "var(--text-secondary, #4a4844)",
                               lineHeight: 1.4,
                             }}
                           >
@@ -1308,7 +1308,7 @@ const ResultsPage = () => {
               <button
                 type="button"
                 className="results-empty-btn"
-                style={{ background: "var(--bg-subtle, #f1f5f9)", color: "var(--text-secondary, #334155)", border: "1px solid var(--border, #e2e8f0)" }}
+                style={{ background: "var(--bg-subtle, #f1f5f9)", color: "var(--text-secondary, #4a4844)", border: "1px solid var(--border, #e2e8f0)" }}
                 onClick={() => setSelectedReport(null)}
               >
                 Close

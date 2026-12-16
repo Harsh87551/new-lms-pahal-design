@@ -89,16 +89,16 @@ const Layout = () => {
               gap: "12px",
               flexWrap: "wrap",
               padding: "8px 18px",
-              background: "#1e293b",
+              background: "#343330",
               color: "#f8fafc",
               fontSize: "12.5px",
-              borderBottom: "1px solid #334155",
+              borderBottom: "1px solid #4a4844",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
               <span
                 style={{
-                  background: "#2563eb",
+                  background: "#ED571A",
                   color: "#ffffff",
                   padding: "2px 8px",
                   borderRadius: "999px",
@@ -133,8 +133,8 @@ const Layout = () => {
                     height: "30px",
                     padding: "0 10px",
                     borderRadius: "6px",
-                    border: "1px solid #475569",
-                    background: "#0f172a",
+                    border: "1px solid #6b6760",
+                    background: "#2B2A28",
                     color: "#f8fafc",
                     fontSize: "12px",
                     fontWeight: 600,
@@ -159,7 +159,7 @@ const Layout = () => {
                   borderRadius: "6px",
                   border: "1px solid #f59e0b",
                   background: "#f59e0b",
-                  color: "#0f172a",
+                  color: "#2B2A28",
                   fontSize: "12px",
                   fontWeight: 700,
                   cursor: "pointer",

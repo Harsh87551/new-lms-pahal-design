@@ -240,7 +240,7 @@ const ViewOnlyMaterialModal = ({ material, onClose }) => {
           alignItems: "center",
           justifyContent: "space-between",
           padding: "12px 20px",
-          background: "#0f172a",
+          background: "#2B2A28",
           borderBottom: "1px solid rgba(255,255,255,0.1)",
           color: "#f8fafc",
           gap: "12px",
@@ -291,8 +291,8 @@ const ViewOnlyMaterialModal = ({ material, onClose }) => {
                 type="button"
                 onClick={() => setScale((s) => Math.max(0.6, Number((s - 0.2).toFixed(2))))}
                 style={{
-                  background: "#1e293b",
-                  border: "1px solid #334155",
+                  background: "#343330",
+                  border: "1px solid #4a4844",
                   color: "#e2e8f0",
                   borderRadius: "6px",
                   padding: "6px 10px",
@@ -311,8 +311,8 @@ const ViewOnlyMaterialModal = ({ material, onClose }) => {
                 type="button"
                 onClick={() => setScale((s) => Math.min(2.4, Number((s + 0.2).toFixed(2))))}
                 style={{
-                  background: "#1e293b",
-                  border: "1px solid #334155",
+                  background: "#343330",
+                  border: "1px solid #4a4844",
                   color: "#e2e8f0",
                   borderRadius: "6px",
                   padding: "6px 10px",

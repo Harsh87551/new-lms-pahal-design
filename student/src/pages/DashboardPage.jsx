@@ -127,7 +127,7 @@ const DashboardPage = () => {
             color: outstandingFee > 0 ? "#f43f5e" : "#cbd5e1",
           },
           ...(discountFee > 0
-            ? [{ label: "Scholarship / Rebate", value: discountFee, color: "#6366f1" }]
+            ? [{ label: "Scholarship / Rebate", value: discountFee, color: "#ED571A" }]
             : []),
         ]
       : [
@@ -261,7 +261,7 @@ const DashboardPage = () => {
         {data?.upcomingClasses && data.upcomingClasses.length > 0 && (
           <div
             style={{
-              background: "linear-gradient(135deg, #4338ca, #3b82f6)",
+              background: "linear-gradient(135deg, #d44a12, #ED571A)",
               borderRadius: "12px",
               padding: "20px 24px",
               color: "#ffffff",
@@ -269,7 +269,7 @@ const DashboardPage = () => {
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              boxShadow: "0 10px 20px -5px rgba(67, 56, 202, 0.4)",
+              boxShadow: "0 10px 20px -5px rgba(237, 87, 26, 0.4)",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
@@ -299,7 +299,7 @@ const DashboardPage = () => {
               to="/classes"
               style={{
                 background: "#ffffff",
-                color: "#4338ca",
+                color: "#d44a12",
                 padding: "8px 18px",
                 borderRadius: "8px",
                 fontWeight: "700",
@@ -383,10 +383,10 @@ const DashboardPage = () => {
             <div className="card">
               <div className="card-header">
                 <div className="card-title">
-                  <GraduationCap size={18} color="#4f46e5" />
+                  <GraduationCap size={18} color="#ED571A" />
                   <span>My Enrolled Courses</span>
                 </div>
-                <Link to="/courses" style={{ fontSize: "12.5px", color: "var(--brand-primary, #4f46e5)", fontWeight: 700, textDecoration: "none" }}>
+                <Link to="/courses" style={{ fontSize: "12.5px", color: "var(--brand-primary, #ED571A)", fontWeight: 700, textDecoration: "none" }}>
                   View All &rarr;
                 </Link>
               </div>
@@ -407,7 +407,7 @@ const DashboardPage = () => {
                     <tbody>
                       {data?.enrolledAdmissions?.map((adm) => (
                         <tr key={adm.id}>
-                          <td style={{ fontWeight: 700, color: "var(--brand-primary, #1d4ed8)" }}>
+                          <td style={{ fontWeight: 700, color: "var(--brand-primary, #c9440f)" }}>
                             {adm.admission_no || `#ADM-${adm.id}`}
                           </td>
                           <td style={{ fontWeight: 600 }}>{adm.course || "Course"}</td>

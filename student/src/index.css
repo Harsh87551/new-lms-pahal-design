@@ -6,53 +6,77 @@
 
 /* ================= 1. THEME DESIGN TOKENS ================= */
 :root {
-  /* Brand / Accents */
-  --primary: #4338ca;
-  --primary-hover: #3730a3;
-  --primary-light: #e0e7ff;
-  --primary-glow: rgba(67, 56, 202, 0.25);
-  --secondary: #0284c7;
-  --secondary-light: #e0f2fe;
-  --accent: #7c3aed;
-  --accent-light: #ede9fe;
+  /* Brand / Accents (PahalTest Charcoal Black, White & Orange) */
+  --charcoal: #2B2A28;
+  --charcoal-deep: #22211F;
+  --charcoal-soft: #343330;
+  --charcoal-border: #44423E;
+  --primary: #ED571A;
+  --primary-hover: #d44a12;
+  --primary-light: #fff1eb;
+  --primary-glow: rgba(237, 87, 26, 0.25);
+  --secondary: #2B2A28;
+  --secondary-light: #f3f1ed;
+  --accent: #ED571A;
+  --accent-light: #fff1eb;
+  --link-color: #ED571A;
+  --link-hover: #d44a12;
+
+  /* Status Colors */
   --success: #059669;
   --success-light: #d1fae5;
   --warning: #d97706;
   --warning-light: #fef3c7;
   --danger: #dc2626;
   --danger-light: #fee2e2;
+  --info: #57534e;
+  --info-light: #f5f3ef;
 
-  /* Surfaces & Backgrounds (Light Theme) */
-  --bg-app: #f8fafc;
+  /* Surfaces & Backgrounds (Light Mode) */
+  --bg-app: #faf9f7;
   --bg-card: #ffffff;
-  --bg-card-hover: #fcfdfe;
-  --bg-subtle: #f1f5f9;
-  --bg-table-header: #f8fafc;
-  --bg-table-hover: #f8fafc;
+  --bg-card-hover: #fffcfb;
+  --bg-subtle: #f5f3ef;
+  --bg-table-header: #f5f3ef;
+  --bg-table-hover: #fff8f4;
   --bg-input: #ffffff;
   --bg-input-focus: #ffffff;
   --bg-modal: #ffffff;
-  --bg-backdrop: rgba(15, 23, 42, 0.5);
+  --bg-backdrop: rgba(43, 42, 40, 0.58);
+
+  /* Navigation Surfaces */
+  --sidebar-bg: #2B2A28;
+  --sidebar-hover: #3b3936;
+  --sidebar-border: #3d3b38;
+  --navbar-bg: #2B2A28;
+  --navbar-border: #ED571A;
+
+  /* Buttons */
+  --btn-primary-bg: #ED571A;
+  --btn-primary-hover: #d44a12;
+  --btn-secondary-bg: #f5f3ef;
+  --btn-secondary-border: #e2dfd8;
+  --btn-secondary-hover: #ebe8e1;
 
   /* Typography Colors */
-  --text-main: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-  --text-sub: #94a3b8;
+  --text-main: #2B2A28;
+  --text-secondary: #4a4844;
+  --text-muted: #78746d;
+  --text-sub: #9e9991;
   --text-inverse: #ffffff;
 
   /* Borders & Dividers */
-  --border: #e2e8f0;
-  --border-subtle: #f1f5f9;
-  --border-focus: #6366f1;
-  --border-input: #cbd5e1;
+  --border: #e7e4de;
+  --border-subtle: #f1efe9;
+  --border-focus: #ED571A;
+  --border-input: #d6d2c9;
 
   /* Elevation & Shadows */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
-  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.06), 0 1px 2px 0 rgba(0, 0, 0, 0.04);
-  --shadow-card-hover: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 1px 2px 0 rgba(43, 42, 40, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(43, 42, 40, 0.07), 0 2px 4px -2px rgba(43, 42, 40, 0.05);
+  --shadow-lg: 0 10px 15px -3px rgba(43, 42, 40, 0.08), 0 4px 6px -4px rgba(43, 42, 40, 0.04);
+  --shadow-card: 0 1px 3px 0 rgba(43, 42, 40, 0.06), 0 1px 2px 0 rgba(43, 42, 40, 0.04);
+  --shadow-card-hover: 0 10px 25px -5px rgba(237, 87, 26, 0.12), 0 8px 10px -6px rgba(43, 42, 40, 0.06);
 
   /* Dimensions & Spacing */
   --sidebar-w: 240px;
@@ -63,55 +87,73 @@
   --radius-full: 9999px;
 }
 
-/* Dark Theme Overrides */
+/* Dark Mode Overrides (Main Background #2B2A28, Elevated Charcoal Cards, White Text, #ED571A Orange) */
 [data-theme="dark"] {
-  /* Brand Accents adjusted for dark contrast */
-  --primary: #6366f1;
-  --primary-hover: #4f46e5;
-  --primary-light: rgba(99, 102, 241, 0.2);
-  --primary-glow: rgba(99, 102, 241, 0.4);
-  --secondary: #38bdf8;
-  --secondary-light: rgba(56, 189, 248, 0.15);
-  --accent: #a78bfa;
-  --accent-light: rgba(167, 139, 250, 0.15);
+  --primary: #ED571A;
+  --primary-hover: #ff6b2e;
+  --primary-light: rgba(237, 87, 26, 0.2);
+  --primary-glow: rgba(237, 87, 26, 0.4);
+  --secondary: #f5f3ef;
+  --secondary-light: rgba(255, 255, 255, 0.08);
+  --accent: #ff7a42;
+  --accent-light: rgba(237, 87, 26, 0.16);
+  --link-color: #ff7a42;
+  --link-hover: #ff9466;
+
   --success: #10b981;
   --success-light: rgba(16, 185, 129, 0.18);
   --warning: #f59e0b;
   --warning-light: rgba(245, 158, 11, 0.18);
   --danger: #ef4444;
   --danger-light: rgba(239, 68, 68, 0.18);
+  --info: #d6d2c9;
+  --info-light: rgba(255, 255, 255, 0.08);
 
-  /* Surfaces & Backgrounds (Dark Theme) */
-  --bg-app: #0b1120;
-  --bg-card: #131d33;
-  --bg-card-hover: #182440;
-  --bg-subtle: #19253d;
-  --bg-table-header: #19253d;
-  --bg-table-hover: #1c2b47;
-  --bg-input: #0f172a;
-  --bg-input-focus: #141f38;
-  --bg-modal: #131d33;
-  --bg-backdrop: rgba(0, 0, 0, 0.75);
+  /* Surfaces & Backgrounds (Dark Mode) */
+  --bg-app: #2B2A28;
+  --bg-card: #343330;
+  --bg-card-hover: #3B3936;
+  --bg-subtle: #242321;
+  --bg-table-header: #242321;
+  --bg-table-hover: #3B3936;
+  --bg-input: #22211F;
+  --bg-input-focus: #262523;
+  --bg-modal: #343330;
+  --bg-backdrop: rgba(0, 0, 0, 0.72);
+
+  /* Navigation Surfaces (Slightly deeper charcoal to separate from #2B2A28 main bg) */
+  --sidebar-bg: #22211F;
+  --sidebar-hover: #343330;
+  --sidebar-border: #3d3b38;
+  --navbar-bg: #22211F;
+  --navbar-border: #ED571A;
+
+  /* Buttons */
+  --btn-primary-bg: #ED571A;
+  --btn-primary-hover: #ff6b2e;
+  --btn-secondary-bg: #3B3936;
+  --btn-secondary-border: #4d4b46;
+  --btn-secondary-hover: #474440;
 
   /* Typography Colors */
-  --text-main: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --text-sub: #64748b;
-  --text-inverse: #0b1120;
+  --text-main: #ffffff;
+  --text-secondary: #e6e3dd;
+  --text-muted: #b5b0a8;
+  --text-sub: #8a857d;
+  --text-inverse: #ffffff;
 
   /* Borders & Dividers */
-  --border: #1e293b;
-  --border-subtle: #1a2742;
-  --border-focus: #818cf8;
-  --border-input: #293854;
+  --border: #44423E;
+  --border-subtle: #3B3936;
+  --border-focus: #ED571A;
+  --border-input: #4d4b46;
 
   /* Elevation & Shadows */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.6), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.7), 0 4px 6px -4px rgba(0, 0, 0, 0.5);
-  --shadow-card: 0 2px 8px 0 rgba(0, 0, 0, 0.35);
-  --shadow-card-hover: 0 12px 28px -4px rgba(0, 0, 0, 0.6);
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 8px -1px rgba(0, 0, 0, 0.45), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 10px 18px -3px rgba(0, 0, 0, 0.55), 0 4px 6px -4px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 2px 8px 0 rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 12px 24px -4px rgba(0, 0, 0, 0.45);
 }
 
 /* ================= 2. GLOBAL RESET & BASE TYPOGRAPHY ================= */
@@ -187,8 +229,8 @@ html, body, #root {
   top: 0;
   width: 100%;
   height: var(--header-h);
-  background-color: #2B2A28;
-  border-bottom: 1px solid #3d3b38;
+  background-color: var(--navbar-bg);
+  border-bottom: 2px solid var(--navbar-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -397,7 +439,7 @@ html, body, #root {
 /* ================= 5. SIDEBAR (Full Height on Left) ================= */
 .sidebar {
   width: var(--sidebar-w);
-  background: #2B2A28;
+  background: var(--sidebar-bg);
   color: #f8fafc;
   display: flex;
   flex-direction: column;
@@ -406,7 +448,7 @@ html, body, #root {
   left: 0;
   bottom: 0;
   z-index: 100;
-  border-right: 1px solid #3d3b38;
+  border-right: 1px solid var(--sidebar-border);
   transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1);
   overflow-x: hidden;
   overflow-y: auto;
@@ -427,14 +469,14 @@ html, body, #root {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: #2563eb;
+  background: #ED571A;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
   font-weight: 800;
   font-size: 14px;
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.4);
+  box-shadow: 0 4px 10px rgba(237, 87, 26, 0.4);
   flex-shrink: 0;
 }
 
@@ -496,9 +538,9 @@ html, body, #root {
 }
 
 .nav-item.active {
-  background: #2563eb;
+  background: #ED571A;
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 4px 12px rgba(237, 87, 26, 0.35);
 }
 
 .sidebar-footer {
@@ -521,7 +563,7 @@ html, body, #root {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  background: linear-gradient(135deg, #ED571A, #c9440f);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -605,9 +647,9 @@ html, body, #root {
 
 .sidebar.collapsed .nav-item.active,
 .app-container.sidebar-collapsed .nav-item.active {
-  background: #2563eb;
+  background: #ED571A;
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.45);
+  box-shadow: 0 4px 12px rgba(237, 87, 26, 0.45);
 }
 
 .sidebar.collapsed .sidebar-footer,
