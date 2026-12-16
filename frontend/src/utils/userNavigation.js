@@ -10,6 +10,7 @@ const LANDING_ROUTE_PRIORITY = [
   "/user-dashboard",
   "/classes",
   "/courses",
+  "/course-category",
   "/subjects",
   "/batches",
   "/lessons",

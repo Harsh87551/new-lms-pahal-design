@@ -191,6 +191,7 @@ export const resolveRoute = (url, name) => {
   if (clean === "classes" || clean === "online-classes") return "/classes";
   if (clean === "lessons") return "/lessons";
   if (clean === "materials") return "/materials";
+  if (clean === "course-category" || clean === "course_category") return "/course-category";
   if (clean === "past-papers" || clean === "past_papers") return "/past-papers";
   if (clean === "assignments") return "/assignments";
   if (clean === "submissions") return "/submissions";

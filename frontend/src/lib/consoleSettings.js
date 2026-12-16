@@ -4,6 +4,7 @@ import {
   Layers,
   Video,
   FolderOpen,
+  Tag,
   CheckSquare,
   HelpCircle,
   Trophy,
@@ -51,6 +52,7 @@ export const DEFAULT_SIDEBAR_ORDER = [
   "/attendance",
   "section:academic",
   "/courses",
+  "/course-category",
   "/batches",
   "/classes",
   "/lessons",
@@ -185,6 +187,13 @@ export const SIDEBAR_ITEMS_META = {
     icon: BookOpen,
     permission: "academics:read",
     description: "Course curriculum, fee structures, and entrance streams",
+  },
+  "/course-category": {
+    path: "/course-category",
+    title: "Course Categories",
+    icon: Tag,
+    permission: "academics:read",
+    description: "Group courses into exam tabs with icons and sort order",
   },
   "/subjects": {
     path: "/subjects",
@@ -577,6 +586,7 @@ export const DEFAULT_LMS_HIERARCHY = [
         description: "Courses, batches, online classes, recorded videos, study materials, and test series",
         submenus: [
           { id: "/courses", name: "Course Management", url: "/courses", icon: BookOpen, permission: "academics:read", description: "Course curriculum, fee structures, and entrance streams" },
+          { id: "/course-category", name: "Course Categories", url: "/course-category", icon: Tag, permission: "academics:read", description: "Group courses into exam tabs with icons and sort order" },
           { id: "/batches", name: "Batch Management", url: "/batches", icon: Users, permission: "academics:read", description: "Academic batches, faculty mentors, and classroom schedules" },
           { id: "/classes", name: "Online Classes", url: "/classes", icon: Video, permission: "classes:read", description: "Live Zoom classes, YouTube streaming, and schedule credentials" },
           { id: "/lessons", name: "Recorded Video", url: "/lessons", icon: Video, permission: "lessons:read", description: "Design masterclasses, 2D/3D studio demos, and recorded tutorials" },
@@ -825,6 +835,17 @@ export const hydrateHierarchy = (savedHierarchy, deletedSectionIds = []) => {
           const matIdx = hydratedSubs.findIndex((s) => s.url === "/materials" || s.id === "/materials");
           if (matIdx >= 0) hydratedSubs.splice(matIdx + 1, 0, pastPaperDef);
           else hydratedSubs.push(pastPaperDef);
+        }
+      }
+      if (
+        (m.id === "menu:students-resources" || String(m.name || "").trim().toLowerCase() === "students resources") &&
+        !hydratedSubs.some((s) => s.url === "/course-category" || s.id === "/course-category")
+      ) {
+        const catDef = defaultSubmenuMap.get("/course-category");
+        if (catDef) {
+          const cIdx = hydratedSubs.findIndex((s) => s.url === "/courses" || s.id === "/courses");
+          if (cIdx >= 0) hydratedSubs.splice(cIdx + 1, 0, catDef);
+          else hydratedSubs.push(catDef);
         }
       }
       return {

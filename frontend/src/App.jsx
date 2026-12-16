@@ -29,6 +29,7 @@ import LmsSubjectsPage from "./pages/LmsSubjectsPage";
 import LmsLessonsPage from "./pages/LmsLessonsPage";
 import LmsMaterialsPage from "./pages/LmsMaterialsPage";
 import PastPapersPage from "./pages/PastPapersPage";
+import CourseCategoryPage from "./pages/CourseCategoryPage";
 import LmsAssignmentsPage from "./pages/LmsAssignmentsPage";
 import LmsQuizzesPage from "./pages/LmsQuizzesPage";
 import TestSeriesPage from "./pages/TestSeriesPage";
@@ -168,6 +169,7 @@ const AppRoutes = () => {
 
       {/* Pure LMS Core Academic Routes */}
       <Route path="/courses" element={<ProtectedRoute><CoursesPage /></ProtectedRoute>} />
+      <Route path="/course-category" element={<ProtectedRoute><CourseCategoryPage /></ProtectedRoute>} />
       <Route path="/course-details" element={<Navigate to="/courses" replace />} />
       <Route path="/subjects" element={<ProtectedRoute><LmsSubjectsPage /></ProtectedRoute>} />
       <Route path="/batches" element={<ProtectedRoute><BatchesPage /></ProtectedRoute>} />

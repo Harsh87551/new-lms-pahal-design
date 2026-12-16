@@ -58,6 +58,7 @@ export const ROUTE_PERMISSION_MAP = {
 
   // Academic & Courses
   "/courses": [47, 211],
+  "/course-category": [214],
   "/course-details": [47, 211],
   "/subjects": [212],
   "/batches": [69, 213],

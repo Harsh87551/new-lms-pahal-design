@@ -51,7 +51,6 @@ import {
   Trash,
 } from "lucide-react";
 import { crmAPI, lmsAPI } from "../services/api";
-import CourseCategoriesModal from "../components/CourseCategoriesModal";
 import useDebounce from "../hooks/useDebounce";
 import {
   showConfirm,
@@ -145,7 +144,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
   const [formCategory, setFormCategory] = useState("");
   const [formCategoryId, setFormCategoryId] = useState("");
   const [courseCategoriesList, setCourseCategoriesList] = useState([]);
-  const [showCategoriesModal, setShowCategoriesModal] = useState(false);
   const [formFees, setFormFees] = useState("");
   const [formIsFree, setFormIsFree] = useState(false);
   const [formAssignedStaff, setFormAssignedStaff] = useState("Self / Current Administrator");
@@ -1197,16 +1195,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
       <button
         type="button"
         className="btn-dash-refresh"
-        onClick={() => setShowCategoriesModal(true)}
-        title="Manage course categories / exam tabs (e.g. NID, NIFT)"
-      >
-        <Tag size={15} style={{ color: "#2563eb" }} />
-        <span>Course Categories</span>
-      </button>
-
-      <button
-        type="button"
-        className="btn-dash-refresh"
         onClick={() => openCreateModal("bulk")}
         title="Bulk add multiple courses at once"
       >
@@ -1223,11 +1211,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
         <Plus size={16} strokeWidth={2.5} />
         <span>Create Course</span>
       </button>
-      <CourseCategoriesModal
-        isOpen={showCategoriesModal}
-        onClose={() => setShowCategoriesModal(false)}
-        courses={courses}
-      />
     </div>
   );
 
@@ -4152,11 +4135,6 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
           </div>
         </div>
       )}
-      <CourseCategoriesModal
-        isOpen={showCategoriesModal}
-        onClose={() => setShowCategoriesModal(false)}
-        courses={courses}
-      />
     </div>
   );
 

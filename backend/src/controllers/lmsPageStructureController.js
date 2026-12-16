@@ -10,8 +10,9 @@ export const DEFAULT_LMS_PAGES = [
   { id: 102, category: 0, pagename: 'Faculty / User Dashboard', page_url: 'user-dashboard', sort: '1.02', tab_icon: 'fa fa-circle-o', icon_color: '#AAAAAA', status: 1 },
 
   { id: 200, category: 2, pagename: 'ACADEMIC & COURSE MANAGEMENT', page_url: '#', sort: '2.00', tab_icon: 'fa fa-book', icon_color: '#4f46e5', status: 1 },
-  { id: 210, category: 1, pagename: 'Students Resources', page_url: '#', sort: '2.10', submenudetails: '211,213,221,222,223,226,321', tab_icon: 'fa fa-graduation-cap', icon_color: '#4f46e5', status: 1 },
+  { id: 210, category: 1, pagename: 'Students Resources', page_url: '#', sort: '2.10', submenudetails: '211,214,213,221,222,223,226,321', tab_icon: 'fa fa-graduation-cap', icon_color: '#4f46e5', status: 1 },
   { id: 211, category: 0, pagename: 'Course Management', page_url: 'courses', sort: '2.11', tab_icon: 'fa fa-book', icon_color: '#AAAAAA', status: 1 },
+  { id: 214, category: 0, pagename: 'Course Categories', page_url: 'course-category', sort: '2.12', tab_icon: 'fa fa-tags', icon_color: '#AAAAAA', status: 1 },
   { id: 212, category: 0, pagename: 'Subjects & Modules', page_url: 'subjects', sort: '2.12', tab_icon: 'fa fa-cubes', icon_color: '#AAAAAA', status: 0 },
   { id: 213, category: 0, pagename: 'Batch Management', page_url: 'batches', sort: '2.13', tab_icon: 'fa fa-users', icon_color: '#AAAAAA', status: 1 },
   { id: 220, category: 1, pagename: 'Online Classroom', page_url: '#', sort: '2.20', submenudetails: '221,222,223', tab_icon: 'fa fa-video-camera', icon_color: '#4f46e5', status: 0 },
@@ -470,14 +471,42 @@ export const getConsoleNavigationOrder = async (req, res) => {
       return res.json({
         success: true,
         order: {
-          sidebarOrder: Array.isArray(val.sidebarOrder) ? val.sidebarOrder : [],
+          sidebarOrder: (() => {
+            const arr = Array.isArray(val.sidebarOrder) ? [...val.sidebarOrder] : [];
+            if (!arr.includes("/course-category")) {
+              const cIdx = arr.indexOf("/courses");
+              arr.splice(cIdx >= 0 ? cIdx + 1 : arr.length, 0, "/course-category");
+            }
+            return arr;
+          })(),
           settingsOrder: Array.isArray(val.settingsOrder) ? val.settingsOrder : [],
           inactiveItems: Array.isArray(val.inactiveItems) ? val.inactiveItems : [],
           inactiveSidebarItems: Array.isArray(val.inactiveSidebarItems) ? val.inactiveSidebarItems : [],
           inactiveSettingsItems: Array.isArray(val.inactiveSettingsItems) ? val.inactiveSettingsItems : [],
           coderHiddenItems: Array.isArray(val.coderHiddenItems) ? val.coderHiddenItems : [],
           deletedSectionIds: Array.isArray(val.deletedSectionIds) ? val.deletedSectionIds : [],
-          hierarchy: Array.isArray(val.hierarchy) ? val.hierarchy : null,
+          hierarchy: (() => {
+            if (!Array.isArray(val.hierarchy)) return null;
+            for (const sec of val.hierarchy) {
+              for (const m of sec.mainMenus || []) {
+                if (
+                  (m.id === "menu:students-resources" || /students resources/i.test(m.name || "")) &&
+                  Array.isArray(m.submenus) &&
+                  !m.submenus.some((s) => s.url === "/course-category" || s.id === "/course-category")
+                ) {
+                  const cSubIdx = m.submenus.findIndex((s) => s.url === "/courses" || s.id === "/courses");
+                  m.submenus.splice(cSubIdx >= 0 ? cSubIdx + 1 : m.submenus.length, 0, {
+                    id: "/course-category",
+                    name: "Course Categories",
+                    url: "/course-category",
+                    permission: "academics:read",
+                    description: "Group courses into exam tabs with icons and sort order",
+                  });
+                }
+              }
+            }
+            return val.hierarchy;
+          })(),
         },
       });
     }
