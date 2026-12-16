@@ -1,11 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import "./CoursesView.css";
 import AdminLayout from "../components/layout/AdminLayout";
 import Select from "react-select";
-import {
-  standard38SelectStyles,
-  toolbarFilterSelectStyles,
-} from "../components/common/ReactSelectStyles";
+import { toolbarFilterSelectStyles } from "../components/common/ReactSelectStyles";
 import { lmsAPI, resolveUploadUrl } from "../services/api";
 import { showSuccess, showError, showConfirm } from "../utils/sweetalert";
 import {
@@ -27,7 +24,6 @@ import {
 
 const CourseCategoryPage = () => {
   const [categories, setCategories] = useState([]);
-  const [courses, setCourses] = useState([]);
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0, hidden: 0 });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -44,7 +40,6 @@ const CourseCategoryPage = () => {
   const [formName, setFormName] = useState("");
   const [formIcon, setFormIcon] = useState("");
   const [formSortOrder, setFormSortOrder] = useState("50");
-  const [formCourseIds, setFormCourseIds] = useState([]);
   const [formStatus, setFormStatus] = useState(1);
   const [formHide, setFormHide] = useState(0);
   const [uploadingIcon, setUploadingIcon] = useState(false);
@@ -61,7 +56,6 @@ const CourseCategoryPage = () => {
         });
         if (res.data?.success) {
           setCategories(res.data.categories || []);
-          setCourses(res.data.courses || []);
           if (res.data.stats) setStats(res.data.stats);
         }
       } catch (err) {
@@ -78,11 +72,6 @@ const CourseCategoryPage = () => {
   useEffect(() => {
     fetchCategories();
   }, [fetchCategories]);
-
-  const courseOptions = useMemo(
-    () => (courses || []).map((c) => ({ value: String(c.ID), label: c.coursename })),
-    [courses]
-  );
 
   const handleCardFilterClick = (mode) => {
     if (mode === "all") {
@@ -109,11 +98,14 @@ const CourseCategoryPage = () => {
   };
 
   const openAddModal = () => {
+    const maxSort = categories.reduce(
+      (max, c) => Math.max(max, Number(c.sortorder) || 0),
+      0
+    );
     setEditingCat(null);
     setFormName("");
     setFormIcon("");
-    setFormSortOrder("50");
-    setFormCourseIds([]);
+    setFormSortOrder(String(maxSort > 0 ? maxSort + 1 : 1));
     setFormStatus(1);
     setFormHide(0);
     setShowModal(true);
@@ -124,14 +116,6 @@ const CourseCategoryPage = () => {
     setFormName(cat.category_name || "");
     setFormIcon(cat.icon || "");
     setFormSortOrder(String(cat.sortorder ?? 50));
-    setFormCourseIds(
-      Array.isArray(cat.course_ids)
-        ? cat.course_ids.map(String)
-        : String(cat.course_id || "")
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean)
-    );
     setFormStatus(Number(cat.status) === 0 ? 0 : 1);
     setFormHide(Number(cat.hide) === 1 ? 1 : 0);
     setShowModal(true);
@@ -170,8 +154,7 @@ const CourseCategoryPage = () => {
       const payload = {
         category_name: formName.trim(),
         icon: formIcon.trim() || null,
-        course_id: formCourseIds.join(","),
-        sortorder: Number(formSortOrder) || 50,
+        sortorder: formSortOrder !== "" && Number.isFinite(Number(formSortOrder)) ? Number(formSortOrder) : undefined,
         status: formStatus,
         hide: formHide,
       };
@@ -435,9 +418,6 @@ const CourseCategoryPage = () => {
                   <th className="cv-th-course-info">
                     <span className="cv-th-content">CATEGORY NAME</span>
                   </th>
-                  <th>
-                    <span className="cv-th-content">COURSES</span>
-                  </th>
                   <th style={{ width: "90px" }}>
                     <span className="cv-th-content">SORT</span>
                   </th>
@@ -452,13 +432,13 @@ const CourseCategoryPage = () => {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="cv-empty-cell" style={{ padding: "40px" }}>
+                    <td colSpan={7} className="cv-empty-cell" style={{ padding: "40px" }}>
                       Loading course categories...
                     </td>
                   </tr>
                 ) : categories.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="cv-empty-cell">
+                    <td colSpan={7} className="cv-empty-cell">
                       <div className="cv-empty-state">
                         <div className="cv-empty-icon-wrapper">
                           <Tag size={36} className="cv-empty-icon" />
@@ -547,31 +527,6 @@ const CourseCategoryPage = () => {
                               <Pencil size={12} style={{ display: "inline" }} />
                             </sup>
                           </span>
-                        </td>
-
-                        <td>
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
-                            {(cat.linked_courses || []).length > 0 ? (
-                              cat.linked_courses.map((lc) => (
-                                <span
-                                  key={lc.ID}
-                                  style={{
-                                    background: "#eff6ff",
-                                    color: "#1d4ed8",
-                                    border: "1px solid #bfdbfe",
-                                    borderRadius: "10px",
-                                    padding: "2px 8px",
-                                    fontSize: "11.5px",
-                                    fontWeight: 700,
-                                  }}
-                                >
-                                  {lc.coursename}
-                                </span>
-                              ))
-                            ) : (
-                              <span style={{ color: "#94a3b8", fontSize: "12px" }}>—</span>
-                            )}
-                          </div>
                         </td>
 
                         <td style={{ fontWeight: 700, color: "#334155" }}>{cat.sortorder ?? 50}</td>
@@ -702,20 +657,6 @@ const CourseCategoryPage = () => {
                     style={{ width: "100%", height: "38px", padding: "0 10px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "13px" }}
                   />
                 </div>
-              </div>
-
-              <div>
-                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, marginBottom: "5px", color: "#334155" }}>
-                  Courses (optional)
-                </label>
-                <Select
-                  isMulti
-                  options={courseOptions}
-                  value={courseOptions.filter((o) => formCourseIds.includes(o.value))}
-                  onChange={(opts) => setFormCourseIds((opts || []).map((o) => o.value))}
-                  styles={standard38SelectStyles}
-                  placeholder="Select courses..."
-                />
               </div>
 
               <div>
