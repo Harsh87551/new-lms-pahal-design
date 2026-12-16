@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import "./CoursesView.css";
 import AdminLayout from "../components/layout/AdminLayout";
 import Select from "react-select";
 import {
