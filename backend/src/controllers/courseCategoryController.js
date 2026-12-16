@@ -8,7 +8,6 @@ export const ensureCourseCategoryTable = async () => {
     CREATE TABLE IF NOT EXISTS course_category (
       id INT(11) NOT NULL AUTO_INCREMENT,
       icon VARCHAR(255) DEFAULT NULL,
-      course_id VARCHAR(255) DEFAULT NULL,
       category_name VARCHAR(150) NOT NULL,
       sortorder INT(11) NOT NULL DEFAULT 50,
       status TINYINT(1) NOT NULL DEFAULT 1,
@@ -20,23 +19,7 @@ export const ensureCourseCategoryTable = async () => {
       KEY idx_course_cat_sort (sortorder)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
-  const [cols] = await pool.query("SHOW COLUMNS FROM `course_category` LIKE 'course_id'");
-  if (!cols || cols.length === 0) {
-    await pool.query("ALTER TABLE `course_category` ADD COLUMN `course_id` VARCHAR(255) DEFAULT NULL AFTER `icon`");
-  }
   tableEnsured = true;
-};
-
-const normalizeCourseIds = (raw) => {
-  if (Array.isArray(raw)) {
-    return raw.map((x) => String(x).trim()).filter(Boolean).join(",");
-  }
-  if (raw === null || raw === undefined) return "";
-  return String(raw)
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean)
-    .join(",");
 };
 
 // GET /api/lms/course-categories
@@ -69,37 +52,12 @@ export const getCourseCategories = async (req, res) => {
 
     const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
     const [categories] = await pool.query(
-      `SELECT id, icon, course_id, category_name, sortorder, status, hide, created_at
+      `SELECT id, icon, category_name, sortorder, status, hide, created_at
        FROM course_category
        ${whereSql}
        ORDER BY sortorder ASC, id DESC`,
       params
     );
-
-    const [courseRows] = await pool.query(
-      `SELECT ID, coursename, category, status
-       FROM course_new
-       WHERE (is_hidden = 0 OR is_hidden IS NULL)
-       ORDER BY sortorder ASC, coursename ASC`
-    );
-
-    const courseById = new Map();
-    (courseRows || []).forEach((c) => courseById.set(String(c.ID), c));
-
-    const enriched = (categories || []).map((cat) => {
-      const ids = normalizeCourseIds(cat.course_id)
-        .split(",")
-        .filter(Boolean);
-      const linkedCourses = ids
-        .map((cid) => courseById.get(String(cid)))
-        .filter(Boolean)
-        .map((c) => ({ ID: c.ID, coursename: c.coursename }));
-      return {
-        ...cat,
-        course_ids: ids,
-        linked_courses: linkedCourses,
-      };
-    });
 
     const [[statsRow]] = await pool.query(`
       SELECT
@@ -112,8 +70,7 @@ export const getCourseCategories = async (req, res) => {
 
     return res.json({
       success: true,
-      categories: enriched,
-      courses: courseRows || [],
+      categories: categories || [],
       stats: {
         total: Number(statsRow?.total || 0),
         active: Number(statsRow?.active || 0),
@@ -131,23 +88,34 @@ export const getCourseCategories = async (req, res) => {
 export const createCourseCategory = async (req, res) => {
   try {
     await ensureCourseCategoryTable();
-    const { icon, course_id, course_ids, category_name, sortorder, status, hide } = req.body || {};
+    const { icon, category_name, sortorder, status, hide } = req.body || {};
 
     if (!category_name || !String(category_name).trim()) {
       return res.status(400).json({ success: false, message: "Category name is required" });
     }
 
-    const resolvedCourseIds = normalizeCourseIds(course_ids !== undefined ? course_ids : course_id);
-    const safeSortOrder = Number.isFinite(Number(sortorder)) ? Number(sortorder) : 50;
+    let safeSortOrder;
+    if (
+      sortorder !== undefined &&
+      sortorder !== null &&
+      String(sortorder).trim() !== "" &&
+      Number.isFinite(Number(sortorder))
+    ) {
+      safeSortOrder = Number(sortorder);
+    } else {
+      const [[maxRow]] = await pool.query(
+        "SELECT COALESCE(MAX(sortorder), 0) AS maxSort FROM course_category"
+      );
+      safeSortOrder = Number(maxRow?.maxSort || 0) + 1;
+    }
     const statusVal = status !== undefined ? (Number(status) === 0 ? 0 : 1) : 1;
     const hideVal = hide !== undefined ? (Number(hide) === 1 ? 1 : 0) : 0;
 
     const [result] = await pool.query(
-      `INSERT INTO course_category (icon, course_id, category_name, sortorder, status, hide)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO course_category (icon, category_name, sortorder, status, hide)
+       VALUES (?, ?, ?, ?, ?)`,
       [
         icon ? String(icon).trim() : null,
-        resolvedCourseIds || null,
         String(category_name).trim(),
         safeSortOrder,
         statusVal,
@@ -173,23 +141,34 @@ export const updateCourseCategory = async (req, res) => {
     const id = Number(req.params.id);
     if (!id) return res.status(400).json({ success: false, message: "Valid ID is required" });
 
-    const { icon, course_id, course_ids, category_name, sortorder, status, hide } = req.body || {};
+    const { icon, category_name, sortorder, status, hide } = req.body || {};
     if (!category_name || !String(category_name).trim()) {
       return res.status(400).json({ success: false, message: "Category name is required" });
     }
 
-    const resolvedCourseIds = normalizeCourseIds(course_ids !== undefined ? course_ids : course_id);
-    const safeSortOrder = Number.isFinite(Number(sortorder)) ? Number(sortorder) : 50;
+    let safeSortOrder;
+    if (
+      sortorder !== undefined &&
+      sortorder !== null &&
+      String(sortorder).trim() !== "" &&
+      Number.isFinite(Number(sortorder))
+    ) {
+      safeSortOrder = Number(sortorder);
+    } else {
+      const [[maxRow]] = await pool.query(
+        "SELECT COALESCE(MAX(sortorder), 0) AS maxSort FROM course_category"
+      );
+      safeSortOrder = Number(maxRow?.maxSort || 0) + 1;
+    }
     const statusVal = status !== undefined ? (Number(status) === 0 ? 0 : 1) : 1;
     const hideVal = hide !== undefined ? (Number(hide) === 1 ? 1 : 0) : 0;
 
     await pool.query(
       `UPDATE course_category
-       SET icon = ?, course_id = ?, category_name = ?, sortorder = ?, status = ?, hide = ?
+       SET icon = ?, category_name = ?, sortorder = ?, status = ?, hide = ?
        WHERE id = ?`,
       [
         icon ? String(icon).trim() : null,
-        resolvedCourseIds || null,
         String(category_name).trim(),
         safeSortOrder,
         statusVal,
