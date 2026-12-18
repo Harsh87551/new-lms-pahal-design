@@ -4170,7 +4170,7 @@ export const CoursesView = ({ onRefresh, embedded = false }) => {
 
   return (
     <AdminLayout
-      title="Course Management"
+      title="Exam Management"
       pageName="Course Management"
       icon={<BookOpen size={24} className="lead-page-title-icon" />}
       subtitle="Manage, filter, and track all course curriculum and system records."

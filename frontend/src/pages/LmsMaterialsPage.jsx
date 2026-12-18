@@ -44,6 +44,7 @@ export default function LmsMaterialsPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [batchFilter, setBatchFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [priceFilter, setPriceFilter] = useState("all");
   const [selectedIds, setSelectedIds] = useState([]);
 
   // Drawer / Form state (Create or Edit)
@@ -218,9 +219,15 @@ export default function LmsMaterialsPage() {
         (statusFilter === "Draft" && isInactive) ||
         (statusFilter === "Archived" && isArchived);
 
-      return matchesSearch && matchesType && matchesBatch && matchesStatus;
+      const isPaidMaterial = Number(m.price || 0) > 0;
+      const matchesPrice =
+        priceFilter === "all" ||
+        (priceFilter === "paid" && isPaidMaterial) ||
+        (priceFilter === "free" && !isPaidMaterial);
+
+      return matchesSearch && matchesType && matchesBatch && matchesStatus && matchesPrice;
     });
-  }, [materials, debouncedSearch, typeFilter, batchFilter, statusFilter]);
+  }, [materials, debouncedSearch, typeFilter, batchFilter, statusFilter, priceFilter]);
 
   const stats = useMemo(() => {
     const activeList = materials.filter((m) => (m.status || "").toLowerCase() !== "archived");
@@ -699,7 +706,28 @@ export default function LmsMaterialsPage() {
                 />
               </div>
 
-              {(search || batchFilter !== "all" || typeFilter !== "all" || statusFilter !== "all") && (
+              {/* Pricing Filter Dropdown */}
+              <div style={{ minWidth: "145px" }}>
+                <Select
+                  options={[
+                    { value: "all", label: "All Pricing" },
+                    { value: "free", label: "Free" },
+                    { value: "paid", label: "Paid" },
+                  ]}
+                  value={
+                    priceFilter === "free"
+                      ? { value: "free", label: "Free" }
+                      : priceFilter === "paid"
+                        ? { value: "paid", label: "Paid" }
+                        : { value: "all", label: "All Pricing" }
+                  }
+                  onChange={(opt) => setPriceFilter(opt?.value || "all")}
+                  isSearchable={false}
+                  styles={standard38SelectStyles}
+                />
+              </div>
+
+              {(search || batchFilter !== "all" || typeFilter !== "all" || statusFilter !== "all" || priceFilter !== "all") && (
                 <button
                   type="button"
                   onClick={() => {
@@ -707,6 +735,7 @@ export default function LmsMaterialsPage() {
                     setBatchFilter("all");
                     setTypeFilter("all");
                     setStatusFilter("all");
+                    setPriceFilter("all");
                   }}
                   style={{
                     background: "none",
@@ -847,7 +876,7 @@ export default function LmsMaterialsPage() {
                     <th className="mat-col-details text-left">Material Details</th>
                     <th className="mat-col-batches text-left">Target Batches</th>
                     <th className="mat-col-format text-left">Format</th>
-                    <th className="mat-col-price text-left" style={{ width: "95px" }}>Price</th>
+                    <th className="mat-col-price text-left" style={{ width: "125px" }}>Price & Status</th>
                     <th className="mat-col-size text-left">Size</th>
                     <th className="mat-col-actions text-left">Actions</th>
                   </tr>
@@ -1036,28 +1065,36 @@ export default function LmsMaterialsPage() {
                           {Number(m.price || 0) > 0 ? (
                             <span
                               style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
                                 background: "#fff7ed",
                                 color: "#c2410c",
                                 border: "1px solid #fed7aa",
                                 padding: "2px 8px",
-                                borderRadius: "6px",
-                                fontSize: "12px",
+                                borderRadius: "999px",
+                                fontSize: "11.5px",
                                 fontWeight: "700",
                               }}
+                              title={`Paid Study Material (₹${formatMaterialPrice(m.price)})`}
                             >
-                              ₹{formatMaterialPrice(m.price)}
+                              Paid · ₹{formatMaterialPrice(m.price)}
                             </span>
                           ) : (
                             <span
                               style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
                                 background: "#ecfdf5",
                                 color: "#047857",
                                 border: "1px solid #a7f3d0",
                                 padding: "2px 8px",
-                                borderRadius: "6px",
+                                borderRadius: "999px",
                                 fontSize: "11.5px",
                                 fontWeight: "700",
                               }}
+                              title="Free Study Material"
                             >
                               Free
                             </span>
@@ -1466,9 +1503,40 @@ export default function LmsMaterialsPage() {
                     </div>
 
                     <div>
-                      <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                        Price (₹)
-                      </label>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
+                        <label style={{ fontSize: "12.5px", fontWeight: "600", color: "#334155" }}>
+                          Price (₹)
+                        </label>
+                        {Number(formPrice || 0) > 0 ? (
+                          <span
+                            style={{
+                              padding: "1px 7px",
+                              borderRadius: "999px",
+                              fontSize: "10.5px",
+                              fontWeight: "700",
+                              background: "#fff7ed",
+                              color: "#c2410c",
+                              border: "1px solid #fed7aa",
+                            }}
+                          >
+                            Paid · ₹{formatMaterialPrice(formPrice)}
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              padding: "1px 7px",
+                              borderRadius: "999px",
+                              fontSize: "10.5px",
+                              fontWeight: "700",
+                              background: "#ecfdf5",
+                              color: "#047857",
+                              border: "1px solid #a7f3d0",
+                            }}
+                          >
+                            Free
+                          </span>
+                        )}
+                      </div>
                       <input
                         type="number"
                         min="0"

@@ -1058,10 +1058,16 @@ html body .ts-page-container .compact-ts-table tbody tr.compact-ts-row td.cv-td-
 
 .compact-ts-table thead tr th.ts-col-tq,
 .compact-ts-table tbody tr.compact-ts-row td.ts-col-tq {
-  width: 52px;
-  min-width: 52px;
-  max-width: 52px;
+  width: 110px;
+  min-width: 110px;
+  max-width: 110px;
   white-space: nowrap;
+  text-align: center !important;
+}
+
+html body .ts-page-container .compact-ts-table thead tr th.ts-col-tq .cv-th-content {
+  justify-content: center !important;
+  text-align: center !important;
 }
 
 .compact-ts-table thead tr th.ts-col-type,

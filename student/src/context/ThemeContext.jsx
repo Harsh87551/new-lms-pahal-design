@@ -9,10 +9,6 @@ export const ThemeProvider = ({ children }) => {
       if (saved === "dark" || saved === "light") {
         return saved;
       }
-      // Check system preference fallback
-      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        return "dark";
-      }
     }
     return "light";
   });

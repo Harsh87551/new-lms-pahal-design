@@ -1,4 +1,5 @@
 import pool from "../config/db.js";
+import { fetchVerificationMapForTests } from "../../utils/testVerification.js";
 
 /**
  * Get Student Dashboard Summary Stats
@@ -154,9 +155,9 @@ export const getDashboardSummary = async (req, res) => {
         );
         academicStats.totalMaterials = Number(matRow[0]?.c || 0);
 
-        // Batch-filtered test series count
-        const [testRow] = await pool.query(
-          `SELECT COUNT(*) as c FROM lms_course_tests 
+        // Batch-filtered test series count (Published + Verified only)
+        const [testRows] = await pool.query(
+          `SELECT id FROM lms_course_tests 
            WHERE status = 'Published' 
              AND (is_hidden = 0 OR is_hidden IS NULL)
              AND (
@@ -168,7 +169,11 @@ export const getDashboardSummary = async (req, res) => {
             enrolledCourseIds.length > 0 ? enrolledCourseIds : [-1],
           ]
         );
-        academicStats.totalTests = Number(testRow[0]?.c || 0);
+        const { verificationByTestId } = await fetchVerificationMapForTests(
+          pool,
+          testRows.map((t) => t.id)
+        );
+        academicStats.totalTests = testRows.filter((t) => verificationByTestId[t.id]?.is_verified).length;
       } else {
         academicStats.totalMaterials = 0;
         academicStats.totalTests = 0;

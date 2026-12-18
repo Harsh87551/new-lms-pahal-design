@@ -73,6 +73,7 @@ import {
   updateTestPaper,
   deleteTestPaper,
   toggleTestPaperStatus,
+  verifyTestPaper,
   batchTestPaperActions,
   getTestQuestions,
   createTestQuestion,
@@ -198,6 +199,7 @@ router.post("/test-series/tests", createTestPaper);
 router.put("/test-series/tests/:id", updateTestPaper);
 router.delete("/test-series/tests/:id", deleteTestPaper);
 router.patch("/test-series/tests/:id/status", toggleTestPaperStatus);
+router.post("/test-series/tests/:id/verify", verifyTestPaper);
 router.post("/test-series/tests/bulk", batchTestPaperActions);
 
 // Test Series Question Bank
@@ -247,6 +249,7 @@ router.post("/lms/test-series/tests", createTestPaper);
 router.put("/lms/test-series/tests/:id", updateTestPaper);
 router.delete("/lms/test-series/tests/:id", deleteTestPaper);
 router.patch("/lms/test-series/tests/:id/status", toggleTestPaperStatus);
+router.post("/lms/test-series/tests/:id/verify", verifyTestPaper);
 router.post("/lms/test-series/tests/bulk", batchTestPaperActions);
 router.get("/lms/test-series/question-bank/available", getAvailableQuestionBank);
 router.post("/lms/test-series/tests/:id/questions/import", importTestQuestions);

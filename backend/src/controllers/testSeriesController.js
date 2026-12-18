@@ -4,6 +4,7 @@ import fs from "fs";
 import { fileURLToPath } from "url";
 import { Readable } from "stream";
 import { normalizeStoredQuestionAnswer } from "../utils/pdfConsolidator.js";
+import { fetchVerificationMapForTests, verifySingleTest } from "../utils/testVerification.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +17,25 @@ const __dirname = path.dirname(__filename);
 // Target Examination -> Subject / Paper -> Paper Classification -> Mock Tests
 // Admin Upload / Management for Subjects and Batches -> Visible on test-frontend-web
 // ==========================================
+
+let manualVerifyColsChecked = false;
+export const ensureManualVerificationColumns = async () => {
+  if (manualVerifyColsChecked) return;
+  const colDefs = [
+    { name: "is_manually_verified", ddl: "ALTER TABLE lms_course_tests ADD COLUMN is_manually_verified TINYINT(1) NOT NULL DEFAULT 0" },
+    { name: "verified_at", ddl: "ALTER TABLE lms_course_tests ADD COLUMN verified_at DATETIME DEFAULT NULL" },
+    { name: "verified_by", ddl: "ALTER TABLE lms_course_tests ADD COLUMN verified_by VARCHAR(150) DEFAULT NULL" },
+  ];
+  for (const col of colDefs) {
+    try {
+      const [rows] = await pool.query(`SHOW COLUMNS FROM lms_course_tests LIKE ?`, [col.name]);
+      if (!rows || rows.length === 0) {
+        await pool.query(col.ddl);
+      }
+    } catch (_) { }
+  }
+  manualVerifyColsChecked = true;
+};
 
 let testSeriesSchemaChecked = false;
 export const ensureTestSeriesTables = async () => {
@@ -177,7 +197,13 @@ export const ensureTestSeriesTables = async () => {
       if (!isPaidCol || isPaidCol.length === 0) {
         await pool.query("ALTER TABLE lms_course_tests ADD COLUMN is_paid TINYINT(1) NOT NULL DEFAULT 0 AFTER allow_reattempt");
       }
+      const [priceCol] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'price'");
+      if (!priceCol || priceCol.length === 0) {
+        await pool.query("ALTER TABLE lms_course_tests ADD COLUMN price DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER is_paid");
+      }
     } catch (_) { }
+
+    await ensureManualVerificationColumns();
 
     // 5. Live Exam Session Staging Table (MariaDB-compatible)
     await pool.query(`
@@ -400,29 +426,16 @@ export const getTestSeriesPapers = async (req, res) => {
 
     const [tests] = await pool.query(query, params);
 
-    // Fetch dynamic sections for each test
+    // Fetch dynamic sections and section-wise active question counts (grouped by test_id, section_id)
+    let verifiedCount = 0;
+    let pendingVerificationCount = 0;
+    let incompleteCount = 0;
+    let unverifiedCount = 0;
+
     if (tests.length > 0) {
       const testIds = tests.map((t) => t.id);
-      const [allSections] = await pool.query(
-        `SELECT * FROM lms_test_sections WHERE test_id IN (?) ORDER BY section_order ASC`,
-        [testIds]
-      );
-      const [qCounts] = await pool.query(
-        `SELECT test_id, COUNT(*) AS cnt
-         FROM lms_test_questions
-         WHERE test_id IN (?) AND (status = 1 OR status = 'Active')
-         GROUP BY test_id`,
-        [testIds]
-      );
-      const qCountByTestId = {};
-      qCounts.forEach((r) => {
-        qCountByTestId[r.test_id] = Number(r.cnt || 0);
-      });
-      const sectionsByTestId = {};
-      allSections.forEach((sec) => {
-        if (!sectionsByTestId[sec.test_id]) sectionsByTestId[sec.test_id] = [];
-        sectionsByTestId[sec.test_id].push(sec);
-      });
+      const { sectionsByTestId, verificationByTestId } = await fetchVerificationMapForTests(pool, testIds);
+
       tests.forEach((t) => {
         t.test_type = normalizeTestTypeCode(t.test_type);
         t.test_type_label = getTestTypeLabel(t.test_type);
@@ -431,10 +444,34 @@ export const getTestSeriesPapers = async (req, res) => {
         t.sections = sectionsByTestId[t.id] || [];
         t.title = t.test_name; // alias for backwards compatibility
         t.sections_count = t.sections.length;
-        const actualQ = Number(qCountByTestId[t.id] || 0);
+
+        const v = verificationByTestId[t.id];
+        const actualQ = v ? v.actual_question_count : 0;
+        const actualMarks = v ? Number(v.actual_total_marks || 0) : 0;
         t.actual_question_count = actualQ;
         t.total_q = actualQ;
         t.total_questions = actualQ;
+        t.configured_total_marks = Number(t.total_marks || 0);
+        t.actual_total_marks = actualMarks;
+        t.total_marks = actualMarks > 0 ? actualMarks : t.configured_total_marks;
+        t.expected_questions = v ? v.expected_questions : 0;
+        t.max_allowed_marks = v ? v.max_allowed_marks : 0;
+        t.marks_within_limit = v ? v.marks_within_limit : true;
+        t.conditions_met = v ? v.conditions_met : false;
+        t.is_manually_verified = v ? v.is_manually_verified : false;
+        t.is_verified = v ? v.is_verified : false;
+        t.verification_status = v ? v.verification_status : "Unverified";
+        t.verified_at = v ? v.verified_at : null;
+        t.verified_by = v ? v.verified_by : null;
+        t.checklist = v ? v.checklist : [];
+        t.section_details = v ? v.section_details : [];
+        t.section_mismatches = v ? v.section_mismatches : [];
+        t.verification_summary = v ? v.verification_summary : "No sections configured";
+
+        if (t.is_verified) verifiedCount += 1;
+        else if (t.verification_status === "Pending Verification") pendingVerificationCount += 1;
+        else if (t.verification_status === "Incomplete") incompleteCount += 1;
+        else unverifiedCount += 1;
       });
     }
 
@@ -457,6 +494,10 @@ export const getTestSeriesPapers = async (req, res) => {
         hidden: Number(statHidden?.hidden || 0),
         archived: Number(statArchived?.archived || 0),
         coursesCount: Number(statCourses?.coursesCount || 0),
+        verified: verifiedCount,
+        pending_verification: pendingVerificationCount,
+        incomplete: incompleteCount,
+        unverified: unverifiedCount,
       },
     });
   } catch (error) {
@@ -520,6 +561,7 @@ export const createTestPaper = async (req, res) => {
       force_time = null,
       allow_reattempt = 0,
       is_paid = 0,
+      price = 0,
       source_test_id = null,
       copy_from_test_id = null,
       instructions = null,
@@ -559,16 +601,20 @@ export const createTestPaper = async (req, res) => {
 
     const resolvedAllowReattempt =
       Number(allow_reattempt) === 1 || allow_reattempt === true ? 1 : 0;
+    const safePrice =
+      Number.isFinite(Number(price)) && Number(price) > 0
+        ? Number(Number(price).toFixed(2))
+        : 0;
     const resolvedIsPaid =
-      Number(is_paid) === 1 || is_paid === true ? 1 : 0;
+      safePrice > 0 || Number(is_paid) === 1 || is_paid === true ? 1 : 0;
 
     const [result] = await pool.query(
       `INSERT INTO lms_course_tests (
         course_id, course_name, test_type, creative_faculty_id, test_name,
         start_date, end_date, start_time, end_time,
         duration_minutes, total_marks, total_questions,
-        force_time, allow_reattempt, is_paid, instructions, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        force_time, allow_reattempt, is_paid, price, instructions, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         resolvedCourseId,
         resolvedCourseName,
@@ -585,6 +631,7 @@ export const createTestPaper = async (req, res) => {
         force_time || null,
         resolvedAllowReattempt,
         resolvedIsPaid,
+        safePrice,
         (instructions ?? description) ? String(instructions ?? description).trim() : null,
         status || "Published",
       ]
@@ -645,7 +692,7 @@ export const createTestPaper = async (req, res) => {
           );
           oldCompToNewComp.set(Number(comp.id), compRes.insertId);
         }
-      } catch (_) {}
+      } catch (_) { }
 
       try {
         const [srcQuestions] = await pool.query(
@@ -743,6 +790,7 @@ export const updateTestPaper = async (req, res) => {
       force_time,
       allow_reattempt,
       is_paid,
+      price,
       instructions,
       description,
       status,
@@ -780,14 +828,36 @@ export const updateTestPaper = async (req, res) => {
       allow_reattempt !== undefined
         ? (Number(allow_reattempt) === 1 || allow_reattempt === true ? 1 : 0)
         : null;
-    const resolvedIsPaid =
-      is_paid !== undefined
-        ? (Number(is_paid) === 1 || is_paid === true ? 1 : 0)
+    const safePrice =
+      price !== undefined && price !== null && String(price).trim() !== ""
+        ? (Number.isFinite(Number(price)) && Number(price) > 0
+          ? Number(Number(price).toFixed(2))
+          : 0)
         : null;
+    const resolvedIsPaid =
+      safePrice !== null && safePrice > 0
+        ? 1
+        : is_paid !== undefined
+          ? (Number(is_paid) === 1 || is_paid === true ? 1 : 0)
+          : safePrice === 0
+            ? 0
+            : null;
     const totalsProvided =
       (Array.isArray(sections) && sections.length > 0) ||
       total_marks !== undefined ||
       total_questions !== undefined;
+
+    const [[qbMarksRow]] = await pool.query(
+      `SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0) AS qb_total_marks
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')`,
+      [id]
+    );
+    const qbTotalMarks = Number(Number(qbMarksRow?.qb_total_marks || 0).toFixed(2));
+    if (qbTotalMarks > 0) {
+      calcTotalMarks = qbTotalMarks;
+    }
 
     await pool.query(
       `UPDATE lms_course_tests SET
@@ -810,6 +880,7 @@ export const updateTestPaper = async (req, res) => {
         force_time = COALESCE(?, force_time),
         allow_reattempt = COALESCE(?, allow_reattempt),
         is_paid = COALESCE(?, is_paid),
+        price = COALESCE(?, price),
         instructions = COALESCE(?, instructions),
         status = COALESCE(?, status)
       WHERE id = ?`,
@@ -834,6 +905,7 @@ export const updateTestPaper = async (req, res) => {
         force_time || null,
         resolvedAllowReattempt,
         resolvedIsPaid,
+        safePrice,
         instructions !== undefined || description !== undefined
           ? String(instructions ?? description ?? "").trim()
           : null,
@@ -1012,6 +1084,58 @@ export const batchTestPaperActions = async (req, res) => {
   }
 };
 
+// POST /api/test-series/tests/:id/verify (Manual Test Series Verification)
+export const verifyTestPaper = async (req, res) => {
+  try {
+    await ensureTestSeriesTables();
+    await ensureManualVerificationColumns();
+    const testId = Number(req.params.id);
+    if (!testId) {
+      return res.status(400).json({ success: false, message: "Valid Test ID is required" });
+    }
+
+    const shouldVerify = req.body?.verified !== false;
+    if (!shouldVerify) {
+      await pool.query(
+        "UPDATE lms_course_tests SET is_manually_verified = 0, verified_at = NULL, verified_by = NULL WHERE id = ?",
+        [testId]
+      );
+      const updated = await verifySingleTest(pool, testId);
+      return res.json({
+        success: true,
+        message: "Test series verification revoked.",
+        verification: updated,
+      });
+    }
+
+    const current = await verifySingleTest(pool, testId);
+    if (!current.conditions_met || !current.marks_within_limit) {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot verify test series until all Question Bank and section requirements are met.",
+        verification: current,
+      });
+    }
+
+    const verifierName =
+      String(req.user?.name || req.user?.username || req.user?.email || "Admin").trim().slice(0, 150) || "Admin";
+    await pool.query(
+      "UPDATE lms_course_tests SET is_manually_verified = 1, verified_at = NOW(), verified_by = ? WHERE id = ?",
+      [verifierName, testId]
+    );
+
+    const updated = await verifySingleTest(pool, testId);
+    return res.json({
+      success: true,
+      message: "Test series verified successfully!",
+      verification: updated,
+    });
+  } catch (error) {
+    console.error("Error in verifyTestPaper:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 // ==========================================
 // 9. TEST SERIES: QUESTION BANK & STUDENT REPORTS
 // ==========================================
@@ -1084,6 +1208,19 @@ export const getTestQuestions = async (req, res) => {
       [effectiveTestId]
     );
     const test = testRows.length > 0 ? testRows[0] : null;
+    if (test) {
+      const [[qbMarksRow]] = await pool.query(
+        `SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0) AS qb_total_marks
+         FROM lms_test_questions q
+         LEFT JOIN lms_test_sections s ON q.section_id = s.id
+         WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')`,
+        [effectiveTestId]
+      );
+      const qbTotalMarks = Number(Number(qbMarksRow?.qb_total_marks || 0).toFixed(2));
+      test.configured_total_marks = Number(test.total_marks || 0);
+      test.actual_total_marks = qbTotalMarks;
+      test.total_marks = qbTotalMarks > 0 ? qbTotalMarks : test.configured_total_marks;
+    }
 
     // 3. Fetch sections for this test
     const [sections] = await pool.query(
@@ -1251,6 +1388,56 @@ const checkSectionQuestionCapacity = async (sectionId, incomingCount = 1, exclud
   return { ok: true, secName: sec.section_name, currentCount, maxAllowed };
 };
 
+const checkTestMarksCapacity = async (testId, incomingMarks = 0, excludeQuestionId = null) => {
+  const [[testRow]] = await pool.query(
+    "SELECT total_marks FROM lms_course_tests WHERE id = ? LIMIT 1",
+    [testId]
+  );
+  const [[secSumRow]] = await pool.query(
+    "SELECT COALESCE(SUM(COALESCE(marks_per_q, 0) * COALESCE(total_q, 0)), 0) AS sections_total_marks FROM lms_test_sections WHERE test_id = ?",
+    [testId]
+  );
+  const rawSectionsMarks = Number(Number(secSumRow?.sections_total_marks || 0).toFixed(2));
+  // Handle repeating decimals like 33.33 * 3 = 99.99 -> 100
+  const sectionsMarksLimit =
+    rawSectionsMarks > 0 && Math.abs(Math.round(rawSectionsMarks) - rawSectionsMarks) <= 0.05
+      ? Math.round(rawSectionsMarks)
+      : rawSectionsMarks;
+  const maxAllowedMarks =
+    sectionsMarksLimit > 0 ? sectionsMarksLimit : Number(testRow?.total_marks || 0);
+
+  if (maxAllowedMarks <= 0) {
+    return { ok: true, currentMarks: 0, maxAllowedMarks: 0 };
+  }
+
+  const sql = excludeQuestionId
+    ? `SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0) AS current_marks
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active') AND q.id != ?`
+    : `SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0) AS current_marks
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')`;
+  const params = excludeQuestionId ? [testId, excludeQuestionId] : [testId];
+  const [[row]] = await pool.query(sql, params);
+  const currentMarks = Number(Number(row?.current_marks || 0).toFixed(2));
+  const addMarks = Math.max(0, Number(incomingMarks || 0));
+  const projectedMarks = Number((currentMarks + addMarks).toFixed(2));
+
+  if (projectedMarks > maxAllowedMarks + 0.001) {
+    const remainingMarks = Math.max(0, Number((maxAllowedMarks - currentMarks).toFixed(2)));
+    return {
+      ok: false,
+      currentMarks,
+      maxAllowedMarks,
+      remainingMarks,
+      message: `Total Marks limit exceeded! Adding ${addMarks} mark(s) brings Question Bank total to ${projectedMarks}, which exceeds the configured Total Marks (${maxAllowedMarks}). Remaining marks available: ${remainingMarks}.`,
+    };
+  }
+  return { ok: true, currentMarks, maxAllowedMarks };
+};
+
 // POST /api/test-series/tests/:id/questions (Add Question to Bank)
 export const createTestQuestion = async (req, res) => {
   try {
@@ -1353,6 +1540,13 @@ export const createTestQuestion = async (req, res) => {
 
     const finalMarks = marks !== undefined && marks !== null && marks !== "" ? Number(marks) : defaultMarks;
     const finalNeg = negative_marks !== undefined && negative_marks !== null && negative_marks !== "" ? Number(negative_marks) : defaultNeg;
+    const resolvedQStatus = status || "Active";
+    if (resolvedQStatus === "Active" || resolvedQStatus === 1) {
+      const marksCheck = await checkTestMarksCapacity(testId, finalMarks);
+      if (!marksCheck.ok) {
+        return res.status(400).json({ success: false, message: marksCheck.message });
+      }
+    }
     const finalCompId = comprehension_id ? Number(comprehension_id) : null;
     const finalSubpartsCount = Math.min(Math.max(Number(subparts_count) || 1, 1), 20);
     const finalSubpartsJson =
@@ -1435,7 +1629,13 @@ export const updateTestQuestion = async (req, res) => {
       status,
     } = req.body || {};
 
-    const [existing] = await pool.query("SELECT id, test_id, section_id FROM lms_test_questions WHERE id = ?", [id]);
+    const [existing] = await pool.query(
+      `SELECT q.id, q.test_id, q.section_id, q.marks, q.status, s.marks_per_q
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.id = ?`,
+      [id]
+    );
     if (existing.length === 0) {
       return res.status(404).json({ success: false, message: "Question not found" });
     }
@@ -1456,6 +1656,22 @@ export const updateTestQuestion = async (req, res) => {
       const capCheck = await checkSectionQuestionCapacity(Number(section_id), 1, id);
       if (!capCheck.ok) {
         return res.status(400).json({ success: false, message: capCheck.message });
+      }
+    }
+
+    const nextStatus = status !== undefined && status !== null ? status : existing[0].status;
+    if (nextStatus === "Active" || Number(nextStatus) === 1) {
+      let effectiveMarks =
+        marks !== undefined && marks !== null && marks !== ""
+          ? Number(marks)
+          : Number(existing[0].marks || existing[0].marks_per_q || 1);
+      if (effectiveMarks <= 0 && section_id) {
+        const [[targetSec]] = await pool.query("SELECT marks_per_q FROM lms_test_sections WHERE id = ? LIMIT 1", [Number(section_id)]);
+        effectiveMarks = Number(targetSec?.marks_per_q || 1);
+      }
+      const marksCheck = await checkTestMarksCapacity(testId, effectiveMarks, id);
+      if (!marksCheck.ok) {
+        return res.status(400).json({ success: false, message: marksCheck.message });
       }
     }
     const resolvedSubpartsCount =
@@ -1650,6 +1866,16 @@ export const importTestQuestions = async (req, res) => {
         return res.status(400).json({ success: false, message: capCheck.message });
       }
 
+      const targetSecObj = testSections.find((s) => Number(s.id) === Number(secId));
+      const totalIncomingMarks = sourceRows.reduce(
+        (sum, q) => sum + (Number(q.marks) > 0 ? Number(q.marks) : Number(targetSecObj?.marks_per_q || 1)),
+        0
+      );
+      const marksCheck = await checkTestMarksCapacity(testId, totalIncomingMarks);
+      if (!marksCheck.ok) {
+        return res.status(400).json({ success: false, message: marksCheck.message });
+      }
+
       for (const q of sourceRows) {
         nextNum += 1;
         await pool.query(
@@ -1739,21 +1965,32 @@ export const importTestQuestions = async (req, res) => {
         return null;
       };
 
-      // Pre-validate per-section Total Q capacity before inserting any uploaded rows
+      // Pre-validate per-section Total Q capacity & overall Total Marks before inserting any uploaded rows
       const incomingBySec = new Map();
+      let totalIncomingMarks = 0;
       for (const q of uploadedQuestions) {
         const qText = String(q.question_text || "").trim();
         const hasImgs = Array.isArray(q.question_images) && q.question_images.length > 0;
         if (!qText && !hasImgs && !q.question_image) continue;
         const matchedSec = resolveSectionForQuestion(q);
         const rowSecId = Number(matchedSec ? matchedSec.id : secId);
+        const rowSecObj = testSections.find((s) => Number(s.id) === rowSecId);
         incomingBySec.set(rowSecId, (incomingBySec.get(rowSecId) || 0) + 1);
+        const qMarksVal =
+          q.marks !== undefined && q.marks !== null && String(q.marks).trim() !== "" && !Number.isNaN(Number(q.marks))
+            ? Number(q.marks)
+            : Number(rowSecObj?.marks_per_q ?? 4);
+        totalIncomingMarks += Math.max(0, qMarksVal);
       }
       for (const [targetSecId, incomingCount] of incomingBySec.entries()) {
         const capCheck = await checkSectionQuestionCapacity(targetSecId, incomingCount);
         if (!capCheck.ok) {
           return res.status(400).json({ success: false, message: capCheck.message });
         }
+      }
+      const marksCheck = await checkTestMarksCapacity(testId, totalIncomingMarks);
+      if (!marksCheck.ok) {
+        return res.status(400).json({ success: false, message: marksCheck.message });
       }
 
       const uploadsDir = path.join(__dirname, "../../uploads/test_images");
@@ -1982,11 +2219,25 @@ export const toggleTestQuestionStatus = async (req, res) => {
     const { id } = req.params;
     const { status } = req.body || {};
 
+    const [curr] = await pool.query(
+      `SELECT q.id, q.test_id, q.status, COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1) AS effective_marks
+       FROM lms_test_questions q
+       LEFT JOIN lms_test_sections s ON q.section_id = s.id
+       WHERE q.id = ? LIMIT 1`,
+      [id]
+    );
+    if (curr.length === 0) return res.status(404).json({ success: false, message: "Question not found" });
+
     let targetStatus = status;
     if (!targetStatus) {
-      const [curr] = await pool.query("SELECT status FROM lms_test_questions WHERE id = ?", [id]);
-      if (curr.length === 0) return res.status(404).json({ success: false, message: "Question not found" });
       targetStatus = curr[0].status === "Active" ? "Inactive" : "Active";
+    }
+
+    if (targetStatus === "Active" || Number(targetStatus) === 1) {
+      const marksCheck = await checkTestMarksCapacity(curr[0].test_id, Number(curr[0].effective_marks || 0), id);
+      if (!marksCheck.ok) {
+        return res.status(400).json({ success: false, message: marksCheck.message });
+      }
     }
 
     await pool.query("UPDATE lms_test_questions SET status = ? WHERE id = ?", [targetStatus, id]);
@@ -2429,6 +2680,19 @@ export const getTestReports = async (req, res) => {
     );
 
     const test = testRows.length > 0 ? testRows[0] : null;
+    if (test) {
+      const [[qbMarksRow]] = await pool.query(
+        `SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0) AS qb_total_marks
+         FROM lms_test_questions q
+         LEFT JOIN lms_test_sections s ON q.section_id = s.id
+         WHERE q.test_id = ? AND (q.status = 1 OR q.status = 'Active')`,
+        [testId]
+      );
+      const qbTotalMarks = Number(Number(qbMarksRow?.qb_total_marks || 0).toFixed(2));
+      test.configured_total_marks = Number(test.total_marks || 0);
+      test.actual_total_marks = qbTotalMarks;
+      test.total_marks = qbTotalMarks > 0 ? qbTotalMarks : test.configured_total_marks;
+    }
 
     // 2. Fetch attempts (paginated to handle 10,000+ students smoothly)
     const { search, status, page: pageParam, limit: limitParam, recalculate } = req.query || {};

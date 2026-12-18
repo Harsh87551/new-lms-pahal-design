@@ -59,8 +59,8 @@ const CourseCategoryPage = () => {
           if (res.data.stats) setStats(res.data.stats);
         }
       } catch (err) {
-        console.error("Failed to load course categories:", err);
-        showError("Failed to load course categories");
+        console.error("Failed to load Exam categories:", err);
+        showError("Failed to load Exam categories");
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -160,10 +160,10 @@ const CourseCategoryPage = () => {
       };
       if (editingCat) {
         await lmsAPI.updateCourseCategory(editingCat.id, payload);
-        showSuccess("Course category updated successfully");
+        showSuccess("Exam category updated successfully");
       } else {
         await lmsAPI.createCourseCategory(payload);
-        showSuccess("Course category added successfully");
+        showSuccess("Exam category added successfully");
       }
       setShowModal(false);
       fetchCategories();
@@ -203,7 +203,7 @@ const CourseCategoryPage = () => {
     if (!ok) return;
     try {
       await lmsAPI.deleteCourseCategory(cat.id);
-      showSuccess("Course category deleted");
+      showSuccess("Exam category deleted");
       fetchCategories();
     } catch {
       showError("Failed to delete category");
@@ -228,8 +228,8 @@ const CourseCategoryPage = () => {
 
   return (
     <AdminLayout
-      title="Course Categories"
-      pageName="Course Categories"
+      title="Exam Categories"
+      pageName="Exam Categories"
       icon={<Tag size={24} className="lead-page-title-icon" />}
       subtitle="Group courses under clean exam categories (e.g. NID, NIFT, UCEED) with icons & sort order."
       actions={
@@ -238,7 +238,7 @@ const CourseCategoryPage = () => {
             type="button"
             className="btn-dash-create"
             onClick={openAddModal}
-            title="Add a new course category"
+            title="Add a new Exam category"
           >
             <Plus size={16} strokeWidth={2.5} />
             <span>Add Category</span>
@@ -433,7 +433,7 @@ const CourseCategoryPage = () => {
                 {loading ? (
                   <tr>
                     <td colSpan={7} className="cv-empty-cell" style={{ padding: "40px" }}>
-                      Loading course categories...
+                      Loading Exam categories...
                     </td>
                   </tr>
                 ) : categories.length === 0 ? (
@@ -443,8 +443,8 @@ const CourseCategoryPage = () => {
                         <div className="cv-empty-icon-wrapper">
                           <Tag size={36} className="cv-empty-icon" />
                         </div>
-                        <h4>No Course Categories Found</h4>
-                        <p>Click &ldquo;Add Category&rdquo; to create your first course category.</p>
+                        <h4>No Exam Categories Found</h4>
+                        <p>Click &ldquo;Add Category&rdquo; to create your first Exam category.</p>
                       </div>
                     </td>
                   </tr>
@@ -620,7 +620,7 @@ const CourseCategoryPage = () => {
               }}
             >
               <h3 style={{ margin: 0, fontSize: "15.5px", fontWeight: 700 }}>
-                {editingCat ? "Edit Course Category" : "Add Course Category"}
+                {editingCat ? "Edit Exam Category" : "Add Exam Category"}
               </h3>
               <button
                 type="button"
@@ -635,7 +635,7 @@ const CourseCategoryPage = () => {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: "12px" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, marginBottom: "5px", color: "#334155" }}>
-                    Course Category Name *
+                    Exam Category Name *
                   </label>
                   <input
                     type="text"

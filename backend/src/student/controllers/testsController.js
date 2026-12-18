@@ -9,6 +9,7 @@ import {
   consolidateAnswerFilesToPdf,
   normalizeStoredQuestionAnswer,
 } from "../../utils/pdfConsolidator.js";
+import { fetchVerificationMapForTests, verifySingleTest } from "../../utils/testVerification.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -402,6 +403,18 @@ export const ensureTestSeriesBatchSchema = async () => {
         "ALTER TABLE lms_course_tests ADD COLUMN is_paid TINYINT(1) NOT NULL DEFAULT 0 AFTER allow_reattempt"
       );
     }
+    const [priceCols] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'price'");
+    if (!priceCols || priceCols.length === 0) {
+      await pool.query(
+        "ALTER TABLE lms_course_tests ADD COLUMN price DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER is_paid"
+      );
+    }
+    const [manVerCols] = await pool.query("SHOW COLUMNS FROM lms_course_tests LIKE 'is_manually_verified'");
+    if (!manVerCols || manVerCols.length === 0) {
+      await pool.query(
+        "ALTER TABLE lms_course_tests ADD COLUMN is_manually_verified TINYINT(1) NOT NULL DEFAULT 0 AFTER price, ADD COLUMN verified_at DATETIME DEFAULT NULL AFTER is_manually_verified, ADD COLUMN verified_by VARCHAR(150) DEFAULT NULL AFTER verified_at"
+      );
+    }
     batchSchemaChecked = true;
   } catch (err) {
     console.error("[testsController] ensureTestSeriesBatchSchema error:", err.message);
@@ -543,7 +556,7 @@ const fetchCourseTestsFromDb = async (batchContext) => {
       `SELECT t.id, t.course_id, t.course_name, t.batch_id, t.batch_name, t.test_type, t.test_name,
               t.start_date, t.end_date, t.start_time, t.end_time,
               t.duration_minutes, t.total_marks, t.total_questions,
-              t.force_time, t.allow_reattempt, t.status, t.created_at, t.updated_at,
+              t.force_time, t.allow_reattempt, t.is_paid, t.price, t.status, t.created_at, t.updated_at,
               (SELECT COUNT(*) FROM lms_test_questions q WHERE q.test_id = t.id AND (q.status = 1 OR q.status = 'Active')) AS actual_question_count,
               (SELECT COALESCE(SUM(COALESCE(NULLIF(q.marks, 0), s.marks_per_q, 1)), 0)
                FROM lms_test_questions q
@@ -562,21 +575,13 @@ const fetchCourseTestsFromDb = async (batchContext) => {
     if (allowedTests.length === 0) return [];
 
     const testIds = allowedTests.map((t) => t.id);
-    const [sections] = await pool.query(
-      `SELECT id, test_id, section_order, section_name, marks_per_q, total_q, negative_marks_per_q
-       FROM lms_test_sections
-       WHERE test_id IN (?)
-       ORDER BY section_order ASC, id ASC`,
-      [testIds]
-    );
+    const { sectionsByTestId: sectionsByTest, verificationByTestId } = await fetchVerificationMapForTests(pool, testIds);
 
-    const sectionsByTest = {};
-    sections.forEach((s) => {
-      if (!sectionsByTest[s.test_id]) sectionsByTest[s.test_id] = [];
-      sectionsByTest[s.test_id].push(s);
-    });
+    // Only expose tests that are both Published and Verified
+    const verifiedTests = allowedTests.filter((t) => verificationByTestId[t.id]?.is_verified);
+    if (verifiedTests.length === 0) return [];
 
-    return allowedTests.map((t) => {
+    return verifiedTests.map((t) => {
       const testSections = sectionsByTest[t.id] || [];
       const sectionNames = testSections.map((s) => s.section_name).filter(Boolean).join(", ");
       const maxNeg = testSections.reduce((max, s) => Math.max(max, Number(s.negative_marks_per_q || 0)), 0);
@@ -849,6 +854,16 @@ export const getTestDetails = async (req, res) => {
       });
     }
 
+    // Strict Question Bank verification: block direct API access to incomplete/unverified tests
+    const verification = await verifySingleTest(pool, testId);
+    if (!verification.is_verified) {
+      return res.status(403).json({
+        success: false,
+        message: "This test is currently incomplete or unverified and cannot be accessed.",
+        verification_status: verification.verification_status,
+      });
+    }
+
     const [sections] = await pool.query(
       `SELECT id, test_id, section_order, section_name, section_type, marks_per_q, total_q, negative_marks_per_q
        FROM lms_test_sections
@@ -1009,6 +1024,16 @@ export const getTestQuestionsForExam = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: "Access restricted: You cannot attempt examination questions for a test series not assigned to your enrolled batch.",
+      });
+    }
+
+    // Strict Question Bank verification: block exam questions for incomplete/unverified tests
+    const verification = await verifySingleTest(pool, testId);
+    if (!verification.is_verified) {
+      return res.status(403).json({
+        success: false,
+        message: "This test is currently incomplete or unverified and cannot be started.",
+        verification_status: verification.verification_status,
       });
     }
     const availability = getTestAvailability(t);
@@ -1277,6 +1302,16 @@ export const submitTestAttempt = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: "Submission rejected: You are not enrolled in the batch assigned to this test series.",
+      });
+    }
+
+    // Strict Question Bank verification: block submission for incomplete/unverified tests
+    const verification = await verifySingleTest(pool, testId);
+    if (!verification.is_verified) {
+      return res.status(403).json({
+        success: false,
+        message: "Submission rejected: This test is currently incomplete or unverified.",
+        verification_status: verification.verification_status,
       });
     }
 
@@ -1755,11 +1790,17 @@ export const getPublicTestSeriesCatalog = async (_req, res) => {
        ORDER BY t.id DESC`
     );
 
+    const { verificationByTestId } = await fetchVerificationMapForTests(
+      pool,
+      rows.map((r) => r.id)
+    );
+    const verifiedRows = rows.filter((t) => verificationByTestId[t.id]?.is_verified);
+
     const examsMap = new Map();
     const batchesMap = new Map();
     const flatTests = [];
 
-    for (const t of rows) {
+    for (const t of verifiedRows) {
       const courseKey = String(t.course_id || t.resolved_course_name || "general");
       const courseName = String(t.resolved_course_name || "General Course").trim();
       const batchName = String(t.resolved_batch_name || "All Batches").trim();
@@ -1908,6 +1949,16 @@ export const selectTestAndAutoAdmit = async (req, res) => {
     }
 
     const test = testRows[0];
+
+    const verification = await verifySingleTest(conn, testId);
+    if (!verification.is_verified) {
+      await conn.rollback();
+      return res.status(403).json({
+        success: false,
+        message: "Selected test is currently incomplete or unverified.",
+        verification_status: verification.verification_status,
+      });
+    }
 
     // 2. Resolve canonical Course from course_new (fallback to course)
     let resolvedCourseId = test.course_id ? Number(test.course_id) : null;
@@ -2070,7 +2121,7 @@ export const selectTestAndAutoAdmit = async (req, res) => {
              ON DUPLICATE KEY UPDATE batch_id = VALUES(batch_id), status = 1`,
             [studentDbId, resolvedCourseId, resolvedBatchId, admDate]
           );
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
@@ -2111,7 +2162,7 @@ export const selectTestAndAutoAdmit = async (req, res) => {
     if (conn) {
       try {
         await conn.rollback();
-      } catch (_) {}
+      } catch (_) { }
     }
     console.error("selectTestAndAutoAdmit error:", err);
     return res.status(500).json({ success: false, message: err.message });

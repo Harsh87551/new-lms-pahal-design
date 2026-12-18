@@ -65,6 +65,8 @@ const TestSeriesPage = () => {
   const [selectedBatch, setSelectedBatch] = useState("ALL");
   const [selectedCourse, setSelectedCourse] = useState("ALL");
   const [selectedSection, setSelectedSection] = useState("ALL");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
   // Selected test for Details Modal/View
   const [activeTest, setActiveTest] = useState(null);
@@ -676,6 +678,16 @@ const TestSeriesPage = () => {
     attemptedCount > 0
       ? Math.max(...attemptsList.map((att) => Number(att.score || 0)))
       : 0;
+
+  // Pagination for structured test table
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, searchQuery, selectedBatch, selectedCourse, selectedSection, scoreSort]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTests.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIdx = (safeCurrentPage - 1) * pageSize;
+  const paginatedTests = filteredTests.slice(startIdx, startIdx + pageSize);
 
   // Question counts for current exam
   const currentQ = examQuestions[currentQIndex] || null;
@@ -2817,250 +2829,288 @@ const TestSeriesPage = () => {
             </div>
           </div>
         ) : (
-          <div className="test-cards-grid">
-            {filteredTests.map((test) => {
-              const attempt = attemptsList.find((att) => String(att.test_id) === String(test.id));
-              const availStatus = test.availability_status || "AVAILABLE";
-              const uniqueSectionNames = [];
-              const seenSecNames = new Set();
-              for (const s of test.sections || []) {
-                const secName = String(s.section_name || "").trim();
-                const secKey = secName.toLowerCase();
-                if (secName && !seenSecNames.has(secKey)) {
-                  seenSecNames.add(secKey);
-                  uniqueSectionNames.push(secName);
-                }
-              }
-              const sectionList = uniqueSectionNames.join(", ");
+          <div className="ts-student-table-card">
+            {/* Table Top Bar: Record Range & Pagination */}
+            <div className="ts-student-table-topbar">
+              <div className="ts-student-showing">
+                Showing{" "}
+                <strong>{filteredTests.length === 0 ? 0 : startIdx + 1}</strong> to{" "}
+                <strong>{Math.min(startIdx + pageSize, filteredTests.length)}</strong> of{" "}
+                <strong>{filteredTests.length}</strong> tests
+              </div>
 
-              return (
-                <div key={test.id} className="test-series-card">
-                  <div>
-                    {/* Top Row: Course Tag & Status Pill */}
-                    <div className="test-card-top">
-                      <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                        <span className="test-exam-tag">{test.course_name || "Course Test"}</span>
-                        {test.batch_name && (
-                          <span
-                            className="test-batch-badge"
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
-                              fontSize: "11px",
-                              fontWeight: 700,
-                              background: "rgba(237, 87, 26, 0.1)",
-                              color: "#ED571A",
-                              padding: "2px 8px",
-                              borderRadius: "12px",
-                              border: "1px solid rgba(237, 87, 26, 0.25)",
-                            }}
-                          >
-                            <Users size={11} /> {test.batch_name}
-                          </span>
-                        )}
-                        {test.is_enrolled && !test.batch_name && (
-                          <span className="test-difficulty-pill diff-easy">Enrolled Batch</span>
-                        )}
-                      </div>
-                      <span
-                        className={`test-difficulty-pill ${availStatus === "UPCOMING"
-                          ? "diff-moderate"
-                          : availStatus === "EXPIRED"
-                            ? "diff-hard"
-                            : "diff-easy"
-                          }`}
-                      >
-                        {availStatus === "UPCOMING" ? "Upcoming" : availStatus === "EXPIRED" ? "Closed" : "Live"}
-                      </span>
-                    </div>
+              <div className="ts-student-pagination-controls">
+                <select
+                  className="ts-student-pagesize-select"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value) || 15);
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Tests per page"
+                >
+                  <option value={10}>10 / page</option>
+                  <option value={15}>15 / page</option>
+                  <option value={25}>25 / page</option>
+                  <option value={50}>50 / page</option>
+                </select>
 
-                    {/* Test Title */}
-                    <h3 className="test-card-title" title={test.test_name || test.title}>
-                      {test.test_name || test.title}
-                    </h3>
+                <div className="ts-student-pager">
+                  <button
+                    type="button"
+                    className="ts-pager-btn"
+                    disabled={safeCurrentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+                  <span className="ts-pager-indicator">
+                    {safeCurrentPage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="ts-pager-btn"
+                    disabled={safeCurrentPage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    aria-label="Next page"
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              </div>
+            </div>
 
-                    {/* Sections Meta */}
-                    <div className="test-subject-meta">
-                      Sections: <strong>{sectionList || "General"}</strong>
-                    </div>
+            {/* Structured Data Table */}
+            <div className="ts-student-table-responsive">
+              <table className="ts-student-table">
+                <thead>
+                  <tr>
+                    <th className="ts-st-col-sn">#</th>
+                    <th className="ts-st-col-title">Test Series</th>
+                    <th className="ts-st-col-course">Course &amp; Batch</th>
+                    <th className="ts-st-col-specs">Specifications</th>
+                    <th className="ts-st-col-status">Status / Score</th>
+                    <th className="ts-st-col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedTests.map((test, idx) => {
+                    const attempt = attemptsList.find((att) => String(att.test_id) === String(test.id));
+                    const availStatus = test.availability_status || "AVAILABLE";
+                    const uniqueSectionNames = [];
+                    const seenSecNames = new Set();
+                    for (const s of test.sections || []) {
+                      const secName = String(s.section_name || "").trim();
+                      const secKey = secName.toLowerCase();
+                      if (secName && !seenSecNames.has(secKey)) {
+                        seenSecNames.add(secKey);
+                        uniqueSectionNames.push(secName);
+                      }
+                    }
+                    const sectionList = uniqueSectionNames.join(", ");
 
-                    {/* Parameters Single Row */}
-                    <div className="test-parameters-grid">
-                      <div className="test-param-item">
-                        <HelpCircle size={12} />
-                        <span>{test.total_questions || 0} Qs</span>
-                      </div>
-                      <div className="test-param-item">
-                        <Clock size={12} />
-                        <span>{test.duration_minutes || 60} Mins</span>
-                      </div>
-                      <div className="test-param-item">
-                        <Award size={12} />
-                        <span>{test.total_marks || 0} Marks</span>
-                      </div>
-                      <div className="test-param-item">
-                        <AlertCircle size={12} />
-                        <span>
-                          {test.negative_marking > 0 ? `-${test.negative_marking} Neg` : "No Neg"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Compact Attempt Score / Evaluation Badge (only when attempted) */}
-                    {(() => {
-                      if (!attempt) return null;
-                      const isCreativeOrMixedCard =
-                        Number(test.test_type) === 1 ||
-                        Number(test.test_type) === 2 ||
-                        String(test.test_type_label || "").toLowerCase().includes("creative") ||
-                        String(test.sections || "").toLowerCase().includes("creative");
-                      const isAttemptPendingEval = Boolean(
-                        attempt.status === "Pending Evaluation" ||
+                    const isCreativeOrMixedCard =
+                      Number(test.test_type) === 1 ||
+                      Number(test.test_type) === 2 ||
+                      String(test.test_type_label || "").toLowerCase().includes("creative") ||
+                      String(test.sections || "").toLowerCase().includes("creative");
+                    const isAttemptPendingEval = Boolean(
+                      attempt &&
+                        (attempt.status === "Pending Evaluation" ||
                           attempt.is_pending_evaluation ||
-                          (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at)
-                      );
-                      return (
-                        <div
-                          className="test-attempt-indicator attempt-done"
-                          style={{
-                            flexWrap: "wrap",
-                            gap: "4px",
-                            padding: "5px 9px",
-                            fontSize: "11.5px",
-                            marginBottom: "4px",
-                            ...(isAttemptPendingEval
-                              ? {
-                                  background: "#fffbeb",
-                                  borderColor: "#fde68a",
-                                  color: "#b45309",
-                                }
-                              : {}),
-                          }}
-                        >
-                          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                            {isAttemptPendingEval ? <Clock size={12} /> : <CheckCircle size={12} />}
-                            <span>{isAttemptPendingEval ? "Evaluating" : "Attempted"}</span>
-                          </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                            {Number(attempt.time_taken_seconds || 0) > 0 && (
-                              <span style={{ fontSize: "11px" }}>
-                                {formatDurationText(attempt.time_taken_seconds)}
-                              </span>
-                            )}
-                            <span>
-                              {isAttemptPendingEval
-                                ? "In Process"
-                                : `Score: ${attempt.score} (${attempt.percentage}%)`}
+                          (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at))
+                    );
+
+                    const rowAccentColor =
+                      availStatus === "EXPIRED"
+                        ? "#94a3b8"
+                        : isAttemptPendingEval || availStatus === "UPCOMING"
+                          ? "#f59e0b"
+                          : attempt
+                            ? "#10b981"
+                            : "#ED571A";
+
+                    return (
+                      <tr key={test.id} className="ts-student-row">
+                        {/* 1. Serial Number + Left Status Accent */}
+                        <td className="ts-st-col-sn" style={{ position: "relative" }}>
+                          <span
+                            className="ts-st-row-strip"
+                            style={{ backgroundColor: rowAccentColor }}
+                          />
+                          <span className="ts-st-sn-num">{startIdx + idx + 1}</span>
+                        </td>
+
+                        {/* 2. Test Title & Sections */}
+                        <td className="ts-st-col-title">
+                          <div className="ts-st-title-stack">
+                            <span
+                              className="ts-st-title-text"
+                              title={test.test_name || test.title}
+                              onClick={() => handleOpenDetails(test)}
+                            >
+                              {test.test_name || test.title}
+                            </span>
+                            <span className="ts-st-sub-text" title={sectionList || "General"}>
+                              Sections: <strong>{sectionList || "General"}</strong>
                             </span>
                           </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
+                        </td>
 
-                  {/* Action Buttons */}
-                  <div className="test-card-actions" style={{ flexWrap: "wrap", gap: "8px" }}>
-                    <button
-                      className="test-btn-details"
-                      style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
-                      onClick={() => handleOpenDetails(test)}
-                    >
-                      <Eye size={14} />
-                      <span>Details</span>
-                    </button>
+                        {/* 3. Course & Batch */}
+                        <td className="ts-st-col-course">
+                          <div className="ts-st-course-stack">
+                            <span className="ts-st-course-pill">
+                              {test.course_name || "Course Test"}
+                            </span>
+                            {test.batch_name ? (
+                              <span className="ts-st-batch-text">
+                                <Users size={11} />
+                                <span>{test.batch_name}</span>
+                              </span>
+                            ) : test.is_enrolled ? (
+                              <span className="ts-st-batch-text">Enrolled Batch</span>
+                            ) : null}
+                          </div>
+                        </td>
 
-                    {attempt ? (
-                      <>
-                        {(() => {
-                          const isCreativeOrMixedCard =
-                            Number(test.test_type) === 1 ||
-                            Number(test.test_type) === 2 ||
-                            String(test.test_type_label || "").toLowerCase().includes("creative") ||
-                            String(test.sections || "").toLowerCase().includes("creative");
-                          const isAttemptPendingEval = Boolean(
-                            attempt.status === "Pending Evaluation" ||
-                            attempt.is_pending_evaluation ||
-                            (isCreativeOrMixedCard && !attempt.evaluated_by && !attempt.evaluated_at)
-                          );
-                          return isAttemptPendingEval ? (
+                        {/* 4. Specifications */}
+                        <td className="ts-st-col-specs">
+                          <div className="ts-st-specs-stack">
+                            <span className="ts-st-spec-line">
+                              <HelpCircle size={12} />
+                              <strong>{test.total_questions || 0}</strong> Qs
+                              <span className="ts-st-dot">•</span>
+                              <Clock size={12} />
+                              <strong>{test.duration_minutes || 60}</strong> Mins
+                            </span>
+                            <span className="ts-st-spec-line ts-st-spec-muted">
+                              <Award size={12} />
+                              <span>{test.total_marks || 0} Marks</span>
+                              <span className="ts-st-dot">•</span>
+                              <span>
+                                {test.negative_marking > 0 ? `-${test.negative_marking} Neg` : "No Neg"}
+                              </span>
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* 5. Status & Score */}
+                        <td className="ts-st-col-status">
+                          <div className="ts-st-status-stack">
+                            <div className="ts-st-status-badges">
+                              <span
+                                className={`ts-st-avail-pill ${
+                                  availStatus === "UPCOMING"
+                                    ? "is-upcoming"
+                                    : availStatus === "EXPIRED"
+                                      ? "is-expired"
+                                      : "is-live"
+                                }`}
+                              >
+                                {availStatus === "UPCOMING" ? "Upcoming" : availStatus === "EXPIRED" ? "Closed" : "Live"}
+                              </span>
+                              {attempt && (
+                                <span
+                                  className={`ts-st-attempt-pill ${
+                                    isAttemptPendingEval ? "is-evaluating" : "is-attempted"
+                                  }`}
+                                >
+                                  {isAttemptPendingEval ? "Evaluating" : "Attempted"}
+                                </span>
+                              )}
+                            </div>
+                            {attempt ? (
+                              <span className="ts-st-score-line">
+                                {isAttemptPendingEval
+                                  ? "Evaluation in process"
+                                  : `Score: ${attempt.score} (${attempt.percentage}%)`}
+                                {Number(attempt.time_taken_seconds || 0) > 0
+                                  ? ` • ${formatDurationText(attempt.time_taken_seconds)}`
+                                  : ""}
+                              </span>
+                            ) : (
+                              <span className="ts-st-score-line ts-st-unattempted">
+                                Not attempted yet
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* 6. Actions */}
+                        <td className="ts-st-col-actions">
+                          <div className="ts-st-actions-wrap">
                             <button
                               type="button"
-                              className="test-btn-start"
-                              disabled
-                              title="Your test is currently being evaluated by the teacher"
-                              style={{
-                                background: "#f59e0b",
-                                color: "#ffffff",
-                                flex: 1,
-                                minWidth: test.allow_reattempt ? "110px" : "130px",
-                                padding: "9px 12px",
-                                fontSize: "12.5px",
-                                cursor: "not-allowed",
-                                opacity: 0.92,
-                              }}
+                              className="ts-st-btn ts-st-btn-details"
+                              onClick={() => handleOpenDetails(test)}
+                              title="View test instructions & details"
                             >
-                              <Clock size={14} />
-                              <span>Evaluating...</span>
+                              <Eye size={13} />
+                              <span>Details</span>
                             </button>
-                          ) : (
-                            <button
-                              className="test-btn-start"
-                              style={{
-                                background: "#059669",
-                                flex: 1,
-                                minWidth: test.allow_reattempt ? "110px" : "130px",
-                                padding: "9px 12px",
-                                fontSize: "12.5px",
-                              }}
-                              onClick={() => handleViewPastReport(attempt)}
-                            >
-                              <BarChart2 size={14} />
-                              <span>View Report</span>
-                            </button>
-                          );
-                        })()}
-                        {Boolean(test.allow_reattempt) && availStatus === "AVAILABLE" && (
-                          <button
-                            className="test-btn-start"
-                            style={{
-                              background: "#ED571A",
-                              flex: 1,
-                              minWidth: "110px",
-                              padding: "9px 12px",
-                              fontSize: "12.5px",
-                            }}
-                            onClick={() => handleOpenDetails(test)}
-                          >
-                            <RotateCcw size={14} />
-                            <span>Re-attempt</span>
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <button
-                        className="test-btn-start"
-                        disabled={availStatus !== "AVAILABLE"}
-                        style={{
-                          opacity: availStatus === "AVAILABLE" ? 1 : 0.5,
-                          cursor: availStatus === "AVAILABLE" ? "pointer" : "not-allowed",
-                        }}
-                        onClick={() => handleOpenDetails(test)}
-                      >
-                        <Play size={15} />
-                        <span>
-                          {availStatus === "UPCOMING"
-                            ? "Upcoming"
-                            : availStatus === "EXPIRED"
-                              ? "Closed"
-                              : "Start Test"}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+
+                            {attempt ? (
+                              <>
+                                {isAttemptPendingEval ? (
+                                  <button
+                                    type="button"
+                                    className="ts-st-btn ts-st-btn-eval"
+                                    disabled
+                                    title="Your test is currently being evaluated by the teacher"
+                                  >
+                                    <Clock size={13} />
+                                    <span>Evaluating</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="ts-st-btn ts-st-btn-report"
+                                    onClick={() => handleViewPastReport(attempt)}
+                                    title="View Result & Solutions"
+                                  >
+                                    <BarChart2 size={13} />
+                                    <span>Report</span>
+                                  </button>
+                                )}
+                                {Boolean(test.allow_reattempt) && availStatus === "AVAILABLE" && (
+                                  <button
+                                    type="button"
+                                    className="ts-st-btn ts-st-btn-primary"
+                                    onClick={() => handleOpenDetails(test)}
+                                    title="Re-attempt this test"
+                                  >
+                                    <RotateCcw size={13} />
+                                    <span>Re-attempt</span>
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className="ts-st-btn ts-st-btn-primary"
+                                disabled={availStatus !== "AVAILABLE"}
+                                onClick={() => handleOpenDetails(test)}
+                              >
+                                <Play size={13} />
+                                <span>
+                                  {availStatus === "UPCOMING"
+                                    ? "Upcoming"
+                                    : availStatus === "EXPIRED"
+                                      ? "Closed"
+                                      : "Start Test"}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

@@ -804,6 +804,7 @@ export const lmsAPI = {
   updateTestPaper: (id, data) => api.put(`/test-series/tests/${id}`, data),
   deleteTestPaper: (id) => api.delete(`/test-series/tests/${id}`),
   toggleTestPaperStatus: (id, status) => api.patch(`/test-series/tests/${id}/status`, { status }),
+  verifyTestPaper: (id, verified = true) => api.post(`/test-series/tests/${id}/verify`, { verified }),
   batchTestPaperActions: (action, ids, status) => api.post("/test-series/tests/bulk", { action, ids, status }),
   // Question Bank (Screenshot 2)
   uploadTestImage: (formData) =>

@@ -1,4 +1,5 @@
 import pool from "../config/db.js";
+import { fetchVerificationMapForTests } from "../../utils/testVerification.js";
 
 /**
  * Get Student's Assigned Batches and All Available Batches
@@ -266,8 +267,8 @@ export const getBatchServices = async (req, res) => {
 
     const batchCourseId = batch.course_id || -1;
 
-    // 4. Fetch Test Series for this batch
-    const [tests] = await pool.query(
+    // 4. Fetch Test Series for this batch (Published + Verified only)
+    const [rawTests] = await pool.query(
       `SELECT id, course_id, course_name, batch_id, batch_name, test_type, test_name,
               start_date, end_date, start_time, end_time, duration_minutes, total_marks, total_questions, status
        FROM lms_course_tests
@@ -281,6 +282,11 @@ export const getBatchServices = async (req, res) => {
        ORDER BY id DESC`,
       [batchDbId, batchName, batchCourseId]
     );
+    const { verificationByTestId } = await fetchVerificationMapForTests(
+      pool,
+      rawTests.map((t) => t.id)
+    );
+    const tests = rawTests.filter((t) => verificationByTestId[t.id]?.is_verified);
 
     // 5. Fetch Live Classes for this batch
     // (A) tutorarc_live_class

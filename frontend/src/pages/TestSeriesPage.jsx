@@ -161,7 +161,11 @@ export const TestSeriesPage = () => {
   const [statusFilter, setStatusFilter] = useState("all"); // 'all' | 'Published' | 'Draft'
   const [courseFilter, setCourseFilter] = useState("all");
   const [testTypeFilter, setTestTypeFilter] = useState("all");
+  const [priceFilter, setPriceFilter] = useState("all"); // 'all' | 'free' | 'paid'
+  const [verificationFilter, setVerificationFilter] = useState("all"); // 'all' | 'Verified' | 'Pending Verification' | 'Incomplete' | 'Unverified'
   const [sortBy, setSortBy] = useState("id-desc"); // 'id-desc' | 'title-asc' | 'marks-desc'
+  const [verifyModalTest, setVerifyModalTest] = useState(null);
+  const [verifyingTest, setVerifyingTest] = useState(false);
 
   // Multi-selection for bulk operations
   const [selectedIds, setSelectedIds] = useState([]);
@@ -254,7 +258,14 @@ export const TestSeriesPage = () => {
   const [formForceTime, setFormForceTime] = useState("");
   const [formAllowReattempt, setFormAllowReattempt] = useState(false);
   const [formIsPaid, setFormIsPaid] = useState(false);
+  const [formPrice, setFormPrice] = useState("0");
   const [formInstructions, setFormInstructions] = useState("");
+
+  const formatTestPrice = (val) => {
+    const num = Number(val);
+    if (!Number.isFinite(num) || num <= 0) return "0";
+    return Number.isInteger(num) ? String(num) : num.toFixed(2);
+  };
   const [formStatus, setFormStatus] = useState("Published");
 
   // Live Auto Calculations for Total Q and Total Marks
@@ -263,12 +274,15 @@ export const TestSeriesPage = () => {
   }, [formSections]);
 
   const calcTotalMarks = useMemo(() => {
+    if (showEditModal && Number(editingItem?.actual_total_marks || 0) > 0) {
+      return Number(editingItem.actual_total_marks);
+    }
     return formSections.reduce((acc, s) => {
       const q = Number(s.total_q) || 0;
       const m = Number(s.marks_per_q) || 0;
       return acc + q * m;
     }, 0);
-  }, [formSections]);
+  }, [formSections, showEditModal, editingItem]);
 
   const resolvedFormTestType = useMemo(() => {
     if (formCreative && formNonCreative) return 2;
@@ -796,6 +810,19 @@ export const TestSeriesPage = () => {
           if (filterNum === 0 && itemType !== 0 && itemType !== 2) return false;
         }
 
+        // Price status filter
+        if (priceFilter !== "all") {
+          const isItemPaid = Number(item.is_paid) === 1 || Number(item.price || 0) > 0;
+          if (priceFilter === "paid" && !isItemPaid) return false;
+          if (priceFilter === "free" && isItemPaid) return false;
+        }
+
+        // Question Bank verification filter
+        if (verificationFilter !== "all") {
+          const vStatus = item.verification_status || (item.is_verified ? "Verified" : "Unverified");
+          if (verificationFilter !== vStatus) return false;
+        }
+
         // Debounced search
         if (debouncedSearch.trim() !== "") {
           const q = debouncedSearch.toLowerCase().trim();
@@ -816,7 +843,7 @@ export const TestSeriesPage = () => {
         if (sortBy === "marks-desc") return (b.total_marks || 0) - (a.total_marks || 0);
         return 0;
       });
-  }, [tests, statusFilter, courseFilter, testTypeFilter, debouncedSearch, sortBy]);
+  }, [tests, statusFilter, courseFilter, testTypeFilter, priceFilter, verificationFilter, debouncedSearch, sortBy]);
 
   // Paginated records
   const totalPages = Math.ceil(filteredTests.length / pageSize) || 1;
@@ -828,13 +855,15 @@ export const TestSeriesPage = () => {
   // Reset to page 1 on filter/search change
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearch, statusFilter, courseFilter, testTypeFilter, sortBy]);
+  }, [debouncedSearch, statusFilter, courseFilter, testTypeFilter, priceFilter, verificationFilter, sortBy]);
 
   const handleResetFilters = async () => {
     setSearch("");
     setStatusFilter("all");
     setCourseFilter("all");
     setTestTypeFilter("all");
+    setPriceFilter("all");
+    setVerificationFilter("all");
     setSortBy("id-desc");
     setSelectedIds([]);
     setCurrentPage(1);
@@ -1019,14 +1048,14 @@ export const TestSeriesPage = () => {
     const loadedSections =
       Array.isArray(item.sections) && item.sections.length > 0
         ? item.sections.map((s) => ({
-            id: null,
-            source_section_id: s.id || null,
-            section_name: s.section_name || "",
-            section_type: s.section_type || defaultSecType,
-            marks_per_q: Number(s.marks_per_q) || 1,
-            total_q: Number(s.total_q) || 0,
-            negative_marks_per_q: Number(s.negative_marks_per_q) || 0,
-          }))
+          id: null,
+          source_section_id: s.id || null,
+          section_name: s.section_name || "",
+          section_type: s.section_type || defaultSecType,
+          marks_per_q: Number(s.marks_per_q) || 1,
+          total_q: Number(s.total_q) || 0,
+          negative_marks_per_q: Number(s.negative_marks_per_q) || 0,
+        }))
         : [makeStarterSection(defaultSecType)];
     setFormSections(loadedSections);
     setFormStartDate(today);
@@ -1049,7 +1078,8 @@ export const TestSeriesPage = () => {
     setFormDuration(item.duration_minutes !== undefined ? item.duration_minutes : 15);
     setFormForceTime(item.force_time || "");
     setFormAllowReattempt(Boolean(Number(item.allow_reattempt)));
-    setFormIsPaid(Boolean(Number(item.is_paid)));
+    setFormIsPaid(Boolean(Number(item.is_paid)) || Number(item.price || 0) > 0);
+    setFormPrice(item.price !== undefined && item.price !== null ? formatTestPrice(item.price) : "0");
     setFormInstructions(item.instructions || item.description || "");
     setFormStatus(item.status || "Published");
   };
@@ -1099,6 +1129,7 @@ export const TestSeriesPage = () => {
     setFormForceTime("");
     setFormAllowReattempt(false);
     setFormIsPaid(false);
+    setFormPrice("0");
     setFormInstructions("");
     setFormStatus("Published");
     setShowCreateModal(true);
@@ -1140,7 +1171,8 @@ export const TestSeriesPage = () => {
     setFormDuration(item.duration_minutes !== undefined ? item.duration_minutes : 15);
     setFormForceTime(item.force_time || "");
     setFormAllowReattempt(Boolean(Number(item.allow_reattempt)));
-    setFormIsPaid(Boolean(Number(item.is_paid)));
+    setFormIsPaid(Boolean(Number(item.is_paid)) || Number(item.price || 0) > 0);
+    setFormPrice(item.price !== undefined && item.price !== null ? formatTestPrice(item.price) : "0");
     setFormInstructions(item.instructions || item.description || "");
     setFormStatus(item.status || "Published");
     setShowEditModal(true);
@@ -1193,7 +1225,8 @@ export const TestSeriesPage = () => {
         total_questions: calcTotalQ,
         force_time: formForceTime,
         allow_reattempt: formAllowReattempt ? 1 : 0,
-        is_paid: formIsPaid ? 1 : 0,
+        is_paid: formIsPaid || Number(formPrice || 0) > 0 ? 1 : 0,
+        price: Math.max(0, Number(formPrice) || 0),
         source_test_id: createMode === "copy" && selectedCopyTestId ? Number(selectedCopyTestId) : null,
         instructions: formInstructions.trim() || null,
         status: formStatus,
@@ -1204,7 +1237,7 @@ export const TestSeriesPage = () => {
         setShowCreateModal(false);
         showSuccess(
           res.data?.message ||
-            `Test "${formTestName.trim()}" ${createMode === "copy" ? "copied" : "created"} successfully!`
+          `Test "${formTestName.trim()}" ${createMode === "copy" ? "copied" : "created"} successfully!`
         );
         await fetchTests();
       } else {
@@ -1262,7 +1295,8 @@ export const TestSeriesPage = () => {
         total_questions: calcTotalQ,
         force_time: formForceTime,
         allow_reattempt: formAllowReattempt ? 1 : 0,
-        is_paid: formIsPaid ? 1 : 0,
+        is_paid: formIsPaid || Number(formPrice || 0) > 0 ? 1 : 0,
+        price: Math.max(0, Number(formPrice) || 0),
         instructions: formInstructions.trim(),
         status: formStatus,
       };
@@ -1280,6 +1314,46 @@ export const TestSeriesPage = () => {
       showToast("error", err.response?.data?.message || "Error updating test");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // Handle Manual Test Series Verification
+  const handleManualVerifyTest = async (testItem, shouldVerify = true) => {
+    if (!testItem?.id) return;
+    setVerifyingTest(true);
+    try {
+      const res = await lmsAPI.verifyTestPaper(testItem.id, shouldVerify);
+      if (res.data?.success) {
+        const updatedV = res.data?.verification || {};
+        setTests((prev) =>
+          prev.map((t) =>
+            t.id === testItem.id
+              ? {
+                  ...t,
+                  ...updatedV,
+                  is_verified: Boolean(updatedV.is_verified ?? shouldVerify),
+                  is_manually_verified: Boolean(updatedV.is_manually_verified ?? shouldVerify),
+                  verification_status:
+                    updatedV.verification_status || (shouldVerify ? "Verified" : "Pending Verification"),
+                }
+              : t
+          )
+        );
+        setVerifyModalTest(null);
+        showSuccess(
+          shouldVerify
+            ? `Test "${testItem.test_name || testItem.title}" verified successfully!`
+            : `Verification revoked for "${testItem.test_name || testItem.title}".`
+        );
+        await fetchTests();
+      } else {
+        showError(res.data?.message || "Verification update failed");
+      }
+    } catch (err) {
+      console.error("Manual verify test error:", err);
+      showError(err.response?.data?.message || "Error updating verification status");
+    } finally {
+      setVerifyingTest(false);
     }
   };
 
@@ -1553,6 +1627,60 @@ export const TestSeriesPage = () => {
                 </div>
 
 
+                {/* Pricing Filter Dropdown (All Pricing, Free, Paid) */}
+                <div className="cv-select-wrap">
+                  <Tag size={13} className="cv-select-lead-icon cv-lead-orange" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={
+                      typeof document !== "undefined" ? document.body : undefined
+                    }
+                    isSearchable={false}
+                    options={[
+                      { value: "all", label: "All Pricing" },
+                      { value: "free", label: "Free" },
+                      { value: "paid", label: "Paid" },
+                    ]}
+                    value={{
+                      value: priceFilter,
+                      label:
+                        priceFilter === "free"
+                          ? "Free"
+                          : priceFilter === "paid"
+                            ? "Paid"
+                            : "All Pricing",
+                    }}
+                    onChange={(opt) => setPriceFilter(opt ? opt.value : "all")}
+                  />
+                </div>
+
+                {/* Verification Filter Dropdown (All, Verified, Incomplete, Unverified) */}
+                <div className="cv-select-wrap">
+                  <CheckCircle2 size={13} className="cv-select-lead-icon cv-lead-green" />
+                  <Select
+                    styles={toolbarFilterSelectStyles}
+                    menuPortalTarget={
+                      typeof document !== "undefined" ? document.body : undefined
+                    }
+                    isSearchable={false}
+                    options={[
+                      { value: "all", label: "All Verification" },
+                      { value: "Verified", label: "Verified" },
+                      { value: "Pending Verification", label: "Pending Verification" },
+                      { value: "Incomplete", label: "Incomplete" },
+                      { value: "Unverified", label: "Unverified" },
+                    ]}
+                    value={{
+                      value: verificationFilter,
+                      label:
+                        verificationFilter === "all"
+                          ? "All Verification"
+                          : verificationFilter,
+                    }}
+                    onChange={(opt) => setVerificationFilter(opt ? opt.value : "all")}
+                  />
+                </div>
+
                 {/* Refresh Button */}
                 <button
                   type="button"
@@ -1605,7 +1733,7 @@ export const TestSeriesPage = () => {
                   >
                     <Globe size={14} /> Publish to Web
                   </button>
-                 
+
                   <button
                     type="button"
                     className="cv-btn-bulk cv-btn-bulk-inactive"
@@ -1745,6 +1873,13 @@ export const TestSeriesPage = () => {
                         </span>
                       </th>
 
+                      {/* Price & Status */}
+                      <th className="ts-col-price" style={{ textAlign: "center", width: "120px" }}>
+                        <span className="cv-th-content" style={{ justifyContent: "center" }}>
+                          PRICE
+                        </span>
+                      </th>
+
                       {/* QBank */}
                       <th className="ts-col-qbank">
                         <span className="cv-th-content">
@@ -1794,7 +1929,9 @@ export const TestSeriesPage = () => {
                             {(search ||
                               statusFilter !== "all" ||
                               courseFilter !== "all" ||
-                              testTypeFilter !== "all") && (
+                              testTypeFilter !== "all" ||
+                              priceFilter !== "all" ||
+                              verificationFilter !== "all") && (
                                 <button
                                   type="button"
                                   className="cv-btn-reset-filters"
@@ -1890,20 +2027,119 @@ export const TestSeriesPage = () => {
                               </span>
                             </td>
 
-                            {/* 3. TQ (Total Questions - numeric only) */}
+                            {/* 3. TQ (Total Questions & Section Verification Status) */}
                             <td className="ts-col-tq">
-                              <span
-                                style={{
-                                  fontWeight: "600",
-                                  fontSize: "15px",
-                                  color: "#1e293b",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {item.actual_question_count > 0
-                                  ? item.actual_question_count
-                                  : item.total_q || item.total_questions || 0}
-                              </span>
+                              {(() => {
+                                const actualQ = Number(
+                                  item.actual_question_count !== undefined
+                                    ? item.actual_question_count
+                                    : item.total_q || item.total_questions || 0
+                                );
+                                const expectedQ =
+                                  item.expected_questions !== undefined
+                                    ? Number(item.expected_questions || 0)
+                                    : Array.isArray(item.sections)
+                                      ? item.sections.reduce((acc, s) => acc + (Number(s.total_q) || 0), 0)
+                                      : 0;
+                                const vStatus =
+                                  item.verification_status ||
+                                  (item.is_verified ? "Verified" : actualQ === 0 ? "Unverified" : "Incomplete");
+                                const isVerified = vStatus === "Verified";
+                                const isPendingVerify = vStatus === "Pending Verification";
+                                const isIncomplete = vStatus === "Incomplete";
+
+                                const sectionTooltipLines = Array.isArray(item.section_details) && item.section_details.length > 0
+                                  ? item.section_details.map(
+                                    (s) =>
+                                      `${s.section_name}: ${s.actual_q}/${s.expected_q}${s.is_matched ? " (OK)" : s.actual_q < s.expected_q ? ` (Missing ${s.expected_q - s.actual_q})` : ` (Extra ${s.actual_q - s.expected_q})`
+                                      }`
+                                  )
+                                  : Array.isArray(item.sections) && item.sections.length > 0
+                                    ? item.sections.map((s) => `${s.section_name}: ${s.actual_q ?? 0}/${s.total_q ?? 0}`)
+                                    : ["No sections configured"];
+
+                                const mismatchNote =
+                                  Array.isArray(item.section_mismatches) && item.section_mismatches.length > 0
+                                    ? `\nMismatches: ${item.section_mismatches.map((m) => `${m.section_name} (${m.reason})`).join(", ")}`
+                                    : "";
+
+                                const tooltipText = `Question Bank: ${actualQ}/${expectedQ} (${vStatus})\n${sectionTooltipLines.join("\n")}${mismatchNote}\nClick to view verification checklist`;
+
+                                return (
+                                  <div
+                                    title={tooltipText}
+                                    onClick={() => setVerifyModalTest(item)}
+                                    style={{
+                                      display: "inline-flex",
+                                      flexDirection: "column",
+                                      alignItems: "center",
+                                      gap: "4px",
+                                      cursor: "pointer",
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        fontWeight: "700",
+                                        fontSize: "13.5px",
+                                        color: "#1e293b",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      {actualQ}/{expectedQ}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setVerifyModalTest(item);
+                                      }}
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "4px",
+                                        padding: "2px 8px",
+                                        borderRadius: "999px",
+                                        fontSize: "10.5px",
+                                        fontWeight: 700,
+                                        whiteSpace: "nowrap",
+                                        cursor: "pointer",
+                                        background: isVerified
+                                          ? "#ecfdf5"
+                                          : isPendingVerify
+                                            ? "#eff6ff"
+                                            : isIncomplete
+                                              ? "#fffbeb"
+                                              : "#fef2f2",
+                                        color: isVerified
+                                          ? "#047857"
+                                          : isPendingVerify
+                                            ? "#1d4ed8"
+                                            : isIncomplete
+                                              ? "#b45309"
+                                              : "#b91c1c",
+                                        border: `1px solid ${
+                                          isVerified
+                                            ? "#a7f3d0"
+                                            : isPendingVerify
+                                              ? "#93c5fd"
+                                              : isIncomplete
+                                                ? "#fde68a"
+                                                : "#fecaca"
+                                        }`,
+                                      }}
+                                    >
+                                      {isVerified ? (
+                                        <CheckCircle2 size={11} />
+                                      ) : isPendingVerify ? (
+                                        <Check size={11} />
+                                      ) : (
+                                        <XCircle size={11} />
+                                      )}
+                                      <span>{isPendingVerify ? "Verify" : vStatus}</span>
+                                    </button>
+                                  </div>
+                                );
+                              })()}
                             </td>
 
                             {/* 4. Type */}
@@ -1967,6 +2203,65 @@ export const TestSeriesPage = () => {
                                 <RotateCw size={11} />
                                 <span>{Number(item.allow_reattempt) === 1 ? "Allowed" : "No"}</span>
                               </button>
+                            </td>
+
+                            {/* 4.6. Price & Price Status */}
+                            <td className="ts-col-price" style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                              {Number(item.price || 0) > 0 ? (
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                    padding: "3px 9px",
+                                    borderRadius: "999px",
+                                    fontSize: "11.5px",
+                                    fontWeight: 700,
+                                    background: "#fff7ed",
+                                    color: "#c2410c",
+                                    border: "1px solid #fed7aa",
+                                  }}
+                                  title={`Paid Test Series (₹${formatTestPrice(item.price)})`}
+                                >
+                                  Paid · ₹{formatTestPrice(item.price)}
+                                </span>
+                              ) : Number(item.is_paid) === 1 ? (
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                    padding: "3px 9px",
+                                    borderRadius: "999px",
+                                    fontSize: "11.5px",
+                                    fontWeight: 700,
+                                    background: "#fffbeb",
+                                    color: "#b45309",
+                                    border: "1px solid #fde68a",
+                                  }}
+                                  title="Paid Exam (Price not set)"
+                                >
+                                  Paid · Not Set
+                                </span>
+                              ) : (
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                    padding: "3px 9px",
+                                    borderRadius: "999px",
+                                    fontSize: "11.5px",
+                                    fontWeight: 700,
+                                    background: "#ecfdf5",
+                                    color: "#047857",
+                                    border: "1px solid #a7f3d0",
+                                  }}
+                                  title="Free Test Series"
+                                >
+                                  Free
+                                </span>
+                              )}
                             </td>
 
                             {/* 5. QBank Icon */}
@@ -2441,11 +2736,11 @@ export const TestSeriesPage = () => {
                         value={
                           selectedCopyTestId
                             ? tests
-                                .filter((t) => String(t.id) === String(selectedCopyTestId))
-                                .map((t) => ({
-                                  value: t.id,
-                                  label: `${t.test_name || t.title} (${t.course_name || "General"} • ${t.test_type_label || "Non-Creative"} • ${t.total_questions || 0} Qs)`,
-                                }))[0] || null
+                              .filter((t) => String(t.id) === String(selectedCopyTestId))
+                              .map((t) => ({
+                                value: t.id,
+                                label: `${t.test_name || t.title} (${t.course_name || "General"} • ${t.test_type_label || "Non-Creative"} • ${t.total_questions || 0} Qs)`,
+                              }))[0] || null
                             : null
                         }
                         onChange={(opt) => handleCopyTestSelect(opt ? opt.value : "")}
@@ -3283,7 +3578,11 @@ export const TestSeriesPage = () => {
                             color: "#0f172a",
                           }}
                           value={calcTotalMarks}
-                          title="Calculated automatically from sections (Total Q × Marks/Q)"
+                          title={
+                            showEditModal && Number(editingItem?.actual_total_marks || 0) > 0
+                              ? "Calculated directly from active questions in the Question Bank"
+                              : "Calculated automatically from sections (Total Q × Marks/Q)"
+                          }
                         />
                       </div>
 
@@ -3384,47 +3683,122 @@ export const TestSeriesPage = () => {
                       </span>
                     </div>
 
-                    {/* Free / Paid Visibility for Test Series Website */}
-                    <div
-                      style={{
-                        marginTop: "10px",
-                        padding: "10px 14px",
-                        borderRadius: "8px",
-                        background: formIsPaid ? "#fffbeb" : "#f0fdf4",
-                        border: `1px solid ${formIsPaid ? "#fde68a" : "#bbf7d0"}`,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        flexWrap: "wrap",
-                        gap: "10px",
-                      }}
-                    >
-                      <label
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "9px",
-                          cursor: "pointer",
-                          userSelect: "none",
-                          fontWeight: 700,
-                          fontSize: "13.5px",
-                          color: formIsPaid ? "#b45309" : "#15803d",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={formIsPaid}
-                          onChange={(e) => setFormIsPaid(e.target.checked)}
-                          style={{ width: "16px", height: "16px", accentColor: "#d97706", cursor: "pointer" }}
-                        />
-                        <span>Paid Exam (Hide from Public Test Website)</span>
-                      </label>
-                      <span style={{ fontSize: "12px", color: "#64748b" }}>
-                        {formIsPaid
-                          ? "Paid: Only enrolled students in Student Panel can see this test."
-                          : "Free: Shown publicly on the Test Series Website."}
-                      </span>
-                    </div>
+                    {/* Free / Paid Pricing & Visibility for Test Series */}
+                    {(() => {
+                      const numericPrice = Math.max(0, Number(formPrice) || 0);
+                      const isPaidEffective = formIsPaid || numericPrice > 0;
+                      return (
+                        <div
+                          style={{
+                            marginTop: "10px",
+                            padding: "12px 14px",
+                            borderRadius: "8px",
+                            background: isPaidEffective ? "#fffbeb" : "#f0fdf4",
+                            border: `1px solid ${isPaidEffective ? "#fde68a" : "#bbf7d0"}`,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            flexWrap: "wrap",
+                            gap: "12px",
+                          }}
+                        >
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px", flex: "1 1 240px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                              <label
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "9px",
+                                  cursor: "pointer",
+                                  userSelect: "none",
+                                  fontWeight: 700,
+                                  fontSize: "13.5px",
+                                  color: isPaidEffective ? "#b45309" : "#15803d",
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isPaidEffective}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setFormIsPaid(checked);
+                                    if (!checked) {
+                                      setFormPrice("0");
+                                    }
+                                  }}
+                                  style={{ width: "16px", height: "16px", accentColor: "#d97706", cursor: "pointer" }}
+                                />
+                                <span>Paid Exam (Hide from Public Test Website)</span>
+                              </label>
+                              <span
+                                style={{
+                                  padding: "2px 8px",
+                                  borderRadius: "999px",
+                                  fontSize: "11px",
+                                  fontWeight: 700,
+                                  background: isPaidEffective ? "#fef3c7" : "#dcfce7",
+                                  color: isPaidEffective ? "#b45309" : "#15803d",
+                                  border: `1px solid ${isPaidEffective ? "#fcd34d" : "#86efac"}`,
+                                }}
+                              >
+                                {numericPrice > 0
+                                  ? `Status: Paid (₹${formatTestPrice(numericPrice)})`
+                                  : isPaidEffective
+                                    ? "Status: Paid (Price Not Set)"
+                                    : "Status: Free"}
+                              </span>
+                            </div>
+                            <span style={{ fontSize: "12px", color: "#64748b" }}>
+                              {isPaidEffective
+                                ? "Paid: Only enrolled students in Student Panel can see this test."
+                                : "Free: Shown publicly on the Test Series Website."}
+                            </span>
+                          </div>
+
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <label
+                              style={{
+                                fontSize: "12.5px",
+                                fontWeight: 700,
+                                color: "#334155",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              Price (₹):
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="0.00"
+                              value={formPrice}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setFormPrice(val);
+                                const num = Number(val) || 0;
+                                if (num > 0) {
+                                  setFormIsPaid(true);
+                                } else {
+                                  setFormIsPaid(false);
+                                }
+                              }}
+                              style={{
+                                width: "120px",
+                                height: "36px",
+                                padding: "0 10px",
+                                borderRadius: "6px",
+                                border: "1px solid #cbd5e1",
+                                background: "#ffffff",
+                                fontSize: "13px",
+                                fontWeight: 700,
+                                color: "#0f172a",
+                                boxSizing: "border-box",
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Test Instructions */}
                     <div style={{ marginTop: "14px" }}>
@@ -3834,6 +4208,238 @@ export const TestSeriesPage = () => {
             </div>
           </div>
         )}
+        {/* ============================================================
+            MANUAL TEST VERIFICATION CHECKLIST MODAL
+        ============================================================ */}
+        {verifyModalTest && (() => {
+          const checklist = Array.isArray(verifyModalTest.checklist) && verifyModalTest.checklist.length > 0
+            ? verifyModalTest.checklist
+            : [
+                {
+                  key: "sections",
+                  label: "Sections & Question Bank",
+                  passed: Boolean(verifyModalTest.conditions_met),
+                  detail: `${verifyModalTest.actual_question_count ?? 0}/${verifyModalTest.expected_questions ?? 0} active questions`,
+                },
+              ];
+          const allConditionsMet = Boolean(verifyModalTest.conditions_met) && verifyModalTest.marks_within_limit !== false;
+          const isAlreadyVerified = Boolean(verifyModalTest.is_verified);
+
+          return (
+            <div className="cv-modal-backdrop" onClick={() => !verifyingTest && setVerifyModalTest(null)}>
+              <div
+                className="cv-modal-box"
+                style={{ maxWidth: "560px", width: "95%", padding: 0, overflow: "hidden" }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  className="cv-modal-header"
+                  style={{
+                    background: isAlreadyVerified ? "#047857" : allConditionsMet ? "#1d4ed8" : "#b45309",
+                    color: "#ffffff",
+                    padding: "16px 20px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    {isAlreadyVerified ? <CheckCircle2 size={20} /> : <FileQuestion size={20} />}
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700, color: "#ffffff" }}>
+                        Test Series Verification Checklist
+                      </h3>
+                      <div style={{ fontSize: "12px", opacity: 0.9, marginTop: "2px" }}>
+                        {verifyModalTest.test_name || verifyModalTest.title}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => !verifyingTest && setVerifyModalTest(null)}
+                    style={{
+                      background: "rgba(255,255,255,0.18)",
+                      border: "none",
+                      borderRadius: "6px",
+                      color: "#ffffff",
+                      width: "28px",
+                      height: "28px",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div style={{ padding: "18px 20px", maxHeight: "65vh", overflowY: "auto" }}>
+                  <div
+                    style={{
+                      padding: "10px 14px",
+                      borderRadius: "8px",
+                      marginBottom: "14px",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      background: isAlreadyVerified ? "#ecfdf5" : allConditionsMet ? "#eff6ff" : "#fffbeb",
+                      color: isAlreadyVerified ? "#047857" : allConditionsMet ? "#1d4ed8" : "#b45309",
+                      border: `1px solid ${isAlreadyVerified ? "#a7f3d0" : allConditionsMet ? "#bfdbfe" : "#fde68a"}`,
+                    }}
+                  >
+                    {isAlreadyVerified ? (
+                      <>
+                        <CheckCircle2 size={16} />
+                        <span>
+                          Verified{verifyModalTest.verified_by ? ` by ${verifyModalTest.verified_by}` : ""}. Visible to enrolled students when Published.
+                        </span>
+                      </>
+                    ) : allConditionsMet ? (
+                      <>
+                        <CheckCircle2 size={16} />
+                        <span>All requirements are met! Click "Verify Test Series" below to approve it.</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertCircle size={16} />
+                        <span>Complete all failed requirements (✗) before manually verifying this test.</span>
+                      </>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    {checklist.map((chk) => (
+                      <div
+                        key={chk.key}
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          padding: "10px 12px",
+                          borderRadius: "8px",
+                          background: chk.passed ? "#f0fdf4" : "#fef2f2",
+                          border: `1px solid ${chk.passed ? "#bbf7d0" : "#fecaca"}`,
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: "10px" }}>
+                          {chk.passed ? (
+                            <CheckCircle2 size={18} style={{ color: "#16a34a", flexShrink: 0, marginTop: "1px" }} />
+                          ) : (
+                            <XCircle size={18} style={{ color: "#dc2626", flexShrink: 0, marginTop: "1px" }} />
+                          )}
+                          <div>
+                            <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
+                              {chk.label}
+                            </div>
+                            <div style={{ fontSize: "12px", color: chk.passed ? "#15803d" : "#b91c1c", marginTop: "2px" }}>
+                              {chk.detail}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            padding: "2px 8px",
+                            borderRadius: "999px",
+                            whiteSpace: "nowrap",
+                            background: chk.passed ? "#dcfce7" : "#fee2e2",
+                            color: chk.passed ? "#15803d" : "#b91c1c",
+                          }}
+                        >
+                          {chk.passed ? "Passed" : "Failed"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: "14px 20px",
+                    borderTop: "1px solid #e2e8f0",
+                    background: "#f8fafc",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: "10px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="cv-btn-secondary"
+                    onClick={() => {
+                      const target = verifyModalTest;
+                      setVerifyModalTest(null);
+                      handleOpenQuestionBank(target);
+                    }}
+                  >
+                    <FileQuestion size={14} />
+                    <span>Open Question Bank</span>
+                  </button>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <button
+                      type="button"
+                      className="cv-btn-modal-cancel"
+                      disabled={verifyingTest}
+                      onClick={() => setVerifyModalTest(null)}
+                    >
+                      Close
+                    </button>
+
+                    {isAlreadyVerified ? (
+                      <button
+                        type="button"
+                        disabled={verifyingTest}
+                        onClick={() => handleManualVerifyTest(verifyModalTest, false)}
+                        style={{
+                          padding: "8px 14px",
+                          borderRadius: "7px",
+                          border: "1px solid #fecaca",
+                          background: "#fef2f2",
+                          color: "#dc2626",
+                          fontSize: "13px",
+                          fontWeight: 700,
+                          cursor: verifyingTest ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        {verifyingTest ? "Updating..." : "Revoke Verification"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!allConditionsMet || verifyingTest}
+                        onClick={() => handleManualVerifyTest(verifyModalTest, true)}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          padding: "8px 16px",
+                          borderRadius: "7px",
+                          border: "none",
+                          background: allConditionsMet ? "#059669" : "#cbd5e1",
+                          color: "#ffffff",
+                          fontSize: "13px",
+                          fontWeight: 700,
+                          cursor: !allConditionsMet || verifyingTest ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        <CheckCircle2 size={15} />
+                        <span>{verifyingTest ? "Verifying..." : "Verify Test Series"}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </AdminLayout>
   );

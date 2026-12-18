@@ -287,10 +287,10 @@ const DashboardPage = () => {
                 <Video size={24} />
               </div>
               <div>
-                <h3 style={{ fontSize: "16px", fontWeight: "800" }}>
+                <h3 style={{ fontSize: "16px", fontWeight: "800", color: "#ffffff", margin: 0 }}>
                   Live Class Scheduled: {data.upcomingClasses[0].title}
                 </h3>
-                <p style={{ fontSize: "12.5px", opacity: 0.9, marginTop: "2px" }}>
+                <p style={{ fontSize: "12.5px", color: "rgba(255, 255, 255, 0.92)", marginTop: "2px", marginBottom: 0 }}>
                   Batch: {data.upcomingClasses[0].batch_name} • Duration: {data.upcomingClasses[0].duration_minutes || 60} mins
                 </p>
               </div>
