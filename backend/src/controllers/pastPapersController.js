@@ -13,6 +13,8 @@ export const ensurePastPapersTable = async () => {
       pdf TEXT DEFAULT NULL,
       year INT(11) DEFAULT NULL,
       course VARCHAR(255) NOT NULL,
+      price DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+      is_paid TINYINT(1) NOT NULL DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       KEY idx_past_papers_course (course),
@@ -20,6 +22,18 @@ export const ensurePastPapersTable = async () => {
       KEY idx_past_papers_hide (hide)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
+  try {
+    const [priceCol] = await pool.query("SHOW COLUMNS FROM past_papers LIKE 'price'");
+    if (!priceCol || priceCol.length === 0) {
+      await pool.query("ALTER TABLE past_papers ADD COLUMN price DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER course");
+    }
+  } catch (_) { }
+  try {
+    const [paidCol] = await pool.query("SHOW COLUMNS FROM past_papers LIKE 'is_paid'");
+    if (!paidCol || paidCol.length === 0) {
+      await pool.query("ALTER TABLE past_papers ADD COLUMN is_paid TINYINT(1) NOT NULL DEFAULT 0 AFTER price");
+    }
+  } catch (_) { }
   tableEnsured = true;
 };
 
@@ -27,7 +41,7 @@ export const ensurePastPapersTable = async () => {
 export const getPastPapers = async (req, res) => {
   try {
     await ensurePastPapersTable();
-    const { course, year, status, hide, search } = req.query || {};
+    const { course, year, status, hide, pricing, search } = req.query || {};
 
     const where = [];
     const params = [];
@@ -55,6 +69,12 @@ export const getPastPapers = async (req, res) => {
       params.push(Number(status));
     }
 
+    if (pricing === "paid") {
+      where.push("(COALESCE(price, 0) > 0 OR is_paid = 1)");
+    } else if (pricing === "free") {
+      where.push("(COALESCE(price, 0) <= 0 AND (is_paid = 0 OR is_paid IS NULL))");
+    }
+
     if (search && String(search).trim() !== "") {
       const like = `%${String(search).trim()}%`;
       where.push("(title LIKE ? OR course LIKE ? OR CAST(year AS CHAR) LIKE ?)");
@@ -63,7 +83,7 @@ export const getPastPapers = async (req, res) => {
 
     const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
     const [papers] = await pool.query(
-      `SELECT id, status, hide, title, pdf, year, course, created_at
+      `SELECT id, status, hide, title, pdf, year, course, price, is_paid, created_at
        FROM past_papers
        ${whereSql}
        ORDER BY year DESC, id DESC`,
@@ -109,7 +129,7 @@ export const getPastPapers = async (req, res) => {
 export const createPastPaper = async (req, res) => {
   try {
     await ensurePastPapersTable();
-    const { title, pdf, year, course, status, hide } = req.body || {};
+    const { title, pdf, year, course, status, hide, price, is_paid } = req.body || {};
 
     if (!title || !String(title).trim()) {
       return res.status(400).json({ success: false, message: "Title is required" });
@@ -125,11 +145,26 @@ export const createPastPaper = async (req, res) => {
 
     const statusVal = status !== undefined ? (Number(status) === 0 ? 0 : 1) : 1;
     const hideVal = hide !== undefined ? (Number(hide) === 1 ? 1 : 0) : 0;
+    const safePrice =
+      Number.isFinite(Number(price)) && Number(price) > 0
+        ? Number(Number(price).toFixed(2))
+        : 0;
+    const isPaidVal =
+      safePrice > 0 || Number(is_paid) === 1 || is_paid === true ? 1 : 0;
 
     const [result] = await pool.query(
-      `INSERT INTO past_papers (status, hide, title, pdf, year, course)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [statusVal, hideVal, String(title).trim(), pdf ? String(pdf).trim() : null, parsedYear, String(course).trim()]
+      `INSERT INTO past_papers (status, hide, title, pdf, year, course, price, is_paid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        statusVal,
+        hideVal,
+        String(title).trim(),
+        pdf ? String(pdf).trim() : null,
+        parsedYear,
+        String(course).trim(),
+        safePrice,
+        isPaidVal,
+      ]
     );
 
     return res.json({
@@ -150,7 +185,7 @@ export const updatePastPaper = async (req, res) => {
     const id = Number(req.params.id);
     if (!id) return res.status(400).json({ success: false, message: "Valid ID is required" });
 
-    const { title, pdf, year, course, status, hide } = req.body || {};
+    const { title, pdf, year, course, status, hide, price, is_paid } = req.body || {};
     if (!title || !String(title).trim()) {
       return res.status(400).json({ success: false, message: "Title is required" });
     }
@@ -161,12 +196,28 @@ export const updatePastPaper = async (req, res) => {
     const parsedYear = year !== undefined && year !== null && String(year).trim() !== "" ? Number(year) : null;
     const statusVal = status !== undefined ? (Number(status) === 0 ? 0 : 1) : 1;
     const hideVal = hide !== undefined ? (Number(hide) === 1 ? 1 : 0) : 0;
+    const safePrice =
+      Number.isFinite(Number(price)) && Number(price) > 0
+        ? Number(Number(price).toFixed(2))
+        : 0;
+    const isPaidVal =
+      safePrice > 0 || Number(is_paid) === 1 || is_paid === true ? 1 : 0;
 
     await pool.query(
       `UPDATE past_papers
-       SET status = ?, hide = ?, title = ?, pdf = ?, year = ?, course = ?
+       SET status = ?, hide = ?, title = ?, pdf = ?, year = ?, course = ?, price = ?, is_paid = ?
        WHERE id = ?`,
-      [statusVal, hideVal, String(title).trim(), pdf ? String(pdf).trim() : null, parsedYear, String(course).trim(), id]
+      [
+        statusVal,
+        hideVal,
+        String(title).trim(),
+        pdf ? String(pdf).trim() : null,
+        parsedYear,
+        String(course).trim(),
+        safePrice,
+        isPaidVal,
+        id,
+      ]
     );
 
     return res.json({ success: true, message: "Past paper updated successfully" });

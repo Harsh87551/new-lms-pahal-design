@@ -24,6 +24,7 @@ import {
   XCircle,
   Filter,
   Clock,
+  Tag,
   X,
 } from "lucide-react";
 
@@ -40,6 +41,7 @@ const PastPapersPage = () => {
   const [courseFilter, setCourseFilter] = useState("all");
   const [yearFilter, setYearFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [priceFilter, setPriceFilter] = useState("all");
   const [showHidden, setShowHidden] = useState(false);
 
   // Modal State
@@ -52,6 +54,14 @@ const PastPapersPage = () => {
   const [formPdf, setFormPdf] = useState("");
   const [formStatus, setFormStatus] = useState(1);
   const [formHide, setFormHide] = useState(0);
+  const [formIsPaid, setFormIsPaid] = useState(false);
+  const [formPrice, setFormPrice] = useState("0");
+
+  const formatPaperPrice = (val) => {
+    const num = Number(val);
+    if (!Number.isFinite(num) || num <= 0) return "0";
+    return Number.isInteger(num) ? String(num) : num.toFixed(2);
+  };
 
   // Upload state
   const [isUploading, setIsUploading] = useState(false);
@@ -68,6 +78,7 @@ const PastPapersPage = () => {
           course: courseFilter,
           year: yearFilter,
           status: statusFilter,
+          pricing: priceFilter,
           hide: showHidden ? "1" : "0",
           search: search.trim() || undefined,
         });
@@ -85,7 +96,7 @@ const PastPapersPage = () => {
         setRefreshing(false);
       }
     },
-    [courseFilter, yearFilter, statusFilter, showHidden, search]
+    [courseFilter, yearFilter, statusFilter, priceFilter, showHidden, search]
   );
 
   useEffect(() => {
@@ -98,6 +109,7 @@ const PastPapersPage = () => {
       setStatusFilter("all");
       setCourseFilter("all");
       setYearFilter("all");
+      setPriceFilter("all");
       setSearch("");
     } else if (mode === "active") {
       setShowHidden(false);
@@ -116,6 +128,7 @@ const PastPapersPage = () => {
     setCourseFilter("all");
     setYearFilter("all");
     setStatusFilter("all");
+    setPriceFilter("all");
     setShowHidden(false);
     await fetchPastPapers(true);
   };
@@ -153,6 +166,8 @@ const PastPapersPage = () => {
     setFormPdf("");
     setFormStatus(1);
     setFormHide(0);
+    setFormIsPaid(false);
+    setFormPrice("0");
     setUploadFileName("");
     setUploadProgress(0);
     setShowModal(true);
@@ -166,6 +181,9 @@ const PastPapersPage = () => {
     setFormPdf(paper.pdf || "");
     setFormStatus(Number(paper.status) === 0 ? 0 : 1);
     setFormHide(Number(paper.hide) === 1 ? 1 : 0);
+    const hasPrice = Number(paper.price || 0) > 0;
+    setFormIsPaid(Boolean(Number(paper.is_paid)) || hasPrice);
+    setFormPrice(hasPrice ? formatPaperPrice(paper.price) : "0");
     setUploadFileName("");
     setUploadProgress(0);
     setShowModal(true);
@@ -221,6 +239,7 @@ const PastPapersPage = () => {
 
     setSaving(true);
     try {
+      const numericPrice = Math.max(0, Number(formPrice) || 0);
       const payload = {
         title: formTitle.trim(),
         course: formCourse.trim(),
@@ -228,6 +247,8 @@ const PastPapersPage = () => {
         pdf: formPdf.trim() || null,
         status: formStatus,
         hide: formHide,
+        price: formIsPaid ? numericPrice : 0,
+        is_paid: formIsPaid || numericPrice > 0 ? 1 : 0,
       };
       if (editingPaper) {
         await lmsAPI.updatePastPaper(editingPaper.id, payload);
@@ -478,6 +499,31 @@ const PastPapersPage = () => {
               />
             </div>
 
+            {/* Pricing Dropdown (All, Free, Paid) */}
+            <div className="cv-select-wrap">
+              <Tag size={13} className="cv-select-lead-icon" style={{ color: "#ea580c" }} />
+              <Select
+                styles={toolbarFilterSelectStyles}
+                menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
+                isSearchable={false}
+                options={[
+                  { value: "all", label: "All Pricing" },
+                  { value: "free", label: "Free" },
+                  { value: "paid", label: "Paid" },
+                ]}
+                value={{
+                  value: priceFilter,
+                  label:
+                    priceFilter === "free"
+                      ? "Free"
+                      : priceFilter === "paid"
+                        ? "Paid"
+                        : "All Pricing",
+                }}
+                onChange={(opt) => setPriceFilter(opt ? opt.value : "all")}
+              />
+            </div>
+
             {/* Refresh Button */}
             <button
               type="button"
@@ -547,6 +593,9 @@ const PastPapersPage = () => {
                     <span className="cv-th-content">PAPER INFO</span>
                   </th>
                   <th>
+                    <span className="cv-th-content">PRICE</span>
+                  </th>
+                  <th>
                     <span className="cv-th-content">PDF</span>
                   </th>
                   <th className="cv-th-actions">
@@ -560,20 +609,20 @@ const PastPapersPage = () => {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="cv-empty-cell" style={{ padding: "40px" }}>
+                    <td colSpan={7} className="cv-empty-cell" style={{ padding: "40px" }}>
                       Loading past papers...
                     </td>
                   </tr>
                 ) : papers.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="cv-empty-cell">
+                    <td colSpan={7} className="cv-empty-cell">
                       <div className="cv-empty-state">
                         <div className="cv-empty-icon-wrapper">
                           <FileText size={36} className="cv-empty-icon" />
                         </div>
                         <h4>No Past Papers Found</h4>
                         <p>Try adjusting your search keywords or filter criteria.</p>
-                        {(search || courseFilter !== "all" || yearFilter !== "all" || statusFilter !== "all" || showHidden) && (
+                        {(search || courseFilter !== "all" || yearFilter !== "all" || statusFilter !== "all" || priceFilter !== "all" || showHidden) && (
                           <button
                             type="button"
                             className="cv-btn-reset-filters"
@@ -666,6 +715,62 @@ const PastPapersPage = () => {
                               </div>
                             </div>
                           </div>
+                        </td>
+
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          {Number(p.price || 0) > 0 ? (
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
+                                padding: "3px 10px",
+                                borderRadius: "999px",
+                                fontSize: "11.5px",
+                                fontWeight: 700,
+                                background: "#fff7ed",
+                                color: "#c2410c",
+                                border: "1px solid #fed7aa",
+                              }}
+                              title={`Paid Past Paper (₹${formatPaperPrice(p.price)})`}
+                            >
+                              Paid · ₹{formatPaperPrice(p.price)}
+                            </span>
+                          ) : Number(p.is_paid) === 1 ? (
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
+                                padding: "3px 10px",
+                                borderRadius: "999px",
+                                fontSize: "11.5px",
+                                fontWeight: 700,
+                                background: "#fffbeb",
+                                color: "#b45309",
+                                border: "1px solid #fde68a",
+                              }}
+                            >
+                              Paid · Not Set
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
+                                padding: "3px 10px",
+                                borderRadius: "999px",
+                                fontSize: "11.5px",
+                                fontWeight: 700,
+                                background: "#ecfdf5",
+                                color: "#047857",
+                                border: "1px solid #a7f3d0",
+                              }}
+                            >
+                              Free
+                            </span>
+                          )}
                         </td>
 
                         <td>
@@ -878,6 +983,56 @@ const PastPapersPage = () => {
                   placeholder="/uploads/documents/... or https://..."
                   style={{ width: "100%", height: "38px", padding: "0 10px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12.5px" }}
                 />
+              </div>
+
+              {/* Pricing: Free / Paid & Price (₹) */}
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  background: formIsPaid || Number(formPrice || 0) > 0 ? "#fffbeb" : "#f0fdf4",
+                  border: `1px solid ${formIsPaid || Number(formPrice || 0) > 0 ? "#fde68a" : "#bbf7d0"}`,
+                  display: "grid",
+                  gridTemplateColumns: "1fr 140px",
+                  gap: "12px",
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "5px", color: "#334155" }}>
+                    Pricing Type
+                  </label>
+                  <select
+                    value={formIsPaid || Number(formPrice || 0) > 0 ? "paid" : "free"}
+                    onChange={(e) => {
+                      const isPaid = e.target.value === "paid";
+                      setFormIsPaid(isPaid);
+                      if (!isPaid) setFormPrice("0");
+                    }}
+                    style={{ width: "100%", height: "36px", padding: "0 10px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "13px", background: "#fff", fontWeight: 600 }}
+                  >
+                    <option value="free">Free</option>
+                    <option value="paid">Paid</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "5px", color: "#334155" }}>
+                    Price (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formPrice}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormPrice(val);
+                      setFormIsPaid((Number(val) || 0) > 0);
+                    }}
+                    placeholder="0.00"
+                    style={{ width: "100%", height: "36px", padding: "0 10px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "13px", fontWeight: 700, background: "#fff", boxSizing: "border-box" }}
+                  />
+                </div>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
