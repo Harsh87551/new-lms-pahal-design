@@ -4229,15 +4229,28 @@ export const TestSeriesPage = () => {
             <div className="cv-modal-backdrop" onClick={() => !verifyingTest && setVerifyModalTest(null)}>
               <div
                 className="cv-modal-box"
-                style={{ maxWidth: "560px", width: "95%", padding: 0, overflow: "hidden" }}
+                style={{
+                  maxWidth: "580px",
+                  width: "95%",
+                  padding: 0,
+                  overflow: "hidden",
+                  background: "#ffffff",
+                  borderRadius: "14px",
+                  border: "1px solid #e2e8f0",
+                  boxShadow: "0 24px 56px rgba(15, 23, 42, 0.28)",
+                }}
                 onClick={(e) => e.stopPropagation()}
               >
                 <div
                   className="cv-modal-header"
                   style={{
-                    background: isAlreadyVerified ? "#047857" : allConditionsMet ? "#1d4ed8" : "#b45309",
+                    background: isAlreadyVerified
+                      ? "linear-gradient(135deg, #047857, #059669)"
+                      : allConditionsMet
+                        ? "linear-gradient(135deg, #1d4ed8, #2563eb)"
+                        : "linear-gradient(135deg, #b45309, #d97706)",
                     color: "#ffffff",
-                    padding: "16px 20px",
+                    padding: "18px 22px",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
@@ -4274,7 +4287,7 @@ export const TestSeriesPage = () => {
                   </button>
                 </div>
 
-                <div style={{ padding: "18px 20px", maxHeight: "65vh", overflowY: "auto" }}>
+                <div style={{ padding: "20px 22px", maxHeight: "65vh", overflowY: "auto", background: "#ffffff" }}>
                   <div
                     style={{
                       padding: "10px 14px",
@@ -4360,9 +4373,9 @@ export const TestSeriesPage = () => {
 
                 <div
                   style={{
-                    padding: "14px 20px",
+                    padding: "14px 22px",
                     borderTop: "1px solid #e2e8f0",
-                    background: "#f8fafc",
+                    background: "#ffffff",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
@@ -4373,6 +4386,19 @@ export const TestSeriesPage = () => {
                   <button
                     type="button"
                     className="cv-btn-secondary"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      padding: "8px 14px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      background: "#ffffff",
+                      color: "#334155",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
                     onClick={() => {
                       const target = verifyModalTest;
                       setVerifyModalTest(null);
@@ -4386,9 +4412,18 @@ export const TestSeriesPage = () => {
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                     <button
                       type="button"
-                      className="cv-btn-modal-cancel"
                       disabled={verifyingTest}
                       onClick={() => setVerifyModalTest(null)}
+                      style={{
+                        padding: "8px 16px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        background: "#f8fafc",
+                        color: "#475569",
+                        fontSize: "13px",
+                        fontWeight: 600,
+                        cursor: verifyingTest ? "not-allowed" : "pointer",
+                      }}
                     >
                       Close
                     </button>
