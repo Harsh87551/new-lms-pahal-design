@@ -4209,20 +4209,40 @@ export const TestSeriesPage = () => {
           </div>
         )}
         {/* ============================================================
-            MANUAL TEST VERIFICATION CHECKLIST MODAL
+            MANUAL TEST VALIDATION CHECKLIST MODAL
         ============================================================ */}
         {verifyModalTest && (() => {
-          const checklist = Array.isArray(verifyModalTest.checklist) && verifyModalTest.checklist.length > 0
-            ? verifyModalTest.checklist
-            : [
-                {
-                  key: "sections",
-                  label: "Sections & Question Bank",
-                  passed: Boolean(verifyModalTest.conditions_met),
-                  detail: `${verifyModalTest.actual_question_count ?? 0}/${verifyModalTest.expected_questions ?? 0} active questions`,
-                },
-              ];
-          const allConditionsMet = Boolean(verifyModalTest.conditions_met) && verifyModalTest.marks_within_limit !== false;
+          const sectionRows =
+            Array.isArray(verifyModalTest.section_details) && verifyModalTest.section_details.length > 0
+              ? verifyModalTest.section_details
+              : Array.isArray(verifyModalTest.sections)
+                ? verifyModalTest.sections.map((s) => {
+                    const reqQ = Math.max(0, Number(s.total_q || 0));
+                    const availQ = Math.max(0, Number(s.actual_q || 0));
+                    return {
+                      section_id: s.id,
+                      section_name: s.section_name || "Section",
+                      expected_q: reqQ,
+                      actual_q: availQ,
+                      is_matched: reqQ > 0 && availQ === reqQ,
+                    };
+                  })
+                : [];
+
+          const unassignedQ = Number(verifyModalTest.unassigned_questions || 0);
+          const actualMarks = Number(
+            verifyModalTest.actual_total_marks !== undefined
+              ? verifyModalTest.actual_total_marks
+              : 0
+          );
+          const configuredTestMarks = Number(
+            verifyModalTest.max_allowed_marks !== undefined && Number(verifyModalTest.max_allowed_marks) > 0
+              ? verifyModalTest.max_allowed_marks
+              : verifyModalTest.configured_total_marks || verifyModalTest.total_marks || 0
+          );
+          const marksWithinLimit = verifyModalTest.marks_within_limit !== false;
+          const marksValid = actualMarks > 0 && marksWithinLimit;
+          const allConditionsMet = Boolean(verifyModalTest.conditions_met) && marksWithinLimit;
           const isAlreadyVerified = Boolean(verifyModalTest.is_verified);
 
           return (
@@ -4230,7 +4250,7 @@ export const TestSeriesPage = () => {
               <div
                 className="cv-modal-box"
                 style={{
-                  maxWidth: "580px",
+                  maxWidth: "600px",
                   width: "95%",
                   padding: 0,
                   overflow: "hidden",
@@ -4260,7 +4280,7 @@ export const TestSeriesPage = () => {
                     {isAlreadyVerified ? <CheckCircle2 size={20} /> : <FileQuestion size={20} />}
                     <div>
                       <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700, color: "#ffffff" }}>
-                        Test Series Verification Checklist
+                        Test Series Validation Checklist
                       </h3>
                       <div style={{ fontSize: "12px", opacity: 0.9, marginTop: "2px" }}>
                         {verifyModalTest.test_name || verifyModalTest.title}
@@ -4287,87 +4307,153 @@ export const TestSeriesPage = () => {
                   </button>
                 </div>
 
-                <div style={{ padding: "20px 22px", maxHeight: "65vh", overflowY: "auto", background: "#ffffff" }}>
+                <div style={{ padding: "20px 22px", maxHeight: "68vh", overflowY: "auto", background: "#ffffff" }}>
+                  {/* Section Table: Section | Required | Available | Status */}
                   <div
                     style={{
-                      padding: "10px 14px",
-                      borderRadius: "8px",
-                      marginBottom: "14px",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      background: isAlreadyVerified ? "#ecfdf5" : allConditionsMet ? "#eff6ff" : "#fffbeb",
-                      color: isAlreadyVerified ? "#047857" : allConditionsMet ? "#1d4ed8" : "#b45309",
-                      border: `1px solid ${isAlreadyVerified ? "#a7f3d0" : allConditionsMet ? "#bfdbfe" : "#fde68a"}`,
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "10px",
+                      overflow: "hidden",
+                      background: "#ffffff",
                     }}
                   >
-                    {isAlreadyVerified ? (
-                      <>
-                        <CheckCircle2 size={16} />
-                        <span>
-                          Verified{verifyModalTest.verified_by ? ` by ${verifyModalTest.verified_by}` : ""}. Visible to enrolled students when Published.
-                        </span>
-                      </>
-                    ) : allConditionsMet ? (
-                      <>
-                        <CheckCircle2 size={16} />
-                        <span>All requirements are met! Click "Verify Test Series" below to approve it.</span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircle size={16} />
-                        <span>Complete all failed requirements (✗) before manually verifying this test.</span>
-                      </>
-                    )}
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                      <thead>
+                        <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+                          <th style={{ padding: "11px 14px", textAlign: "left", fontWeight: 700, color: "#334155" }}>
+                            Section
+                          </th>
+                          <th style={{ padding: "11px 14px", textAlign: "center", fontWeight: 700, color: "#334155" }}>
+                            Required
+                          </th>
+                          <th style={{ padding: "11px 14px", textAlign: "center", fontWeight: 700, color: "#334155" }}>
+                            Available
+                          </th>
+                          <th style={{ padding: "11px 14px", textAlign: "center", fontWeight: 700, color: "#334155" }}>
+                            Status
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sectionRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} style={{ padding: "18px 14px", textAlign: "center", color: "#b91c1c", fontWeight: 600 }}>
+                              No sections configured. Please add sections in Edit Test first.
+                            </td>
+                          </tr>
+                        ) : (
+                          sectionRows.map((s) => (
+                            <tr
+                              key={s.section_id || s.section_name}
+                              style={{ borderBottom: "1px solid #f1f5f9", background: "#ffffff" }}
+                            >
+                              <td style={{ padding: "11px 14px", fontWeight: 600, color: "#0f172a" }}>
+                                {s.section_name}
+                              </td>
+                              <td style={{ padding: "11px 14px", textAlign: "center", fontWeight: 700, color: "#475569" }}>
+                                {s.expected_q}
+                              </td>
+                              <td
+                                style={{
+                                  padding: "11px 14px",
+                                  textAlign: "center",
+                                  fontWeight: 700,
+                                  color: s.is_matched ? "#047857" : "#dc2626",
+                                }}
+                              >
+                                {s.actual_q}
+                              </td>
+                              <td style={{ padding: "11px 14px", textAlign: "center" }}>
+                                {s.is_matched ? (
+                                  <CheckCircle2 size={18} style={{ color: "#16a34a", display: "inline-block", verticalAlign: "middle" }} />
+                                ) : (
+                                  <XCircle size={18} style={{ color: "#dc2626", display: "inline-block", verticalAlign: "middle" }} />
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
                   </div>
 
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {checklist.map((chk) => (
-                      <div
-                        key={chk.key}
+                  {unassignedQ > 0 && (
+                    <div
+                      style={{
+                        marginTop: "10px",
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        background: "#fef2f2",
+                        border: "1px solid #fecaca",
+                        color: "#b91c1c",
+                        fontSize: "12.5px",
+                        fontWeight: 600,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <XCircle size={16} />
+                      <span>{unassignedQ} active question(s) are not linked to any valid section.</span>
+                    </div>
+                  )}
+
+                  {/* Total Marks Summary Box */}
+                  <div
+                    style={{
+                      marginTop: "14px",
+                      padding: "14px 16px",
+                      borderRadius: "10px",
+                      border: `1px solid ${marksValid ? "#bbf7d0" : "#fecaca"}`,
+                      background: marksValid ? "#f0fdf4" : "#fef2f2",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "12px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: "13px", fontWeight: 800, color: "#0f172a" }}>
+                        Total Marks
+                      </div>
+                      <div style={{ fontSize: "12.5px", fontWeight: 600, color: "#475569", marginTop: "2px" }}>
+                        All Questions Marks / Test Marks
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <span
                         style={{
-                          display: "flex",
-                          alignItems: "flex-start",
-                          justifyContent: "space-between",
-                          gap: "12px",
-                          padding: "10px 12px",
-                          borderRadius: "8px",
-                          background: chk.passed ? "#f0fdf4" : "#fef2f2",
-                          border: `1px solid ${chk.passed ? "#bbf7d0" : "#fecaca"}`,
+                          fontSize: "15px",
+                          fontWeight: 800,
+                          color: marksValid ? "#047857" : "#dc2626",
                         }}
                       >
-                        <div style={{ display: "flex", alignItems: "flex-start", gap: "10px" }}>
-                          {chk.passed ? (
-                            <CheckCircle2 size={18} style={{ color: "#16a34a", flexShrink: 0, marginTop: "1px" }} />
-                          ) : (
-                            <XCircle size={18} style={{ color: "#dc2626", flexShrink: 0, marginTop: "1px" }} />
-                          )}
-                          <div>
-                            <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
-                              {chk.label}
-                            </div>
-                            <div style={{ fontSize: "12px", color: chk.passed ? "#15803d" : "#b91c1c", marginTop: "2px" }}>
-                              {chk.detail}
-                            </div>
-                          </div>
-                        </div>
-                        <span
-                          style={{
-                            fontSize: "11px",
-                            fontWeight: 700,
-                            padding: "2px 8px",
-                            borderRadius: "999px",
-                            whiteSpace: "nowrap",
-                            background: chk.passed ? "#dcfce7" : "#fee2e2",
-                            color: chk.passed ? "#15803d" : "#b91c1c",
-                          }}
-                        >
-                          {chk.passed ? "Passed" : "Failed"}
-                        </span>
-                      </div>
-                    ))}
+                        {actualMarks} / {configuredTestMarks}
+                      </span>
+                      {marksValid ? (
+                        <CheckCircle2 size={19} style={{ color: "#16a34a" }} />
+                      ) : (
+                        <XCircle size={19} style={{ color: "#dc2626" }} />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Status Note */}
+                  <div
+                    style={{
+                      marginTop: "12px",
+                      fontSize: "12.5px",
+                      fontWeight: 600,
+                      color: isAlreadyVerified ? "#047857" : allConditionsMet ? "#1d4ed8" : "#b45309",
+                    }}
+                  >
+                    {isAlreadyVerified
+                      ? `Validated${verifyModalTest.verified_by ? ` by ${verifyModalTest.verified_by}` : ""}. Visible to students when Published.`
+                      : allConditionsMet
+                        ? 'All requirements are met. Click "Validate" below to approve this test series.'
+                        : "Please complete all required section questions and ensure marks are within the Test Marks limit before validating."}
                   </div>
                 </div>
 
@@ -4435,7 +4521,7 @@ export const TestSeriesPage = () => {
                         onClick={() => handleManualVerifyTest(verifyModalTest, false)}
                         style={{
                           padding: "8px 14px",
-                          borderRadius: "7px",
+                          borderRadius: "8px",
                           border: "1px solid #fecaca",
                           background: "#fef2f2",
                           color: "#dc2626",
@@ -4444,7 +4530,7 @@ export const TestSeriesPage = () => {
                           cursor: verifyingTest ? "not-allowed" : "pointer",
                         }}
                       >
-                        {verifyingTest ? "Updating..." : "Revoke Verification"}
+                        {verifyingTest ? "Updating..." : "Revoke Validation"}
                       </button>
                     ) : (
                       <button
@@ -4455,8 +4541,8 @@ export const TestSeriesPage = () => {
                           display: "inline-flex",
                           alignItems: "center",
                           gap: "6px",
-                          padding: "8px 16px",
-                          borderRadius: "7px",
+                          padding: "8px 18px",
+                          borderRadius: "8px",
                           border: "none",
                           background: allConditionsMet ? "#059669" : "#cbd5e1",
                           color: "#ffffff",
@@ -4466,7 +4552,7 @@ export const TestSeriesPage = () => {
                         }}
                       >
                         <CheckCircle2 size={15} />
-                        <span>{verifyingTest ? "Verifying..." : "Verify Test Series"}</span>
+                        <span>{verifyingTest ? "Validating..." : "Validate"}</span>
                       </button>
                     )}
                   </div>

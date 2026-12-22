@@ -294,9 +294,14 @@ const getTestTypeList = (code) => {
 export const getTestSeriesStructure = async (req, res) => {
   try {
     await ensureTestSeriesTables();
-    const [tests] = await pool.query(
-      "SELECT * FROM lms_course_tests WHERE status = 'Published' ORDER BY id DESC"
+    const [rawTests] = await pool.query(
+      "SELECT * FROM lms_course_tests WHERE status = 'Published' AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY id DESC"
     );
+    const { verificationByTestId } = await fetchVerificationMapForTests(
+      pool,
+      rawTests.map((t) => t.id)
+    );
+    const tests = rawTests.filter((t) => verificationByTestId[t.id]?.is_verified);
     return res.json({ success: true, exams: [], tests });
   } catch (error) {
     console.error("Error in getTestSeriesStructure:", error);
@@ -483,10 +488,18 @@ export const getTestSeriesPapers = async (req, res) => {
     const [[statHidden]] = await pool.query("SELECT COUNT(*) as hidden FROM lms_course_tests WHERE is_hidden = 1");
     const [[statCourses]] = await pool.query("SELECT COUNT(DISTINCT course_id) as coursesCount FROM lms_course_tests WHERE (is_hidden = 0 OR is_hidden IS NULL)");
 
+    const onlyVerified =
+      req.path === "/lms/exams" ||
+      String(req.query?.verified_only || "") === "1" ||
+      String(req.query?.verified_only || "").toLowerCase() === "true";
+    const responseTests = onlyVerified
+      ? tests.filter((t) => t.status === "Published" && t.is_verified)
+      : tests;
+
     return res.json({
       success: true,
-      count: tests.length,
-      tests,
+      count: responseTests.length,
+      tests: responseTests,
       stats: {
         total: Number(statTotal?.total || 0),
         published: Number(statPublished?.published || 0),
@@ -3261,11 +3274,25 @@ export const getExamDetailsForStudent = async (req, res) => {
       const [courseTests] = await pool.query(
         `SELECT id, test_name AS title, course_name AS subject_name, 'Pahal Test Series' AS exam_name,
                 duration_minutes, total_questions, total_marks, 40 AS passing_marks, 0.25 AS negative_marking,
-                'Moderate' AS difficulty, NULL AS description
+                'Moderate' AS difficulty, NULL AS description, status, is_hidden
          FROM lms_course_tests
          WHERE id = ? LIMIT 1`,
         [id]
       );
+      if (courseTests.length > 0) {
+        const ct = courseTests[0];
+        if (ct.status !== "Published" || Number(ct.is_hidden || 0) === 1) {
+          return res.status(403).json({ success: false, message: "This test is not published." });
+        }
+        const verification = await verifySingleTest(pool, ct.id);
+        if (!verification.is_verified) {
+          return res.status(403).json({
+            success: false,
+            message: "This test is currently incomplete or unverified and cannot be accessed.",
+            verification_status: verification.verification_status,
+          });
+        }
+      }
       papers = courseTests;
     }
 
@@ -3382,9 +3409,15 @@ export const getStudentDashboardData = async (req, res) => {
 
     const studentId = req.query?.student_id ? Number(req.query.student_id) : null;
 
-    const [[{ mockCount }]] = await pool.query(
-      "SELECT COUNT(*) as mockCount FROM lms_course_tests WHERE status = 'Published'"
+    const [allPublishedRows] = await pool.query(
+      "SELECT id, test_name AS title, total_marks, duration_minutes FROM lms_course_tests WHERE status = 'Published' AND (is_hidden = 0 OR is_hidden IS NULL) ORDER BY id ASC"
     );
+    const { verificationByTestId: dashVerificationMap } = await fetchVerificationMapForTests(
+      pool,
+      allPublishedRows.map((r) => r.id)
+    );
+    const verifiedPublishedTests = allPublishedRows.filter((r) => dashVerificationMap[r.id]?.is_verified);
+    const mockCount = verifiedPublishedTests.length;
 
     const attemptWhere = studentId ? "WHERE student_id = ?" : "";
     const attemptParams = studentId ? [studentId] : [];
@@ -3413,11 +3446,7 @@ export const getStudentDashboardData = async (req, res) => {
       attemptParams
     );
 
-    const [publishedTests] = await pool.query(
-      "SELECT id, test_name AS title, total_marks, duration_minutes FROM lms_course_tests WHERE status = 'Published' ORDER BY id ASC LIMIT 1"
-    );
-
-    const firstTest = publishedTests[0] || {
+    const firstTest = verifiedPublishedTests[0] || {
       id: 1,
       title: "NIFT All India Mock Test 01",
     };
