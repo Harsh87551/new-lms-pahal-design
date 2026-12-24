@@ -819,7 +819,7 @@ export const TestSeriesPage = () => {
 
         // Question Bank verification filter
         if (verificationFilter !== "all") {
-          const vStatus = item.verification_status || (item.is_verified ? "Verified" : "Unverified");
+          const vStatus = item.verification_status || (item.is_verified ? "Validated" : "Not Validated");
           if (verificationFilter !== vStatus) return false;
         }
 
@@ -1334,7 +1334,7 @@ export const TestSeriesPage = () => {
                   is_verified: Boolean(updatedV.is_verified ?? shouldVerify),
                   is_manually_verified: Boolean(updatedV.is_manually_verified ?? shouldVerify),
                   verification_status:
-                    updatedV.verification_status || (shouldVerify ? "Verified" : "Pending Verification"),
+                    updatedV.verification_status || (shouldVerify ? "Validated" : "Pending Validation"),
                 }
               : t
           )
@@ -1342,8 +1342,8 @@ export const TestSeriesPage = () => {
         setVerifyModalTest(null);
         showSuccess(
           shouldVerify
-            ? `Test "${testItem.test_name || testItem.title}" verified successfully!`
-            : `Verification revoked for "${testItem.test_name || testItem.title}".`
+            ? `Test "${testItem.test_name || testItem.title}" validated successfully!`
+            : `Validation revoked for "${testItem.test_name || testItem.title}".`
         );
         await fetchTests();
       } else {
@@ -1664,17 +1664,17 @@ export const TestSeriesPage = () => {
                     }
                     isSearchable={false}
                     options={[
-                      { value: "all", label: "All Verification" },
-                      { value: "Verified", label: "Verified" },
-                      { value: "Pending Verification", label: "Pending Verification" },
+                      { value: "all", label: "All Validation" },
+                      { value: "Validated", label: "Validated" },
+                      { value: "Pending Validation", label: "Pending Validation" },
                       { value: "Incomplete", label: "Incomplete" },
-                      { value: "Unverified", label: "Unverified" },
+                      { value: "Not Validated", label: "Not Validated" },
                     ]}
                     value={{
                       value: verificationFilter,
                       label:
                         verificationFilter === "all"
-                          ? "All Verification"
+                          ? "All Validation"
                           : verificationFilter,
                     }}
                     onChange={(opt) => setVerificationFilter(opt ? opt.value : "all")}
@@ -2043,9 +2043,9 @@ export const TestSeriesPage = () => {
                                       : 0;
                                 const vStatus =
                                   item.verification_status ||
-                                  (item.is_verified ? "Verified" : actualQ === 0 ? "Unverified" : "Incomplete");
-                                const isVerified = vStatus === "Verified";
-                                const isPendingVerify = vStatus === "Pending Verification";
+                                  (item.is_verified ? "Validated" : actualQ === 0 ? "Not Validated" : "Incomplete");
+                                const isVerified = vStatus === "Validated";
+                                const isPendingVerify = vStatus === "Pending Validation";
                                 const isIncomplete = vStatus === "Incomplete";
 
                                 const sectionTooltipLines = Array.isArray(item.section_details) && item.section_details.length > 0
@@ -2063,7 +2063,7 @@ export const TestSeriesPage = () => {
                                     ? `\nMismatches: ${item.section_mismatches.map((m) => `${m.section_name} (${m.reason})`).join(", ")}`
                                     : "";
 
-                                const tooltipText = `Question Bank: ${actualQ}/${expectedQ} (${vStatus})\n${sectionTooltipLines.join("\n")}${mismatchNote}\nClick to view verification checklist`;
+                                const tooltipText = `Question Bank: ${actualQ}/${expectedQ} (${vStatus})\n${sectionTooltipLines.join("\n")}${mismatchNote}\nClick to view validation checklist`;
 
                                 return (
                                   <div
@@ -2135,7 +2135,7 @@ export const TestSeriesPage = () => {
                                       ) : (
                                         <XCircle size={11} />
                                       )}
-                                      <span>{isPendingVerify ? "Verify" : vStatus}</span>
+                                      <span>{isPendingVerify ? "Validate" : vStatus}</span>
                                     </button>
                                   </div>
                                 );

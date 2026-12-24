@@ -62,9 +62,9 @@ export const computeTestVerification = (
     const isMatched = group.expected_q > 0 && group.actual_q === group.expected_q;
     const diff = group.actual_q - group.expected_q;
     const secStatus = isMatched
-      ? "Verified"
+      ? "Validated"
       : group.actual_q === 0
-        ? "Unverified"
+        ? "Not Validated"
         : "Incomplete";
 
     const detail = {
@@ -130,11 +130,11 @@ export const computeTestVerification = (
 
   let verificationStatus = "Incomplete";
   if (isVerified) {
-    verificationStatus = "Verified";
+    verificationStatus = "Validated";
   } else if (conditionsMet && !isManuallyVerified) {
-    verificationStatus = "Pending Verification";
+    verificationStatus = "Pending Validation";
   } else if (safeSections.length === 0 || expectedTotal === 0 || actualTotal === 0) {
-    verificationStatus = "Unverified";
+    verificationStatus = "Not Validated";
   }
 
   // Structured checklist for manual verification modal (right/wrong indicators)

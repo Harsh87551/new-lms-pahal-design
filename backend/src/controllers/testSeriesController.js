@@ -465,7 +465,7 @@ export const getTestSeriesPapers = async (req, res) => {
         t.conditions_met = v ? v.conditions_met : false;
         t.is_manually_verified = v ? v.is_manually_verified : false;
         t.is_verified = v ? v.is_verified : false;
-        t.verification_status = v ? v.verification_status : "Unverified";
+        t.verification_status = v ? v.verification_status : "Not Validated";
         t.verified_at = v ? v.verified_at : null;
         t.verified_by = v ? v.verified_by : null;
         t.checklist = v ? v.checklist : [];
@@ -474,7 +474,7 @@ export const getTestSeriesPapers = async (req, res) => {
         t.verification_summary = v ? v.verification_summary : "No sections configured";
 
         if (t.is_verified) verifiedCount += 1;
-        else if (t.verification_status === "Pending Verification") pendingVerificationCount += 1;
+        else if (t.verification_status === "Pending Validation") pendingVerificationCount += 1;
         else if (t.verification_status === "Incomplete") incompleteCount += 1;
         else unverifiedCount += 1;
       });
@@ -1116,7 +1116,7 @@ export const verifyTestPaper = async (req, res) => {
       const updated = await verifySingleTest(pool, testId);
       return res.json({
         success: true,
-        message: "Test series verification revoked.",
+        message: "Test series validation revoked.",
         verification: updated,
       });
     }
@@ -1125,7 +1125,7 @@ export const verifyTestPaper = async (req, res) => {
     if (!current.conditions_met || !current.marks_within_limit) {
       return res.status(400).json({
         success: false,
-        message: "Cannot verify test series until all Question Bank and section requirements are met.",
+        message: "Cannot validate test series until all Question Bank and section requirements are met.",
         verification: current,
       });
     }
@@ -1140,7 +1140,7 @@ export const verifyTestPaper = async (req, res) => {
     const updated = await verifySingleTest(pool, testId);
     return res.json({
       success: true,
-      message: "Test series verified successfully!",
+      message: "Test series validated successfully!",
       verification: updated,
     });
   } catch (error) {
