@@ -159,7 +159,7 @@ export const register = async (req, res) => {
         discount, discount_reason, payment_mode, transaction_id, admission_date,
         register_date, date, status, sessionid, createdon, adminid, is_hidden
       ) VALUES (?, ?, '2026-27', '', ?, ?, ?, ?, '', '', '', '', '', '', NULL,
-        '0', '0', '0', '', ?, ?, '', '', '', 'Test Series Website',
+        '0', '0', '0', '0', ?, ?, '', '', '1', 'Test Series Website',
         'Registered via Test Series Website', '0', '0', '0', '0', '', 'Cash', '', ?,
         ?, ?, 1, ?, ?, 1, 0)`,
       [

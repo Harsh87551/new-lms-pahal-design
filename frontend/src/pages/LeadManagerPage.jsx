@@ -1189,6 +1189,36 @@ const LeadManagerPage = () => {
                                       </sup>
                                     );
                                   })()}
+                                  {Number(row.lead_count || 1) > 1 && (
+                                    <span
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        navigate(`/lead_history?id=${row.ID}`, {
+                                          state: {
+                                            from: "/lead-details",
+                                            leadIds: leads.map((l) => l.ID),
+                                          },
+                                        });
+                                      }}
+                                      title={`${row.lead_count} leads submitted by this person. Click to view all in Lead History.`}
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        marginLeft: "6px",
+                                        padding: "1px 7px",
+                                        borderRadius: "999px",
+                                        fontSize: "11px",
+                                        fontWeight: 700,
+                                        background: "#eff6ff",
+                                        color: "#1d4ed8",
+                                        border: "1px solid #bfdbfe",
+                                        cursor: "pointer",
+                                        verticalAlign: "middle",
+                                      }}
+                                    >
+                                      {row.lead_count} Leads
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="col-alloted">
                                   {(() => {

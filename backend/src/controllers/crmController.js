@@ -2851,6 +2851,17 @@ const fetchAvailableColleges = async () => {
   return { colleges, collegeMap };
 };
 
+const LEAD_PERSON_KEY_SQL = `CASE
+  WHEN TRIM(COALESCE(contact, '')) != '' THEN
+    CASE
+      WHEN CHAR_LENGTH(REPLACE(REPLACE(REPLACE(TRIM(contact), ' ', ''), '-', ''), '+', '')) >= 10
+        THEN RIGHT(REPLACE(REPLACE(REPLACE(TRIM(contact), ' ', ''), '-', ''), '+', ''), 10)
+      ELSE LOWER(TRIM(contact))
+    END
+  WHEN TRIM(COALESCE(email, '')) != '' THEN LOWER(TRIM(email))
+  ELSE CONCAT('id:', ID)
+END`;
+
 export const getLeadsManager = async (req, res) => {
   try {
     await ensureTechLead2CollegeColumn();
@@ -3011,13 +3022,18 @@ export const getLeadsManager = async (req, res) => {
 
     const whereSql = "WHERE " + whereClauses.join(" AND ");
 
-    // Exact dynamic SQL KPI calculations
+    // Exact dynamic SQL KPI calculations (grouped by unique person so repeat leads don't duplicate rows)
     const [kpiRows] = await pool.query(
-      `SELECT 
+      `SELECT
         COUNT(*) as total,
-        COUNT(CASE WHEN verified = 1 THEN 1 END) as verified_count,
-        COUNT(CASE WHEN (verified = 0 OR verified IS NULL) THEN 1 END) as unverified_count
-       FROM tech_lead2 ${whereSql}`,
+        COUNT(CASE WHEN is_verified = 1 THEN 1 END) as verified_count,
+        COUNT(CASE WHEN (is_verified = 0 OR is_verified IS NULL) THEN 1 END) as unverified_count
+       FROM (
+         SELECT MAX(verified) AS is_verified
+         FROM tech_lead2
+         ${whereSql}
+         GROUP BY ${LEAD_PERSON_KEY_SQL}
+       ) grouped_leads`,
       params
     );
     const total = Number(kpiRows[0]?.total || 0);
@@ -3028,10 +3044,33 @@ export const getLeadsManager = async (req, res) => {
     const pageLimit = Math.max(1, Math.min(10000, Number(limit)));
     const offset = (pageNum - 1) * pageLimit;
 
-    const [leads] = await pool.query(
-      `SELECT ID, status, sessionid, assignid, name, email, contact, acontact, city, state, utm_source, utm_campaign, leadstatus, leadsubstage, verified, course, centre, owner, grade, location_preference, collegelist, course_preparation, preparing_for, fee_budget, location, createdon, rd, remarks FROM tech_lead2 ${whereSql} ORDER BY rd DESC, ID DESC LIMIT ? OFFSET ?`,
+    // Fetch latest lead ID + total lead count per person, ordered by latest lead first
+    const [groupedPage] = await pool.query(
+      `SELECT MAX(ID) AS latest_id, COUNT(*) AS lead_count, MAX(rd) AS latest_rd
+       FROM tech_lead2
+       ${whereSql}
+       GROUP BY ${LEAD_PERSON_KEY_SQL}
+       ORDER BY latest_rd DESC, latest_id DESC
+       LIMIT ? OFFSET ?`,
       [...params, pageLimit, offset]
     );
+
+    let leads = [];
+    if (groupedPage.length > 0) {
+      const latestIds = groupedPage.map((g) => g.latest_id);
+      const countById = new Map(groupedPage.map((g) => [Number(g.latest_id), Number(g.lead_count || 1)]));
+      const [leadRows] = await pool.query(
+        `SELECT ID, status, sessionid, assignid, name, email, contact, acontact, city, state, utm_source, utm_campaign, leadstatus, leadsubstage, verified, course, centre, owner, grade, location_preference, collegelist, course_preparation, preparing_for, fee_budget, location, createdon, rd, remarks
+         FROM tech_lead2
+         WHERE ID IN (?)
+         ORDER BY rd DESC, ID DESC`,
+        [latestIds]
+      );
+      leads = leadRows.map((row) => ({
+        ...row,
+        lead_count: countById.get(Number(row.ID)) || 1,
+      }));
+    }
 
     const { colleges } = await fetchAvailableColleges();
 
@@ -5370,26 +5409,73 @@ export const getLeadHistory = async (req, res) => {
     const prevLead = idx > 0 ? orderedIds[idx - 1] : null;
     const nextLead = idx >= 0 && idx < orderedIds.length - 1 ? orderedIds[idx + 1] : null;
 
-    // Fetch timeline entries
+    // Find all leads belonging to the same person (matching contact or email)
+    let personLeads = [lead];
+    if (sourceTable === "tech_lead2") {
+      const cleanContact = String(lead.contact || "").trim();
+      const contactDigits = cleanContact.replace(/\D/g, "");
+      const last10 = contactDigits.length >= 10 ? contactDigits.slice(-10) : "";
+      const cleanEmail = String(lead.email || "").trim().toLowerCase();
+
+      const personConds = [];
+      const personParams = [];
+      if (last10) {
+        personConds.push(
+          "RIGHT(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(contact, '')), ' ', ''), '-', ''), '+', ''), 10) = ?"
+        );
+        personParams.push(last10);
+      } else if (cleanContact) {
+        personConds.push("LOWER(TRIM(COALESCE(contact, ''))) = LOWER(?)");
+        personParams.push(cleanContact);
+      }
+      if (cleanEmail) {
+        personConds.push("LOWER(TRIM(COALESCE(email, ''))) = ?");
+        personParams.push(cleanEmail);
+      }
+
+      if (personConds.length > 0) {
+        const allLeadWhere = ["(hide = 0 OR hide IS NULL)", `(${personConds.join(" OR ")})`];
+        const allLeadParams = [...personParams];
+        if (leadScope.clause) {
+          allLeadWhere.push(leadScope.clause);
+          allLeadParams.push(...leadScope.params);
+        }
+        const [matchedRows] = await pool.query(
+          `SELECT * FROM tech_lead2 WHERE ${allLeadWhere.join(" AND ")} ORDER BY rd DESC, ID DESC`,
+          allLeadParams
+        );
+        if (matchedRows.length > 0) {
+          personLeads = matchedRows;
+        }
+      }
+    }
+
+    const personLeadIds = personLeads.map((l) => l.ID);
+
+    // Fetch timeline entries across all leads of this person
     const [timelineRows] = await pool.query(
       `SELECT id, lead_id, action_type, title, description, followup_date, created_by, created_at
        FROM lead_timeline
-       WHERE lead_id = ?
+       WHERE lead_id IN (?)
        ORDER BY created_at DESC, id DESC`,
-      [lead.ID]
+      [personLeadIds]
     );
 
-    const timeline = [...timelineRows];
-    // Append Lead Created entry at the end
-    timeline.push({
-      id: `created-${lead.ID}`,
-      lead_id: lead.ID,
+    const createdEntries = personLeads.map((pl) => ({
+      id: `created-${pl.ID}`,
+      lead_id: pl.ID,
       action_type: "created",
-      title: "Lead Created",
-      description: `Lead added via ${lead.utm_source || "Direct"}${lead.utm_campaign ? ` (${lead.utm_campaign})` : ""}`,
+      title: personLeads.length > 1 ? `Lead Created (#${pl.ID})` : "Lead Created",
+      description: `Lead added via ${pl.utm_source || "Direct"}${pl.utm_campaign ? ` (${pl.utm_campaign})` : ""}${pl.course ? ` • Course: ${pl.course}` : ""}`,
       followup_date: null,
-      created_by: lead.owner || "System",
-      created_at: lead.createdon || lead.rd || new Date().toISOString(),
+      created_by: pl.owner || "System",
+      created_at: pl.createdon || pl.rd || new Date().toISOString(),
+    }));
+
+    const timeline = [...timelineRows, ...createdEntries].sort((a, b) => {
+      const ta = new Date(a.created_at || 0).getTime() || 0;
+      const tb = new Date(b.created_at || 0).getTime() || 0;
+      return tb - ta;
     });
 
     // Latest upcoming follow-up from timeline
@@ -5398,6 +5484,8 @@ export const getLeadHistory = async (req, res) => {
     return res.json({
       success: true,
       lead,
+      allLeads: personLeads,
+      lead_count: personLeads.length,
       timeline,
       upcomingFollowup,
       prevLead: prevLead ? { id: prevLead.ID, name: prevLead.name } : null,

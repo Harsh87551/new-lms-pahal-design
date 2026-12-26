@@ -122,6 +122,10 @@ export const authAPI = {
   login: (contact, password, stayLogin) => api.post("/login", { contact, password, stayLogin }),
   logout: () => api.post("/logout"),
   checkAuth: () => api.get("/check_auth"),
+  forgotPasswordVerify: (identifier, verifyValue) =>
+    api.post("/forgot-password/verify", { identifier, verifyValue }),
+  resetPassword: (resetToken, newPassword) =>
+    api.post("/forgot-password/reset", { resetToken, newPassword }),
 };
 export const dashboardAPI = {
   getStats: (from, to, branchid) => api.get("/dashboard", { params: { from, to, branchid } }),

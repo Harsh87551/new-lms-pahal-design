@@ -57,6 +57,7 @@ export const LeadHistoryPage = () => {
   const leadId = searchParams.get("id");
 
   const [lead, setLead] = useState(null);
+  const [allLeads, setAllLeads] = useState([]);
   const [timeline, setTimeline] = useState([]);
   const [upcomingFollowup, setUpcomingFollowup] = useState("");
   const [prevLead, setPrevLead] = useState(null);
@@ -115,6 +116,7 @@ export const LeadHistoryPage = () => {
       const res = await crmAPI.getLeadHistory(leadId);
       if (res.data?.success) {
         setLead(res.data.lead);
+        setAllLeads(res.data.allLeads || (res.data.lead ? [res.data.lead] : []));
         setTimeline(res.data.timeline || []);
         setUpcomingFollowup(res.data.upcomingFollowup || "");
         setPrevLead(res.data.prevLead || null);
@@ -456,6 +458,26 @@ export const LeadHistoryPage = () => {
                   {Number(lead.verified) === 1 && (
                     <span className="lh-verified-badge">Verified</span>
                   )}
+                  {allLeads.length > 1 && (
+                    <span
+                      onClick={() => setActiveTab("all_leads")}
+                      title="Click to view all leads submitted by this person"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        padding: "2px 8px",
+                        borderRadius: "999px",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                        background: "#eff6ff",
+                        color: "#1d4ed8",
+                        border: "1px solid #bfdbfe",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {allLeads.length} Leads
+                    </span>
+                  )}
                 </div>
 
                 <div className="lh-card-line">
@@ -527,6 +549,14 @@ export const LeadHistoryPage = () => {
                 >
                   <span>Timeline</span>
                   <span className="lh-tab-count">{timeline.length}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`lh-tab-btn ${activeTab === "all_leads" ? "active" : ""}`}
+                  onClick={() => setActiveTab("all_leads")}
+                >
+                  <span>All Leads</span>
+                  <span className="lh-tab-count">{allLeads.length}</span>
                 </button>
               </div>
 
@@ -608,6 +638,68 @@ export const LeadHistoryPage = () => {
                         <span className="lh-detail-label">Remarks :</span>
                         <span className="lh-detail-value">{lead.remarks || "—"}</span>
                       </div>
+                    </div>
+                  </>
+                ) : activeTab === "all_leads" ? (
+                  <>
+                    <div className="lh-section-title">
+                      <span>All Leads ({allLeads.length})</span>
+                    </div>
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                        <thead>
+                          <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+                            <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700, color: "#475569" }}>Lead ID</th>
+                            <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700, color: "#475569" }}>Date</th>
+                            <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700, color: "#475569" }}>Source / Campaign</th>
+                            <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700, color: "#475569" }}>Course</th>
+                            <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700, color: "#475569" }}>Stage</th>
+                            <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700, color: "#475569" }}>Remarks</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {allLeads.map((item) => {
+                            const isCurrent = Number(item.ID) === Number(lead.ID);
+                            return (
+                              <tr
+                                key={item.ID}
+                                style={{
+                                  borderBottom: "1px solid #f1f5f9",
+                                  background: isCurrent ? "#eff6ff" : "#ffffff",
+                                }}
+                              >
+                                <td style={{ padding: "10px 12px", fontWeight: 700, color: "#1d4ed8", whiteSpace: "nowrap" }}>
+                                  #{item.ID}
+                                  {isCurrent && (
+                                    <span style={{ marginLeft: "6px", fontSize: "10px", background: "#dbeafe", padding: "1px 6px", borderRadius: "999px" }}>
+                                      Latest
+                                    </span>
+                                  )}
+                                </td>
+                                <td style={{ padding: "10px 12px", color: "#475569", whiteSpace: "nowrap" }}>
+                                  {formatDisplayDate(item.createdon || item.rd)}
+                                </td>
+                                <td style={{ padding: "10px 12px", color: "#0f172a" }}>
+                                  <div style={{ fontWeight: 600 }}>{item.utm_source || "Direct"}</div>
+                                  {item.utm_campaign && (
+                                    <div style={{ fontSize: "11.5px", color: "#64748b" }}>{item.utm_campaign}</div>
+                                  )}
+                                </td>
+                                <td style={{ padding: "10px 12px", color: "#334155" }}>
+                                  {item.course || item.course_preparation || item.preparing_for || "—"}
+                                </td>
+                                <td style={{ padding: "10px 12px", fontWeight: 600, color: "#0f172a" }}>
+                                  {item.leadstatus || "Untouched"}
+                                  {item.leadsubstage ? ` (${item.leadsubstage})` : ""}
+                                </td>
+                                <td style={{ padding: "10px 12px", color: "#475569", maxWidth: "240px" }}>
+                                  {item.remarks || "—"}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
                   </>
                 ) : (

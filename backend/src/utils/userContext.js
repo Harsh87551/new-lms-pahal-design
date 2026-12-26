@@ -165,7 +165,30 @@ export const getEnquiryUserScope = (ctx) => {
  * Returns a WHERE SQL fragment and parameter list to scope students / admissions strictly to the active user if not admin.
  */
 export const getStudentUserScope = (ctx) => {
-  if (!ctx || ctx.isAdmin || !ctx.id) {
+  if (!ctx || ctx.isAdmin || ctx.isManager || !ctx.id) {
+    return { clause: null, params: [] };
+  }
+
+  const permSet = new Set(
+    String(ctx.permissions || "")
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter(Boolean)
+  );
+  const roleLower = String(ctx.role || "").toLowerCase().trim();
+  const desigLower = String(ctx.designation || "").toLowerCase().trim();
+  const hasExplicitStudentAccess =
+    permSet.has(63) ||
+    permSet.has(411) ||
+    permSet.has(56) ||
+    permSet.has(57) ||
+    permSet.has(413) ||
+    roleLower.includes("test admin") ||
+    desigLower.includes("test admin") ||
+    roleLower.includes("faculty") ||
+    desigLower.includes("faculty");
+
+  if (hasExplicitStudentAccess) {
     return { clause: null, params: [] };
   }
 
